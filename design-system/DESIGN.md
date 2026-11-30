@@ -2,7 +2,7 @@
 name: 芙洛拉 Flora
 category: E-Commerce & Mobile Lifestyle
 surface: web
-description: "纯白画廊 × 轻雾四季光晕 × 深紫墨黑锚点 × 芙洛拉柔粉点缀的移动端精品花店设计系统（微信小程序首发，兼容 iOS / Android）。"
+description: "纯白画廊 × 轻雾四季光晕 × 深紫墨黑锚点 × 芙洛拉柔粉点缀的移动端花束图鉴与植物内容设计系统（微信小程序首发，兼容 iOS / Android）。"
 colors:
   background: "#FFFFFF"
   surface: "#FFFFFF"
@@ -212,7 +212,7 @@ rounded:
 
 ### 5.5 导航与弹层外壳（Chrome & Overlay）
 - **Top Progress Track（顶部极细进度条）**：高度 `3px`，全圆角，轨道 `border-hairline`，进度条 `accent-iris`。
-- **Floating Pill Dock（悬浮胶囊底部导航）**：高度 `62px`，悬浮于底部安全区上方 `12px`，左右各距边缘 `16px`，圆角 `32px`，背景 `dock-bg` + `blur(20px)` + `elevation.dock` + `1px border-hairline`。激活项包一层全圆角 `dock-active-pill` 内胶囊，配实心/加粗图标与 `ink-primary` 标签；未激活配细线图标与 `ink-secondary`。适配顾客端固定五项顺序（**逛花｜花店｜挑花｜消息｜我的**），每项两个汉字在 `375px` 宽屏下不换行。
+- **Floating Pill Dock（悬浮胶囊底部导航）**：高度 `62px`，悬浮于底部安全区上方 `12px`，圆角 `32px`，背景 `dock-bg` + `blur(20px)` + `elevation.dock` + `1px border-hairline`。激活项包一层全圆角 `dock-active-pill` 内胶囊，配实心/加粗图标与 `ink-primary` 标签（或高保真原型中的居中微插画态）；未激活配细线图标与 `ink-secondary`。适配 v1 顾客端三个核心入口（**逛花｜挑花｜我的**），在 `375–390px` 屏宽下留白充裕、不拥挤，并兼容未来平滑扩展。
 - **Bottom Sheet Shell（底部弹层外壳）**：顶部圆角 `24px`，顶部居中 `38 × 4` 拖拽条（`border-control`），背景 `surface-elevated`，配 `elevation.sheet` 与 `scrim` 遮罩，`340ms` 顺滑上滑进入。
 
 ---
@@ -250,7 +250,7 @@ rounded:
 
 - **单位映射**：微信小程序内，字体、图标、顶部对齐微信胶囊区域以及固定底栏高度使用 `px`（防止大屏机字体失控放大）；流式卡片宽与容器留白可按 `375px` 基准换算 `rpx`（`1px = 2rpx`）。
 - **安全区与胶囊避让**：顶栏动态读取 `wx.getMenuButtonBoundingClientRect()`；底部悬浮底栏与弹层统一叠加 `safe-area-inset-bottom`。
-- **底栏实现选择**：微信原生 `tabBar` 恰好支持 5 项但无法实现悬浮毛玻璃胶囊；若追求本规范的悬浮底栏形态，使用 `custom-tab-bar` 并给滚动内容底部预留 `calc(88px + env(safe-area-inset-bottom))`。
+- **底栏实现选择**：微信原生 `tabBar` 支持 2–5 项（覆盖当前 3 项入口）但无法实现悬浮毛玻璃胶囊；若追求本规范的悬浮底栏形态，使用 `custom-tab-bar` 并给滚动内容底部预留 `calc(88px + env(safe-area-inset-bottom))`。
 
 ---
 
@@ -260,4 +260,4 @@ rounded:
 
 1. **视觉基调**：纯白画布 `#FFFFFF`、中性图底 `#F6F6F8`、极细轻边 `#E9E5EE`；仅在需要氛围的首页顶部使用独立光晕槽位（默认春季樱雾粉紫 `#CFC8EA → #F3C8DC → #FFFFFF`，支持后续按季节仅换 2 个 Token）与毛玻璃浮卡。
 2. **颜色分工**：结构与主 CTA 用深紫墨黑 `#0B051D`（反白字），品牌亮点用芙洛拉柔粉 `#FFB3C7`（固定配 `#0B051D` 墨字），轻链接/进度条用鸢尾紫 `#5B3FD9`，优选状态标签用浅草绿 `#DAF79A` 配 `#1E3308`。
-3. **组件语言**：全圆角饱满胶囊按钮（`52px`）、悬浮毛玻璃五项底栏（`逛花｜花店｜挑花｜消息｜我的`，带浅灰激活内胶囊）、轻边分层卡片、双环色点选择器与 `24px` 上圆角底部弹层。
+3. **组件语言**：全圆角饱满胶囊按钮（`52px`）、悬浮毛玻璃三项底栏（`逛花｜挑花｜我的`，带浅灰激活内胶囊）、轻边分层卡片、双环色点选择器与 `24px` 上圆角底部弹层。

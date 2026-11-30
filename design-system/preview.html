@@ -624,7 +624,7 @@
     }
 
     .floating-dock {
-      width: min(100%, 350px);
+      width: min(100%, 268px);
       height: 62px;
       padding: 5px;
       border-radius: var(--radius-dock);
@@ -634,7 +634,7 @@
       border: 1px solid var(--border-hairline);
       box-shadow: var(--shadow-dock);
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       align-items: center;
     }
 
@@ -884,7 +884,7 @@
 
         <!-- Floating Dock Chrome -->
         <div class="comp-box">
-          <p class="sub-label">悬浮毛玻璃五项底栏控件（可点击切激活内胶囊）</p>
+          <p class="sub-label">悬浮毛玻璃三项底栏控件（可点击切激活内胶囊）</p>
           <div class="dock-stage">
             <nav class="floating-dock" aria-label="底部导航控件样本" id="demoDock">
               <button type="button" class="dock-tab" role="tab" aria-selected="true">
@@ -892,16 +892,8 @@
                 <span>逛花</span>
               </button>
               <button type="button" class="dock-tab" role="tab" aria-selected="false">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 5.6 5h12.8L20 10.5"/><path d="M4 10.5a3 3 0 0 0 6 0 3 3 0 0 0 4 0 3 3 0 0 0 6 0"/><path d="M6 13.5V19h12v-5.5"/></svg>
-                <span>花店</span>
-              </button>
-              <button type="button" class="dock-tab" role="tab" aria-selected="false">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="10" r="1" fill="currentColor"/><circle cx="14.5" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="14.5" r="1" fill="currentColor"/></svg>
                 <span>挑花</span>
-              </button>
-              <button type="button" class="dock-tab" role="tab" aria-selected="false">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-11.2 6.5L4 19l1.2-4.4A7.5 7.5 0 1 1 20 11.5Z"/></svg>
-                <span>消息</span>
               </button>
               <button type="button" class="dock-tab" role="tab" aria-selected="false">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19a6.5 6.5 0 0 1 13 0"/></svg>
@@ -909,7 +901,7 @@
               </button>
             </nav>
           </div>
-          <span style="font-size:12px;color:var(--ink-tertiary)">高度 62px · 外圆角 32px · 窄屏 375px 五项均分不换行</span>
+          <span style="font-size:12px;color:var(--ink-tertiary)">高度 62px · 外圆角 32px · v1 三项核心入口舒展均分</span>
         </div>
 
         <!-- Bottom Sheet Shell -->
@@ -979,7 +971,7 @@
       { role: '正文', meta: '15 / 23 · 400', size: '0.9375rem', lh: 1.53, w: 400, text: '像懂花的朋友一样说话，正文行高舒展易读。' },
       { role: '辅助信息', meta: '13 / 19 · 400', size: '0.8125rem', lh: 1.46, w: 400, text: '辅助说明、距离与时间元数据' },
       { role: '标签 / 徽章', meta: '12 / 16 · 600', size: '0.75rem', lh: 1.33, w: 600, text: '状态标签 · 胶囊文字' },
-      { role: '导航标签', meta: '11 / 14 · 600', size: '0.6875rem', lh: 1.27, w: 600, text: '逛花 ｜ 花店 ｜ 挑花 ｜ 消息 ｜ 我的' },
+      { role: '导航标签', meta: '11 / 14 · 600', size: '0.6875rem', lh: 1.27, w: 600, text: '逛花 ｜ 挑花 ｜ 我的' },
       { role: '图注 / 补充说明', meta: '11 / 16 · 400', size: '0.6875rem', lh: 1.45, w: 400, text: '图注、参考说明与免责小字' }
     ];
 

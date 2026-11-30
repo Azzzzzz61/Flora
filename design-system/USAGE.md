@@ -15,7 +15,7 @@ Design System package guide for OpenDesign agents, Claude Design, and frontend d
 - **Pure white gallery canvas (`#FFFFFF`) + neutral photo containers (`#F6F6F8`)**: Keeps bouquet colors completely true without pink cast or filters.
 - **Seasonal top atmospheric wash + frosted glass cards**: Default Spring pastel wash (`#CFC8EA → #F3C8DC → #FFFFFF`) melts seamlessly into white; seasonal changes swap ONLY `--flora-wash-start` and `--flora-wash-mid`.
 - **Obsidian-violet ink primary CTAs (`#0B051D` + white text)** in light mode paired with **Flora Pink (`#FFB3C7` + `#0B051D` text)** brand highlights, **iris violet (`#5B3FD9`)** links/progress, and **botanical lime (`#DAF79A` / `#1E3308`)** featured badges.
-- **Floating frosted pill 5-tab dock** (`逛花｜花店｜挑花｜消息｜我的`, `62px` height, `32px` radius) with soft inner active capsule (`#EFEFF4`) and hairline-bordered layered cards (`#E9E5EE` / `#EFEBF2`).
+- **Floating frosted pill 3-tab dock** (`逛花｜挑花｜我的`, `62px` height, `32px` radius) with soft inner active capsule (`#EFEFF4`) and hairline-bordered layered cards (`#E9E5EE` / `#EFEBF2`).
 
 ## Do
 
