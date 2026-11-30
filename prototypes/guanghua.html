@@ -1113,12 +1113,12 @@
     }
 
     /* ─────────────────────────────────────────────────────────────
-     * Floating Frosted Pill 5-Tab Dock (62px, 32px radius)
+     * Floating Frosted Pill 3-Tab Dock (286 × 62px, 32px radius)
      * ───────────────────────────────────────────────────────────── */
     .floating-dock-wrap {
       position: absolute;
-      left: 16px;
-      right: 16px;
+      left: 52px;
+      right: 52px;
       bottom: 20px; /* above home indicator */
       z-index: 30;
     }
@@ -1134,7 +1134,7 @@
       border: 1px solid var(--border-soft);
       box-shadow: var(--flora-shadow-dock);
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       align-items: center;
       touch-action: pan-y;
       user-select: none;
@@ -1431,8 +1431,8 @@
 
     .icon-compare-row {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 8px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
     }
 
     .icon-tile {
@@ -1499,7 +1499,7 @@
 
     .specimen-dock-stage .floating-dock {
       width: 100%;
-      max-width: 358px;
+      max-width: 286px;
     }
 
     /* iOS Home Indicator */
@@ -2590,7 +2590,7 @@
           <div class="search-row">
             <div class="search-pill">
               <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <span class="search-placeholder">搜荔枝玫瑰、法式手捧、同城花店…</span>
+              <span class="search-placeholder">搜荔枝玫瑰、法式手捧、养植日常…</span>
             </div>
           </div>
 
@@ -2598,7 +2598,7 @@
           <div class="chips-row" data-feed-chips="rec" role="group" aria-label="内容分类">
             <button type="button" class="cat-chip active" data-cat="all" aria-pressed="true">全部</button>
             <button type="button" class="cat-chip seasonal-chip" data-cat="seasonal" aria-pressed="false">春日上新</button>
-            <button type="button" class="cat-chip" data-cat="shop" aria-pressed="false">花店实拍</button>
+            <button type="button" class="cat-chip" data-cat="shop" aria-pressed="false">花束灵感</button>
             <button type="button" class="cat-chip" data-cat="share" aria-pressed="false">晒花</button>
             <button type="button" class="cat-chip" data-cat="vase" aria-pressed="false">插瓶日常</button>
             <button type="button" class="cat-chip" data-cat="care" aria-pressed="false">养护</button>
@@ -2619,7 +2619,7 @@
                       <div class="author-wrap">
                         <img class="author-avatar" src="assets/guanghua/bouquet-lychee-rose.jpg" alt="">
                         <span class="author-name">屿花舍</span>
-                        <span class="florist-badge">花店</span>
+                        <span class="florist-badge">花艺</span>
                       </div>
                       <span class="like-wrap">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
@@ -2639,7 +2639,7 @@
                       <div class="author-wrap">
                         <img class="author-avatar" src="assets/guanghua/bouquet-peony-iris.jpg" alt="">
                         <span class="author-name">拾光花艺</span>
-                        <span class="florist-badge">花店</span>
+                        <span class="florist-badge">花艺</span>
                       </div>
                       <span class="like-wrap">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
@@ -2659,7 +2659,7 @@
                       <div class="author-wrap">
                         <img class="author-avatar" src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="">
                         <span class="author-name">雾岛植物</span>
-                        <span class="florist-badge">花店</span>
+                        <span class="florist-badge">花艺</span>
                       </div>
                       <span class="like-wrap">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
@@ -2679,7 +2679,7 @@
                       <div class="author-wrap">
                         <img class="author-avatar" src="assets/guanghua/bouquet-white-green.jpg" alt="">
                         <span class="author-name">屿花舍</span>
-                        <span class="florist-badge">花店</span>
+                        <span class="florist-badge">花艺</span>
                       </div>
                       <span class="like-wrap">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
@@ -2773,7 +2773,7 @@
             </div>
           </div>
 
-          <!-- Floating 5-Tab Pill Dock -->
+          <!-- Floating 3-Tab Pill Dock -->
           <div class="floating-dock-wrap">
             <nav class="floating-dock" data-interactive-dock aria-label="底部导航">
               <span class="dock-slider" aria-hidden="true"><i></i></span>
@@ -2808,41 +2808,8 @@
                 </svg>
               </button>
 
-              <!-- 2. 花店 -->
-              <button type="button" class="dock-tab" data-tab="shop" data-idx="1" aria-label="花店" aria-selected="false">
-                <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4.2 9.6 5.6 4.8h12.8l1.4 4.8"/><path d="M4.2 9.6a2.6 2.6 0 0 0 5.2 0 2.6 2.6 0 0 0 5.2 0 2.6 2.6 0 0 0 5.2 0"/><path d="M5.6 12.4v7.1h12.8v-7.1"/><path d="M10.2 19.5v-3.7h3.6v3.7"/>
-                  </svg>
-                  <span>花店</span>
-                </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="44.6" rx="16" ry="2" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <rect x="9" y="15" width="30" height="28.5" rx="3.5" fill="url(#shWall)"/>
-                  <rect x="9.4" y="15.4" width="29.2" height="27.7" rx="3.2" fill="none" stroke="#fff" stroke-width=".8"/>
-                  <rect x="9" y="41" width="30" height="2.5" rx="1.2" style="fill:var(--ill-3)" opacity=".75"/>
-                  <rect x="12" y="24.5" width="7" height="8" rx="2" fill="url(#shGlass)"/>
-                  <rect x="29" y="24.5" width="7" height="8" rx="2" fill="url(#shGlass)"/>
-                  <path d="M13.6 30.6 17 26.4M30.6 30.6 34 26.4" stroke="#fff" stroke-width="1" stroke-linecap="round"/>
-                  <rect x="11.5" y="33.6" width="8" height="2.2" rx="1.1" fill="url(#shDoor)"/>
-                  <g style="fill:var(--ill-2)"><circle cx="13.4" cy="33" r="1.4"/><circle cx="15.5" cy="32.4" r="1.5"/><circle cx="17.6" cy="33" r="1.4"/></g>
-                  <path d="M20 43.5V30a4 4 0 0 1 8 0v13.5Z" fill="url(#shDoor)"/>
-                  <path d="M21.8 31.2a2.4 2.4 0 0 1 1.8-2.1" stroke="#fff" stroke-opacity=".75" stroke-width="1" stroke-linecap="round" fill="none"/>
-                  <circle cx="26" cy="37" r=".9" fill="#fff"/>
-                  <rect x="7" y="7" width="34" height="4.4" rx="2.2" fill="url(#shDoor)"/>
-                  <rect x="9.5" y="7.9" width="18" height="1" rx=".5" fill="#fff" opacity=".6"/>
-                  <path d="M7 11h5.667v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw)"/>
-                  <path d="M12.667 11h5.666v6.2a2.833 2.833 0 0 1-5.666 0Z" fill="url(#shAw2)"/>
-                  <path d="M18.333 11H24v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw)"/>
-                  <path d="M24 11h5.667v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw2)"/>
-                  <path d="M29.667 11h5.666v6.2a2.833 2.833 0 0 1-5.666 0Z" fill="url(#shAw)"/>
-                  <path d="M35.333 11H41v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw2)"/>
-                  <rect x="8" y="11.5" width="32" height="1.1" rx=".55" fill="#fff" opacity=".55"/>
-                </svg>
-              </button>
-
-              <!-- 3. 挑花 -->
-              <button type="button" class="dock-tab" data-tab="palette" data-idx="2" aria-label="挑花" aria-selected="false">
+              <!-- 2. 挑花 -->
+              <button type="button" class="dock-tab" data-tab="palette" data-idx="1" aria-label="挑花" aria-selected="false">
                 <span class="dock-rest">
                   <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 3.6c-4.7 0-8.4 3.7-8.4 8.4s3.7 8.4 8 8.4c1.3 0 2-.9 1.7-2.1-.3-1.4.6-2.6 2.1-2.6h1.9c1.9 0 3.3-1.4 3.3-3.4 0-4.9-3.9-8.7-8.6-8.7Z"/>
@@ -2863,28 +2830,8 @@
                 </svg>
               </button>
 
-              <!-- 4. 消息 -->
-              <button type="button" class="dock-tab" data-tab="chat" data-idx="3" aria-label="消息" aria-selected="false">
-                <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4 11.5C4 7.4 7.6 4.5 12 4.5s8 2.9 8 7-3.6 7-8 7c-1 0-2-.15-2.9-.4l-3.6 1.7.8-3.4C4.85 15.1 4 13.4 4 11.5Z"/>
-                  </svg>
-                  <span>消息</span>
-                </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="14" ry="1.9" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <use href="#bbP" fill="url(#bbBody)"/>
-                  <use href="#bbP" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".8"/>
-                  <ellipse cx="19" cy="14.5" rx="10" ry="4" fill="url(#bbShine)"/>
-                  <g fill="#fff"><circle cx="16" cy="23" r="2.5"/><circle cx="23" cy="23" r="2.5"/><circle cx="30" cy="23" r="2.5"/></g>
-                  <path d="M38.4 15.4s-4.2-2.5-5.1-5.2a2.8 2.8 0 0 1 5.1-2.6 2.8 2.8 0 0 1 5.1 2.6c-.9 2.7-5.1 5.2-5.1 5.2Z" fill="url(#bbHeart)" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/>
-                  <ellipse cx="35.8" cy="8.6" rx="1.1" ry=".7" fill="#fff" opacity=".85" transform="rotate(-35 35.8 8.6)"/>
-                </svg>
-                <span class="dock-msg-badge" aria-hidden="true">3</span>
-              </button>
-
-              <!-- 5. 我的 -->
-              <button type="button" class="dock-tab" data-tab="me" data-idx="4" aria-label="我的" aria-selected="false">
+              <!-- 3. 我的 -->
+              <button type="button" class="dock-tab" data-tab="me" data-idx="2" aria-label="我的" aria-selected="false">
                 <span class="dock-rest">
                   <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="8.4" r="3.8"/><path d="M4.8 19.8c.8-3.6 3.7-5.8 7.2-5.8s6.4 2.2 7.2 5.8"/>
@@ -2917,9 +2864,9 @@
         <div class="screen-caption">
           <div class="screen-caption-top">
             <span class="screen-num"><span class="idx">02</span> 逛花 · 同城</span>
-            <span class="screen-tag">本地发现</span>
+            <span class="screen-tag">同城花友</span>
           </div>
-          <span class="screen-desc">轻量定位条「上海 · 静安 ▾」· 卡面微露距离与同城花店实拍</span>
+          <span class="screen-desc">轻量定位条「上海 · 静安 ▾」· 卡面微露距离与同城花友晒花动态</span>
         </div>
 
         <div class="phone">
@@ -2954,24 +2901,24 @@
           <div class="search-row">
             <div class="search-pill">
               <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <span class="search-placeholder">搜静安附近花店、当日实拍花束…</span>
+              <span class="search-placeholder">搜静安附近花友晒花、当季花束…</span>
             </div>
           </div>
 
           <!-- Lightweight City Selector Bar -->
           <div class="city-bar">
-            <button type="button" class="city-pill" aria-label="切换收花城市">
+            <button type="button" class="city-pill" aria-label="切换所在城市">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.2"/></svg>
               <span>上海 · 静安</span>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
             </button>
-            <span class="city-meta">周边 26 家花店近 7 日上新</span>
+            <span class="city-meta">上海花友近 7 日分享 128 篇</span>
           </div>
 
           <div class="chips-row" data-feed-chips="local" role="group" aria-label="同城内容分类">
             <button type="button" class="cat-chip active" data-cat="all" aria-pressed="true">全部</button>
             <button type="button" class="cat-chip seasonal-chip" data-cat="seasonal" aria-pressed="false">春日上新</button>
-            <button type="button" class="cat-chip" data-cat="shop" aria-pressed="false">花店实拍</button>
+            <button type="button" class="cat-chip" data-cat="shop" aria-pressed="false">花束灵感</button>
             <button type="button" class="cat-chip" data-cat="share" aria-pressed="false">晒花</button>
             <button type="button" class="cat-chip" data-cat="vase" aria-pressed="false">插瓶日常</button>
             <button type="button" class="cat-chip" data-cat="care" aria-pressed="false">养护</button>
@@ -2986,12 +2933,12 @@
                     <span class="video-play-badge" aria-label="视频"><svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor"><path d="M3 1.8 L10.2 6 L3 10.2 Z"/></svg></span>
                   </div>
                   <div class="feed-body">
-                    <h3 class="feed-title">白绿马蹄莲配蝴蝶兰，静安寺下午刚包好的定制束</h3>
+                    <h3 class="feed-title">白绿马蹄莲配蝴蝶兰，下午收到的极简干净系手捧</h3>
                     <div class="feed-meta">
                       <div class="author-wrap">
                         <img class="author-avatar" src="assets/guanghua/bouquet-white-green.jpg" alt="">
                         <span class="author-name">屿花舍</span>
-                        <span class="florist-badge">花店</span>
+                        <span class="florist-badge">花艺</span>
                       </div>
                       <span class="like-wrap">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
@@ -3013,12 +2960,12 @@
                     <img src="assets/guanghua/bouquet-lychee-rose.jpg" alt="荔枝玫瑰与雪柳实拍">
                   </div>
                   <div class="feed-body">
-                    <h3 class="feed-title">本周荔枝玫瑰花头很紧实，同城闪送可提前返图</h3>
+                    <h3 class="feed-title">本周荔枝玫瑰花头很紧实，剪根插瓶撑了快一周</h3>
                     <div class="feed-meta">
                       <div class="author-wrap">
                         <img class="author-avatar" src="assets/guanghua/bouquet-lychee-rose.jpg" alt="">
                         <span class="author-name">南巷花局</span>
-                        <span class="florist-badge">花店</span>
+                        <span class="florist-badge">花艺</span>
                       </div>
                       <span class="like-wrap">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
@@ -3068,12 +3015,12 @@
                     <img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="卡布奇诺玫瑰手捧实拍">
                   </div>
                   <div class="feed-body">
-                    <h3 class="feed-title">安福路小院今日份低饱和卡布奇诺手捧实拍</h3>
+                    <h3 class="feed-title">安福路午后阳光下的低饱和卡布奇诺手捧，实物超耐看</h3>
                     <div class="feed-meta">
                       <div class="author-wrap">
                         <img class="author-avatar" src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="">
                         <span class="author-name">雾岛植物</span>
-                        <span class="florist-badge">花店</span>
+                        <span class="florist-badge">花艺</span>
                       </div>
                       <span class="like-wrap">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
@@ -3127,41 +3074,8 @@
                 </svg>
               </button>
 
-              <!-- 2. 花店 -->
-              <button type="button" class="dock-tab" data-tab="shop" data-idx="1" aria-label="花店" aria-selected="false">
-                <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4.2 9.6 5.6 4.8h12.8l1.4 4.8"/><path d="M4.2 9.6a2.6 2.6 0 0 0 5.2 0 2.6 2.6 0 0 0 5.2 0 2.6 2.6 0 0 0 5.2 0"/><path d="M5.6 12.4v7.1h12.8v-7.1"/><path d="M10.2 19.5v-3.7h3.6v3.7"/>
-                  </svg>
-                  <span>花店</span>
-                </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="44.6" rx="16" ry="2" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <rect x="9" y="15" width="30" height="28.5" rx="3.5" fill="url(#shWall)"/>
-                  <rect x="9.4" y="15.4" width="29.2" height="27.7" rx="3.2" fill="none" stroke="#fff" stroke-width=".8"/>
-                  <rect x="9" y="41" width="30" height="2.5" rx="1.2" style="fill:var(--ill-3)" opacity=".75"/>
-                  <rect x="12" y="24.5" width="7" height="8" rx="2" fill="url(#shGlass)"/>
-                  <rect x="29" y="24.5" width="7" height="8" rx="2" fill="url(#shGlass)"/>
-                  <path d="M13.6 30.6 17 26.4M30.6 30.6 34 26.4" stroke="#fff" stroke-width="1" stroke-linecap="round"/>
-                  <rect x="11.5" y="33.6" width="8" height="2.2" rx="1.1" fill="url(#shDoor)"/>
-                  <g style="fill:var(--ill-2)"><circle cx="13.4" cy="33" r="1.4"/><circle cx="15.5" cy="32.4" r="1.5"/><circle cx="17.6" cy="33" r="1.4"/></g>
-                  <path d="M20 43.5V30a4 4 0 0 1 8 0v13.5Z" fill="url(#shDoor)"/>
-                  <path d="M21.8 31.2a2.4 2.4 0 0 1 1.8-2.1" stroke="#fff" stroke-opacity=".75" stroke-width="1" stroke-linecap="round" fill="none"/>
-                  <circle cx="26" cy="37" r=".9" fill="#fff"/>
-                  <rect x="7" y="7" width="34" height="4.4" rx="2.2" fill="url(#shDoor)"/>
-                  <rect x="9.5" y="7.9" width="18" height="1" rx=".5" fill="#fff" opacity=".6"/>
-                  <path d="M7 11h5.667v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw)"/>
-                  <path d="M12.667 11h5.666v6.2a2.833 2.833 0 0 1-5.666 0Z" fill="url(#shAw2)"/>
-                  <path d="M18.333 11H24v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw)"/>
-                  <path d="M24 11h5.667v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw2)"/>
-                  <path d="M29.667 11h5.666v6.2a2.833 2.833 0 0 1-5.666 0Z" fill="url(#shAw)"/>
-                  <path d="M35.333 11H41v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw2)"/>
-                  <rect x="8" y="11.5" width="32" height="1.1" rx=".55" fill="#fff" opacity=".55"/>
-                </svg>
-              </button>
-
-              <!-- 3. 挑花 -->
-              <button type="button" class="dock-tab" data-tab="palette" data-idx="2" aria-label="挑花" aria-selected="false">
+              <!-- 2. 挑花 -->
+              <button type="button" class="dock-tab" data-tab="palette" data-idx="1" aria-label="挑花" aria-selected="false">
                 <span class="dock-rest">
                   <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 3.6c-4.7 0-8.4 3.7-8.4 8.4s3.7 8.4 8 8.4c1.3 0 2-.9 1.7-2.1-.3-1.4.6-2.6 2.1-2.6h1.9c1.9 0 3.3-1.4 3.3-3.4 0-4.9-3.9-8.7-8.6-8.7Z"/>
@@ -3182,28 +3096,8 @@
                 </svg>
               </button>
 
-              <!-- 4. 消息 -->
-              <button type="button" class="dock-tab" data-tab="chat" data-idx="3" aria-label="消息" aria-selected="false">
-                <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4 11.5C4 7.4 7.6 4.5 12 4.5s8 2.9 8 7-3.6 7-8 7c-1 0-2-.15-2.9-.4l-3.6 1.7.8-3.4C4.85 15.1 4 13.4 4 11.5Z"/>
-                  </svg>
-                  <span>消息</span>
-                </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="14" ry="1.9" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <use href="#bbP" fill="url(#bbBody)"/>
-                  <use href="#bbP" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".8"/>
-                  <ellipse cx="19" cy="14.5" rx="10" ry="4" fill="url(#bbShine)"/>
-                  <g fill="#fff"><circle cx="16" cy="23" r="2.5"/><circle cx="23" cy="23" r="2.5"/><circle cx="30" cy="23" r="2.5"/></g>
-                  <path d="M38.4 15.4s-4.2-2.5-5.1-5.2a2.8 2.8 0 0 1 5.1-2.6 2.8 2.8 0 0 1 5.1 2.6c-.9 2.7-5.1 5.2-5.1 5.2Z" fill="url(#bbHeart)" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/>
-                  <ellipse cx="35.8" cy="8.6" rx="1.1" ry=".7" fill="#fff" opacity=".85" transform="rotate(-35 35.8 8.6)"/>
-                </svg>
-                <span class="dock-msg-badge" aria-hidden="true">3</span>
-              </button>
-
-              <!-- 5. 我的 -->
-              <button type="button" class="dock-tab" data-tab="me" data-idx="4" aria-label="我的" aria-selected="false">
+              <!-- 3. 我的 -->
+              <button type="button" class="dock-tab" data-tab="me" data-idx="2" aria-label="我的" aria-selected="false">
                 <span class="dock-rest">
                   <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="8.4" r="3.8"/><path d="M4.8 19.8c.8-3.6 3.7-5.8 7.2-5.8s6.4 2.2 7.2 5.8"/>
@@ -3238,7 +3132,7 @@
             <span class="screen-num"><span class="idx">03</span> 逛花 · 关注</span>
             <span class="screen-tag" id="followStateTag">有动态态</span>
           </div>
-          <span class="screen-desc">常看花店头像栏 + 动态流（顶部工具栏可切「冷启动推荐态」）</span>
+          <span class="screen-desc">常看花艺博主与花友头像栏 + 动态流（顶部工具栏可切「冷启动推荐态」）</span>
         </div>
 
         <div class="phone">
@@ -3273,15 +3167,15 @@
           <div class="search-row">
             <div class="search-pill">
               <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <span class="search-placeholder">搜已关注花店或花友动态…</span>
+              <span class="search-placeholder">搜已关注花友与养植动态…</span>
             </div>
           </div>
 
-          <!-- STATE A: Followed Florists Strip + Feed -->
+          <!-- STATE A: Followed Creators Strip + Feed -->
           <div class="follow-filled">
             <div class="follow-strip">
               <div class="follow-strip-head">
-                <span class="follow-strip-title">常看花店与花友</span>
+                <span class="follow-strip-title">常看博主与花友</span>
                 <span class="iris-link tabular">全部 6 位 ›</span>
               </div>
               <div class="follow-avatars">
@@ -3323,7 +3217,7 @@
 
             <div class="chips-row" data-feed-chips="follow" style="padding-top:6px" role="group" aria-label="关注内容分类">
               <button type="button" class="cat-chip active" data-cat="all" aria-pressed="true">全部</button>
-              <button type="button" class="cat-chip" data-cat="shop" aria-pressed="false">花店实拍</button>
+              <button type="button" class="cat-chip" data-cat="shop" aria-pressed="false">花束灵感</button>
               <button type="button" class="cat-chip" data-cat="share" aria-pressed="false">晒花</button>
               <button type="button" class="cat-chip" data-cat="vase" aria-pressed="false">插瓶日常</button>
               <button type="button" class="cat-chip" data-cat="care" aria-pressed="false">养护</button>
@@ -3337,12 +3231,12 @@
                       <img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="卡布奇诺玫瑰上新">
                     </div>
                     <div class="feed-body">
-                      <h3 class="feed-title">刚修好一批卡布奇诺玫瑰，明午还有 2 个手捧档期</h3>
+                      <h3 class="feed-title">刚修好一批卡布奇诺玫瑰，低饱和复古配色太戳人</h3>
                       <div class="feed-meta">
                         <div class="author-wrap">
                           <img class="author-avatar" src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="">
                           <span class="author-name">雾岛植物</span>
-                          <span class="florist-badge">花店</span>
+                          <span class="florist-badge">花艺</span>
                         </div>
                         <span class="like-wrap">
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
@@ -3362,7 +3256,7 @@
                         <div class="author-wrap">
                           <img class="author-avatar" src="assets/guanghua/bouquet-white-green.jpg" alt="">
                           <span class="author-name">屿花舍</span>
-                          <span class="florist-badge">花店</span>
+                          <span class="florist-badge">花艺</span>
                         </div>
                         <span class="like-wrap">
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
@@ -3384,7 +3278,7 @@
                         <div class="author-wrap">
                           <img class="author-avatar" src="assets/guanghua/bouquet-peony-iris.jpg" alt="">
                           <span class="author-name">拾光花艺</span>
-                          <span class="florist-badge">花店</span>
+                          <span class="florist-badge">花艺</span>
                         </div>
                         <span class="like-wrap liked">
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
@@ -3424,12 +3318,12 @@
               <div class="empty-icon">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c2.2 0 3.4 2.1 2.4 4.3-.6 1.2-1.5 2-2.4 2.4-.9-.4-1.8-1.2-2.4-2.4C8.6 5.6 9.8 3.5 12 3.5Z"/><path d="M20.5 12c0 2.2-2.1 3.4-4.3 2.4-1.2-.6-2-1.5-2.4-2.4.4-.9 1.2-1.8 2.4-2.4 2.2-1 4.3.2 4.3 2.4Z"/><path d="M12 20.5c-2.2 0-3.4-2.1-2.4-4.3.6-1.2 1.5-2 2.4-2.4.9.4 1.8 1.2 2.4 2.4 1 2.2-.2 4.3-2.4 4.3Z"/><path d="M3.5 12c0-2.2 2.1-3.4 4.3-2.4 1.2.6 2 1.5 2.4 2.4-.4.9-1.2 1.8-2.4 2.4-2.2 1-4.3-.2-4.3-2.4Z"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>
               </div>
-              <h3 class="empty-title">还没有关注喜欢的花店</h3>
-              <p class="empty-sub">关注几家审美合拍的本地花店，随时看当日新到花材与真实返图</p>
+              <h3 class="empty-title">还没有关注喜欢的花友</h3>
+              <p class="empty-sub">关注几位审美合拍的花艺博主与养植达人，每天刷到真实花束灵感与养护心得</p>
             </div>
 
             <div class="rec-section-head">
-              <span class="rec-section-title">为你挑的本地精品花店</span>
+              <span class="rec-section-title">为你挑的宝藏花艺与养植博主</span>
               <span class="iris-link">换一批</span>
             </div>
 
@@ -3439,9 +3333,9 @@
                 <div class="rec-shop-info">
                   <div class="rec-shop-name-row">
                     <span class="rec-shop-name">屿花舍</span>
-                    <span class="florist-badge">花店</span>
+                    <span class="florist-badge">花艺</span>
                   </div>
-                  <div class="rec-shop-meta">上海 · 静安 · 法式自然风 · 68 套实拍</div>
+                  <div class="rec-shop-meta">上海 · 法式自然风花艺博主 · 68 篇灵感</div>
                 </div>
                 <button type="button" class="follow-pill-btn">+ 关注</button>
               </div>
@@ -3458,9 +3352,9 @@
                 <div class="rec-shop-info">
                   <div class="rec-shop-name-row">
                     <span class="rec-shop-name">雾岛植物</span>
-                    <span class="florist-badge">花店</span>
+                    <span class="florist-badge">花艺</span>
                   </div>
-                  <div class="rec-shop-meta">上海 · 徐汇 · 低饱和花艺 · 45 套实拍</div>
+                  <div class="rec-shop-meta">上海 · 低饱和配色与居家养植 · 45 篇笔记</div>
                 </div>
                 <button type="button" class="follow-pill-btn following">已关注</button>
               </div>
@@ -3506,41 +3400,8 @@
                 </svg>
               </button>
 
-              <!-- 2. 花店 -->
-              <button type="button" class="dock-tab" data-tab="shop" data-idx="1" aria-label="花店" aria-selected="false">
-                <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4.2 9.6 5.6 4.8h12.8l1.4 4.8"/><path d="M4.2 9.6a2.6 2.6 0 0 0 5.2 0 2.6 2.6 0 0 0 5.2 0 2.6 2.6 0 0 0 5.2 0"/><path d="M5.6 12.4v7.1h12.8v-7.1"/><path d="M10.2 19.5v-3.7h3.6v3.7"/>
-                  </svg>
-                  <span>花店</span>
-                </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="44.6" rx="16" ry="2" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <rect x="9" y="15" width="30" height="28.5" rx="3.5" fill="url(#shWall)"/>
-                  <rect x="9.4" y="15.4" width="29.2" height="27.7" rx="3.2" fill="none" stroke="#fff" stroke-width=".8"/>
-                  <rect x="9" y="41" width="30" height="2.5" rx="1.2" style="fill:var(--ill-3)" opacity=".75"/>
-                  <rect x="12" y="24.5" width="7" height="8" rx="2" fill="url(#shGlass)"/>
-                  <rect x="29" y="24.5" width="7" height="8" rx="2" fill="url(#shGlass)"/>
-                  <path d="M13.6 30.6 17 26.4M30.6 30.6 34 26.4" stroke="#fff" stroke-width="1" stroke-linecap="round"/>
-                  <rect x="11.5" y="33.6" width="8" height="2.2" rx="1.1" fill="url(#shDoor)"/>
-                  <g style="fill:var(--ill-2)"><circle cx="13.4" cy="33" r="1.4"/><circle cx="15.5" cy="32.4" r="1.5"/><circle cx="17.6" cy="33" r="1.4"/></g>
-                  <path d="M20 43.5V30a4 4 0 0 1 8 0v13.5Z" fill="url(#shDoor)"/>
-                  <path d="M21.8 31.2a2.4 2.4 0 0 1 1.8-2.1" stroke="#fff" stroke-opacity=".75" stroke-width="1" stroke-linecap="round" fill="none"/>
-                  <circle cx="26" cy="37" r=".9" fill="#fff"/>
-                  <rect x="7" y="7" width="34" height="4.4" rx="2.2" fill="url(#shDoor)"/>
-                  <rect x="9.5" y="7.9" width="18" height="1" rx=".5" fill="#fff" opacity=".6"/>
-                  <path d="M7 11h5.667v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw)"/>
-                  <path d="M12.667 11h5.666v6.2a2.833 2.833 0 0 1-5.666 0Z" fill="url(#shAw2)"/>
-                  <path d="M18.333 11H24v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw)"/>
-                  <path d="M24 11h5.667v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw2)"/>
-                  <path d="M29.667 11h5.666v6.2a2.833 2.833 0 0 1-5.666 0Z" fill="url(#shAw)"/>
-                  <path d="M35.333 11H41v6.2a2.833 2.833 0 0 1-5.667 0Z" fill="url(#shAw2)"/>
-                  <rect x="8" y="11.5" width="32" height="1.1" rx=".55" fill="#fff" opacity=".55"/>
-                </svg>
-              </button>
-
-              <!-- 3. 挑花 -->
-              <button type="button" class="dock-tab" data-tab="palette" data-idx="2" aria-label="挑花" aria-selected="false">
+              <!-- 2. 挑花 -->
+              <button type="button" class="dock-tab" data-tab="palette" data-idx="1" aria-label="挑花" aria-selected="false">
                 <span class="dock-rest">
                   <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 3.6c-4.7 0-8.4 3.7-8.4 8.4s3.7 8.4 8 8.4c1.3 0 2-.9 1.7-2.1-.3-1.4.6-2.6 2.1-2.6h1.9c1.9 0 3.3-1.4 3.3-3.4 0-4.9-3.9-8.7-8.6-8.7Z"/>
@@ -3561,28 +3422,8 @@
                 </svg>
               </button>
 
-              <!-- 4. 消息 -->
-              <button type="button" class="dock-tab" data-tab="chat" data-idx="3" aria-label="消息" aria-selected="false">
-                <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4 11.5C4 7.4 7.6 4.5 12 4.5s8 2.9 8 7-3.6 7-8 7c-1 0-2-.15-2.9-.4l-3.6 1.7.8-3.4C4.85 15.1 4 13.4 4 11.5Z"/>
-                  </svg>
-                  <span>消息</span>
-                </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="14" ry="1.9" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <use href="#bbP" fill="url(#bbBody)"/>
-                  <use href="#bbP" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".8"/>
-                  <ellipse cx="19" cy="14.5" rx="10" ry="4" fill="url(#bbShine)"/>
-                  <g fill="#fff"><circle cx="16" cy="23" r="2.5"/><circle cx="23" cy="23" r="2.5"/><circle cx="30" cy="23" r="2.5"/></g>
-                  <path d="M38.4 15.4s-4.2-2.5-5.1-5.2a2.8 2.8 0 0 1 5.1-2.6 2.8 2.8 0 0 1 5.1 2.6c-.9 2.7-5.1 5.2-5.1 5.2Z" fill="url(#bbHeart)" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/>
-                  <ellipse cx="35.8" cy="8.6" rx="1.1" ry=".7" fill="#fff" opacity=".85" transform="rotate(-35 35.8 8.6)"/>
-                </svg>
-                <span class="dock-msg-badge" aria-hidden="true">3</span>
-              </button>
-
-              <!-- 5. 我的 -->
-              <button type="button" class="dock-tab" data-tab="me" data-idx="4" aria-label="我的" aria-selected="false">
+              <!-- 3. 我的 -->
+              <button type="button" class="dock-tab" data-tab="me" data-idx="2" aria-label="我的" aria-selected="false">
                 <span class="dock-rest">
                   <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="8.4" r="3.8"/><path d="M4.8 19.8c.8-3.6 3.7-5.8 7.2-5.8s6.4 2.2 7.2 5.8"/>
@@ -3609,15 +3450,15 @@
       </section>
 
       <!-- ═══════════════════════════════════════════════════════
-           SCREEN 04: 详情 — 花店实拍
+           SCREEN 04: 详情 — 精选花束灵感（衔接挑花图鉴）
            ═══════════════════════════════════════════════════════ -->
-      <section class="screen-column" aria-label="花店实拍详情屏">
+      <section class="screen-column" aria-label="精选花束详情屏">
         <div class="screen-caption">
           <div class="screen-caption-top">
-            <span class="screen-num"><span class="idx">04</span> 详情 · 花店实拍</span>
-            <span class="screen-tag">商家作品衔接</span>
+            <span class="screen-num"><span class="idx">04</span> 详情 · 花束灵感</span>
+            <span class="screen-tag">关联挑花图鉴</span>
           </div>
-          <span class="screen-desc">高清实拍画廊 · 花店名片与透明参考价 · 进店看看 / 问这家同款</span>
+          <span class="screen-desc">高清实拍画廊 · 同款花材配方卡（含爆炸图与花语）· 看爆炸图 / 发花店做同款</span>
         </div>
 
         <div class="phone">
@@ -3641,9 +3482,9 @@
                 <div class="detail-author-text">
                   <div class="detail-author-row">
                     <span class="detail-author-name">屿花舍</span>
-                    <span class="florist-badge">花店</span>
+                    <span class="florist-badge">花艺</span>
                   </div>
-                  <span class="detail-author-sub tabular">上海 · 静安 850m</span>
+                  <span class="detail-author-sub">上海 · 自然风花艺笔记</span>
                 </div>
               </div>
               <button type="button" class="mini-follow-btn">+ 关注</button>
@@ -3685,21 +3526,21 @@
 
               <div class="detail-post-meta">今天 10:24 · 上海 静安 · 实拍无滤镜</div>
 
-              <!-- Florist Layered Card -->
+              <!-- Bouquet Formula Bridge Card -->
               <div class="bridge-card">
                 <div class="bridge-top">
-                  <img class="bridge-thumb" src="assets/guanghua/bouquet-white-green.jpg" alt="屿花舍">
+                  <img class="bridge-thumb" src="assets/guanghua/bouquet-lychee-rose.jpg" alt="荔枝玫瑰与雪柳标准化图鉴">
                   <div class="bridge-info">
                     <div class="bridge-title-row">
-                      <span class="bridge-name">屿花舍 · 静安店</span>
-                      <span class="lime-pill">今日可约</span>
+                      <span class="bridge-name">荔枝玫瑰雪柳 · 同款配方</span>
+                      <span class="lime-pill">含爆炸图</span>
                     </div>
-                    <div class="bridge-sub">距你 850m · 实拍作品 68 套 · 常做自然风</div>
+                    <div class="bridge-sub">主花 荔枝玫瑰 · 配花 雪柳/尤加利 · 含花语与缺货平替</div>
                   </div>
                 </div>
                 <div class="bridge-bottom">
-                  <span class="bridge-price-note">参考 <strong>¥268–328</strong>（以当日花材为准）</span>
-                  <span class="iris-link">进店看看 ›</span>
+                  <span class="bridge-price-note">中号手捧 <strong>约 30×38cm</strong> · 瓶插 5–7 天</span>
+                  <span class="iris-link">看花材拆解 ›</span>
                 </div>
               </div>
 
@@ -3710,7 +3551,7 @@
                   <span class="comment-avatar">满</span>
                   <div class="comment-main">
                     <div class="comment-author">周小满</div>
-                    <div class="comment-text">雪柳垂下来的线条太好看了，请问明天下午还能约同款吗？</div>
+                    <div class="comment-text">雪柳垂下来的线条太好看了，正愁不知道配花叫啥，直接存配方卡发花店！</div>
                     <div class="comment-time">32分钟前 · 上海</div>
                   </div>
                   <div class="comment-like">
@@ -3722,7 +3563,7 @@
             </div>
           </div>
 
-          <!-- Florist Detail Bottom Action Bar -->
+          <!-- Bouquet Detail Bottom Action Bar -->
           <div class="detail-bottom-bar">
             <div class="detail-metrics">
               <button type="button" class="metric-btn" aria-label="点赞">
@@ -3739,8 +3580,8 @@
               </button>
             </div>
             <div class="detail-ctas">
-              <button type="button" class="btn-outline-sm">进店看看</button>
-              <button type="button" class="btn-primary-sm">问这家同款</button>
+              <button type="button" class="btn-outline-sm">看爆炸图</button>
+              <button type="button" class="btn-primary-sm">发花店做同款</button>
             </div>
           </div>
           <div class="home-indicator" aria-hidden="true"></div>
@@ -3748,15 +3589,15 @@
       </section>
 
       <!-- ═══════════════════════════════════════════════════════
-           SCREEN 05: 详情 — 顾客晒花
+           SCREEN 05: 详情 — 花友晒花
            ═══════════════════════════════════════════════════════ -->
-      <section class="screen-column" aria-label="顾客晒花详情屏">
+      <section class="screen-column" aria-label="花友晒花详情屏">
         <div class="screen-caption">
           <div class="screen-caption-top">
-            <span class="screen-num"><span class="idx">05</span> 详情 · 顾客晒花</span>
-            <span class="screen-tag">社区转化衔接</span>
+            <span class="screen-num"><span class="idx">05</span> 详情 · 花友晒花</span>
+            <span class="screen-tag">微信配方卡衔接</span>
           </div>
-          <span class="screen-desc">真实晒花笔记 · 关联花店来源卡 + 柔和「带图问附近花店」入口</span>
+          <span class="screen-desc">真实晒花笔记 · 关联同款花材图鉴 + 一键「微信发花店做同款」</span>
         </div>
 
         <div class="phone">
@@ -3811,7 +3652,7 @@
 
             <div class="detail-body">
               <h2 class="detail-title">拆开朋友寄来的春日郁金香，客厅瞬间亮起来</h2>
-              <p class="detail-copy">周末一早收到这束奶黄配淡粉的法式郁金香，包装纸是淡淡的米白揉纸，没有多余塑料感！随手放在餐桌边晒着太阳喝冰美式，心情好到飞起，准备过两天自己也去约一束。</p>
+              <p class="detail-copy">周末一早收到这束奶黄配淡粉的法式郁金香，包装纸是淡淡的米白揉纸，没有多余塑料感！随手放在餐桌边晒着太阳喝冰美式，心情好到飞起，顺手收藏了同款配方。</p>
 
               <div class="spec-tags">
                 <span class="spec-tag">#收到花啦</span>
@@ -3821,22 +3662,22 @@
 
               <div class="detail-post-meta">昨天 16:40 · 上海 长宁</div>
 
-              <!-- Customer Conversion Bridge: Tagged Source Shop + Nearby Ask Prompt -->
+              <!-- Formula Reference Bridge: Linked Encyclopedia Entry + WeChat Recipe Card -->
               <div class="bridge-card">
                 <div class="bridge-top">
-                  <img class="bridge-thumb" src="assets/guanghua/bouquet-lychee-rose.jpg" alt="屿花舍">
+                  <img class="bridge-thumb" src="assets/guanghua/customer-received-tulip.jpg" alt="法式奶黄郁金香同款配方">
                   <div class="bridge-info">
                     <div class="bridge-title-row">
-                      <span class="bridge-name">屿花舍 · 静安店</span>
-                      <span class="florist-badge">花店</span>
+                      <span class="bridge-name">法式奶黄郁金香 · 同款配方</span>
+                      <span class="florist-badge">图鉴</span>
                     </div>
-                    <div class="bridge-sub">花友标注来源花店 · 上海 静安 850m</div>
+                    <div class="bridge-sub">法国郁金香 · 奶油洋桔梗 · 花语：温柔的祝福</div>
                   </div>
-                  <span class="iris-link" style="flex-shrink:0">进店 ›</span>
+                  <span class="iris-link" style="flex-shrink:0">拆解 ›</span>
                 </div>
                 <div class="bridge-blush-bottom">
-                  <span class="bridge-blush-copy">未标注店家或收花地不在附近？可发图问当地花店能否按预算做相近感觉</span>
-                  <button type="button" class="bridge-pink-mini">问附近店</button>
+                  <span class="bridge-blush-copy">想让身边的花店照着包一束？一键生成花材清单与尺寸卡，直接发微信</span>
+                  <button type="button" class="bridge-pink-mini">生成配方卡</button>
                 </div>
               </div>
 
@@ -3877,8 +3718,8 @@
             </div>
             <div class="detail-ctas">
               <button type="button" class="btn-pink-sm">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.3-2h5l1.3 2h1.7A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-9Z"/><circle cx="12" cy="12.5" r="3"/></svg>
-                带图问附近花店
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
+                微信发花店做同款
               </button>
             </div>
           </div>
@@ -3895,7 +3736,7 @@
             <span class="screen-num"><span class="idx">06</span> 发布 · 晒花笔记</span>
             <span class="screen-tag">点击「+」直达</span>
           </div>
-          <span class="screen-desc">图/视频上传 · 标题正文与频道 · 关联来源花店与所在位置</span>
+          <span class="screen-desc">图/视频上传 · 标题正文与频道 · 关联同款花束配方与所在位置</span>
         </div>
 
         <div class="phone">
@@ -3981,11 +3822,11 @@
               <div class="compose-settings-card">
                 <button type="button" class="setting-row" id="composeShopRow">
                   <div class="setting-left">
-                    <svg class="setting-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9.8 L6.2 4.8 H17.8 L19.5 9.8"/><path d="M4.5 9.8 A2.5 2.4 0 0 0 9.5 9.8 A2.5 2.4 0 0 0 14.5 9.8 A2.5 2.4 0 0 0 19.5 9.8"/><path d="M6.2 12 V19.2 H17.8 V12"/></svg>
-                    <span class="setting-label">关联来源花店</span>
+                    <svg class="setting-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="14.5" r="1" fill="currentColor" stroke="none"/></svg>
+                    <span class="setting-label">关联同款花束配方</span>
                   </div>
                   <span class="setting-val linked" id="composeShopVal">
-                    <span>屿花舍 · 静安店</span>
+                    <span>法式奶黄郁金香 · 图鉴</span>
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
                   </span>
                 </button>
@@ -4069,18 +3910,18 @@
         <!-- Box 3: 1:1 Interactive Real-Size Dock -->
         <div class="specimen-box full-span">
           <div class="specimen-box-label">
-            <span>③ 1:1 真实悬浮底栏试滑动手感（358 × 62px）</span>
-            <span>从「逛花」点到「挑花」或「我的」，感受柔彩胶囊平滑滑行 + 仿真图案盛放</span>
+            <span>③ 1:1 真实三项悬浮底栏试滑动手感（286 × 62px · 逛花｜挑花｜我的）</span>
+            <span>点按或左右拖动，感受柔彩胶囊弹性滑行 + 四季仿真图案盛放</span>
           </div>
-          <div class="specimen-dock-stage" id="specimenDockStage" style="padding:4px 0;min-width:358px"></div>
+          <div class="specimen-dock-stage" id="specimenDockStage" style="padding:4px 0;min-width:286px"></div>
         </div>
       </div>
     </div>
   </section>
 
   <footer class="board-footer">
-    <span>设计系统红线校验：纯白画布 #FFFFFF · 中性图底 #F6F6F8 · 浅色主按钮 #0B051D/白字 · 柔粉 #FFB3C7/#0B051D 墨字 · 悬浮毛玻璃五项底栏 62px</span>
-    <span>提示：手机内底栏与下方标本卡均支持真实点击，切换顶部四季按钮可联动预览四套花季图标配色</span>
+    <span>设计系统红线校验：纯白画布 #FFFFFF · 中性图底 #F6F6F8 · 浅色主按钮 #0B051D/白字 · 柔粉 #FFB3C7/#0B051D 墨字 · 悬浮毛玻璃三项底栏 286 × 62px</span>
+    <span>提示：手机内底栏与下方标本卡均支持点按和拖拽，切换顶部四季按钮可联动预览四套花季光晕与图标配色</span>
   </footer>
 
   <script>
@@ -4371,7 +4212,7 @@
       composeShopRow.addEventListener('click', () => {
         shopLinked = !shopLinked;
         composeShopVal.classList.toggle('linked', shopLinked);
-        composeShopVal.querySelector('span').textContent = shopLinked ? '屿花舍 · 静安店' : '选填 · 帮花友找到这家店';
+        composeShopVal.querySelector('span').textContent = shopLinked ? '法式奶黄郁金香 · 图鉴' : '选填 · 方便花友看花材与花语';
       });
     }
 
