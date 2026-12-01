@@ -1300,7 +1300,7 @@
       pointer-events: none;
     }
 
-    /* Selected Showstopper 3D Crystal-Botanical Icon (Label Hidden — Alipay Home Active Style) */
+    /* Selected Showstopper 3D Crystal-Botanical Icon Container (Label Hidden — Alipay Home Active Style) */
     .dock-hero-ico {
       position: absolute;
       left: 50%;
@@ -1309,21 +1309,23 @@
       height: 44px;
       margin: -22px 0 0 -22px;
       display: block;
-      object-fit: contain;
       opacity: 0;
-      transform: scale(0.42) rotate(-10deg);
+      transform: scale(0.55);
       pointer-events: none;
       filter: drop-shadow(0 4px 7px rgba(11, 5, 29, 0.14));
       transition:
-        opacity 190ms var(--ease-standard),
-        transform 500ms cubic-bezier(0.24, 1.38, 0.42, 1),
+        opacity 180ms var(--ease-standard),
+        transform 380ms cubic-bezier(0.24, 1.32, 0.42, 1),
         filter 280ms var(--ease-standard);
+    }
+
+    img.dock-hero-ico {
+      object-fit: contain;
     }
 
     .dock-tab.active .dock-hero-ico {
       opacity: 1;
-      transform: scale(1) rotate(0deg);
-      transition-delay: 30ms;
+      transform: scale(1);
     }
 
     .dock-tab:active .dock-hero-ico {
@@ -1342,6 +1344,392 @@
     }
     [data-season="winter"] .dock-hero-ico {
       filter: drop-shadow(0 4px 7px rgba(74, 76, 138, 0.18));
+    }
+
+    /* ─────────────────────────────────────────────────────────────
+     * Path 2: Zero-Asset-Bloat Multi-Layer Botanical Bloom Rig (60fps GPU)
+     * Uses exact 5-petal radial + inner-cup + stamen geometry of *-bloom.png
+     * ───────────────────────────────────────────────────────────── */
+    .hero-rig {
+      --bloom-t: 1;
+      --hero-url: url("assets/dock/spring-bloom.png");
+      overflow: visible;
+    }
+
+    .hero-rig .hr-final,
+    .hero-rig .hr-layers,
+    .hero-rig .hr-layer,
+    .hero-rig .hr-sheen {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .hero-rig .hr-final {
+      object-fit: contain;
+      display: block;
+      opacity: 1;
+      z-index: 4;
+    }
+
+    .hero-rig .hr-layers {
+      opacity: 0;
+      z-index: 2;
+    }
+
+    .hero-rig .hr-layer {
+      background-image: var(--hero-url);
+      background-size: 100% 100%;
+      background-repeat: no-repeat;
+      background-position: center;
+      transform-origin: 51.2% 49%;
+      will-change: transform, opacity;
+    }
+
+    /* 5 Individual Outer Petals (72deg feathered sectors centered at 51.2% 49%) */
+    .rig-bloom .bl-p0 {
+      --px: 0%; --py: 13%; --delay: 0ms;
+      -webkit-mask-image: conic-gradient(from 320deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg);
+      mask-image: conic-gradient(from 320deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg);
+    }
+    .rig-bloom .bl-p1 {
+      --px: -12.4%; --py: 4%; --delay: 24ms;
+      -webkit-mask-image: conic-gradient(from 32deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg);
+      mask-image: conic-gradient(from 32deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg);
+    }
+    .rig-bloom .bl-p2 {
+      --px: -7.6%; --py: -10.5%; --delay: 48ms;
+      -webkit-mask-image: conic-gradient(from 104deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg);
+      mask-image: conic-gradient(from 104deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg);
+    }
+    .rig-bloom .bl-p3 {
+      --px: 7.6%; --py: -10.5%; --delay: 72ms;
+      -webkit-mask-image: conic-gradient(from 176deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg);
+      mask-image: conic-gradient(from 176deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg);
+    }
+    .rig-bloom .bl-p4 {
+      --px: 12.4%; --py: 4%; --delay: 96ms;
+      -webkit-mask-image: conic-gradient(from 248deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg);
+      mask-image: conic-gradient(from 248deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg);
+    }
+
+    /* Inner Ruffled Petal Cup (counter-twists open after outer petals) */
+    .rig-bloom .bl-inner {
+      z-index: 2;
+      -webkit-mask-image: radial-gradient(circle at 51.2% 49%, #000 0%, #000 29%, transparent 50%);
+      mask-image: radial-gradient(circle at 51.2% 49%, #000 0%, #000 29%, transparent 50%);
+    }
+
+    /* Golden/Crimson Stamen Heart (pops last as inner cup reveals core) */
+    .rig-bloom .bl-core {
+      z-index: 3;
+      -webkit-mask-image: radial-gradient(circle at 51.2% 49%, #000 0%, #000 14.5%, transparent 25%);
+      mask-image: radial-gradient(circle at 51.2% 49%, #000 0%, #000 14.5%, transparent 25%);
+    }
+
+    /* Dewdrop & Crystal Specular Light Sweep (masked cleanly to icon alpha) */
+    .hero-rig .hr-sheen {
+      z-index: 5;
+      overflow: hidden;
+      opacity: 0;
+      -webkit-mask-image: var(--hero-url);
+      -webkit-mask-size: 100% 100%;
+      -webkit-mask-repeat: no-repeat;
+      mask-image: var(--hero-url);
+      mask-size: 100% 100%;
+      mask-repeat: no-repeat;
+    }
+
+    .hero-rig .hr-sheen::before {
+      content: "";
+      position: absolute;
+      inset: -35%;
+      background: linear-gradient(
+        118deg,
+        transparent 34%,
+        rgba(255, 255, 255, 0.72) 49%,
+        rgba(255, 255, 255, 0.22) 56%,
+        transparent 66%
+      );
+      transform: translateX(-120%);
+    }
+
+    /* Triggered Bloom Sequence: 逛花 — Unified 640ms total */
+    .rig-bloom.playing .hr-layers {
+      animation: bloomLayersHold calc(640ms * var(--bloom-t)) linear both;
+    }
+    .rig-bloom.playing .hr-final {
+      animation: bloomFinalCrossfade calc(640ms * var(--bloom-t)) ease-out both;
+    }
+    .rig-bloom.playing .bl-petal {
+      animation: petalUnfurl calc(480ms * var(--bloom-t)) cubic-bezier(0.22, 1.24, 0.36, 1) calc(var(--delay) * var(--bloom-t)) both;
+    }
+    .rig-bloom.playing .bl-inner {
+      animation: innerCupUnfurl calc(460ms * var(--bloom-t)) cubic-bezier(0.22, 1.26, 0.36, 1) calc(80ms * var(--bloom-t)) both;
+    }
+    .rig-bloom.playing .bl-core {
+      animation: stamenHeartPop calc(380ms * var(--bloom-t)) cubic-bezier(0.26, 1.48, 0.4, 1) calc(170ms * var(--bloom-t)) both;
+    }
+    .rig-bloom.playing .hr-sheen {
+      animation: sheenOpacity calc(400ms * var(--bloom-t)) ease-out calc(240ms * var(--bloom-t)) both;
+    }
+    .rig-bloom.playing .hr-sheen::before {
+      animation: sheenSlide calc(400ms * var(--bloom-t)) ease-in-out calc(240ms * var(--bloom-t)) both;
+    }
+
+    @keyframes bloomLayersHold {
+      0%, 74% { opacity: 1; }
+      100%    { opacity: 0; }
+    }
+    @keyframes bloomFinalCrossfade {
+      0%, 66% { opacity: 0; }
+      90%, 100% { opacity: 1; }
+    }
+    @keyframes petalUnfurl {
+      0% {
+        opacity: 0;
+        transform: translate(var(--px), var(--py)) rotate(-42deg) scale(0.24);
+      }
+      18% {
+        opacity: 0.96;
+        transform: translate(calc(var(--px) * 0.78), calc(var(--py) * 0.78)) rotate(-30deg) scale(0.42);
+      }
+      66% {
+        opacity: 1;
+        transform: translate(0%, 0%) rotate(5deg) scale(1.07);
+      }
+      100% {
+        opacity: 1;
+        transform: translate(0%, 0%) rotate(0deg) scale(1);
+      }
+    }
+    @keyframes innerCupUnfurl {
+      0% {
+        opacity: 0;
+        transform: rotate(38deg) scale(0.22);
+      }
+      22% {
+        opacity: 0.98;
+        transform: rotate(24deg) scale(0.42);
+      }
+      70% {
+        opacity: 1;
+        transform: rotate(-5deg) scale(1.09);
+      }
+      100% {
+        opacity: 1;
+        transform: rotate(0deg) scale(1);
+      }
+    }
+    @keyframes stamenHeartPop {
+      0% {
+        opacity: 0;
+        transform: scale(0.1) rotate(-28deg);
+      }
+      58% {
+        opacity: 1;
+        transform: scale(1.18) rotate(5deg);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) rotate(0deg);
+      }
+    }
+    @keyframes sheenOpacity {
+      0%   { opacity: 0; }
+      25%  { opacity: 1; }
+      80%  { opacity: 0.85; }
+      100% { opacity: 0; }
+    }
+    @keyframes sheenSlide {
+      0%   { transform: translateX(-125%); }
+      100% { transform: translateX(135%); }
+    }
+
+    /* Triggered Sequential Lighting: 挑花 (琉璃盘轻入 → 四颗颜料晶珠从左到右 1→2→3→4 依次点亮弹出 + 珠光扫过) */
+    .rig-palette .pal-plate {
+      z-index: 1;
+      transform-origin: 48% 54%;
+    }
+
+    /* Unlit frosted pearl well caps resting inside the moving palette plate */
+    .rig-palette .pal-dim {
+      position: absolute;
+      width: 21.4%;
+      height: 21.4%;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(
+        circle at 38% 30%,
+        rgba(255, 255, 255, 0.96) 0%,
+        rgba(238, 236, 246, 0.9) 62%,
+        rgba(208, 204, 222, 0.82) 100%
+      );
+      box-shadow: inset 0 1px 2px rgba(11, 5, 29, 0.14);
+      pointer-events: none;
+    }
+    .rig-palette .pal-dim-0 { left: 22.6%; top: 58.6%; --dd: 70ms; }
+    .rig-palette .pal-dim-1 { left: 30.8%; top: 37.1%; --dd: 142ms; }
+    .rig-palette .pal-dim-2 { left: 51.6%; top: 26.2%; --dd: 214ms; }
+    .rig-palette .pal-dim-3 { left: 72.3%; top: 34.4%; --dd: 286ms; }
+
+    /* 4 Individually Masked Real Jewel Paint Droplets (exact centers verified across all 4 seasons) */
+    .rig-palette .pal-dot {
+      z-index: 3;
+    }
+    .rig-palette .pal-dot-0 {
+      --dd: 70ms;
+      transform-origin: 22.6% 58.6%;
+      -webkit-mask-image: radial-gradient(circle at 22.6% 58.6%, #000 0%, #000 9.8%, transparent 11.4%);
+      mask-image: radial-gradient(circle at 22.6% 58.6%, #000 0%, #000 9.8%, transparent 11.4%);
+    }
+    .rig-palette .pal-dot-1 {
+      --dd: 142ms;
+      transform-origin: 30.8% 37.1%;
+      -webkit-mask-image: radial-gradient(circle at 30.8% 37.1%, #000 0%, #000 9.8%, transparent 11.4%);
+      mask-image: radial-gradient(circle at 30.8% 37.1%, #000 0%, #000 9.8%, transparent 11.4%);
+    }
+    .rig-palette .pal-dot-2 {
+      --dd: 214ms;
+      transform-origin: 51.6% 26.2%;
+      -webkit-mask-image: radial-gradient(circle at 51.6% 26.2%, #000 0%, #000 9.8%, transparent 11.4%);
+      mask-image: radial-gradient(circle at 51.6% 26.2%, #000 0%, #000 9.8%, transparent 11.4%);
+    }
+    .rig-palette .pal-dot-3 {
+      --dd: 286ms;
+      transform-origin: 72.3% 34.4%;
+      -webkit-mask-image: radial-gradient(circle at 72.3% 34.4%, #000 0%, #000 9.8%, transparent 11.4%);
+      mask-image: radial-gradient(circle at 72.3% 34.4%, #000 0%, #000 9.8%, transparent 11.4%);
+    }
+
+    /* Crisp Specular Sparkle Halo on Each Droplet Ignition */
+    .rig-palette .pal-spark {
+      position: absolute;
+      z-index: 4;
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.96) 0%,
+        rgba(255, 255, 255, 0.58) 38%,
+        rgba(255, 255, 255, 0) 72%
+      );
+      opacity: 0;
+      pointer-events: none;
+    }
+    .rig-palette .pal-spark-0 { left: 22.6%; top: 58.6%; --dd: 70ms; }
+    .rig-palette .pal-spark-1 { left: 30.8%; top: 37.1%; --dd: 142ms; }
+    .rig-palette .pal-spark-2 { left: 51.6%; top: 26.2%; --dd: 214ms; }
+    .rig-palette .pal-spark-3 { left: 72.3%; top: 34.4%; --dd: 286ms; }
+
+    /* Unified 640ms total — matches 逛花 & 我的 to the exact millisecond */
+    .rig-palette.playing .hr-layers {
+      animation: palLayersHold calc(640ms * var(--bloom-t)) linear both;
+    }
+    .rig-palette.playing .hr-final {
+      animation: palFinalCrossfade calc(640ms * var(--bloom-t)) ease-out both;
+    }
+    .rig-palette.playing .pal-plate {
+      animation: palettePlateIn calc(220ms * var(--bloom-t)) cubic-bezier(0.24, 1.24, 0.38, 1) both;
+    }
+    .rig-palette.playing .pal-dim {
+      animation: paletteWellUncover calc(140ms * var(--bloom-t)) ease-out calc(var(--dd) * var(--bloom-t)) both;
+    }
+    .rig-palette.playing .pal-dot {
+      animation: paletteDotIgnite calc(260ms * var(--bloom-t)) cubic-bezier(0.24, 1.48, 0.38, 1) calc(var(--dd) * var(--bloom-t)) both;
+    }
+    .rig-palette.playing .pal-spark {
+      animation: paletteDotSpark calc(230ms * var(--bloom-t)) ease-out calc(var(--dd) * var(--bloom-t)) both;
+    }
+    .rig-palette.playing .hr-sheen {
+      animation: sheenOpacity calc(380ms * var(--bloom-t)) ease-out calc(260ms * var(--bloom-t)) both;
+    }
+    .rig-palette.playing .hr-sheen::before {
+      animation: sheenSlide calc(380ms * var(--bloom-t)) ease-in-out calc(260ms * var(--bloom-t)) both;
+    }
+
+    @keyframes palLayersHold {
+      0%, 82% { opacity: 1; }
+      100%    { opacity: 0; }
+    }
+    @keyframes palFinalCrossfade {
+      0%, 76%   { opacity: 0; }
+      94%, 100% { opacity: 1; }
+    }
+    @keyframes palettePlateIn {
+      0%   { opacity: 0; transform: scale(0.64) rotate(-10deg) translateY(8%); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg) translateY(0); }
+    }
+    @keyframes paletteWellUncover {
+      0%   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(0.68); }
+    }
+    @keyframes paletteDotIgnite {
+      0% {
+        opacity: 0;
+        transform: scale(0.36);
+        filter: brightness(1.55) saturate(1.4);
+      }
+      42% {
+        opacity: 1;
+        transform: scale(1.24);
+        filter: brightness(1.38) saturate(1.32);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1);
+        filter: brightness(1) saturate(1);
+      }
+    }
+    @keyframes paletteDotSpark {
+      0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.25); }
+      35%  { opacity: 0.92; transform: translate(-50%, -50%) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.65); }
+    }
+
+    /* Triggered Micro-Bloom: 我的 (琉璃人像柔和升起 + 肩头小花独立旋转绽放) */
+    .rig-me .me-bust {
+      transform-origin: 50% 62%;
+      -webkit-mask-image: radial-gradient(circle at 74.5% 68.1%, transparent 0%, transparent 15%, #000 23%);
+      mask-image: radial-gradient(circle at 74.5% 68.1%, transparent 0%, transparent 15%, #000 23%);
+    }
+    .rig-me .me-brooch {
+      z-index: 3;
+      transform-origin: 74.5% 68.1%;
+      -webkit-mask-image: radial-gradient(circle at 74.5% 68.1%, #000 0%, #000 17%, transparent 26%);
+      mask-image: radial-gradient(circle at 74.5% 68.1%, #000 0%, #000 17%, transparent 26%);
+    }
+    .rig-me.playing .hr-layers {
+      animation: bloomLayersHold calc(640ms * var(--bloom-t)) linear both;
+    }
+    .rig-me.playing .hr-final {
+      animation: bloomFinalCrossfade calc(640ms * var(--bloom-t)) ease-out both;
+    }
+    .rig-me.playing .me-bust {
+      animation: meBustRise calc(440ms * var(--bloom-t)) cubic-bezier(0.24, 1.24, 0.38, 1) both;
+    }
+    .rig-me.playing .me-brooch {
+      animation: meBroochBloom calc(445ms * var(--bloom-t)) cubic-bezier(0.24, 1.44, 0.38, 1) calc(115ms * var(--bloom-t)) both;
+    }
+    .rig-me.playing .hr-sheen {
+      animation: sheenOpacity calc(400ms * var(--bloom-t)) ease-out calc(240ms * var(--bloom-t)) both;
+    }
+    .rig-me.playing .hr-sheen::before {
+      animation: sheenSlide calc(400ms * var(--bloom-t)) ease-in-out calc(240ms * var(--bloom-t)) both;
+    }
+
+    @keyframes meBustRise {
+      0%   { opacity: 0; transform: scale(0.48) translateY(16%); }
+      65%  { opacity: 1; transform: scale(1.04) translateY(-2%); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes meBroochBloom {
+      0%   { opacity: 0; transform: scale(0.14) rotate(-56deg); }
+      64%  { opacity: 1; transform: scale(1.2) rotate(8deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
     }
 
     /* Unread Message Badge */
@@ -1547,7 +1935,9 @@
     }
 
     .icon-tile .dock-hero-ico {
-      position: static;
+      position: relative;
+      left: auto;
+      top: auto;
       margin: 0;
       width: 48px;
       height: 48px;
@@ -1555,19 +1945,105 @@
       transform: none;
     }
 
-    .icon-tile.hero-tile.replay .dock-hero-ico {
-      animation: specimenBounce 500ms cubic-bezier(0.24, 1.38, 0.42, 1) both;
-    }
-
-    @keyframes specimenBounce {
-      0%   { opacity: 0.25; transform: scale(0.42) rotate(-10deg); }
-      100% { opacity: 1; transform: none; }
-    }
-
     .icon-tile .tile-label {
       font-size: 11.5px;
       font-weight: 600;
       color: #141024;
+    }
+
+    /* ④ Interactive Bloom Lab (2× Zoom + Slow-Mo Inspector for Path 2 Multi-Layer Bloom) */
+    .bloom-lab-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .bloom-lab-lens {
+      position: relative;
+      width: 112px;
+      height: 112px;
+      border-radius: 999px;
+      background:
+        radial-gradient(115% 85% at 50% 0%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 58%),
+        linear-gradient(
+          180deg,
+          color-mix(in srgb, rgba(15, 20, 38, 0.05) 78%, var(--flora-wash-mid) 22%) 0%,
+          color-mix(in srgb, rgba(15, 20, 38, 0.085) 80%, var(--flora-wash-start) 20%) 100%
+        );
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow:
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.96),
+        inset 0 -1.5px 3px rgba(11, 5, 29, 0.065),
+        0 8px 22px rgba(11, 5, 29, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .bloom-lab-lens .dock-hero-ico {
+      position: relative;
+      left: auto;
+      top: auto;
+      margin: 0;
+      width: 92px;
+      height: 92px;
+      opacity: 1;
+      transform: none;
+    }
+
+    .bloom-lab-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+      min-width: 240px;
+    }
+
+    .bloom-lab-btns {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .lab-btn-primary {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: var(--flora-cta-bg);
+      color: var(--flora-cta-fg);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .lab-btn-pill {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--fg-2);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .lab-btn-pill[aria-pressed="true"] {
+      background: var(--flora-surface-blush);
+      border-color: var(--fg);
+      color: var(--fg);
+    }
+
+    .bloom-lab-note {
+      margin: 0;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--fg-2);
     }
 
     /* Specimen 1:1 Alipay Liquid Glass Refraction Stage (real bouquet photos behind glass) */
@@ -3761,7 +4237,7 @@
         <div class="specimen-box full-span">
           <div class="specimen-box-label">
             <span>③ 1:1 复刻支付宝 Liquid Glass 悬浮三项底栏（296 × 64px · 逛花｜挑花｜我的）</span>
-            <span>在真实花束图底上方透光折射 · 点按或按住左右拖拽体验液态透镜放大与弹性回弹</span>
+            <span>在真实花束图底上方透光折射 · 点按或左右拖拽，体验「逛花」含苞绽放 / 「挑花」四色依次点亮 / 「我的」肩花旋转</span>
           </div>
           <div class="specimen-dock-stage" id="specimenDockStage">
             <div class="specimen-dock-backdrop" aria-hidden="true">
@@ -3769,6 +4245,32 @@
               <img src="assets/guanghua/customer-received-tulip.jpg" alt="">
               <img src="assets/guanghua/vase-hydrangea-branch.jpg" alt="">
               <img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="">
+            </div>
+          </div>
+        </div>
+
+        <!-- Box 4: Path 2 Multi-Layer Micro-Animation Slow-Mo Lab (All 3 Icons) -->
+        <div class="specimen-box full-span">
+          <div class="specimen-box-label">
+            <span>④ 三项专属微动效 2× 放大慢放检验台（0KB 额外素材 · 纯 GPU 合成层）</span>
+            <span>切换检验「逛花含苞绽放」「挑花四色逐亮」「我的肩花盛开」，支持 0.35× 慢放与四季原图联动</span>
+          </div>
+          <div class="bloom-lab-row">
+            <button type="button" class="bloom-lab-lens" id="bloomLabLens" aria-label="点击重播当前图标微动效">
+              <img class="dock-hero-ico" data-hero-tab="palette" src="assets/dock/spring-palette.png" alt="" draggable="false">
+            </button>
+            <div class="bloom-lab-controls">
+              <div class="bloom-lab-btns">
+                <button type="button" class="lab-btn-pill" data-lab-tab="bloom" aria-pressed="false">逛花 · 含苞绽放</button>
+                <button type="button" class="lab-btn-pill" data-lab-tab="palette" aria-pressed="true">挑花 · 四色点亮</button>
+                <button type="button" class="lab-btn-pill" data-lab-tab="me" aria-pressed="false">我的 · 肩花盛开</button>
+              </div>
+              <div class="bloom-lab-btns">
+                <button type="button" class="lab-btn-primary" id="bloomReplayBtn">重播当前动效</button>
+                <button type="button" class="lab-btn-pill" id="bloomSpeed1x" aria-pressed="true">正常 1×</button>
+                <button type="button" class="lab-btn-pill" id="bloomSpeedSlow" aria-pressed="false">慢动作 0.35×</button>
+              </div>
+              <p class="bloom-lab-note" id="bloomLabNote">「挑花」四色依次点亮（统一 640ms）：先呈柔和磨砂未点亮琉璃凹槽，随后 4 颗当季颜料晶珠按 72ms 轻快节拍从左到右逐颗 Q 弹点亮并迸出星芒高光，最后柔光扫过整盘定格原图。</p>
             </div>
           </div>
         </div>
@@ -3818,22 +4320,100 @@
       document.querySelectorAll('.seasonal-chip, .seasonal-chip-text').forEach(el => {
         el.textContent = SEASON_CHIP_LABEL[s] || '春日上新';
       });
-      document.querySelectorAll('.dock-hero-ico[data-hero-tab]').forEach(img => {
-        const tab = img.dataset.heroTab;
-        if (tab) img.src = `assets/dock/${s}-${tab}.png`;
+      document.querySelectorAll('.dock-hero-ico[data-hero-tab]').forEach(el => {
+        const tab = el.dataset.heroTab;
+        if (!tab) return;
+        const url = `assets/dock/${s}-${tab}.png`;
+        if (el.tagName === 'IMG') {
+          el.src = url;
+        } else {
+          el.style.setProperty('--hero-url', `url("${url}")`);
+          const finalImg = el.querySelector('.hr-final');
+          if (finalImg) finalImg.src = url;
+        }
       });
     }
 
+    /* ── Path 2: Upgrade Each Hero Icon into a 60fps Layered Botanical Micro-Animation Rig ── */
+    function upgradeHeroRig(imgEl) {
+      if (!imgEl || imgEl.tagName !== 'IMG') return imgEl;
+      const tab = imgEl.dataset.heroTab;
+      if (!tab) return imgEl;
+      const src = imgEl.getAttribute('src') || `assets/dock/spring-${tab}.png`;
+
+      const rig = document.createElement('span');
+      rig.className = `dock-hero-ico hero-rig rig-${tab}`;
+      rig.dataset.heroTab = tab;
+      rig.style.setProperty('--hero-url', `url("${src}")`);
+      rig.setAttribute('aria-hidden', 'true');
+
+      let layersHTML = '';
+      if (tab === 'bloom') {
+        layersHTML = `
+          <span class="hr-layers">
+            <span class="hr-layer bl-petal bl-p0"></span>
+            <span class="hr-layer bl-petal bl-p1"></span>
+            <span class="hr-layer bl-petal bl-p2"></span>
+            <span class="hr-layer bl-petal bl-p3"></span>
+            <span class="hr-layer bl-petal bl-p4"></span>
+            <span class="hr-layer bl-inner"></span>
+            <span class="hr-layer bl-core"></span>
+          </span>`;
+      } else if (tab === 'palette') {
+        layersHTML = `
+          <span class="hr-layers">
+            <span class="hr-layer pal-plate">
+              <span class="pal-dim pal-dim-0"></span>
+              <span class="pal-dim pal-dim-1"></span>
+              <span class="pal-dim pal-dim-2"></span>
+              <span class="pal-dim pal-dim-3"></span>
+            </span>
+            <span class="hr-layer pal-dot pal-dot-0"></span>
+            <span class="hr-layer pal-dot pal-dot-1"></span>
+            <span class="hr-layer pal-dot pal-dot-2"></span>
+            <span class="hr-layer pal-dot pal-dot-3"></span>
+            <span class="pal-spark pal-spark-0"></span>
+            <span class="pal-spark pal-spark-1"></span>
+            <span class="pal-spark pal-spark-2"></span>
+            <span class="pal-spark pal-spark-3"></span>
+          </span>`;
+      } else if (tab === 'me') {
+        layersHTML = `
+          <span class="hr-layers">
+            <span class="hr-layer me-bust"></span>
+            <span class="hr-layer me-brooch"></span>
+          </span>`;
+      }
+
+      rig.innerHTML = `${layersHTML}<img class="hr-final" src="${src}" alt="" draggable="false"><span class="hr-sheen"></span>`;
+      imgEl.replaceWith(rig);
+      return rig;
+    }
+
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function playHeroRig(rig) {
+      if (!rig || reduceMotion) return;
+      rig.classList.remove('playing');
+      void rig.offsetWidth;
+      rig.classList.add('playing');
+    }
+
     seasonBtns.forEach(btn => {
-      btn.addEventListener('click', () => applySeason(btn.dataset.season));
+      btn.addEventListener('click', () => {
+        applySeason(btn.dataset.season);
+        playHeroRig(document.querySelector('#bloomLabLens .hero-rig'));
+      });
     });
 
     seasonLegendBtns.forEach(btn => {
-      btn.addEventListener('click', () => applySeason(btn.dataset.seasonPick));
+      btn.addEventListener('click', () => {
+        applySeason(btn.dataset.seasonPick);
+        playHeroRig(document.querySelector('#bloomLabLens .hero-rig'));
+      });
     });
 
-    /* ── Opus Liquid-Glass Draggable + Clickable Floating Dock ── */
-    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    /* ── Alipay Liquid-Glass Draggable + Clickable Floating Dock ── */
     const dockControllers = [];
 
     function wireDock(navEl) {
@@ -3843,16 +4423,26 @@
       const msgBadge = navEl.querySelector('.dock-msg-badge');
       const PAD = 4;
       let idx = 0;
+      let visualIdx = 0;
 
       const unit = () => (navEl.clientWidth - PAD * 2) / tabs.length;
       const xFor = i => PAD + i * unit();
       const place = x => { if (slider) slider.style.transform = `translateX(${x}px)`; };
 
-      function setActiveVisual(i) {
+      function setActiveVisual(i, triggerAnim) {
+        const changed = i !== visualIdx;
+        visualIdx = i;
         tabs.forEach((t, k) => {
           t.classList.toggle('active', k === i);
           t.setAttribute('aria-selected', String(k === i));
+          if (k !== i) {
+            const r = t.querySelector('.hero-rig');
+            if (r) r.classList.remove('playing');
+          }
         });
+        if (triggerAnim && (changed || triggerAnim === 'force')) {
+          playHeroRig(tabs[i].querySelector('.hero-rig'));
+        }
       }
 
       function stretch() {
@@ -3863,9 +4453,13 @@
       }
 
       function select(i, force) {
-        if (i === idx && !force) { stretch(); return; }
+        if (i === idx && !force) {
+          stretch();
+          playHeroRig(tabs[i].querySelector('.hero-rig'));
+          return;
+        }
         idx = i;
-        setActiveVisual(i);
+        setActiveVisual(i, 'force');
         place(xFor(i));
         stretch();
         if (msgBadge && tabs[i].dataset.tab === 'chat') {
@@ -3912,7 +4506,8 @@
         if (x < min) x = min - Math.sqrt(min - x) * 2;
         if (x > max) x = max + Math.sqrt(x - max) * 2;
         place(x);
-        setActiveVisual(Math.max(0, Math.min(tabs.length - 1, Math.round((x - PAD) / u))));
+        const hoverIdx = Math.max(0, Math.min(tabs.length - 1, Math.round((x - PAD) / u)));
+        setActiveVisual(hoverIdx, true);
       });
 
       const endDrag = () => {
@@ -3922,7 +4517,10 @@
           const m = new DOMMatrix(getComputedStyle(slider).transform).m41;
           const next = Math.max(0, Math.min(tabs.length - 1, Math.round((m - PAD) / u)));
           navEl.classList.remove('dragging');
-          select(next, true);
+          idx = next;
+          setActiveVisual(next, false);
+          place(xFor(next));
+          stretch();
           suppress = true;
           setTimeout(() => { suppress = false; }, 50);
         }
@@ -3970,9 +4568,7 @@
         tileAct.style.height = 'auto';
         tileAct.innerHTML = heroHTML;
         tileAct.addEventListener('click', () => {
-          tileAct.classList.remove('replay');
-          void tileAct.offsetWidth;
-          tileAct.classList.add('replay');
+          playHeroRig(tileAct.querySelector('.hero-rig'));
         });
         activeRow.appendChild(tileAct);
       });
@@ -3980,6 +4576,69 @@
       const clonedDock = masterDock.cloneNode(true);
       clonedDock.setAttribute('aria-label', '1:1 底栏滑动拖拽交互标本');
       specimenDockStage.appendChild(clonedDock);
+    }
+
+    /* Upgrade ALL Hero Icons (Phones + Specimen ②③ + Bloom Lab ④) into 60fps Layered Rigs */
+    document.querySelectorAll('img.dock-hero-ico[data-hero-tab]').forEach(upgradeHeroRig);
+
+    /* Wire Interactive ④ 3-Tab Animation Slow-Mo Lab Controls */
+    const bloomLabLens = document.getElementById('bloomLabLens');
+    const bloomReplayBtn = document.getElementById('bloomReplayBtn');
+    const bloomSpeed1x = document.getElementById('bloomSpeed1x');
+    const bloomSpeedSlow = document.getElementById('bloomSpeedSlow');
+    const bloomLabNote = document.getElementById('bloomLabNote');
+    const labTabBtns = document.querySelectorAll('[data-lab-tab]');
+    let labSpeedMult = 1;
+
+    const LAB_NOTES = {
+      bloom: '「逛花」含苞 → 绽放：直接复用单张透明底 PNG，按极坐标精准分出 5 枚外瓣（错峰螺旋展开）+ 内层花杯（逆向舒展）+ 花蕊（压轴弹出）+ 露珠扫光，播完无缝定格原图。',
+      palette: '「挑花」四色依次点亮（统一 640ms）：先呈柔和磨砂未点亮琉璃凹槽，随后 4 颗当季颜料晶珠按 72ms 轻快节拍从左到右逐颗 Q 弹点亮并迸出星芒高光，最后柔光扫过整盘定格原图。',
+      me: '「我的」肩花盛开：半透琉璃人像轻盈上浮，肩头立体小花独立以花心为轴旋转绽放，随后柔光斜扫整枚琉璃定格原图。'
+    };
+
+    function getLabRig() {
+      return bloomLabLens ? bloomLabLens.querySelector('.hero-rig') : null;
+    }
+
+    function switchLabTab(tab) {
+      if (!bloomLabLens) return;
+      const season = html.dataset.season || 'spring';
+      const img = document.createElement('img');
+      img.className = 'dock-hero-ico';
+      img.dataset.heroTab = tab;
+      img.src = `assets/dock/${season}-${tab}.png`;
+      img.alt = '';
+      img.draggable = false;
+      bloomLabLens.innerHTML = '';
+      bloomLabLens.appendChild(img);
+      const rig = upgradeHeroRig(img);
+      if (rig) {
+        rig.style.setProperty('--bloom-t', String(labSpeedMult));
+        playHeroRig(rig);
+      }
+      labTabBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.labTab === tab)));
+      if (bloomLabNote && LAB_NOTES[tab]) bloomLabNote.textContent = LAB_NOTES[tab];
+    }
+
+    function setBloomSpeed(mult) {
+      labSpeedMult = mult;
+      const rig = getLabRig();
+      if (rig) {
+        rig.style.setProperty('--bloom-t', String(mult));
+        playHeroRig(rig);
+      }
+      if (bloomSpeed1x) bloomSpeed1x.setAttribute('aria-pressed', String(mult === 1));
+      if (bloomSpeedSlow) bloomSpeedSlow.setAttribute('aria-pressed', String(mult !== 1));
+    }
+
+    if (bloomLabLens) {
+      bloomLabLens.addEventListener('click', () => playHeroRig(getLabRig()));
+      if (bloomReplayBtn) bloomReplayBtn.addEventListener('click', () => playHeroRig(getLabRig()));
+      if (bloomSpeed1x) bloomSpeed1x.addEventListener('click', () => setBloomSpeed(1));
+      if (bloomSpeedSlow) bloomSpeedSlow.addEventListener('click', () => setBloomSpeed(2.8));
+      labTabBtns.forEach(btn => {
+        btn.addEventListener('click', () => switchLabTab(btn.dataset.labTab));
+      });
     }
 
     document.querySelectorAll('[data-interactive-dock]').forEach(wireDock);
