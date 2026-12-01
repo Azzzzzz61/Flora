@@ -1113,43 +1113,76 @@
     }
 
     /* ─────────────────────────────────────────────────────────────
-     * Floating Frosted Pill 3-Tab Dock (286 × 62px, 32px radius)
+     * Floating Alipay iOS 26 Liquid Glass 3-Tab Dock (296 × 64px)
      * ───────────────────────────────────────────────────────────── */
     .floating-dock-wrap {
       position: absolute;
-      left: 52px;
-      right: 52px;
-      bottom: 20px; /* above home indicator */
+      left: 47px;
+      right: 47px;
+      bottom: 18px; /* hovers cleanly above home indicator */
       z-index: 30;
     }
 
     .floating-dock {
       position: relative;
-      height: 62px;
-      padding: 0 6px;
-      border-radius: var(--flora-radius-dock);
-      background: var(--flora-dock-bg);
-      backdrop-filter: blur(20px) saturate(1.6);
-      -webkit-backdrop-filter: blur(20px) saturate(1.6);
-      border: 1px solid var(--border-soft);
-      box-shadow: var(--flora-shadow-dock);
+      height: 64px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.64) 0%,
+        rgba(255, 255, 255, 0.46) 52%,
+        rgba(250, 250, 254, 0.58) 100%
+      );
+      backdrop-filter: blur(18px) saturate(1.9) brightness(1.04);
+      -webkit-backdrop-filter: blur(18px) saturate(1.9) brightness(1.04);
+      border: 1px solid rgba(255, 255, 255, 0.86);
+      box-shadow:
+        0 12px 32px rgba(11, 5, 29, 0.11),
+        0 2px 8px rgba(11, 5, 29, 0.05),
+        0 0 0 0.5px rgba(11, 5, 29, 0.06),
+        inset 0 1.2px 1.6px rgba(255, 255, 255, 0.96),
+        inset 0 -1px 2px rgba(11, 5, 29, 0.055);
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       align-items: center;
       touch-action: pan-y;
       user-select: none;
       -webkit-user-select: none;
+      isolation: isolate;
     }
 
-    /* Opus Liquid-Glass Luminous Elastic Slider (Click + Drag Follow) */
+    /* Liquid Glass Specular Diagonal Rim Catchlight (iOS 26 Fresnel Edge) */
+    .floating-dock::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1.25px;
+      background: linear-gradient(
+        138deg,
+        rgba(255, 255, 255, 0.98) 0%,
+        rgba(255, 255, 255, 0.32) 28%,
+        rgba(255, 255, 255, 0.14) 52%,
+        rgba(255, 255, 255, 0.42) 76%,
+        rgba(255, 255, 255, 0.92) 100%
+      );
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* Alipay iOS 26 Frosted Liquid Lens Active Slider (Click + Drag Follow) */
     .dock-slider {
       position: absolute;
-      top: 5px;
+      top: 4px;
       left: 0;
-      height: 50px;
+      height: 54px;
       pointer-events: none;
       z-index: 0;
-      transition: transform 460ms var(--spring);
+      transition: transform 440ms var(--spring);
       will-change: transform;
     }
 
@@ -1159,16 +1192,25 @@
 
     .dock-slider i {
       position: absolute;
-      inset: 0 4px;
-      border-radius: 25px;
+      inset: 0;
+      border-radius: 999px;
       background:
-        radial-gradient(120% 90% at 28% 0%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 58%),
-        linear-gradient(135deg, var(--flora-wash-start), var(--flora-wash-mid));
+        radial-gradient(115% 85% at 50% 0%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 56%),
+        linear-gradient(
+          180deg,
+          color-mix(in srgb, rgba(15, 20, 38, 0.058) 80%, var(--flora-wash-mid) 20%) 0%,
+          color-mix(in srgb, rgba(15, 20, 38, 0.088) 82%, var(--flora-wash-start) 18%) 100%
+        );
+      border: 0.75px solid rgba(255, 255, 255, 0.74);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.95),
-        inset 0 -2px 6px rgba(255, 255, 255, 0.35),
-        0 6px 14px -6px color-mix(in srgb, var(--flora-wash-mid) 70%, var(--ill-tint) 30%);
-      transition: background 320ms var(--ease-standard), box-shadow 320ms var(--ease-standard);
+        inset 0 1.2px 1.6px rgba(255, 255, 255, 0.94),
+        inset 0 -1.2px 2.2px rgba(11, 5, 29, 0.065),
+        0 2px 8px rgba(11, 5, 29, 0.055);
+      transition:
+        background 280ms var(--ease-standard),
+        box-shadow 240ms var(--ease-standard),
+        transform 240ms var(--ease-standard),
+        border-color 240ms var(--ease-standard);
     }
 
     .dock-slider i::after {
@@ -1176,98 +1218,130 @@
       position: absolute;
       left: 18%;
       right: 18%;
-      bottom: 4px;
-      height: 6px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.48);
-      filter: blur(3px);
+      top: 2px;
+      height: 12px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0));
+      pointer-events: none;
     }
 
     .dock-slider i.stretch {
-      animation: dockStretch 520ms var(--ease-standard);
+      animation: dockLiquidMorph 480ms var(--ease-standard);
     }
 
+    /* iOS 26 Liquid Glass Droplet Magnification while Dragging */
     .floating-dock.dragging .dock-slider i {
-      transform: scale(1.06, 0.94);
-      transition: transform 200ms var(--ease-standard);
+      transform: scale(1.07, 1.09);
+      background:
+        radial-gradient(120% 90% at 45% 0%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.14) 58%),
+        linear-gradient(
+          180deg,
+          color-mix(in srgb, rgba(255, 255, 255, 0.56) 76%, var(--flora-wash-mid) 24%) 0%,
+          color-mix(in srgb, rgba(15, 20, 38, 0.075) 82%, var(--flora-wash-start) 18%) 100%
+        );
+      border-color: rgba(255, 255, 255, 0.96);
+      box-shadow:
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.98),
+        inset 0 -1.5px 3px rgba(11, 5, 29, 0.08),
+        0 6px 18px rgba(11, 5, 29, 0.12);
     }
 
-    @keyframes dockStretch {
+    @keyframes dockLiquidMorph {
       0%   { transform: scale(1); }
-      32%  { transform: scale(1.16, 0.88); }
-      64%  { transform: scale(0.97, 1.04); }
+      30%  { transform: scale(1.13, 0.93); }
+      64%  { transform: scale(0.98, 1.03); }
       100% { transform: scale(1); }
     }
 
     .dock-tab {
       position: relative;
-      z-index: 1;
-      height: 60px;
-      border-radius: 26px;
+      z-index: 2;
+      height: 62px;
+      border-radius: 999px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      color: var(--fg-2);
-      font-size: 11px;
-      font-weight: 600;
-      line-height: 14px;
-      letter-spacing: 0.01em;
+      color: #141024;
+      font-size: 10.5px;
+      font-weight: 500;
+      line-height: 13px;
+      letter-spacing: 0.015em;
       user-select: none;
       -webkit-tap-highlight-color: transparent;
-      transition: color 240ms var(--ease-standard);
+      transition: color 220ms var(--ease-standard);
     }
 
     .dock-tab:active { transform: none; }
 
-    /* Unselected Minimalist Outline Icon + Label */
+    /* Unselected Minimalist GPT Line Art Icon + Crisp Label */
     .dock-rest {
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 3px;
-      opacity: 1;
+      gap: 2.5px;
+      opacity: 0.88;
       transform: none;
-      transition: opacity 200ms var(--ease-standard), transform var(--motion-base) var(--ease-standard);
+      transition: opacity 180ms var(--ease-standard), transform 240ms var(--ease-standard);
     }
 
     .dock-tab.active .dock-rest {
       opacity: 0;
-      transform: translateY(6px) scale(0.8);
+      transform: translateY(5px) scale(0.76);
       pointer-events: none;
     }
 
     .dock-outline-ico {
-      width: 21px;
-      height: 21px;
-      overflow: visible;
+      width: 22px;
+      height: 22px;
+      display: block;
+      object-fit: contain;
+      pointer-events: none;
     }
 
-    /* Selected Large Luminous Dimensional 3D Emblem (hidden label) */
+    /* Selected Showstopper 3D Crystal-Botanical Icon (Label Hidden — Alipay Home Active Style) */
     .dock-hero-ico {
       position: absolute;
       left: 50%;
       top: 50%;
-      width: 38px;
-      height: 38px;
-      margin: -19px 0 0 -19px;
-      overflow: visible;
+      width: 44px;
+      height: 44px;
+      margin: -22px 0 0 -22px;
+      display: block;
+      object-fit: contain;
       opacity: 0;
-      transform: scale(0.35) rotate(-14deg);
+      transform: scale(0.42) rotate(-10deg);
       pointer-events: none;
-      filter: drop-shadow(0 3px 3px color-mix(in srgb, var(--ill-tint) 22%, transparent));
-      transition: opacity 200ms var(--ease-standard), transform 560ms cubic-bezier(0.3, 1.55, 0.5, 1);
+      filter: drop-shadow(0 4px 7px rgba(11, 5, 29, 0.14));
+      transition:
+        opacity 190ms var(--ease-standard),
+        transform 500ms cubic-bezier(0.24, 1.38, 0.42, 1),
+        filter 280ms var(--ease-standard);
     }
 
     .dock-tab.active .dock-hero-ico {
       opacity: 1;
-      transform: none;
-      transition-delay: 40ms;
+      transform: scale(1) rotate(0deg);
+      transition-delay: 30ms;
     }
 
     .dock-tab:active .dock-hero-ico {
-      transform: scale(0.92);
+      transform: scale(0.93);
+    }
+
+    /* Subtle Seasonal Ambient Drop Shadow for Native Four-Season GPT Crystal Icons */
+    [data-season="spring"] .dock-hero-ico {
+      filter: drop-shadow(0 4px 7px rgba(154, 72, 114, 0.16));
+    }
+    [data-season="summer"] .dock-hero-ico {
+      filter: drop-shadow(0 4px 7px rgba(34, 116, 134, 0.16));
+    }
+    [data-season="autumn"] .dock-hero-ico {
+      filter: drop-shadow(0 4px 7px rgba(150, 82, 42, 0.17));
+    }
+    [data-season="winter"] .dock-hero-ico {
+      filter: drop-shadow(0 4px 7px rgba(74, 76, 138, 0.18));
     }
 
     /* Unread Message Badge */
@@ -1451,15 +1525,20 @@
 
     .icon-tile.hero-tile {
       position: relative;
+      border-radius: 999px;
       background:
-        radial-gradient(120% 90% at 28% 0%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 58%),
-        linear-gradient(135deg, var(--flora-wash-start), var(--flora-wash-mid));
-      border-color: rgba(255, 255, 255, 0.85);
+        radial-gradient(115% 85% at 50% 0%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 56%),
+        linear-gradient(
+          180deg,
+          color-mix(in srgb, rgba(15, 20, 38, 0.055) 80%, var(--flora-wash-mid) 20%) 0%,
+          color-mix(in srgb, rgba(15, 20, 38, 0.088) 82%, var(--flora-wash-start) 18%) 100%
+        );
+      border: 1px solid rgba(255, 255, 255, 0.85);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.95),
-        inset 0 -2px 6px rgba(255, 255, 255, 0.35),
-        0 6px 14px -6px color-mix(in srgb, var(--flora-wash-mid) 70%, var(--ill-tint) 30%);
-      padding: 10px 6px;
+        inset 0 1.2px 1.6px rgba(255, 255, 255, 0.94),
+        inset 0 -1.2px 2.2px rgba(11, 5, 29, 0.065),
+        0 4px 12px rgba(11, 5, 29, 0.06);
+      padding: 12px 6px;
     }
 
     .icon-tile .dock-outline-ico {
@@ -1470,36 +1549,63 @@
     .icon-tile .dock-hero-ico {
       position: static;
       margin: 0;
-      width: 44px;
-      height: 44px;
+      width: 48px;
+      height: 48px;
       opacity: 1;
       transform: none;
     }
 
     .icon-tile.hero-tile.replay .dock-hero-ico {
-      animation: specimenBounce 520ms cubic-bezier(0.3, 1.55, 0.5, 1) both;
+      animation: specimenBounce 500ms cubic-bezier(0.24, 1.38, 0.42, 1) both;
     }
 
     @keyframes specimenBounce {
-      0%   { opacity: 0.25; transform: scale(0.38) rotate(-14deg); }
+      0%   { opacity: 0.25; transform: scale(0.42) rotate(-10deg); }
       100% { opacity: 1; transform: none; }
     }
 
     .icon-tile .tile-label {
       font-size: 11.5px;
       font-weight: 600;
+      color: #141024;
     }
 
+    /* Specimen 1:1 Alipay Liquid Glass Refraction Stage (real bouquet photos behind glass) */
     .specimen-dock-stage {
+      position: relative;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 12px 4px 6px;
+      padding: 20px 28px;
+      border-radius: 20px;
+      overflow: hidden;
+      min-width: 340px;
+      background: #F6F6F8;
+      border: 1px solid var(--border-soft);
+    }
+
+    .specimen-dock-backdrop {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      opacity: 0.92;
+      pointer-events: none;
+    }
+
+    .specimen-dock-backdrop img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
 
     .specimen-dock-stage .floating-dock {
-      width: 100%;
-      max-width: 286px;
+      position: relative;
+      z-index: 2;
+      width: 296px;
+      max-width: 100%;
     }
 
     /* iOS Home Indicator */
@@ -2408,108 +2514,6 @@
 </head>
 <body>
 
-  <!-- Shared Opus-Style Four-Season Luminous 3D Gradients & Shapes for All 5 Dock Emblems -->
-  <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
-    <defs>
-      <!-- 1) 逛花: 5-Petal Sculpted Seasonal Blossom -->
-      <radialGradient id="skPetal" gradientUnits="userSpaceOnUse" cx="24" cy="24" r="21">
-        <stop offset="0" style="stop-color:var(--ill-2)"/>
-        <stop offset=".52" style="stop-color:var(--ill-1)"/>
-        <stop offset="1" stop-color="#FFF9FC"/>
-      </radialGradient>
-      <linearGradient id="skLight" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#FFFFFF" stop-opacity=".62"/>
-        <stop offset=".46" stop-color="#FFFFFF" stop-opacity="0"/>
-        <stop offset=".6" style="stop-color:var(--ill-tint)" stop-opacity="0"/>
-        <stop offset="1" style="stop-color:var(--ill-tint)" stop-opacity=".18"/>
-      </linearGradient>
-      <radialGradient id="skCore" cx=".38" cy=".34" r=".72">
-        <stop offset="0" style="stop-color:var(--ill-core-1)"/>
-        <stop offset="1" style="stop-color:var(--ill-core-2)"/>
-      </radialGradient>
-      <path id="skP" d="M24 25C17.6 20.4 15.6 12 18.9 6.4c1.2-2 3-1.9 4 .1L24 8.4l1.1-1.9c1-2 2.8-2.1 4-.1C32.4 12 30.4 20.4 24 25Z"/>
-      <clipPath id="skClip">
-        <use href="#skP"/><use href="#skP" transform="rotate(72 24 24)"/><use href="#skP" transform="rotate(144 24 24)"/><use href="#skP" transform="rotate(216 24 24)"/><use href="#skP" transform="rotate(288 24 24)"/>
-      </clipPath>
-
-      <!-- 2) 花店: Porcelain Boutique Studio -->
-      <linearGradient id="shWall" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#FFFFFF"/>
-        <stop offset="1" style="stop-color:color-mix(in srgb, var(--ill-3) 42%, #F3EFF8)"/>
-      </linearGradient>
-      <linearGradient id="shAw" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" style="stop-color:var(--ill-1)"/>
-        <stop offset="1" style="stop-color:var(--ill-2)"/>
-      </linearGradient>
-      <linearGradient id="shAw2" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#FFFFFF"/>
-        <stop offset="1" style="stop-color:color-mix(in srgb, var(--ill-3) 34%, #F6F3FA)"/>
-      </linearGradient>
-      <linearGradient id="shDoor" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" style="stop-color:var(--ill-3)"/>
-        <stop offset="1" style="stop-color:var(--ill-4)"/>
-      </linearGradient>
-      <linearGradient id="shGlass" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#FFFFFF"/>
-        <stop offset="1" style="stop-color:var(--ill-3)"/>
-      </linearGradient>
-
-      <!-- 3) 挑花: Beveled 3D Ceramic Palette (All 4 Seasonal Paint Domes) -->
-      <linearGradient id="plBody" x1=".2" y1="0" x2=".8" y2="1">
-        <stop offset="0" stop-color="#FFFFFF"/>
-        <stop offset=".62" style="stop-color:color-mix(in srgb, var(--ill-3) 26%, #FFFFFF)"/>
-        <stop offset="1" style="stop-color:color-mix(in srgb, var(--ill-3) 68%, #EAE3F4)"/>
-      </linearGradient>
-      <radialGradient id="plA" cx=".34" cy=".3" r=".78">
-        <stop offset="0" stop-color="#FFFFFF"/><stop offset=".28" style="stop-color:var(--ill-1)"/><stop offset="1" style="stop-color:var(--ill-2)"/>
-      </radialGradient>
-      <radialGradient id="plB" cx=".34" cy=".3" r=".78">
-        <stop offset="0" stop-color="#FFFFFF"/><stop offset=".28" style="stop-color:var(--ill-3)"/><stop offset="1" style="stop-color:var(--ill-4)"/>
-      </radialGradient>
-      <radialGradient id="plC" cx=".34" cy=".3" r=".78">
-        <stop offset="0" stop-color="#FFFFFF"/><stop offset=".28" style="stop-color:var(--ill-5)"/><stop offset="1" style="stop-color:var(--ill-6)"/>
-      </radialGradient>
-      <radialGradient id="plD" cx=".34" cy=".3" r=".78">
-        <stop offset="0" stop-color="#FFFFFF"/><stop offset=".28" style="stop-color:var(--ill-7)"/><stop offset="1" style="stop-color:var(--ill-8)"/>
-      </radialGradient>
-      <path id="plP" d="M24 6.5c10.8 0 19 7.3 19 16.3 0 5.3-3.6 7.6-7.4 7.1-3.3-.4-5.3 1.4-4.8 4.6.6 4-2 7.5-7 7.5C13.2 42 5 34.2 5 24.2 5 14.2 13.3 6.5 24 6.5Z"/>
-
-      <!-- 4) 消息: Glossy 3D Seasonal Bubble + Floating Heart -->
-      <linearGradient id="bbBody" x1=".1" y1="0" x2=".9" y2="1">
-        <stop offset="0" style="stop-color:var(--ill-3)"/>
-        <stop offset="1" style="stop-color:var(--ill-4)"/>
-      </linearGradient>
-      <linearGradient id="bbShine" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#FFFFFF" stop-opacity=".75"/>
-        <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-      </linearGradient>
-      <linearGradient id="bbHeart" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" style="stop-color:var(--ill-1)"/>
-        <stop offset="1" style="stop-color:var(--ill-2)"/>
-      </linearGradient>
-      <path id="bbP" d="M23 8c10.5 0 18 6.4 18 14.6S33.5 37.2 23 37.2c-1.9 0-3.7-.2-5.4-.6L10 41.2l1.6-7C7.5 31.5 5 27.3 5 22.6 5 14.4 12.5 8 23 8Z"/>
-
-      <!-- 5) 我的: Porcelain 3D Miniature Avatar + Seasonal Lapel Daisy -->
-      <linearGradient id="meBody" x1=".2" y1="0" x2=".8" y2="1">
-        <stop offset="0" style="stop-color:var(--ill-1)"/>
-        <stop offset="1" style="stop-color:var(--ill-2)"/>
-      </linearGradient>
-      <radialGradient id="meHead" cx=".38" cy=".32" r=".78">
-        <stop offset="0" stop-color="#FFFFFF"/>
-        <stop offset=".36" stop-color="#FFF1EA"/>
-        <stop offset="1" stop-color="#F2C4B2"/>
-      </radialGradient>
-      <linearGradient id="meHair" x1=".3" y1="0" x2=".7" y2="1">
-        <stop offset="0" stop-color="#8A6A66"/>
-        <stop offset="1" stop-color="#4F3B40"/>
-      </linearGradient>
-      <radialGradient id="meCore" cx=".4" cy=".35" r=".7">
-        <stop offset="0" style="stop-color:var(--ill-core-1)"/>
-        <stop offset="1" style="stop-color:var(--ill-core-2)"/>
-      </radialGradient>
-    </defs>
-  </svg>
-
   <!-- ═══ Artboard Review Toolbar (Outside Phone Screens) ═══ -->
   <header class="board-header">
     <div class="board-brand">
@@ -2777,75 +2781,28 @@
               <!-- 1. 逛花 -->
               <button type="button" class="dock-tab active" data-tab="bloom" data-idx="0" aria-label="逛花" aria-selected="true">
                 <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z"/>
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z" transform="rotate(90 12 12)"/>
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z" transform="rotate(180 12 12)"/>
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z" transform="rotate(270 12 12)"/>
-                    <circle cx="12" cy="12" r=".95" fill="currentColor" stroke="none"/>
-                  </svg>
+                  <img class="dock-outline-ico" src="assets/dock/outline-bloom.png" alt="" draggable="false">
                   <span>逛花</span>
                 </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="12" ry="1.8" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <g fill="url(#skPetal)">
-                    <use href="#skP"/><use href="#skP" transform="rotate(72 24 24)"/><use href="#skP" transform="rotate(144 24 24)"/><use href="#skP" transform="rotate(216 24 24)"/><use href="#skP" transform="rotate(288 24 24)"/>
-                  </g>
-                  <rect width="48" height="48" fill="url(#skLight)" clip-path="url(#skClip)"/>
-                  <g stroke="#fff" stroke-opacity=".65" stroke-width=".9" stroke-linecap="round">
-                    <path d="M24 21.4V12"/><path d="M24 21.4V12" transform="rotate(72 24 24)"/><path d="M24 21.4V12" transform="rotate(144 24 24)"/><path d="M24 21.4V12" transform="rotate(216 24 24)"/><path d="M24 21.4V12" transform="rotate(288 24 24)"/>
-                  </g>
-                  <g style="stroke:var(--ill-stamen)" stroke-width=".85" stroke-linecap="round">
-                    <path d="M24 24 28.2 18.2M24 24l6.9 2.2M24 24v7.2M24 24l-6.9 2.2M24 24l-4.2-5.8"/>
-                  </g>
-                  <g style="fill:var(--ill-pollen)"><circle cx="28.2" cy="18.2" r="1.1"/><circle cx="30.9" cy="26.2" r="1.1"/><circle cx="24" cy="31.2" r="1.1"/><circle cx="17.1" cy="26.2" r="1.1"/><circle cx="19.8" cy="18.2" r="1.1"/></g>
-                  <circle cx="24" cy="24" r="4.3" fill="url(#skCore)"/>
-                  <circle cx="22.7" cy="22.6" r="1.4" fill="#fff" opacity=".85"/>
-                </svg>
+                <img class="dock-hero-ico" data-hero-tab="bloom" src="assets/dock/spring-bloom.png" alt="" draggable="false">
               </button>
 
               <!-- 2. 挑花 -->
               <button type="button" class="dock-tab" data-tab="palette" data-idx="1" aria-label="挑花" aria-selected="false">
                 <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 3.6c-4.7 0-8.4 3.7-8.4 8.4s3.7 8.4 8 8.4c1.3 0 2-.9 1.7-2.1-.3-1.4.6-2.6 2.1-2.6h1.9c1.9 0 3.3-1.4 3.3-3.4 0-4.9-3.9-8.7-8.6-8.7Z"/>
-                    <g fill="currentColor" stroke="none"><circle cx="7.9" cy="11.6" r="1.15"/><circle cx="10.6" cy="7.6" r="1.15"/><circle cx="14.9" cy="7.9" r="1.15"/></g>
-                  </svg>
+                  <img class="dock-outline-ico" src="assets/dock/outline-palette.png" alt="" draggable="false">
                   <span>挑花</span>
                 </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="15" ry="1.9" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <use href="#plP" transform="translate(0 1.8)" style="fill:var(--ill-3)"/>
-                  <use href="#plP" fill="url(#plBody)"/>
-                  <use href="#plP" fill="none" stroke="#fff" stroke-width="1"/>
-                  <g style="fill:var(--ill-tint)" opacity=".12"><circle cx="14.5" cy="22.3" r="4.3"/><circle cx="22.5" cy="15.1" r="4"/><circle cx="32.5" cy="17.8" r="3.9"/><circle cx="15.5" cy="32.8" r="3.9"/></g>
-                  <circle cx="14.5" cy="21" r="4.3" fill="url(#plA)"/>
-                  <circle cx="22.5" cy="13.8" r="4" fill="url(#plB)"/>
-                  <circle cx="32.5" cy="16.5" r="3.9" fill="url(#plC)"/>
-                  <circle cx="15.5" cy="31.5" r="3.9" fill="url(#plD)"/>
-                </svg>
+                <img class="dock-hero-ico" data-hero-tab="palette" src="assets/dock/spring-palette.png" alt="" draggable="false">
               </button>
 
               <!-- 3. 我的 -->
               <button type="button" class="dock-tab" data-tab="me" data-idx="2" aria-label="我的" aria-selected="false">
                 <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="8.4" r="3.8"/><path d="M4.8 19.8c.8-3.6 3.7-5.8 7.2-5.8s6.4 2.2 7.2 5.8"/>
-                  </svg>
+                  <img class="dock-outline-ico" src="assets/dock/outline-me.png" alt="" draggable="false">
                   <span>我的</span>
                 </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="15" ry="1.9" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <path d="M7.5 43c0-8.8 7.4-14.6 16.5-14.6S40.5 34.2 40.5 43Z" fill="url(#meBody)"/>
-                  <path d="M12.2 38.6c1.6-4 5.4-6.6 9.8-7" stroke="#fff" stroke-opacity=".6" stroke-width="1.6" stroke-linecap="round" fill="none"/>
-                  <circle cx="24" cy="16.5" r="9" fill="url(#meHead)"/>
-                  <path d="M15 17.2c-.3-5.6 3.6-9.7 9-9.7s9.3 4.1 9 9.7c-1.3-2.4-3.3-4-5.6-4.6-1.5 1.7-5 2.9-8.4 2.7-1.7.4-3 1-4 1.9Z" fill="url(#meHair)"/>
-                  <path d="M18.6 10.6c1.4-1 3.2-1.5 5-1.4" stroke="#fff" stroke-opacity=".35" stroke-width="1.2" stroke-linecap="round" fill="none"/>
-                  <g style="fill:var(--ill-2)" opacity=".42"><circle cx="19.6" cy="19.4" r="1.5"/><circle cx="28.4" cy="19.4" r="1.5"/></g>
-                  <circle cx="21" cy="12.8" r="2" fill="#fff" opacity=".8"/>
-                  <g fill="#fff"><circle cx="32" cy="33.2" r="1.7"/><circle cx="34.1" cy="34.8" r="1.7"/><circle cx="33.3" cy="37.3" r="1.7"/><circle cx="30.7" cy="37.3" r="1.7"/><circle cx="29.9" cy="34.8" r="1.7"/></g>
-                  <circle cx="32" cy="35.5" r="1.3" fill="url(#meCore)"/>
-                </svg>
+                <img class="dock-hero-ico" data-hero-tab="me" src="assets/dock/spring-me.png" alt="" draggable="false">
               </button>
             </nav>
           </div>
@@ -3040,75 +2997,28 @@
               <!-- 1. 逛花 -->
               <button type="button" class="dock-tab active" data-tab="bloom" data-idx="0" aria-label="逛花" aria-selected="true">
                 <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z"/>
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z" transform="rotate(90 12 12)"/>
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z" transform="rotate(180 12 12)"/>
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z" transform="rotate(270 12 12)"/>
-                    <circle cx="12" cy="12" r=".95" fill="currentColor" stroke="none"/>
-                  </svg>
+                  <img class="dock-outline-ico" src="assets/dock/outline-bloom.png" alt="" draggable="false">
                   <span>逛花</span>
                 </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="12" ry="1.8" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <g fill="url(#skPetal)">
-                    <use href="#skP"/><use href="#skP" transform="rotate(72 24 24)"/><use href="#skP" transform="rotate(144 24 24)"/><use href="#skP" transform="rotate(216 24 24)"/><use href="#skP" transform="rotate(288 24 24)"/>
-                  </g>
-                  <rect width="48" height="48" fill="url(#skLight)" clip-path="url(#skClip)"/>
-                  <g stroke="#fff" stroke-opacity=".65" stroke-width=".9" stroke-linecap="round">
-                    <path d="M24 21.4V12"/><path d="M24 21.4V12" transform="rotate(72 24 24)"/><path d="M24 21.4V12" transform="rotate(144 24 24)"/><path d="M24 21.4V12" transform="rotate(216 24 24)"/><path d="M24 21.4V12" transform="rotate(288 24 24)"/>
-                  </g>
-                  <g style="stroke:var(--ill-stamen)" stroke-width=".85" stroke-linecap="round">
-                    <path d="M24 24 28.2 18.2M24 24l6.9 2.2M24 24v7.2M24 24l-6.9 2.2M24 24l-4.2-5.8"/>
-                  </g>
-                  <g style="fill:var(--ill-pollen)"><circle cx="28.2" cy="18.2" r="1.1"/><circle cx="30.9" cy="26.2" r="1.1"/><circle cx="24" cy="31.2" r="1.1"/><circle cx="17.1" cy="26.2" r="1.1"/><circle cx="19.8" cy="18.2" r="1.1"/></g>
-                  <circle cx="24" cy="24" r="4.3" fill="url(#skCore)"/>
-                  <circle cx="22.7" cy="22.6" r="1.4" fill="#fff" opacity=".85"/>
-                </svg>
+                <img class="dock-hero-ico" data-hero-tab="bloom" src="assets/dock/spring-bloom.png" alt="" draggable="false">
               </button>
 
               <!-- 2. 挑花 -->
               <button type="button" class="dock-tab" data-tab="palette" data-idx="1" aria-label="挑花" aria-selected="false">
                 <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 3.6c-4.7 0-8.4 3.7-8.4 8.4s3.7 8.4 8 8.4c1.3 0 2-.9 1.7-2.1-.3-1.4.6-2.6 2.1-2.6h1.9c1.9 0 3.3-1.4 3.3-3.4 0-4.9-3.9-8.7-8.6-8.7Z"/>
-                    <g fill="currentColor" stroke="none"><circle cx="7.9" cy="11.6" r="1.15"/><circle cx="10.6" cy="7.6" r="1.15"/><circle cx="14.9" cy="7.9" r="1.15"/></g>
-                  </svg>
+                  <img class="dock-outline-ico" src="assets/dock/outline-palette.png" alt="" draggable="false">
                   <span>挑花</span>
                 </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="15" ry="1.9" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <use href="#plP" transform="translate(0 1.8)" style="fill:var(--ill-3)"/>
-                  <use href="#plP" fill="url(#plBody)"/>
-                  <use href="#plP" fill="none" stroke="#fff" stroke-width="1"/>
-                  <g style="fill:var(--ill-tint)" opacity=".12"><circle cx="14.5" cy="22.3" r="4.3"/><circle cx="22.5" cy="15.1" r="4"/><circle cx="32.5" cy="17.8" r="3.9"/><circle cx="15.5" cy="32.8" r="3.9"/></g>
-                  <circle cx="14.5" cy="21" r="4.3" fill="url(#plA)"/>
-                  <circle cx="22.5" cy="13.8" r="4" fill="url(#plB)"/>
-                  <circle cx="32.5" cy="16.5" r="3.9" fill="url(#plC)"/>
-                  <circle cx="15.5" cy="31.5" r="3.9" fill="url(#plD)"/>
-                </svg>
+                <img class="dock-hero-ico" data-hero-tab="palette" src="assets/dock/spring-palette.png" alt="" draggable="false">
               </button>
 
               <!-- 3. 我的 -->
               <button type="button" class="dock-tab" data-tab="me" data-idx="2" aria-label="我的" aria-selected="false">
                 <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="8.4" r="3.8"/><path d="M4.8 19.8c.8-3.6 3.7-5.8 7.2-5.8s6.4 2.2 7.2 5.8"/>
-                  </svg>
+                  <img class="dock-outline-ico" src="assets/dock/outline-me.png" alt="" draggable="false">
                   <span>我的</span>
                 </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="15" ry="1.9" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <path d="M7.5 43c0-8.8 7.4-14.6 16.5-14.6S40.5 34.2 40.5 43Z" fill="url(#meBody)"/>
-                  <path d="M12.2 38.6c1.6-4 5.4-6.6 9.8-7" stroke="#fff" stroke-opacity=".6" stroke-width="1.6" stroke-linecap="round" fill="none"/>
-                  <circle cx="24" cy="16.5" r="9" fill="url(#meHead)"/>
-                  <path d="M15 17.2c-.3-5.6 3.6-9.7 9-9.7s9.3 4.1 9 9.7c-1.3-2.4-3.3-4-5.6-4.6-1.5 1.7-5 2.9-8.4 2.7-1.7.4-3 1-4 1.9Z" fill="url(#meHair)"/>
-                  <path d="M18.6 10.6c1.4-1 3.2-1.5 5-1.4" stroke="#fff" stroke-opacity=".35" stroke-width="1.2" stroke-linecap="round" fill="none"/>
-                  <g style="fill:var(--ill-2)" opacity=".42"><circle cx="19.6" cy="19.4" r="1.5"/><circle cx="28.4" cy="19.4" r="1.5"/></g>
-                  <circle cx="21" cy="12.8" r="2" fill="#fff" opacity=".8"/>
-                  <g fill="#fff"><circle cx="32" cy="33.2" r="1.7"/><circle cx="34.1" cy="34.8" r="1.7"/><circle cx="33.3" cy="37.3" r="1.7"/><circle cx="30.7" cy="37.3" r="1.7"/><circle cx="29.9" cy="34.8" r="1.7"/></g>
-                  <circle cx="32" cy="35.5" r="1.3" fill="url(#meCore)"/>
-                </svg>
+                <img class="dock-hero-ico" data-hero-tab="me" src="assets/dock/spring-me.png" alt="" draggable="false">
               </button>
             </nav>
           </div>
@@ -3361,75 +3271,28 @@
               <!-- 1. 逛花 -->
               <button type="button" class="dock-tab active" data-tab="bloom" data-idx="0" aria-label="逛花" aria-selected="true">
                 <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z"/>
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z" transform="rotate(90 12 12)"/>
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z" transform="rotate(180 12 12)"/>
-                    <path d="M12 11.1c-2.5-1.8-3.1-5-1-6.9.6-.5 1.4-.5 2 0 2.1 1.9 1.5 5.1-1 6.9Z" transform="rotate(270 12 12)"/>
-                    <circle cx="12" cy="12" r=".95" fill="currentColor" stroke="none"/>
-                  </svg>
+                  <img class="dock-outline-ico" src="assets/dock/outline-bloom.png" alt="" draggable="false">
                   <span>逛花</span>
                 </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="12" ry="1.8" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <g fill="url(#skPetal)">
-                    <use href="#skP"/><use href="#skP" transform="rotate(72 24 24)"/><use href="#skP" transform="rotate(144 24 24)"/><use href="#skP" transform="rotate(216 24 24)"/><use href="#skP" transform="rotate(288 24 24)"/>
-                  </g>
-                  <rect width="48" height="48" fill="url(#skLight)" clip-path="url(#skClip)"/>
-                  <g stroke="#fff" stroke-opacity=".65" stroke-width=".9" stroke-linecap="round">
-                    <path d="M24 21.4V12"/><path d="M24 21.4V12" transform="rotate(72 24 24)"/><path d="M24 21.4V12" transform="rotate(144 24 24)"/><path d="M24 21.4V12" transform="rotate(216 24 24)"/><path d="M24 21.4V12" transform="rotate(288 24 24)"/>
-                  </g>
-                  <g style="stroke:var(--ill-stamen)" stroke-width=".85" stroke-linecap="round">
-                    <path d="M24 24 28.2 18.2M24 24l6.9 2.2M24 24v7.2M24 24l-6.9 2.2M24 24l-4.2-5.8"/>
-                  </g>
-                  <g style="fill:var(--ill-pollen)"><circle cx="28.2" cy="18.2" r="1.1"/><circle cx="30.9" cy="26.2" r="1.1"/><circle cx="24" cy="31.2" r="1.1"/><circle cx="17.1" cy="26.2" r="1.1"/><circle cx="19.8" cy="18.2" r="1.1"/></g>
-                  <circle cx="24" cy="24" r="4.3" fill="url(#skCore)"/>
-                  <circle cx="22.7" cy="22.6" r="1.4" fill="#fff" opacity=".85"/>
-                </svg>
+                <img class="dock-hero-ico" data-hero-tab="bloom" src="assets/dock/spring-bloom.png" alt="" draggable="false">
               </button>
 
               <!-- 2. 挑花 -->
               <button type="button" class="dock-tab" data-tab="palette" data-idx="1" aria-label="挑花" aria-selected="false">
                 <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 3.6c-4.7 0-8.4 3.7-8.4 8.4s3.7 8.4 8 8.4c1.3 0 2-.9 1.7-2.1-.3-1.4.6-2.6 2.1-2.6h1.9c1.9 0 3.3-1.4 3.3-3.4 0-4.9-3.9-8.7-8.6-8.7Z"/>
-                    <g fill="currentColor" stroke="none"><circle cx="7.9" cy="11.6" r="1.15"/><circle cx="10.6" cy="7.6" r="1.15"/><circle cx="14.9" cy="7.9" r="1.15"/></g>
-                  </svg>
+                  <img class="dock-outline-ico" src="assets/dock/outline-palette.png" alt="" draggable="false">
                   <span>挑花</span>
                 </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="15" ry="1.9" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <use href="#plP" transform="translate(0 1.8)" style="fill:var(--ill-3)"/>
-                  <use href="#plP" fill="url(#plBody)"/>
-                  <use href="#plP" fill="none" stroke="#fff" stroke-width="1"/>
-                  <g style="fill:var(--ill-tint)" opacity=".12"><circle cx="14.5" cy="22.3" r="4.3"/><circle cx="22.5" cy="15.1" r="4"/><circle cx="32.5" cy="17.8" r="3.9"/><circle cx="15.5" cy="32.8" r="3.9"/></g>
-                  <circle cx="14.5" cy="21" r="4.3" fill="url(#plA)"/>
-                  <circle cx="22.5" cy="13.8" r="4" fill="url(#plB)"/>
-                  <circle cx="32.5" cy="16.5" r="3.9" fill="url(#plC)"/>
-                  <circle cx="15.5" cy="31.5" r="3.9" fill="url(#plD)"/>
-                </svg>
+                <img class="dock-hero-ico" data-hero-tab="palette" src="assets/dock/spring-palette.png" alt="" draggable="false">
               </button>
 
               <!-- 3. 我的 -->
               <button type="button" class="dock-tab" data-tab="me" data-idx="2" aria-label="我的" aria-selected="false">
                 <span class="dock-rest">
-                  <svg class="dock-outline-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="8.4" r="3.8"/><path d="M4.8 19.8c.8-3.6 3.7-5.8 7.2-5.8s6.4 2.2 7.2 5.8"/>
-                  </svg>
+                  <img class="dock-outline-ico" src="assets/dock/outline-me.png" alt="" draggable="false">
                   <span>我的</span>
                 </span>
-                <svg class="dock-hero-ico" viewBox="0 0 48 48" aria-hidden="true">
-                  <ellipse cx="24" cy="45" rx="15" ry="1.9" style="fill:var(--ill-tint)" opacity=".14"/>
-                  <path d="M7.5 43c0-8.8 7.4-14.6 16.5-14.6S40.5 34.2 40.5 43Z" fill="url(#meBody)"/>
-                  <path d="M12.2 38.6c1.6-4 5.4-6.6 9.8-7" stroke="#fff" stroke-opacity=".6" stroke-width="1.6" stroke-linecap="round" fill="none"/>
-                  <circle cx="24" cy="16.5" r="9" fill="url(#meHead)"/>
-                  <path d="M15 17.2c-.3-5.6 3.6-9.7 9-9.7s9.3 4.1 9 9.7c-1.3-2.4-3.3-4-5.6-4.6-1.5 1.7-5 2.9-8.4 2.7-1.7.4-3 1-4 1.9Z" fill="url(#meHair)"/>
-                  <path d="M18.6 10.6c1.4-1 3.2-1.5 5-1.4" stroke="#fff" stroke-opacity=".35" stroke-width="1.2" stroke-linecap="round" fill="none"/>
-                  <g style="fill:var(--ill-2)" opacity=".42"><circle cx="19.6" cy="19.4" r="1.5"/><circle cx="28.4" cy="19.4" r="1.5"/></g>
-                  <circle cx="21" cy="12.8" r="2" fill="#fff" opacity=".8"/>
-                  <g fill="#fff"><circle cx="32" cy="33.2" r="1.7"/><circle cx="34.1" cy="34.8" r="1.7"/><circle cx="33.3" cy="37.3" r="1.7"/><circle cx="30.7" cy="37.3" r="1.7"/><circle cx="29.9" cy="34.8" r="1.7"/></g>
-                  <circle cx="32" cy="35.5" r="1.3" fill="url(#meCore)"/>
-                </svg>
+                <img class="dock-hero-ico" data-hero-tab="me" src="assets/dock/spring-me.png" alt="" draggable="false">
               </button>
             </nav>
           </div>
@@ -3847,13 +3710,13 @@
     </div>
   </main>
 
-  <!-- ═══ Dock Icon Refinement Specimen Card (Line Art vs Active Seasonal Bloom) ═══ -->
+  <!-- ═══ Dock Icon Refinement Specimen Card (Alipay iOS 26 Liquid Glass × GPT High-Craft Icons) ═══ -->
   <section class="specimen-wrap" aria-label="悬浮底栏图标精修对照标本">
     <div class="specimen-card">
       <div class="specimen-head">
         <div>
-          <h2 class="specimen-title">悬浮底栏高定微交互标本：液态柔光滑动胶囊 × 四季立体仿真大图标（支持左右拖动）</h2>
-          <p class="specimen-sub">融合 Opus 液态柔光底栏质感与完整四季配色重绘：未选中态极简细线 + 中文名，点按或左右拖动时柔光胶囊弹性跟随并隐藏文字、绽放 38px 四季立体仿真图案。</p>
+          <h2 class="specimen-title">支付宝 iOS 26 液态玻璃三项悬浮底栏 × 四季高定琉璃图标标本（支持点按与左右拖动）</h2>
+          <p class="specimen-sub">复刻支付宝 iOS 26 Liquid Glass 高通透玻璃外胶囊、斜角折光高光边与柔和磨砂内滑块；未选中态为极简深墨细线稿，选中态隐藏文字并盛放 44px 春/夏/秋/冬全原生琉璃花艺大图标（12 枚透明底直出）。</p>
         </div>
         <div class="season-chips-legend" id="seasonLegend">
           <button type="button" class="season-swatch-pill" data-season-pick="spring" data-active="true">
@@ -3879,8 +3742,8 @@
         <!-- Box 1: Step 1 Unselected Minimalist Line Art -->
         <div class="specimen-box">
           <div class="specimen-box-label">
-            <span>① 未选中 · 极简细线稿</span>
-            <span>30px 放大核查 · 1.65px 均质线宽</span>
+            <span>① 未选中 · 高级极简线框稿</span>
+            <span>#141024 均质深墨细线 · 一眼可辨</span>
           </div>
           <div class="icon-compare-row" id="specimenOutlineRow"></div>
         </div>
@@ -3888,27 +3751,34 @@
         <!-- Box 2: Step 2 Selected Seasonal Illustrated State -->
         <div class="specimen-box">
           <div class="specimen-box-label">
-            <span>② 点击选中 · 当季立体仿真大图标（隐藏文字）</span>
-            <span>点击任意一枚重播绽放动效</span>
+            <span>② 点击选中 · 琉璃花艺立体大图标（隐藏文字）</span>
+            <span>点击任意一枚重播盛放微动效</span>
           </div>
           <div class="icon-compare-row" id="specimenActiveRow"></div>
         </div>
 
-        <!-- Box 3: 1:1 Interactive Real-Size Dock -->
+        <!-- Box 3: 1:1 Interactive Real-Size Alipay Liquid Glass Dock -->
         <div class="specimen-box full-span">
           <div class="specimen-box-label">
-            <span>③ 1:1 真实三项悬浮底栏试滑动手感（286 × 62px · 逛花｜挑花｜我的）</span>
-            <span>点按或左右拖动，感受柔彩胶囊弹性滑行 + 四季仿真图案盛放</span>
+            <span>③ 1:1 复刻支付宝 Liquid Glass 悬浮三项底栏（296 × 64px · 逛花｜挑花｜我的）</span>
+            <span>在真实花束图底上方透光折射 · 点按或按住左右拖拽体验液态透镜放大与弹性回弹</span>
           </div>
-          <div class="specimen-dock-stage" id="specimenDockStage" style="padding:4px 0;min-width:286px"></div>
+          <div class="specimen-dock-stage" id="specimenDockStage">
+            <div class="specimen-dock-backdrop" aria-hidden="true">
+              <img src="assets/guanghua/bouquet-peony-iris.jpg" alt="">
+              <img src="assets/guanghua/customer-received-tulip.jpg" alt="">
+              <img src="assets/guanghua/vase-hydrangea-branch.jpg" alt="">
+              <img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="">
+            </div>
+          </div>
         </div>
       </div>
     </div>
   </section>
 
   <footer class="board-footer">
-    <span>设计系统红线校验：纯白画布 #FFFFFF · 中性图底 #F6F6F8 · 浅色主按钮 #0B051D/白字 · 柔粉 #FFB3C7/#0B051D 墨字 · 悬浮毛玻璃三项底栏 286 × 62px</span>
-    <span>提示：手机内底栏与下方标本卡均支持点按和拖拽，切换顶部四季按钮可联动预览四套花季光晕与图标配色</span>
+    <span>设计系统红线校验：纯白画布 #FFFFFF · 中性图底 #F6F6F8 · 浅色主按钮 #0B051D/白字 · 柔粉 #FFB3C7/#0B051D 墨字 · 液态玻璃三项底栏 296 × 64px</span>
+    <span>提示：手机内底栏与下方标本卡均支持点按与左右拖拽，切换四季按钮可预览顶部流雾与液态玻璃底栏联动</span>
   </footer>
 
   <script>
@@ -3930,6 +3800,16 @@
     };
 
     const seasonLegendBtns = document.querySelectorAll('[data-season-pick]');
+    const DOCK_SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+    const DOCK_TABS = ['bloom', 'palette', 'me'];
+
+    // Preload all 12 native four-season RGBA dock icons for zero-flicker switching
+    DOCK_SEASONS.forEach(s => {
+      DOCK_TABS.forEach(t => {
+        const pre = new Image();
+        pre.src = `assets/dock/${s}-${t}.png`;
+      });
+    });
 
     function applySeason(s) {
       html.dataset.season = s;
@@ -3937,6 +3817,10 @@
       seasonLegendBtns.forEach(b => b.setAttribute('data-active', String(b.dataset.seasonPick === s)));
       document.querySelectorAll('.seasonal-chip, .seasonal-chip-text').forEach(el => {
         el.textContent = SEASON_CHIP_LABEL[s] || '春日上新';
+      });
+      document.querySelectorAll('.dock-hero-ico[data-hero-tab]').forEach(img => {
+        const tab = img.dataset.heroTab;
+        if (tab) img.src = `assets/dock/${s}-${tab}.png`;
       });
     }
 
@@ -3957,7 +3841,7 @@
       const blob = slider ? slider.querySelector('i') : null;
       const tabs = [...navEl.querySelectorAll('.dock-tab')];
       const msgBadge = navEl.querySelector('.dock-msg-badge');
-      const PAD = 6;
+      const PAD = 4;
       let idx = 0;
 
       const unit = () => (navEl.clientWidth - PAD * 2) / tabs.length;
