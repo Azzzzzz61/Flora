@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="zh-CN" data-season="spring">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>芙洛拉 Flora · 品牌核心视觉资产样张板（v1）</title>
+  <link rel="stylesheet" href="../design-system/tokens.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #F6F5F9;
+      color: var(--fg);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+    button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+    button:active { transform: scale(0.98); }
+    :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Sticky Toolbar */
+    .board-header {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-soft);
+      padding: 12px 28px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 14px; flex-wrap: wrap;
+    }
+    .board-brand { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .header-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: #FFFFFF; border: 1px solid var(--border);
+      padding: 5px 12px 5px 7px; border-radius: 12px;
+    }
+    .header-pill img.h-ico { width: 22px; height: 22px; object-fit: contain; display: block; }
+    .header-pill img.h-cn { height: 14px; width: auto; display: block; }
+    .header-pill img.h-en { height: 17px; width: auto; display: block; transform: translateY(1px); }
+    .board-title { font-size: 14.5px; font-weight: 700; color: var(--fg); }
+    .board-subtitle { font-size: 12px; color: var(--fg-2); }
+    .ctrl-group {
+      display: inline-flex; align-items: center; gap: 3px; padding: 3px;
+      border-radius: var(--radius-pill); background: var(--surface-warm); border: 1px solid var(--border);
+    }
+    .ctrl-btn {
+      height: 28px; padding: 0 11px; border-radius: var(--radius-pill);
+      font-size: 12px; font-weight: 600; color: var(--fg-2); white-space: nowrap;
+      transition: background 180ms var(--ease-standard), color 180ms var(--ease-standard);
+    }
+    .ctrl-btn[aria-pressed="true"] { background: var(--flora-cta-bg); color: var(--flora-cta-fg); }
+
+    /* Shell */
+    .shell {
+      max-width: 1440px; margin: 0 auto; padding: 26px 28px 72px;
+      display: flex; flex-direction: column; gap: 30px;
+    }
+    .section-head { margin-bottom: 14px; }
+    .section-head h2 { margin: 0 0 4px; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; color: var(--fg); }
+    .section-head p { margin: 0; font-size: 13px; color: var(--fg-2); }
+
+    /* Core 3-Asset Showcase */
+    .assets-grid {
+      display: grid; grid-template-columns: 1fr 1.15fr 1.15fr; gap: 18px;
+    }
+    @media (max-width: 1020px) { .assets-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 20px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    .card-title { margin: 0; font-size: 15.5px; font-weight: 700; color: var(--fg); }
+    .card-sub { font-size: 12px; color: var(--meta); }
+
+    .specimen-stage {
+      height: 164px; border-radius: 14px; background: #FFFFFF; border: 1px solid var(--border-soft);
+      display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .specimen-stage.mist {
+      background: linear-gradient(142deg,
+        color-mix(in srgb, var(--flora-wash-start) 44%, #FFFFFF) 0%,
+        color-mix(in srgb, var(--flora-wash-mid) 36%, #FFFFFF) 100%);
+      border-color: transparent;
+    }
+    .specimen-stage img.ico-hero { height: 126px; width: 126px; object-fit: contain; display: block; }
+    .specimen-stage img.wm-hero { max-height: 82px; max-width: 92%; width: auto; object-fit: contain; display: block; }
+
+    .lockup-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 14px; border-radius: 12px; background: var(--surface-warm);
+      font-size: 12px; color: var(--fg-2);
+    }
+
+    /* Icon Tile Utility */
+    .icon-tile {
+      display: inline-flex; align-items: center; justify-content: center;
+      overflow: hidden; flex-shrink: 0; background: #FFFFFF;
+      box-shadow: inset 0 0 0 1px #E9E5EE;
+    }
+    .icon-tile img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .shape-squircle { border-radius: 22.5%; }
+    .shape-circle { border-radius: 50%; }
+    .shape-mini { border-radius: 26%; }
+
+    /* Real-World Landing Scenarios */
+    .top-scenarios { display: grid; grid-template-columns: 1.04fr 1fr; gap: 18px; }
+    .bot-scenarios { display: grid; grid-template-columns: 0.94fr 1.03fr 1.03fr; gap: 18px; align-items: start; }
+    @media (max-width: 1180px) {
+      .top-scenarios { grid-template-columns: 1fr; }
+      .bot-scenarios { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 780px) { .bot-scenarios { grid-template-columns: 1fr; } }
+
+    /* Scenario 1: iOS Desktop */
+    .ios-stage { display: grid; grid-template-columns: 158px 1fr; gap: 16px; align-items: stretch; }
+    @media (max-width: 560px) { .ios-stage { grid-template-columns: 1fr; } }
+    .ios-hero-col {
+      background: var(--surface-warm); border-radius: 16px; padding: 18px 12px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center;
+    }
+    .ios-wallpaper {
+      border-radius: 18px; padding: 16px 14px 14px;
+      background:
+        radial-gradient(240px 180px at 18% 12%, color-mix(in srgb, var(--flora-wash-start) 72%, #EEF0FA), transparent 72%),
+        radial-gradient(260px 190px at 88% 82%, color-mix(in srgb, var(--flora-wash-mid) 68%, #FAF0F5), transparent 76%),
+        #ECEAF4;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+    }
+    .ios-status-mini { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: var(--fg); opacity: 0.78; }
+    .ios-app-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 10px; }
+    .ios-app-cell { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .ios-app-name { font-size: 10.5px; font-weight: 500; color: var(--fg); }
+    .ios-app-cell.is-flora .ios-app-name { font-weight: 700; }
+    .ios-app-cell.is-flora .icon-tile { box-shadow: 0 8px 18px rgba(11, 5, 29, 0.14); }
+    .neighbor-ico {
+      width: 56px; height: 56px; border-radius: 22.5%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 800; color: #FFFFFF;
+    }
+
+    /* Scenario 2: WeChat Circular Avatar */
+    .wx-suite { display: flex; flex-direction: column; gap: 12px; }
+    .wx-panel { background: #F4F4F6; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+    .wx-panel-cap { font-size: 11px; font-weight: 600; color: var(--meta); display: flex; justify-content: space-between; }
+    .wx-recent-row { display: flex; align-items: center; gap: 16px; }
+    .wx-mini-item { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .wx-mini-name { font-size: 10.5px; color: var(--fg); }
+    .wx-dummy-cir {
+      width: 44px; height: 44px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11.5px; font-weight: 700; color: #FFFFFF;
+    }
+    .wx-chat-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start; }
+    .wx-share-card {
+      background: #FFFFFF; border-radius: 10px; padding: 10px 12px; border: 1px solid #E6E6EA;
+      display: flex; flex-direction: column; gap: 7px; width: 100%;
+    }
+    .wx-share-head { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--fg-2); }
+    .wx-share-title { font-size: 12.5px; font-weight: 600; color: var(--fg); line-height: 1.35; }
+    .wx-share-thumb { width: 100%; height: 80px; border-radius: 7px; object-fit: cover; display: block; background: var(--surface-warm); }
+    .wx-share-foot { font-size: 10px; color: var(--meta); padding-top: 5px; border-top: 1px solid #F0F0F3; }
+    .wx-scale-strip {
+      background: #FFFFFF; border-radius: 12px; border: 1px solid #E6E6EA; padding: 10px 12px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .wx-scale-item { display: flex; align-items: center; gap: 8px; width: 100%; justify-content: space-between; }
+    .size-cap { font-size: 10.5px; color: var(--meta); font-variant-numeric: tabular-nums; }
+
+    /* Scenario 3 & 4: Phone Frames */
+    .phone-frame {
+      position: relative; width: 100%; max-width: 336px; margin: 0 auto;
+      border-radius: 36px; background: #FFFFFF; border: 6px solid #151122;
+      overflow: hidden; isolation: isolate; height: 556px;
+      display: flex; flex-direction: column;
+    }
+    .splash-phone { justify-content: space-between; }
+    .splash-wash {
+      position: absolute; inset: 0 0 auto 0; height: 300px; pointer-events: none;
+      background:
+        radial-gradient(240px 180px at 14% 8%, color-mix(in srgb, var(--flora-wash-start) 72%, transparent), transparent 72%),
+        radial-gradient(240px 180px at 88% 16%, color-mix(in srgb, var(--flora-wash-mid) 68%, transparent), transparent 72%),
+        linear-gradient(180deg, color-mix(in srgb, var(--flora-wash-start) 20%, #FFFFFF) 0%, #FFFFFF 100%);
+    }
+    .mini-status {
+      position: relative; z-index: 2; padding: 12px 22px 0;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; font-weight: 700; color: var(--fg);
+    }
+    .mini-island { width: 78px; height: 22px; border-radius: 999px; background: #0B051D; }
+    .splash-center {
+      position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center;
+      gap: 16px; padding: 0 24px; margin-top: -10px;
+    }
+    .splash-icon-wrap { box-shadow: 0 14px 28px rgba(11, 5, 29, 0.10); border-radius: 22.5%; }
+    .splash-lockup { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .splash-en { height: 52px; width: auto; display: block; }
+    .splash-cn { height: 22px; width: auto; display: block; opacity: 0.92; }
+    .splash-bottom {
+      position: relative; z-index: 2; padding: 0 24px 26px; text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .splash-slogan { font-size: 11.5px; color: var(--meta); letter-spacing: 0.06em; }
+    .home-bar { width: 108px; height: 4px; border-radius: 999px; background: rgba(11, 5, 29, 0.22); }
+
+    /* Topbar Phone */
+    .topbar-wash {
+      position: absolute; top: 0; left: 0; right: 0; height: 186px; pointer-events: none;
+      background:
+        radial-gradient(210px 140px at 14% 0%, color-mix(in srgb, var(--flora-wash-start) 66%, transparent), transparent 72%),
+        radial-gradient(210px 140px at 86% 6%, color-mix(in srgb, var(--flora-wash-mid) 64%, transparent), transparent 72%),
+        linear-gradient(180deg, color-mix(in srgb, var(--flora-wash-start) 20%, #FFFFFF) 0%, #FFFFFF 100%);
+    }
+    .wx-nav-row {
+      position: relative; z-index: 2; padding: 10px 14px 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .top-brand-lockup { display: inline-flex; align-items: center; gap: 7px; }
+    .top-brand-cn { height: 16px; width: auto; display: block; }
+    .top-brand-en { height: 21px; width: auto; display: block; transform: translateY(1.5px); }
+    .wx-capsule-mock {
+      height: 28px; padding: 0 10px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.72); border: 1px solid rgba(11, 5, 29, 0.12);
+      display: inline-flex; align-items: center; gap: 8px; color: var(--fg);
+    }
+    .mock-search-pill {
+      position: relative; z-index: 2; margin: 2px 14px 10px; height: 38px; padding: 0 12px;
+      border-radius: 999px; background: rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.94); box-shadow: 0 4px 14px rgba(11, 5, 29, 0.06);
+      display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--meta);
+    }
+    .mock-chips { position: relative; z-index: 2; padding: 0 14px 10px; display: flex; gap: 6px; overflow: hidden; }
+    .mock-chip {
+      height: 26px; padding: 0 11px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      display: inline-flex; align-items: center; white-space: nowrap;
+      background: #FFFFFF; border: 1px solid var(--border); color: var(--fg-2);
+    }
+    .mock-chip.active { background: var(--accent); color: var(--accent-on); border-color: var(--accent); }
+    .mock-feed {
+      position: relative; z-index: 2; padding: 0 14px 14px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; overflow: hidden;
+    }
+    .mock-post {
+      background: #FFFFFF; border: 1px solid var(--border); border-radius: 14px;
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .mock-post img { width: 100%; height: 158px; object-fit: cover; display: block; background: var(--surface-warm); }
+    .mock-post-body { padding: 8px 9px 9px; font-size: 11px; font-weight: 600; color: var(--fg); line-height: 1.38; }
+    .mock-post-meta { margin-top: 5px; font-size: 10px; font-weight: 400; color: var(--meta); display: flex; justify-content: space-between; }
+
+    /* Scenario 5: WeChat Custom Recipe Card */
+    .recipe-ticket {
+      border-radius: 18px; background: #FFFFFF; border: 1px solid var(--border);
+      overflow: hidden; display: flex; flex-direction: column;
+      max-width: 344px; margin: 0 auto; width: 100%;
+    }
+    .ticket-top-band {
+      padding: 11px 14px 10px; border-bottom: 1px dashed var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .ticket-brand { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 700; color: var(--fg); }
+    .ticket-code { font-size: 10.5px; font-weight: 600; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+    .ticket-visuals { padding: 11px 14px 0; display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px; }
+    .ticket-photo-box {
+      position: relative; aspect-ratio: 4 / 3.4; border-radius: 11px; background: var(--surface-warm); overflow: hidden;
+    }
+    .ticket-photo-box.cutout { background: #FFFFFF; border: 1px solid var(--border-soft); padding: 4px; }
+    .ticket-photo-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .ticket-photo-box.cutout img { object-fit: contain; }
+    .ticket-pic-tag {
+      position: absolute; left: 6px; bottom: 6px; font-size: 9.5px; font-weight: 600;
+      padding: 2px 6px; border-radius: 6px; background: rgba(11, 5, 29, 0.72); color: #FFFFFF;
+    }
+    .ticket-pic-tag.light { background: rgba(255, 255, 255, 0.92); color: var(--fg); border: 1px solid var(--border); }
+    .ticket-body { padding: 12px 14px 11px; display: flex; flex-direction: column; gap: 9px; }
+    .ticket-name { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--fg); }
+    .recipe-rows { display: flex; flex-direction: column; gap: 5px; }
+    .recipe-line { display: grid; grid-template-columns: 34px 1fr; gap: 6px; font-size: 11.5px; line-height: 1.42; }
+    .recipe-k { color: var(--meta); font-weight: 600; }
+    .recipe-v { color: var(--fg); }
+    .ticket-prefs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pref-tag { font-size: 10.5px; font-weight: 600; padding: 3px 8px; border-radius: 7px; background: var(--surface-warm); color: var(--fg-2); }
+    .pref-tag.ok { background: var(--flora-success-bg); color: var(--success); }
+    .ticket-greeting {
+      background: var(--flora-surface-blush); border-radius: 10px; padding: 8px 10px;
+      font-size: 11px; color: var(--fg); line-height: 1.48; display: flex; flex-direction: column; gap: 2px;
+    }
+    .ticket-greeting strong { font-size: 10.5px; color: var(--fg-2); }
+    .ticket-footer {
+      padding: 10px 14px 12px; background: #FAFAFC; border-top: 1px solid var(--border-soft);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 10.5px; color: var(--meta);
+    }
+    .ticket-watermark { display: inline-flex; align-items: center; gap: 4px; color: var(--fg); font-weight: 600; }
+    .tw-ico { width: 15px; height: 15px; object-fit: contain; display: block; }
+    .tw-cn { height: 12px; width: auto; display: block; }
+    .tw-en { height: 15px; width: auto; display: block; transform: translateY(1px); }
+
+    .footer-note { text-align: center; font-size: 12px; color: var(--meta); }
+  </style>
+</head>
+<body>
+
+  <header class="board-header">
+    <div class="board-brand">
+      <div class="header-pill">
+        <img class="h-ico" src="assets/flora-icon.png" alt="芙洛拉图标" />
+        <img class="h-cn" src="assets/flora-wordmark-cn.png" alt="芙洛拉" />
+        <span style="width:1px;height:11px;background:#D4CEDC"></span>
+        <img class="h-en" src="assets/flora-wordmark-en.png" alt="Flora" />
+      </div>
+      <div>
+        <div class="board-title">品牌核心视觉资产样张板（v1 暂定稿）</div>
+        <div class="board-subtitle">倾斜郁金香图标 + 中文「芙洛拉」+ 英文「Flora」· 已去底校准 #0B051D / #FFB3C7</div>
+      </div>
+    </div>
+
+    <div class="ctrl-group" role="group" aria-label="四季氛围光晕切换">
+      <button type="button" class="ctrl-btn" data-season="spring" aria-pressed="true">春 · 樱雾</button>
+      <button type="button" class="ctrl-btn" data-season="summer" aria-pressed="false">夏 · 晴空</button>
+      <button type="button" class="ctrl-btn" data-season="autumn" aria-pressed="false">秋 · 桂影</button>
+      <button type="button" class="ctrl-btn" data-season="winter" aria-pressed="false">冬 · 初雪</button>
+    </div>
+  </header>
+
+  <main class="shell">
+
+    <!-- 3 Core Assets -->
+    <section aria-label="品牌三件套原件">
+      <div class="section-head">
+        <h2>品牌视觉三件套（透明去底成品）</h2>
+        <p>均存放于 <code>brand/assets/</code>，同时保留纯白原稿 <code>.jpg</code> 与可直接叠放于四季光晕的透明去底 <code>.png</code>。</p>
+      </div>
+
+      <div class="assets-grid">
+        <article class="card">
+          <div class="card-head">
+            <h3 class="card-title">品牌图标 · 倾斜郁金香</h3>
+            <span class="card-sub">1024×1024</span>
+          </div>
+          <div class="specimen-stage">
+            <img class="ico-hero" src="assets/flora-icon.png" alt="芙洛拉郁金香图标" />
+          </div>
+          <div class="lockup-bar">
+            <span>纯白画廊底 + #0B051D + 一瓣 #FFB3C7</span>
+            <code>flora-icon.png</code>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3 class="card-title">中文艺术字 · 芙洛拉</h3>
+            <span class="card-sub">814×285 透明精裁</span>
+          </div>
+          <div class="specimen-stage mist">
+            <img class="wm-hero" src="assets/flora-wordmark-cn.png" alt="芙洛拉中文艺术字" />
+          </div>
+          <div class="lockup-bar">
+            <span>清雅斜挺笔意，呼应花茎倾角</span>
+            <code>flora-wordmark-cn.png</code>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3 class="card-title">英文艺术字 · Flora</h3>
+            <span class="card-sub">751×306 透明精裁</span>
+          </div>
+          <div class="specimen-stage mist">
+            <img class="wm-hero" src="assets/flora-wordmark-en.png" alt="Flora 英文艺术字" />
+          </div>
+          <div class="lockup-bar">
+            <span>法式轻灵花体，花店手写卡气韵</span>
+            <code>flora-wordmark-en.png</code>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 5 Real Landing Scenarios -->
+    <section aria-label="五大核心落地场景预览">
+      <div class="section-head">
+        <h2>五大核心落地场景预览</h2>
+        <p>切换右上角「春/夏/秋/冬」可核验透明字标在四季顶部柔雾光晕上的通透度。</p>
+      </div>
+
+      <div class="top-scenarios" style="margin-bottom:18px">
+        <article class="card">
+          <div class="card-head">
+            <h3 class="card-title">iOS 圆角方形桌面图标</h3>
+            <span class="card-sub">112px 放大 · 56px 桌面混排</span>
+          </div>
+          <div class="ios-stage">
+            <div class="ios-hero-col">
+              <div class="icon-tile shape-squircle" style="width:112px;height:112px">
+                <img src="assets/flora-icon-square.jpg" alt="iOS 图标" />
+              </div>
+              <div>
+                <div style="font-size:13px;font-weight:700">芙洛拉 Flora</div>
+                <div style="font-size:11px;color:var(--meta)">纯白画廊 #FFFFFF</div>
+              </div>
+            </div>
+            <div class="ios-wallpaper">
+              <div class="ios-status-mini tabular"><span>9:41</span><span>5G · 100%</span></div>
+              <div class="ios-app-grid">
+                <div class="ios-app-cell"><div class="neighbor-ico" style="background:#07C160">微信</div><span class="ios-app-name">微信</span></div>
+                <div class="ios-app-cell is-flora">
+                  <div class="icon-tile shape-squircle" style="width:56px;height:56px"><img src="assets/flora-icon-square.jpg" alt="芙洛拉" /></div>
+                  <span class="ios-app-name">芙洛拉</span>
+                </div>
+                <div class="ios-app-cell"><div class="neighbor-ico" style="background:#FF2442;font-size:13px">小红书</div><span class="ios-app-name">小红书</span></div>
+                <div class="ios-app-cell"><div class="neighbor-ico" style="background:#FFFFFF;color:#0B051D;box-shadow:inset 0 0 0 1px rgba(11,5,29,0.08)">照片</div><span class="ios-app-name">照片</span></div>
+                <div class="ios-app-cell"><div class="neighbor-ico" style="background:linear-gradient(160deg,#4DA0FF,#1A65E6)">天气</div><span class="ios-app-name">天气</span></div>
+                <div class="ios-app-cell"><div class="neighbor-ico" style="background:#1F1F24">相机</div><span class="ios-app-name">相机</span></div>
+                <div class="ios-app-cell"><div class="neighbor-ico" style="background:linear-gradient(160deg,#FFCA28,#FF9800)">备忘</div><span class="ios-app-name">备忘录</span></div>
+                <div class="ios-app-cell"><div class="neighbor-ico" style="background:#FFFFFF;color:#111;box-shadow:inset 0 0 0 1px rgba(11,5,29,0.08)">日历</div><span class="ios-app-name">日历</span></div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3 class="card-title">微信小程序圆形头像</h3>
+            <span class="card-sub">60px / 44px / 32px / 20px 全尺寸</span>
+          </div>
+          <div class="wx-suite">
+            <div class="wx-panel">
+              <div class="wx-panel-cap"><span>微信下拉「最近使用的小程序」</span><span class="tabular">44px 圆形</span></div>
+              <div class="wx-recent-row">
+                <div class="wx-mini-item">
+                  <div class="icon-tile shape-circle" style="width:44px;height:44px"><img src="assets/flora-icon-square.jpg" alt="芙洛拉小程序头像" /></div>
+                  <span class="wx-mini-name" style="font-weight:700">芙洛拉</span>
+                </div>
+                <div class="wx-mini-item"><div class="wx-dummy-cir" style="background:#00A870">美团</div><span class="wx-mini-name">美团外卖</span></div>
+                <div class="wx-mini-item"><div class="wx-dummy-cir" style="background:#1677FF">高德</div><span class="wx-mini-name">高德打车</span></div>
+                <div class="wx-mini-item"><div class="wx-dummy-cir" style="background:#111111">得物</div><span class="wx-mini-name">得物App</span></div>
+                <div class="wx-mini-item"><div class="wx-dummy-cir" style="background:#C9A26B">咖啡</div><span class="wx-mini-name">点单助手</span></div>
+              </div>
+            </div>
+
+            <div class="wx-chat-row">
+              <div class="wx-share-card">
+                <div class="wx-share-head">
+                  <div class="icon-tile shape-circle" style="width:20px;height:20px"><img src="assets/flora-icon-square.jpg" alt="" /></div>
+                  <span>芙洛拉 Flora</span>
+                </div>
+                <div class="wx-share-title">荔枝玫瑰雪柳 · 花束定制配方卡，发给花店按图做同款</div>
+                <img class="wx-share-thumb" src="../prototypes/assets/guanghua/bouquet-lychee-rose.jpg" alt="荔枝玫瑰雪柳实拍" />
+                <div class="wx-share-foot">小程序 · 芙洛拉 Flora</div>
+              </div>
+              <div class="wx-scale-strip">
+                <div class="wx-scale-item"><span class="size-cap">60px</span><div class="icon-tile shape-circle" style="width:60px;height:60px"><img src="assets/flora-icon-square.jpg" alt="" /></div></div>
+                <div class="wx-scale-item"><span class="size-cap">44px</span><div class="icon-tile shape-circle" style="width:44px;height:44px"><img src="assets/flora-icon-square.jpg" alt="" /></div></div>
+                <div class="wx-scale-item"><span class="size-cap">32px</span><div class="icon-tile shape-circle" style="width:32px;height:32px"><img src="assets/flora-icon-square.jpg" alt="" /></div></div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div class="bot-scenarios">
+        <article class="card">
+          <div class="card-head">
+            <h3 class="card-title">App 启动页主标</h3>
+            <span class="card-sub">四季光晕 × 中英叠排</span>
+          </div>
+          <div class="phone-frame splash-phone">
+            <div class="splash-wash" aria-hidden="true"></div>
+            <div class="mini-status tabular"><span>9:41</span><span class="mini-island"></span><span>5G</span></div>
+            <div class="splash-center">
+              <div class="splash-icon-wrap">
+                <div class="icon-tile shape-squircle" style="width:90px;height:90px">
+                  <img src="assets/flora-icon-square.jpg" alt="芙洛拉启动图标" />
+                </div>
+              </div>
+              <div class="splash-lockup">
+                <img class="splash-en" src="assets/flora-wordmark-en.png" alt="Flora" />
+                <img class="splash-cn" src="assets/flora-wordmark-cn.png" alt="芙洛拉" />
+              </div>
+            </div>
+            <div class="splash-bottom">
+              <span class="splash-slogan">看懂每一束花 · 挑出刚好动心的那一束</span>
+              <span class="home-bar"></span>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3 class="card-title">页面顶部轻品牌标</h3>
+            <span class="card-sub">避让微信右上角胶囊</span>
+          </div>
+          <div class="phone-frame">
+            <div class="topbar-wash" aria-hidden="true"></div>
+            <div class="mini-status tabular"><span>9:41</span><span class="mini-island"></span><span>5G</span></div>
+            <div class="wx-nav-row">
+              <div class="top-brand-lockup">
+                <div class="icon-tile shape-mini" style="width:24px;height:24px"><img src="assets/flora-icon-square.jpg" alt="" /></div>
+                <img class="top-brand-cn" src="assets/flora-wordmark-cn.png" alt="芙洛拉" />
+                <span style="width:1px;height:12px;background:rgba(11,5,29,0.18)"></span>
+                <img class="top-brand-en" src="assets/flora-wordmark-en.png" alt="Flora" />
+              </div>
+              <div class="wx-capsule-mock" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="2.3"/><circle cx="18.5" cy="12" r="1.8"/></svg>
+                <span style="width:1px;height:13px;background:rgba(11,5,29,0.16)"></span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>
+              </div>
+            </div>
+            <div class="mock-search-pill">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <span>搜荔枝玫瑰、法式手捧、养植日常…</span>
+            </div>
+            <div class="mock-chips">
+              <span class="mock-chip active">全部</span><span class="mock-chip">春日上新</span><span class="mock-chip">花束灵感</span><span class="mock-chip">晒花</span>
+            </div>
+            <div class="mock-feed">
+              <div class="mock-post">
+                <img src="../prototypes/assets/guanghua/bouquet-lychee-rose.jpg" alt="荔枝玫瑰与雪柳" />
+                <div class="mock-post-body">荔枝玫瑰配雪柳，雾面奶白纸很显干净<div class="mock-post-meta"><span>屿花舍</span><span>412</span></div></div>
+              </div>
+              <div class="mock-post">
+                <img src="../prototypes/assets/guanghua/bouquet-peony-iris.jpg" alt="落日珊瑚芍药" />
+                <div class="mock-post-body">落日珊瑚芍药初开，混搭紫调香豌豆<div class="mock-post-meta"><span>拾光花艺</span><span>539</span></div></div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3 class="card-title">微信定制配方卡 · 抬头与落款</h3>
+            <span class="card-sub">1:1 真实卡片结构</span>
+          </div>
+          <article class="recipe-ticket">
+            <div class="ticket-top-band">
+              <span class="ticket-brand">
+                <span class="icon-tile shape-mini" style="width:19px;height:19px"><img src="assets/flora-icon-square.jpg" alt="" /></span>
+                <span>芙洛拉 · 花束定制参考单</span>
+              </span>
+              <span class="ticket-code">中号 · 约 30×38cm</span>
+            </div>
+            <div class="ticket-visuals">
+              <div class="ticket-photo-box">
+                <img src="../prototypes/assets/guanghua/bouquet-lychee-rose.jpg" alt="成品参考" />
+                <span class="ticket-pic-tag">成品参考</span>
+              </div>
+              <div class="ticket-photo-box">
+                <img src="../prototypes/assets/guanghua/bouquet-white-green.jpg" alt="包装与叶材参考" />
+                <span class="ticket-pic-tag light">配色参考</span>
+              </div>
+            </div>
+            <div class="ticket-body">
+              <h4 class="ticket-name">荔枝玫瑰雪柳 · 法式手捧</h4>
+              <div class="recipe-rows">
+                <div class="recipe-line"><span class="recipe-k">主花</span><span class="recipe-v">荔枝玫瑰 5枝 · 浅粉洋牡丹 3枝</span></div>
+                <div class="recipe-line"><span class="recipe-k">配花</span><span class="recipe-v">喷泉雪柳 3–4枝</span></div>
+                <div class="recipe-line"><span class="recipe-k">叶材</span><span class="recipe-v">银叶尤加利（带果）3枝</span></div>
+                <div class="recipe-line"><span class="recipe-k">包装</span><span class="recipe-v">双层雾面奶白韩素纸 + 香槟窄丝带</span></div>
+              </div>
+              <div class="ticket-prefs">
+                <span class="pref-tag ok">瓶插花期 5–7 天</span>
+                <span class="pref-tag">✓ 允许当日同色系微调</span>
+              </div>
+              <div class="ticket-greeting">
+                <strong>附手写贺卡语</strong>
+                <span>「愿你像这束春天里的花，永远自在舒展，被温柔和好天气偏爱。」</span>
+              </div>
+            </div>
+            <div class="ticket-footer">
+              <span>灵感参考配方 · 可按当日鲜切微调</span>
+              <span class="ticket-watermark">
+                <img class="tw-ico" src="assets/flora-icon.png" alt="" />
+                <span>由</span>
+                <img class="tw-cn" src="assets/flora-wordmark-cn.png" alt="芙洛拉" />
+                <img class="tw-en" src="assets/flora-wordmark-en.png" alt="Flora" />
+                <span>生成</span>
+              </span>
+            </div>
+          </article>
+        </article>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      详见 <code>brand/README.md</code> · 后续正式发版前可在此基础上进一步精修负空间 F 与矢量 SVG 化。
+    </div>
+  </main>
+
+  <script>
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-season]");
+      if (!btn) return;
+      document.documentElement.setAttribute("data-season", btn.dataset.season);
+      document.querySelectorAll("[data-season]").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b === btn))
+      );
+    });
+  </script>
+</body>
+</html>

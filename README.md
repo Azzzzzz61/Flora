@@ -8,5 +8,6 @@
 
 - 产品战略转向、三个入口体验与待验证问题见 [产品共识](docs/product.md)。
 - **设计系统（OpenDesign / Claude Design 原生适配）**：[DESIGN.md](design-system/DESIGN.md)、[tokens.css](design-system/tokens.css)、[tokens.json](design-system/tokens.json) 与 [USAGE.md](design-system/USAGE.md)，仅定义配色、字体、四季光晕材质与通用原子控件，不预设具体页面布局。
+- **品牌核心视觉（v1 暂定稿）**：[brand/README.md](brand/README.md) 存放品牌图标及「芙洛拉 / Flora」中英艺术字原稿与透明去底 PNG，双击打开 [brand/preview.html](brand/preview.html) 可离线预览五大真实场景效果。
 - **离线元件样张板**：双击打开 [design-system/preview.html](design-system/preview.html)，可离线核对浅/深双主题色板、字号、四季毛玻璃光晕材质及原子控件状态。
 - **逐页高保真原型**：见 [prototypes/README.md](prototypes/README.md)。
