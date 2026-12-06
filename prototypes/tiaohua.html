@@ -1,0 +1,4207 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-season="spring">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>芙洛拉 Flora · 「挑花」高保真六屏评审画板</title>
+  <link rel="stylesheet" href="../design-system/tokens.css">
+  <style>
+    /* ─────────────────────────────────────────────────────────────
+     * Artboard Chrome (1:1 consistent with prototypes/guanghua.html)
+     * ───────────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; }
+
+    :root {
+      --board-bg: #F3F2F7;
+      --board-card: rgba(255, 255, 255, 0.86);
+      --device-bezel: #1A1625;
+      --device-shadow: 0 28px 64px rgba(11, 5, 29, 0.14), 0 4px 16px rgba(11, 5, 29, 0.06);
+      --spring: cubic-bezier(0.32, 1.28, 0.52, 1);
+
+      /* Seasonal Obsidian Crystal AI Blob (React Bits AI-Blob Inspired) */
+      /* Spring (春 · 樱雾): 樱玫粉 × 晴空青蓝 × 鸢尾紫 × 暖金折射 */
+      --ai-c1: #FF46B8;
+      --ai-c2: #36E2FF;
+      --ai-c3: #9D6BFF;
+      --ai-flare: #FFD54F;
+      --ai-glow: rgba(180, 96, 255, 0.34);
+    }
+
+    [data-season="summer"] {
+      /* Summer (夏 · 晴空): 翡翠薄荷 × 晴空电蓝 × 湖水青 × 柠阳金 */
+      --ai-c1: #16E59F;
+      --ai-c2: #2AA4FF;
+      --ai-c3: #52E5E7;
+      --ai-flare: #DCFF64;
+      --ai-glow: rgba(42, 188, 255, 0.34);
+    }
+
+    [data-season="autumn"] {
+      /* Autumn (秋 · 桂影): 琥珀暖橘 × 秋霞玫粉 × 落日紫 × 金桂光 */
+      --ai-c1: #FF8238;
+      --ai-c2: #FF4D88;
+      --ai-c3: #C966FF;
+      --ai-flare: #FFE066;
+      --ai-glow: rgba(255, 134, 72, 0.34);
+    }
+
+    [data-season="winter"] {
+      /* Winter (冬 · 初雪): 冰川晶蓝 × 霜影紫 × 极光青 × 冬青莓粉 */
+      --ai-c1: #54D6FF;
+      --ai-c2: #8A72FF;
+      --ai-c3: #FF62A8;
+      --ai-flare: #D8F5FF;
+      --ai-glow: rgba(114, 152, 255, 0.36);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--board-bg);
+      color: var(--fg);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button {
+      font-family: inherit;
+      color: inherit;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition:
+        transform var(--motion-fast) var(--ease-standard),
+        background-color 220ms var(--ease-standard),
+        border-color 220ms var(--ease-standard),
+        color 220ms var(--ease-standard),
+        opacity 220ms var(--ease-standard);
+    }
+    button:active { transform: scale(0.98); }
+    :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Sticky Artboard Review Toolbar */
+    .board-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--board-card);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-soft);
+      padding: 12px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .board-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .flora-pill-mark {
+      display: inline-flex;
+      align-items: center;
+      background: var(--accent);
+      color: var(--accent-on);
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      padding: 5px 12px;
+      border-radius: var(--radius-sm);
+    }
+
+    .board-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+
+    .board-subtitle {
+      font-size: 12px;
+      color: var(--fg-2);
+    }
+
+    .board-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-warm);
+      border: 1px solid var(--border);
+    }
+
+    .ctrl-btn {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fg-2);
+      white-space: nowrap;
+    }
+
+    .ctrl-btn[aria-pressed="true"] {
+      background: var(--flora-cta-bg);
+      color: var(--flora-cta-fg);
+    }
+
+    /* Artboard Canvas */
+    .board-canvas {
+      padding: 28px 32px 48px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .screens-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 28px;
+      width: max-content;
+      margin: 0 auto;
+      transform-origin: top left;
+      transition: transform var(--motion-base) var(--ease-standard);
+    }
+
+    .board-canvas.fit-mode {
+      overflow-x: hidden;
+      display: flex;
+      justify-content: center;
+    }
+
+    .board-canvas.fit-mode .screens-row {
+      transform-origin: top center;
+    }
+
+    .screen-column {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 390px;
+      flex-shrink: 0;
+    }
+
+    .screen-caption {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 0 4px;
+    }
+
+    .screen-caption-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .screen-num {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--fg);
+      letter-spacing: -0.01em;
+    }
+
+    .screen-num .idx {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 6px;
+      background: var(--accent);
+      color: var(--accent-on);
+      font-size: 11px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .screen-tag {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--meta);
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .screen-desc {
+      font-size: 12px;
+      color: var(--fg-2);
+    }
+
+    /* ─────────────────────────────────────────────────────────────
+     * 390 x 844 WeChat Mini Program Phone Viewport
+     * ───────────────────────────────────────────────────────────── */
+    .phone {
+      position: relative;
+      width: 390px;
+      height: 844px;
+      border-radius: 46px;
+      background: var(--bg);
+      box-shadow: var(--device-shadow), 0 0 0 8px var(--device-bezel);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      isolation: isolate;
+    }
+
+    .phone.soft-canvas {
+      background: #F7F6FA;
+    }
+
+    /* Seasonal Atmospheric Top Wash (Living Breathing Mist — synced with guanghua.html) */
+    .phone-wash {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 228px;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--flora-wash-start) 34%, var(--flora-wash-end)) 0%,
+        color-mix(in srgb, var(--flora-wash-mid) 22%, var(--flora-wash-end)) 48%,
+        var(--flora-wash-end) 100%
+      );
+      -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+      mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+      transition: background var(--motion-base) var(--ease-standard);
+    }
+
+    .phone-wash::before,
+    .phone-wash::after {
+      content: "";
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      will-change: transform;
+      transition: background var(--motion-base) var(--ease-standard);
+    }
+
+    .phone-wash::before {
+      width: 265px;
+      height: 190px;
+      left: -45px;
+      top: -46px;
+      background: var(--flora-wash-start);
+      filter: blur(34px);
+      opacity: 0.94;
+      animation: floraMistA 7.2s ease-in-out infinite alternate;
+    }
+
+    .phone-wash::after {
+      width: 265px;
+      height: 185px;
+      right: -45px;
+      top: -22px;
+      background: var(--flora-wash-mid);
+      filter: blur(36px);
+      opacity: 0.92;
+      animation: floraMistB 5.8s ease-in-out infinite alternate;
+    }
+
+    @keyframes floraMistA {
+      0%   { transform: translate3d(0, 0, 0) scale(1); }
+      50%  { transform: translate3d(92px, 28px, 0) scale(1.14, 0.92); }
+      100% { transform: translate3d(175px, 6px, 0) scale(0.96, 1.12); }
+    }
+
+    @keyframes floraMistB {
+      0%   { transform: translate3d(0, 0, 0) scale(1); }
+      50%  { transform: translate3d(-96px, -22px, 0) scale(1.12, 1.06); }
+      100% { transform: translate3d(-182px, 16px, 0) scale(0.94, 1.1); }
+    }
+
+    /* Status Bar & WeChat Mini Program Capsule Row */
+    .status-bar {
+      position: relative;
+      z-index: 15;
+      height: 46px;
+      padding: 14px 24px 0 26px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .status-time {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dynamic-island {
+      position: absolute;
+      left: 50%;
+      top: 11px;
+      transform: translateX(-50%);
+      width: 110px;
+      height: 30px;
+      border-radius: 999px;
+      background: #0A0812;
+      pointer-events: none;
+    }
+
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--fg);
+    }
+
+    .wx-row {
+      position: relative;
+      z-index: 15;
+      height: 42px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .wx-row.bordered {
+      background: var(--bg);
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .wx-capsule {
+      width: 87px;
+      height: 32px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.68);
+      border: 0.8px solid rgba(11, 5, 29, 0.10);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: space-evenly;
+      flex-shrink: 0;
+      color: var(--fg);
+    }
+
+    .wx-capsule-div {
+      width: 1px;
+      height: 15px;
+      background: rgba(11, 5, 29, 0.14);
+    }
+
+    .nav-brand-left {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      padding-left: 6px;
+    }
+
+    .nav-brand-left h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+      line-height: 24px;
+    }
+
+    .nav-brand-left span {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--fg-2);
+    }
+
+    .nav-back-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.74);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--fg);
+      position: relative;
+    }
+    .nav-back-btn::after { content: ""; position: absolute; inset: -5px; }
+
+    .wx-row.bordered .nav-back-btn {
+      background: transparent;
+      border-color: transparent;
+    }
+
+    .nav-center-title {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--fg);
+      white-space: nowrap;
+    }
+
+    .phone-scroll {
+      position: relative;
+      z-index: 5;
+      flex: 1;
+      overflow-y: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .phone-scroll::-webkit-scrollbar { display: none; }
+
+    .home-indicator {
+      position: absolute;
+      left: 50%;
+      bottom: 7px;
+      transform: translateX(-50%);
+      width: 130px;
+      height: 4.5px;
+      border-radius: 99px;
+      background: var(--fg);
+      opacity: 0.22;
+      z-index: 50;
+      pointer-events: none;
+    }
+
+    .iris-link {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--flora-accent-iris);
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    /* ─────────────────────────────────────────────────────────────
+     * Signature Flora Living Mist Aura Orb (100% Edge-to-Edge 3-Color Mist)
+     * Zero white margin, exact 1/3:1/3:1/3 equal color balance, ultra-calm 180s drift
+     * ───────────────────────────────────────────────────────────── */
+    .mist-orb {
+      position: relative;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow:
+        0 0 0 0.6px rgba(11, 5, 29, 0.08),
+        0 1.5px 4px rgba(11, 5, 29, 0.08);
+      isolation: isolate;
+    }
+
+    .mist-orb.lg {
+      width: 24px;
+      height: 24px;
+    }
+
+    /* Subtle watery top specular sheen only — zero white border ring */
+    .mist-orb::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: radial-gradient(62% 38% at 35% 18%, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0) 76%);
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .orb-triad {
+      position: absolute;
+      inset: -32%;
+      border-radius: 50%;
+      background: conic-gradient(
+        from 0deg,
+        var(--c1, #F298B8) 0deg 88deg,
+        var(--c2, #F2E3CA) 120deg 208deg,
+        var(--c3, #77B678) 240deg 328deg,
+        var(--c1, #F298B8) 360deg
+      );
+      filter: blur(3.4px) saturate(1.06);
+      animation: orbTriadSpin 180s linear infinite;
+      animation-delay: var(--orb-delay, 0s);
+      will-change: transform;
+    }
+
+    .mist-orb.lg .orb-triad {
+      filter: blur(4px) saturate(1.06);
+    }
+
+    @keyframes orbTriadSpin {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+
+    /* ─────────────────────────────────────────────────────────────
+     * SCREEN 01 & 02: Compact Top Search + Luminous Obsidian Glass AI Blob
+     * ───────────────────────────────────────────────────────────── */
+    .wx-search-row {
+      position: relative;
+      z-index: 15;
+      height: 44px;
+      padding: 2px 12px 0;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-shrink: 0;
+    }
+
+    .search-pill {
+      flex: 1;
+      min-width: 0;
+      height: 36px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--flora-border-glass);
+      box-shadow: 0 4px 16px rgba(11, 5, 29, 0.055), 0 0 0 0.5px rgba(233, 229, 238, 0.78);
+      padding: 0 2px 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .search-pill span {
+      flex: 1;
+      min-width: 0;
+      font-size: 12.5px;
+      color: var(--meta);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Luminous Obsidian Crystal AI Blob (WebGL Shader + CSS Fallback) */
+    .ai-orb-btn {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      margin-right: -1px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      isolation: isolate;
+      transition: transform 220ms var(--ease-standard);
+    }
+
+    .ai-orb-btn:hover {
+      transform: scale(1.06);
+    }
+
+    .ai-orb-btn::after {
+      content: "";
+      position: absolute;
+      inset: -5px; /* >= 44x44 touch hit target */
+    }
+
+    .ai-orb-btn.lg {
+      width: 40px;
+      height: 40px;
+      margin-right: 0;
+    }
+
+    .ai-blob-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+      filter: drop-shadow(0 2px 6px var(--ai-glow));
+    }
+
+    /* Automatic CSS fallback only if WebGL is unavailable */
+    .ai-orb-fallback {
+      display: none;
+      position: relative;
+      width: 84%;
+      height: 84%;
+      border-radius: 58% 42% 52% 48% / 46% 56% 44% 54%;
+      background:
+        radial-gradient(46% 46% at 44% 40%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0) 70%),
+        radial-gradient(62% 62% at 28% 28%, var(--ai-c1) 0%, transparent 72%),
+        radial-gradient(62% 62% at 74% 66%, var(--ai-c2) 0%, transparent 72%),
+        radial-gradient(66% 66% at 32% 76%, var(--ai-c3) 0%, transparent 75%),
+        #FFFFFF;
+      filter: blur(0.4px);
+      animation: aiFallbackPulse 5s ease-in-out infinite alternate;
+    }
+
+    html[data-webgl="off"] .ai-blob-canvas { display: none; }
+    html[data-webgl="off"] .ai-orb-fallback { display: block; }
+
+    @keyframes aiFallbackPulse {
+      0%   { transform: scale(0.97); }
+      100% { transform: scale(1.03); }
+    }
+
+    /* Fixed Bouquet-Form Horizontal Category Bar */
+    .form-tabs-row {
+      position: relative;
+      z-index: 12;
+      padding: 9px 14px 0;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      border-bottom: 1px solid rgba(239, 235, 242, 0.75);
+      flex-shrink: 0;
+    }
+
+    .form-tabs-scroll {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-right: 12px;
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+      mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+    }
+    .form-tabs-scroll::-webkit-scrollbar { display: none; }
+
+    .form-tab {
+      position: relative;
+      padding: 4px 0 9px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--fg-2);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .form-tab.active {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+
+    .form-tab.active::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      width: 18px;
+      height: 2.5px;
+      border-radius: 99px;
+      background: var(--fg);
+    }
+
+    .cat-all-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 0 0 6px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--fg);
+      border-left: 1px solid var(--border-soft);
+      flex-shrink: 0;
+    }
+
+    /* Dynamic Seasonal & Trending Visual Shortcuts (Soft Rounded — Shown ONLY under 「推荐」 tab) */
+    .spotlight-strip {
+      position: relative;
+      z-index: 10;
+      padding: 10px 14px 6px;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+    .spotlight-strip::-webkit-scrollbar { display: none; }
+    .spotlight-strip.hidden { display: none; }
+
+    .spot-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      width: 62px;
+      flex-shrink: 0;
+    }
+
+    .spot-thumb {
+      position: relative;
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      background: var(--surface-warm);
+      border: 1px solid var(--border-soft);
+      overflow: hidden;
+      transition: border-color 200ms var(--ease-standard), transform 200ms var(--ease-standard);
+    }
+
+    .spot-item.active .spot-thumb {
+      border: 1.5px solid var(--fg);
+    }
+
+    .spot-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .spot-name {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--fg);
+      white-space: nowrap;
+    }
+
+    .spot-item.active .spot-name {
+      font-weight: 700;
+    }
+
+    /* Sub-Filter Chips for Specific Form View (Screen 02) */
+    .sub-filter-row {
+      position: relative;
+      z-index: 10;
+      padding: 9px 14px 4px;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+    .sub-filter-row::-webkit-scrollbar { display: none; }
+
+    .sub-chip {
+      height: 29px;
+      padding: 0 11px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-warm);
+      color: var(--fg-2);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .sub-chip.active {
+      background: var(--flora-cta-bg);
+      color: var(--flora-cta-fg);
+    }
+
+    /* All-Forms Quick Directory Sheet inside Phone 02 */
+    .dir-scrim {
+      position: absolute;
+      inset: 0;
+      z-index: 38;
+      background: var(--flora-scrim);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 240ms var(--ease-standard);
+    }
+
+    .dir-sheet {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 42;
+      border-radius: 24px 24px 0 0;
+      background: var(--bg);
+      box-shadow: var(--flora-shadow-sheet);
+      padding: 10px 16px 32px;
+      transform: translateY(104%);
+      transition: transform 320ms var(--ease-standard);
+    }
+
+    .phone.dir-open .dir-scrim { opacity: 1; pointer-events: auto; }
+    .phone.dir-open .dir-sheet { transform: translateY(0); }
+
+    .dir-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px 8px;
+      margin-top: 12px;
+    }
+
+    .dir-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      padding: 8px 4px;
+      border-radius: 12px;
+      background: var(--surface-warm);
+      border: 1px solid transparent;
+    }
+
+    .dir-cell.active {
+      background: var(--flora-surface-blush);
+      border-color: var(--fg);
+    }
+
+    .dir-cell img {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      object-fit: cover;
+      background: var(--bg);
+    }
+
+    .dir-cell span {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    /* Soft Rounded 2-Column Studio Bouquet Gallery (Zero Harsh 90-Degree Edges!) */
+    .catalog-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 8px 10px 104px;
+      background: transparent;
+      transition: opacity 180ms var(--ease-standard);
+    }
+
+    .catalog-grid.fading { opacity: 0; }
+
+    .bouquet-card {
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--flora-shadow-card);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .bouquet-card.rising {
+      animation: cardRise 460ms var(--ease-standard) both;
+      animation-delay: var(--d, 0ms);
+    }
+
+    @keyframes cardRise {
+      from { opacity: 0; transform: translateY(11px); }
+      to   { opacity: 1; transform: none; }
+    }
+
+    .bouquet-media {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: var(--surface-warm); /* Strict neutral #F6F6F8 — zero pink cast */
+      overflow: hidden;
+      border-radius: 15px 15px 12px 12px;
+    }
+
+    .bouquet-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .bouquet-info {
+      padding: 9px 10px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+
+    .bouquet-stems {
+      font-size: 10.5px;
+      color: var(--fg-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bouquet-name {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.36;
+      color: var(--fg);
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .bouquet-foot {
+      margin-top: auto;
+      padding-top: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .orb-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .orb-tone-name {
+      font-size: 10.5px;
+      color: var(--meta);
+      white-space: nowrap;
+    }
+
+    .status-micro-tag {
+      height: 19px;
+      padding: 0 7px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .status-micro-tag.lime {
+      background: var(--flora-highlight-bg);
+      color: var(--flora-highlight-fg);
+    }
+
+    .status-micro-tag.blush {
+      background: var(--flora-surface-blush);
+      color: var(--fg);
+    }
+
+    .status-micro-tag.soft {
+      background: var(--surface-warm);
+      color: var(--fg-2);
+    }
+
+    .status-micro-tag.iris {
+      background: var(--flora-accent-iris-soft);
+      color: var(--flora-accent-iris);
+    }
+
+    /* ─────────────────────────────────────────────────────────────
+     * SCREEN 03: 智能挑花 · 对话式 AI 花艺顾问（方案 C）
+     * ───────────────────────────────────────────────────────────── */
+    .nav-advisor-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: 6px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .advisor-badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: var(--accent-on);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .advisor-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--fg);
+      line-height: 1.2;
+      display: block;
+    }
+
+    .advisor-sub {
+      font-size: 10.5px;
+      color: var(--fg-2);
+      line-height: 1.2;
+      margin-top: 1px;
+      display: block;
+    }
+
+    .chat-stream {
+      padding: 10px 14px 136px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      animation: fadeRise 220ms var(--ease-standard) both;
+    }
+
+    @keyframes fadeRise {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: none; }
+    }
+
+    .msg-row.user { align-items: flex-end; }
+    .msg-row.bot  { align-items: flex-start; }
+
+    .bubble {
+      max-width: 86%;
+      padding: 10px 13px;
+      border-radius: 16px;
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+
+    .bubble.bot {
+      background: var(--surface-warm);
+      color: var(--fg);
+      border-top-left-radius: 6px;
+    }
+
+    .bubble.user {
+      background: var(--flora-cta-bg);
+      color: var(--flora-cta-fg);
+      border-top-right-radius: 6px;
+    }
+
+    .chat-cards-row {
+      width: 100%;
+      display: flex;
+      align-items: stretch;
+      gap: 9px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 2px 14px 2px 0;
+    }
+    .chat-cards-row::-webkit-scrollbar { display: none; }
+
+    .chat-bouquet-card {
+      width: 210px;
+      flex-shrink: 0;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chat-bouquet-media {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: var(--surface-warm);
+      overflow: hidden;
+    }
+
+    .chat-bouquet-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .chat-bouquet-media .status-micro-tag {
+      position: absolute;
+      left: 7px;
+      top: 7px;
+    }
+
+    .chat-bouquet-body {
+      padding: 9px 10px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1;
+    }
+
+    .chat-bouquet-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .chat-bouquet-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .chat-bouquet-why {
+      font-size: 11.5px;
+      line-height: 1.42;
+      color: var(--fg-2);
+    }
+
+    .chat-card-actions {
+      margin-top: auto;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .mini-pink-btn {
+      height: 24px;
+      padding: 0 9px;
+      border-radius: var(--radius-pill);
+      background: var(--accent);
+      color: var(--accent-on);
+      font-size: 10.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .greeting-card {
+      width: 94%;
+      border-radius: 15px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .greeting-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+
+    .greeting-paper {
+      position: relative;
+      border-radius: 10px;
+      background: var(--flora-surface-blush);
+      padding: 10px 12px;
+      font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+      font-size: 13px;
+      line-height: 1.62;
+      color: var(--fg);
+    }
+
+    .chat-dock {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      padding: 8px 14px 26px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .quick-prompts {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .quick-prompts::-webkit-scrollbar { display: none; }
+
+    .prompt-chip {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: var(--radius-pill);
+      background: var(--flora-surface-blush);
+      color: var(--fg);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .composer-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .composer-input {
+      flex: 1;
+      height: 42px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-warm);
+      border: 1px solid var(--border);
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--fg);
+      outline: none;
+    }
+    .composer-input:focus { background: var(--bg); border-color: var(--fg); }
+
+    .composer-send {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--flora-cta-bg);
+      color: var(--flora-cta-fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* ─────────────────────────────────────────────────────────────
+     * SCREEN 04: 花束详情页（顶部成品画廊 + 纯白抠图爆炸拆解 + 单花独立卡）
+     * ───────────────────────────────────────────────────────────── */
+    .hero-gallery {
+      position: relative;
+      margin: 10px 14px 0;
+      aspect-ratio: 4 / 3.4;
+      border-radius: 20px;
+      background: var(--surface-warm);
+      overflow: hidden;
+    }
+
+    .hero-gallery img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 62%;
+      display: block;
+    }
+
+    .hero-counter {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      background: rgba(11, 5, 29, 0.56);
+      color: #FFFFFF;
+      font-size: 10.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hero-summary {
+      padding: 14px 16px 16px;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .hero-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hero-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--fg);
+    }
+
+    .hero-meta-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .meta-pill {
+      height: 24px;
+      padding: 0 9px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-warm);
+      color: var(--fg-2);
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meta-pill.lime {
+      background: var(--flora-highlight-bg);
+      color: var(--flora-highlight-fg);
+    }
+
+    .hero-poetic {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--fg-2);
+    }
+
+    .explode-section {
+      padding: 16px 16px 104px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .explode-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .explode-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+
+    .explode-sub {
+      font-size: 11.5px;
+      color: var(--fg-2);
+    }
+
+    /* Pure-White Seamless Cutout Exploded Botanical Canvas */
+    .explode-plate {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #FFFFFF;
+      margin: 2px 0;
+    }
+
+    .explode-plate img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      mix-blend-mode: multiply;
+    }
+
+    .pin-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .callout-pin {
+      position: absolute;
+      height: 22px;
+      padding: 0 8px 0 6px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(11, 5, 29, 0.08);
+      color: var(--fg);
+      font-size: 10.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .callout-pin::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--pin-dot, var(--fg));
+      box-shadow: inset 0 0 0 0.6px rgba(11, 5, 29, 0.18);
+    }
+
+    /* Scheme B Upgraded: Individual Clickable Single-Flower Cards with Specimen Photo */
+    .stem-card-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .stem-spec-card {
+      width: 100%;
+      text-align: left;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .stem-spec-card:hover {
+      border-color: var(--flora-border-control);
+    }
+
+    .stem-spec-card.linked-active {
+      border-color: var(--fg);
+      background: color-mix(in srgb, var(--flora-surface-blush) 45%, #FFFFFF);
+    }
+
+    .stem-top-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stem-thumb {
+      width: 54px;
+      height: 54px;
+      border-radius: 12px;
+      background: #FFFFFF;
+      border: 1px solid var(--border-soft);
+      padding: 3px;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .stem-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      mix-blend-mode: multiply;
+    }
+
+    .stem-head-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stem-name-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .stem-name-left {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .role-chip {
+      height: 19px;
+      padding: 0 6px;
+      border-radius: 5px;
+      background: var(--surface-warm);
+      color: var(--fg-2);
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .role-chip.main {
+      background: var(--flora-surface-blush);
+      color: var(--fg);
+    }
+
+    .stem-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stem-sub-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--fg-2);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stem-kv-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 7px 12px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    .kv-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .kv-item.full { grid-column: 1 / -1; }
+
+    .kv-k { font-size: 10.5px; color: var(--meta); }
+    .kv-v { font-size: 12px; font-weight: 600; color: var(--fg); line-height: 1.4; }
+    .kv-v.green { color: var(--success); }
+
+    /* Sticky Detail Bottom Action Bar */
+    .detail-bottom-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      padding: 10px 16px 26px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-col-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      min-width: 44px;
+      min-height: 44px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    .btn-recipe-primary {
+      flex: 1;
+      height: 46px;
+      border-radius: var(--radius-pill);
+      background: var(--flora-cta-bg);
+      color: var(--flora-cta-fg);
+      font-size: 14px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    /* ─────────────────────────────────────────────────────────────
+     * SCREEN 05: 百科 · 单花详情（点击任意单花进入）
+     * ───────────────────────────────────────────────────────────── */
+    .stem-switch-bar {
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      border-bottom: 1px solid var(--border-soft);
+      background: var(--bg);
+      flex-shrink: 0;
+    }
+    .stem-switch-bar::-webkit-scrollbar { display: none; }
+
+    .stem-switch-pill {
+      height: 29px;
+      padding: 0 11px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-warm);
+      color: var(--fg-2);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .stem-switch-pill.active {
+      background: var(--flora-cta-bg);
+      color: var(--flora-cta-fg);
+    }
+
+    .single-flower-stage {
+      padding: 14px 16px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .single-hero-frame {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border-radius: 18px;
+      background: #FFFFFF;
+      border: 1px solid var(--border-soft);
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .single-hero-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      mix-blend-mode: multiply;
+    }
+
+    .single-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .single-name-zh {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+    }
+
+    .single-name-latin {
+      font-size: 12px;
+      font-style: italic;
+      color: var(--meta);
+      margin-top: 2px;
+    }
+
+    .single-quote-card {
+      border-radius: 14px;
+      background: var(--flora-surface-blush);
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .single-quote-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--fg-2);
+    }
+
+    .single-quote-text {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.5;
+      color: var(--fg);
+    }
+
+    .care-card {
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .card-sec-title {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+
+    .care-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .care-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 12.5px;
+      line-height: 1.48;
+      color: var(--fg);
+    }
+
+    .care-num {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--surface-warm);
+      color: var(--fg);
+      font-size: 10.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .alt-pill-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .alt-pill {
+      height: 28px;
+      padding: 0 10px 0 8px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-warm);
+      border: 1px solid var(--border-soft);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fg);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .alt-pill i {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 0.7px rgba(11, 5, 29, 0.2);
+      display: block;
+    }
+
+    .related-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .related-mini {
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .related-mini img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      background: var(--surface-warm);
+      display: block;
+    }
+
+    .related-mini-name {
+      padding: 7px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ─────────────────────────────────────────────────────────────
+     * SCREEN 06: 导出 · 微信定制配方卡（方案 B · 零配置一键直出）
+     * ───────────────────────────────────────────────────────────── */
+    .recipe-scroll-pad {
+      padding: 8px 14px 104px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .recipe-ticket {
+      border-radius: 18px;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ticket-top-band {
+      padding: 10px 13px 9px;
+      border-bottom: 1px dashed var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .ticket-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+
+    .ticket-brand-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 5px;
+      background: var(--accent);
+      color: var(--accent-on);
+      font-size: 9.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ticket-code {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--fg-2);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ticket-visuals {
+      padding: 11px 13px 0;
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 8px;
+    }
+
+    .ticket-photo-box {
+      position: relative;
+      aspect-ratio: 4 / 3.4;
+      border-radius: 12px;
+      background: var(--surface-warm);
+      overflow: hidden;
+    }
+
+    .ticket-photo-box.cutout {
+      background: #FFFFFF;
+      border: 1px solid var(--border-soft);
+      padding: 4px;
+    }
+
+    .ticket-photo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .ticket-photo-box.cutout img {
+      object-fit: contain;
+      mix-blend-mode: multiply;
+    }
+
+    .ticket-pic-tag {
+      position: absolute;
+      left: 6px;
+      bottom: 6px;
+      height: 17px;
+      padding: 0 6px;
+      border-radius: 5px;
+      background: rgba(11, 5, 29, 0.56);
+      color: #FFFFFF;
+      font-size: 9.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .ticket-pic-tag.light {
+      background: rgba(255, 255, 255, 0.92);
+      color: var(--fg);
+      border: 0.6px solid var(--border);
+    }
+
+    .ticket-body {
+      padding: 10px 13px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ticket-name {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+
+    .recipe-rows {
+      border-radius: 11px;
+      background: var(--surface-warm);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .recipe-line {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 11.5px;
+      line-height: 1.42;
+    }
+
+    .recipe-k {
+      width: 30px;
+      font-weight: 700;
+      color: var(--fg-2);
+      flex-shrink: 0;
+    }
+
+    .recipe-v { color: var(--fg); font-weight: 500; flex: 1; }
+
+    .ticket-prefs {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .pref-tag {
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 6px;
+      background: var(--surface-warm);
+      color: var(--fg);
+      font-size: 10.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pref-tag.ok { background: var(--flora-success-bg); color: var(--success); }
+    .pref-tag.warn { background: var(--flora-warning-bg); color: var(--warn); }
+
+    .ticket-greeting {
+      border-radius: 10px;
+      background: var(--flora-surface-blush);
+      padding: 8px 10px;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--fg);
+    }
+
+    .ticket-greeting strong {
+      font-size: 10.5px;
+      color: var(--fg-2);
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .ticket-greeting span {
+      font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+    }
+
+    .ticket-footer {
+      padding: 8px 13px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 10px;
+      color: var(--fg-2);
+    }
+
+    .ticket-watermark {
+      font-weight: 700;
+      color: var(--fg);
+      background: var(--accent);
+      padding: 2px 7px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+
+    .note-input-card {
+      border-radius: 14px;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .note-input {
+      width: 100%;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background: var(--surface-warm);
+      border: 1px solid var(--border-soft);
+      font-family: inherit;
+      font-size: 12.5px;
+      color: var(--fg);
+      outline: none;
+    }
+    .note-input:focus { background: #FFFFFF; border-color: var(--fg); }
+
+    .wx-tip-strip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--fg-2);
+    }
+
+    .export-bottom-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      padding: 10px 14px 26px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-sec-sm {
+      height: 46px;
+      padding: 0 16px;
+      border-radius: var(--radius-pill);
+      border: 1.4px solid var(--border);
+      background: #FFFFFF;
+      color: var(--fg);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .btn-wx-primary {
+      flex: 1;
+      height: 46px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: var(--flora-cta-bg);
+      color: var(--flora-cta-fg);
+      font-size: 13.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .phone-toast {
+      position: absolute;
+      left: 50%;
+      bottom: 92px;
+      transform: translate(-50%, 8px);
+      padding: 8px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--flora-cta-bg);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms var(--ease-standard), transform 200ms var(--ease-standard);
+    }
+    .phone-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    /* ─────────────────────────────────────────────────────────────
+     * Floating Alipay iOS 26 Liquid Glass 3-Tab Dock (296 × 64px)
+     * 1:1 synced with prototypes/guanghua.html (Dec 1 upgrade + 640ms multi-layer rig)
+     * ───────────────────────────────────────────────────────────── */
+    .floating-dock-wrap {
+      position: absolute;
+      left: 47px;
+      right: 47px;
+      bottom: 18px;
+      z-index: 30;
+    }
+
+    .floating-dock {
+      position: relative;
+      height: 64px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.64) 0%,
+        rgba(255, 255, 255, 0.46) 52%,
+        rgba(250, 250, 254, 0.58) 100%
+      );
+      backdrop-filter: blur(18px) saturate(1.9) brightness(1.04);
+      -webkit-backdrop-filter: blur(18px) saturate(1.9) brightness(1.04);
+      border: 1px solid rgba(255, 255, 255, 0.86);
+      box-shadow:
+        0 12px 32px rgba(11, 5, 29, 0.11),
+        0 2px 8px rgba(11, 5, 29, 0.05),
+        0 0 0 0.5px rgba(11, 5, 29, 0.06),
+        inset 0 1.2px 1.6px rgba(255, 255, 255, 0.96),
+        inset 0 -1px 2px rgba(11, 5, 29, 0.055);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      align-items: center;
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+      isolation: isolate;
+    }
+
+    .floating-dock::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1.25px;
+      background: linear-gradient(
+        138deg,
+        rgba(255, 255, 255, 0.98) 0%,
+        rgba(255, 255, 255, 0.32) 28%,
+        rgba(255, 255, 255, 0.14) 52%,
+        rgba(255, 255, 255, 0.42) 76%,
+        rgba(255, 255, 255, 0.92) 100%
+      );
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .dock-slider {
+      position: absolute;
+      top: 4px;
+      left: 0;
+      height: 54px;
+      pointer-events: none;
+      z-index: 0;
+      transition: transform 440ms var(--spring);
+      will-change: transform;
+    }
+
+    .floating-dock.dragging .dock-slider { transition: none; }
+
+    .dock-slider i {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background:
+        radial-gradient(115% 85% at 50% 0%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 56%),
+        linear-gradient(
+          180deg,
+          color-mix(in srgb, rgba(15, 20, 38, 0.058) 80%, var(--flora-wash-mid) 20%) 0%,
+          color-mix(in srgb, rgba(15, 20, 38, 0.088) 82%, var(--flora-wash-start) 18%) 100%
+        );
+      border: 0.75px solid rgba(255, 255, 255, 0.74);
+      box-shadow:
+        inset 0 1.2px 1.6px rgba(255, 255, 255, 0.94),
+        inset 0 -1.2px 2.2px rgba(11, 5, 29, 0.065),
+        0 2px 8px rgba(11, 5, 29, 0.055);
+      transition: background 280ms var(--ease-standard), box-shadow 240ms var(--ease-standard), transform 240ms var(--ease-standard);
+    }
+
+    .dock-slider i::after {
+      content: "";
+      position: absolute;
+      left: 18%;
+      right: 18%;
+      top: 2px;
+      height: 12px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0));
+      pointer-events: none;
+    }
+
+    .dock-slider i.stretch { animation: dockLiquidMorph 480ms var(--ease-standard); }
+
+    .floating-dock.dragging .dock-slider i {
+      transform: scale(1.07, 1.09);
+      border-color: rgba(255, 255, 255, 0.96);
+    }
+
+    @keyframes dockLiquidMorph {
+      0%   { transform: scale(1); }
+      30%  { transform: scale(1.13, 0.93); }
+      64%  { transform: scale(0.98, 1.03); }
+      100% { transform: scale(1); }
+    }
+
+    .dock-tab {
+      position: relative;
+      z-index: 2;
+      height: 62px;
+      border-radius: 999px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #141024;
+      font-size: 10.5px;
+      font-weight: 500;
+      line-height: 13px;
+      user-select: none;
+    }
+    .dock-tab:active { transform: none; }
+
+    .dock-rest {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2.5px;
+      opacity: 0.88;
+      transition: opacity 180ms var(--ease-standard), transform 240ms var(--ease-standard);
+    }
+
+    .dock-tab.active .dock-rest {
+      opacity: 0;
+      transform: translateY(5px) scale(0.76);
+      pointer-events: none;
+    }
+
+    .dock-outline-ico {
+      width: 22px;
+      height: 22px;
+      display: block;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    .dock-hero-ico {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 44px;
+      height: 44px;
+      margin: -22px 0 0 -22px;
+      display: block;
+      opacity: 0;
+      transform: scale(0.55);
+      pointer-events: none;
+      filter: drop-shadow(0 4px 7px rgba(154, 72, 114, 0.16));
+      transition: opacity 180ms var(--ease-standard), transform 380ms cubic-bezier(0.24, 1.32, 0.42, 1);
+    }
+    img.dock-hero-ico { object-fit: contain; }
+    .dock-tab.active .dock-hero-ico { opacity: 1; transform: scale(1); }
+    [data-season="summer"] .dock-hero-ico { filter: drop-shadow(0 4px 7px rgba(34, 116, 134, 0.16)); }
+    [data-season="autumn"] .dock-hero-ico { filter: drop-shadow(0 4px 7px rgba(150, 82, 42, 0.17)); }
+    [data-season="winter"] .dock-hero-ico { filter: drop-shadow(0 4px 7px rgba(74, 76, 138, 0.18)); }
+
+    /* Unified 640ms Multi-Layer Dock Micro-Animation Rig */
+    .hero-rig { --bloom-t: 1; --hero-url: url("assets/dock/spring-palette.png"); overflow: visible; }
+    .hero-rig .hr-final, .hero-rig .hr-layers, .hero-rig .hr-layer, .hero-rig .hr-sheen {
+      position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+    }
+    .hero-rig .hr-final { object-fit: contain; display: block; opacity: 1; z-index: 4; }
+    .hero-rig .hr-layers { opacity: 0; z-index: 2; }
+    .hero-rig .hr-layer {
+      background-image: var(--hero-url);
+      background-size: 100% 100%;
+      background-repeat: no-repeat;
+      background-position: center;
+      transform-origin: 51.2% 49%;
+      will-change: transform, opacity;
+    }
+    .rig-bloom .bl-p0 { --px: 0%; --py: 13%; --delay: 0ms; -webkit-mask-image: conic-gradient(from 320deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg); mask-image: conic-gradient(from 320deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg); }
+    .rig-bloom .bl-p1 { --px: -12.4%; --py: 4%; --delay: 24ms; -webkit-mask-image: conic-gradient(from 32deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg); mask-image: conic-gradient(from 32deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg); }
+    .rig-bloom .bl-p2 { --px: -7.6%; --py: -10.5%; --delay: 48ms; -webkit-mask-image: conic-gradient(from 104deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg); mask-image: conic-gradient(from 104deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg); }
+    .rig-bloom .bl-p3 { --px: 7.6%; --py: -10.5%; --delay: 72ms; -webkit-mask-image: conic-gradient(from 176deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg); mask-image: conic-gradient(from 176deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg); }
+    .rig-bloom .bl-p4 { --px: 12.4%; --py: 4%; --delay: 96ms; -webkit-mask-image: conic-gradient(from 248deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg); mask-image: conic-gradient(from 248deg at 51.2% 49%, transparent 0deg, #000 7deg, #000 72deg, transparent 79deg); }
+    .rig-bloom .bl-inner { z-index: 2; -webkit-mask-image: radial-gradient(circle at 51.2% 49%, #000 0%, #000 29%, transparent 50%); mask-image: radial-gradient(circle at 51.2% 49%, #000 0%, #000 29%, transparent 50%); }
+    .rig-bloom .bl-core { z-index: 3; -webkit-mask-image: radial-gradient(circle at 51.2% 49%, #000 0%, #000 14.5%, transparent 25%); mask-image: radial-gradient(circle at 51.2% 49%, #000 0%, #000 14.5%, transparent 25%); }
+    .hero-rig .hr-sheen { z-index: 5; overflow: hidden; opacity: 0; -webkit-mask-image: var(--hero-url); -webkit-mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-image: var(--hero-url); mask-size: 100% 100%; mask-repeat: no-repeat; }
+    .hero-rig .hr-sheen::before { content: ""; position: absolute; inset: -35%; background: linear-gradient(118deg, transparent 34%, rgba(255,255,255,0.72) 49%, rgba(255,255,255,0.22) 56%, transparent 66%); transform: translateX(-120%); }
+    .rig-bloom.playing .hr-layers { animation: bloomLayersHold 640ms linear both; }
+    .rig-bloom.playing .hr-final { animation: bloomFinalCrossfade 640ms ease-out both; }
+    .rig-bloom.playing .bl-petal { animation: petalUnfurl 480ms cubic-bezier(0.22, 1.24, 0.36, 1) var(--delay) both; }
+    .rig-bloom.playing .bl-inner { animation: innerCupUnfurl 460ms cubic-bezier(0.22, 1.26, 0.36, 1) 80ms both; }
+    .rig-bloom.playing .bl-core { animation: stamenHeartPop 380ms cubic-bezier(0.26, 1.48, 0.4, 1) 170ms both; }
+    .rig-bloom.playing .hr-sheen { animation: sheenOpacity 400ms ease-out 240ms both; }
+    .rig-bloom.playing .hr-sheen::before { animation: sheenSlide 400ms ease-in-out 240ms both; }
+    .rig-palette .pal-plate { z-index: 1; transform-origin: 48% 54%; }
+    .rig-palette .pal-dim { position: absolute; width: 21.4%; height: 21.4%; border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(circle at 38% 30%, rgba(255,255,255,0.96) 0%, rgba(238,236,246,0.9) 62%, rgba(208,204,222,0.82) 100%); box-shadow: inset 0 1px 2px rgba(11,5,29,0.14); }
+    .rig-palette .pal-dim-0 { left: 22.6%; top: 58.6%; --dd: 70ms; }
+    .rig-palette .pal-dim-1 { left: 30.8%; top: 37.1%; --dd: 142ms; }
+    .rig-palette .pal-dim-2 { left: 51.6%; top: 26.2%; --dd: 214ms; }
+    .rig-palette .pal-dim-3 { left: 72.3%; top: 34.4%; --dd: 286ms; }
+    .rig-palette .pal-dot { z-index: 3; }
+    .rig-palette .pal-dot-0 { --dd: 70ms; transform-origin: 22.6% 58.6%; -webkit-mask-image: radial-gradient(circle at 22.6% 58.6%, #000 0%, #000 9.8%, transparent 11.4%); mask-image: radial-gradient(circle at 22.6% 58.6%, #000 0%, #000 9.8%, transparent 11.4%); }
+    .rig-palette .pal-dot-1 { --dd: 142ms; transform-origin: 30.8% 37.1%; -webkit-mask-image: radial-gradient(circle at 30.8% 37.1%, #000 0%, #000 9.8%, transparent 11.4%); mask-image: radial-gradient(circle at 30.8% 37.1%, #000 0%, #000 9.8%, transparent 11.4%); }
+    .rig-palette .pal-dot-2 { --dd: 214ms; transform-origin: 51.6% 26.2%; -webkit-mask-image: radial-gradient(circle at 51.6% 26.2%, #000 0%, #000 9.8%, transparent 11.4%); mask-image: radial-gradient(circle at 51.6% 26.2%, #000 0%, #000 9.8%, transparent 11.4%); }
+    .rig-palette .pal-dot-3 { --dd: 286ms; transform-origin: 72.3% 34.4%; -webkit-mask-image: radial-gradient(circle at 72.3% 34.4%, #000 0%, #000 9.8%, transparent 11.4%); mask-image: radial-gradient(circle at 72.3% 34.4%, #000 0%, #000 9.8%, transparent 11.4%); }
+    .rig-palette .pal-spark { position: absolute; z-index: 4; width: 28%; height: 28%; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.58) 38%, rgba(255,255,255,0) 72%); opacity: 0; }
+    .rig-palette .pal-spark-0 { left: 22.6%; top: 58.6%; --dd: 70ms; }
+    .rig-palette .pal-spark-1 { left: 30.8%; top: 37.1%; --dd: 142ms; }
+    .rig-palette .pal-spark-2 { left: 51.6%; top: 26.2%; --dd: 214ms; }
+    .rig-palette .pal-spark-3 { left: 72.3%; top: 34.4%; --dd: 286ms; }
+    .rig-palette.playing .hr-layers { animation: palLayersHold 640ms linear both; }
+    .rig-palette.playing .hr-final { animation: palFinalCrossfade 640ms ease-out both; }
+    .rig-palette.playing .pal-plate { animation: palettePlateIn 220ms cubic-bezier(0.24, 1.24, 0.38, 1) both; }
+    .rig-palette.playing .pal-dim { animation: paletteWellUncover 140ms ease-out var(--dd) both; }
+    .rig-palette.playing .pal-dot { animation: paletteDotIgnite 260ms cubic-bezier(0.24, 1.48, 0.38, 1) var(--dd) both; }
+    .rig-palette.playing .pal-spark { animation: paletteDotSpark 230ms ease-out var(--dd) both; }
+    .rig-palette.playing .hr-sheen { animation: sheenOpacity 380ms ease-out 260ms both; }
+    .rig-palette.playing .hr-sheen::before { animation: sheenSlide 380ms ease-in-out 260ms both; }
+    .rig-me .me-bust { transform-origin: 50% 62%; -webkit-mask-image: radial-gradient(circle at 74.5% 68.1%, transparent 0%, transparent 15%, #000 23%); mask-image: radial-gradient(circle at 74.5% 68.1%, transparent 0%, transparent 15%, #000 23%); }
+    .rig-me .me-brooch { z-index: 3; transform-origin: 74.5% 68.1%; -webkit-mask-image: radial-gradient(circle at 74.5% 68.1%, #000 0%, #000 17%, transparent 26%); mask-image: radial-gradient(circle at 74.5% 68.1%, #000 0%, #000 17%, transparent 26%); }
+    .rig-me.playing .hr-layers { animation: bloomLayersHold 640ms linear both; }
+    .rig-me.playing .hr-final { animation: bloomFinalCrossfade 640ms ease-out both; }
+    .rig-me.playing .me-bust { animation: meBustRise 440ms cubic-bezier(0.24, 1.24, 0.38, 1) both; }
+    .rig-me.playing .me-brooch { animation: meBroochBloom 445ms cubic-bezier(0.24, 1.44, 0.38, 1) 115ms both; }
+    .rig-me.playing .hr-sheen { animation: sheenOpacity 400ms ease-out 240ms both; }
+    .rig-me.playing .hr-sheen::before { animation: sheenSlide 400ms ease-in-out 240ms both; }
+
+    @keyframes bloomLayersHold { 0%, 74% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes bloomFinalCrossfade { 0%, 66% { opacity: 0; } 90%, 100% { opacity: 1; } }
+    @keyframes petalUnfurl { 0% { opacity: 0; transform: translate(var(--px), var(--py)) rotate(-42deg) scale(0.24); } 66% { opacity: 1; transform: translate(0, 0) rotate(5deg) scale(1.07); } 100% { opacity: 1; transform: none; } }
+    @keyframes innerCupUnfurl { 0% { opacity: 0; transform: rotate(38deg) scale(0.22); } 70% { opacity: 1; transform: rotate(-5deg) scale(1.09); } 100% { opacity: 1; transform: none; } }
+    @keyframes stamenHeartPop { 0% { opacity: 0; transform: scale(0.1) rotate(-28deg); } 58% { opacity: 1; transform: scale(1.18) rotate(5deg); } 100% { opacity: 1; transform: none; } }
+    @keyframes sheenOpacity { 0% { opacity: 0; } 25% { opacity: 1; } 80% { opacity: 0.85; } 100% { opacity: 0; } }
+    @keyframes sheenSlide { 0% { transform: translateX(-125%); } 100% { transform: translateX(135%); } }
+    @keyframes palLayersHold { 0%, 82% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes palFinalCrossfade { 0%, 76% { opacity: 0; } 94%, 100% { opacity: 1; } }
+    @keyframes palettePlateIn { 0% { opacity: 0; transform: scale(0.64) rotate(-10deg) translateY(8%); } 100% { opacity: 1; transform: none; } }
+    @keyframes paletteWellUncover { 0% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.68); } }
+    @keyframes paletteDotIgnite { 0% { opacity: 0; transform: scale(0.36); filter: brightness(1.55) saturate(1.4); } 42% { opacity: 1; transform: scale(1.24); filter: brightness(1.38) saturate(1.32); } 100% { opacity: 1; transform: scale(1); filter: none; } }
+    @keyframes paletteDotSpark { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25); } 35% { opacity: 0.92; transform: translate(-50%, -50%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.65); } }
+    @keyframes meBustRise { 0% { opacity: 0; transform: scale(0.48) translateY(16%); } 65% { opacity: 1; transform: scale(1.04) translateY(-2%); } 100% { opacity: 1; transform: none; } }
+    @keyframes meBroochBloom { 0% { opacity: 0; transform: scale(0.14) rotate(-56deg); } 64% { opacity: 1; transform: scale(1.2) rotate(8deg); } 100% { opacity: 1; transform: none; } }
+
+    /* Footer Spec Note */
+    .board-footer {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 0 32px 44px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--meta);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+      }
+      button:active { transform: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ═══ Artboard Review Toolbar ═══ -->
+  <header class="board-header">
+    <div class="board-brand">
+      <span class="flora-pill-mark">芙洛拉 Flora</span>
+      <div>
+        <div class="board-title">「挑花」高保真六屏并排评审画板</div>
+        <div class="board-subtitle">390 × 844 微信小程序视口 · 严格引用 design-system/tokens.css · 标准化图鉴 + AI 花艺顾问 + 纯白抠图爆炸拆解 + 单花百科 + 微信配方卡</div>
+      </div>
+    </div>
+
+    <div class="board-controls">
+      <div class="ctrl-group" role="group" aria-label="四季顶部光晕预览">
+        <button type="button" class="ctrl-btn" data-season="spring" aria-pressed="true">春 · 樱雾</button>
+        <button type="button" class="ctrl-btn" data-season="summer" aria-pressed="false">夏 · 晴空</button>
+        <button type="button" class="ctrl-btn" data-season="autumn" aria-pressed="false">秋 · 桂影</button>
+        <button type="button" class="ctrl-btn" data-season="winter" aria-pressed="false">冬 · 初雪</button>
+      </div>
+
+      <div class="ctrl-group" role="group" aria-label="第 04 屏详情位置">
+        <button type="button" class="ctrl-btn" id="detailExplodeBtn" aria-pressed="true">04屏 · 看爆炸拆解</button>
+        <button type="button" class="ctrl-btn" id="detailTopBtn" aria-pressed="false">04屏 · 看顶部成品</button>
+      </div>
+
+      <div class="ctrl-group" role="group" aria-label="画板显示">
+        <button type="button" class="ctrl-btn" id="fitToggle" aria-pressed="false">一屏全览</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══ 6 Side-by-Side 390×844 Phone Screens ═══ -->
+  <main class="board-canvas" id="boardCanvas">
+    <div class="screens-row" id="screensRow">
+
+      <!-- ═══════════════════════════════════════════════════════
+           SCREEN 01: 挑花 · 推荐（默认首屏）
+           ═══════════════════════════════════════════════════════ -->
+      <section class="screen-column" aria-label="挑花 推荐首屏">
+        <div class="screen-caption">
+          <div class="screen-caption-top">
+            <span class="screen-num"><span class="idx">01</span> 挑花 · 推荐</span>
+            <span class="screen-tag">默认首屏</span>
+          </div>
+          <span class="screen-desc">搜索栏内嵌四季闪动 AI 光球 → 固定形态分类 → 应季快捷位 → 柔和圆角双列货架</span>
+        </div>
+
+        <div class="phone">
+          <div class="phone-wash" aria-hidden="true"></div>
+          <div class="status-bar">
+            <span class="status-time">9:41</span>
+            <div class="dynamic-island" aria-hidden="true"></div>
+            <div class="status-icons" aria-hidden="true">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="6.5" width="2.6" height="4.5" rx="0.8"/><rect x="4" y="4.5" width="2.6" height="6.5" rx="0.8"/><rect x="8" y="2.2" width="2.6" height="8.8" rx="0.8"/><rect x="12" y="0" width="2.6" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"/><path d="M4.2 7a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.8" y="0.8" width="20.4" height="10.4" rx="2.8" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2"/><rect x="2.6" y="2.6" width="16.2" height="6.8" rx="1.4" fill="currentColor"/><path d="M23 4.2v3.6" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+
+          <!-- Row 1: Search Pill (with Embedded Seasonal Glowing AI Orb) + WeChat Capsule -->
+          <div class="wx-search-row">
+            <div class="search-pill">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color:var(--fg-2);flex-shrink:0"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <span>搜荔枝玫瑰、抱抱桶、蛋糕花…</span>
+              <button type="button" class="ai-orb-btn" title="智能挑花 · AI 花艺顾问" aria-label="智能挑花 · AI 花艺顾问">
+                <canvas class="ai-blob-canvas" aria-hidden="true"></canvas>
+                <span class="ai-orb-fallback" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="wx-capsule" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
+              <span class="wx-capsule-div"></span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>
+            </div>
+          </div>
+
+          <!-- Row 3: Fixed Bouquet-Form Horizontal Category Bar -->
+          <div class="form-tabs-row">
+            <div class="form-tabs-scroll" id="homeFormTabs" role="tablist" aria-label="花束形态分类">
+              <button type="button" class="form-tab active" data-form="all">推荐</button>
+              <button type="button" class="form-tab" data-form="bouquet">手捧花</button>
+              <button type="button" class="form-tab" data-form="bucket">抱抱桶</button>
+              <button type="button" class="form-tab" data-form="basket">手提花篮</button>
+              <button type="button" class="form-tab" data-form="cake">蛋糕花</button>
+              <button type="button" class="form-tab" data-form="box">花盒</button>
+              <button type="button" class="form-tab" data-form="bag">手提花袋</button>
+              <button type="button" class="form-tab" data-form="table">桌花瓶插</button>
+              <button type="button" class="form-tab" data-form="mini">迷你小束</button>
+            </div>
+            <button type="button" class="cat-all-btn" aria-label="展开全部分类">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+              分类
+            </button>
+          </div>
+
+          <!-- Row 4: Dynamic Seasonal & Viral Spotlight Strip (only visible under 推荐) -->
+          <div class="spotlight-strip" id="homeSpotlight" role="group" aria-label="应季与爆火款式快捷位"></div>
+
+          <!-- Main Dewu-Style 2-Column Standardized Bouquet Grid -->
+          <div class="phone-scroll" id="homeScroll">
+            <div class="catalog-grid" id="homeGrid"></div>
+          </div>
+
+          <!-- Floating Alipay iOS 26 Liquid Glass 3-Tab Dock (Active: 挑花) -->
+          <div class="floating-dock-wrap" data-dock-host></div>
+          <div class="home-indicator" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════════════
+           SCREEN 02: 挑花 · 形态分类（如：抱抱桶 / 手提花篮 / 蛋糕花）
+           ═══════════════════════════════════════════════════════ -->
+      <section class="screen-column" aria-label="挑花 形态分类屏">
+        <div class="screen-caption">
+          <div class="screen-caption-top">
+            <span class="screen-num"><span class="idx">02</span> 挑花 · 形态分类</span>
+            <span class="screen-tag">形态分类态</span>
+          </div>
+          <span class="screen-desc">切进抱抱桶/花篮/蛋糕花时自动收起快捷位 · 点右上「≡ 分类」可展全形态目录</span>
+        </div>
+
+        <div class="phone" id="phoneForm">
+          <div class="phone-wash" aria-hidden="true"></div>
+          <div class="status-bar">
+            <span class="status-time">9:41</span>
+            <div class="dynamic-island" aria-hidden="true"></div>
+            <div class="status-icons" aria-hidden="true">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="6.5" width="2.6" height="4.5" rx="0.8"/><rect x="4" y="4.5" width="2.6" height="6.5" rx="0.8"/><rect x="8" y="2.2" width="2.6" height="8.8" rx="0.8"/><rect x="12" y="0" width="2.6" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"/><path d="M4.2 7a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.8" y="0.8" width="20.4" height="10.4" rx="2.8" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2"/><rect x="2.6" y="2.6" width="16.2" height="6.8" rx="1.4" fill="currentColor"/><path d="M23 4.2v3.6" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+
+          <div class="wx-search-row">
+            <div class="search-pill">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color:var(--fg-2);flex-shrink:0"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <span id="s2SearchHint">搜抱抱桶 · 立体免插瓶好打理…</span>
+              <button type="button" class="ai-orb-btn" title="智能挑花 · AI 花艺顾问" aria-label="智能挑花 · AI 花艺顾问">
+                <canvas class="ai-blob-canvas" aria-hidden="true"></canvas>
+                <span class="ai-orb-fallback" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="wx-capsule" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
+              <span class="wx-capsule-div"></span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>
+            </div>
+          </div>
+
+          <div class="form-tabs-row">
+            <div class="form-tabs-scroll" id="s2FormTabs" role="tablist">
+              <button type="button" class="form-tab" data-s2-form="bouquet">手捧花</button>
+              <button type="button" class="form-tab active" data-s2-form="bucket">抱抱桶</button>
+              <button type="button" class="form-tab" data-s2-form="basket">手提花篮</button>
+              <button type="button" class="form-tab" data-s2-form="cake">蛋糕花</button>
+              <button type="button" class="form-tab" data-s2-form="table">桌花瓶插</button>
+              <button type="button" class="form-tab" data-s2-form="mini">迷你小束</button>
+            </div>
+            <button type="button" class="cat-all-btn" id="openDirBtn" aria-label="打开全形态目录">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+              分类
+            </button>
+          </div>
+
+          <!-- Clean Secondary Filter Pills (No duplicate visual spotlight!) -->
+          <div class="sub-filter-row" id="s2SubChips">
+            <button type="button" class="sub-chip active" data-sub="all">全部款式</button>
+            <button type="button" class="sub-chip" data-sub="gentle">温柔低饱和</button>
+            <button type="button" class="sub-chip" data-sub="gift">生日 / 纪念日</button>
+            <button type="button" class="sub-chip" data-sub="long">耐放好打理</button>
+          </div>
+
+          <div class="phone-scroll">
+            <div class="catalog-grid" id="s2Grid"></div>
+          </div>
+
+          <!-- All-Forms Quick Directory Drawer -->
+          <div class="dir-scrim" id="dirScrim"></div>
+          <div class="dir-sheet" role="dialog" aria-label="全花束形态目录">
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <span style="font-size:15px;font-weight:700;color:var(--fg)">全部分类 · 按花束形态挑</span>
+              <button type="button" id="closeDirBtn" style="font-size:12px;font-weight:600;color:var(--fg-2);padding:4px 8px">收起</button>
+            </div>
+            <div class="dir-grid" id="dirGrid"></div>
+          </div>
+
+          <div class="floating-dock-wrap" data-dock-host></div>
+          <div class="home-indicator" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════════════
+           SCREEN 03: 智能挑花 · AI 花艺顾问（方案 C 定稿）
+           ═══════════════════════════════════════════════════════ -->
+      <section class="screen-column" aria-label="智能挑花 AI 花艺顾问屏">
+        <div class="screen-caption">
+          <div class="screen-caption-top">
+            <span class="screen-num"><span class="idx">03</span> 智能挑花 · AI 花艺顾问</span>
+            <span class="screen-tag">对话式挑花</span>
+          </div>
+          <span class="screen-desc">口语描述送礼场景与忌口 · 边聊边出内联花束卡与手写贺卡语</span>
+        </div>
+
+        <div class="phone">
+          <div class="phone-wash" aria-hidden="true"></div>
+          <div class="status-bar">
+            <span class="status-time">9:41</span>
+            <div class="dynamic-island" aria-hidden="true"></div>
+            <div class="status-icons" aria-hidden="true">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="6.5" width="2.6" height="4.5" rx="0.8"/><rect x="4" y="4.5" width="2.6" height="6.5" rx="0.8"/><rect x="8" y="2.2" width="2.6" height="8.8" rx="0.8"/><rect x="12" y="0" width="2.6" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"/><path d="M4.2 7a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.8" y="0.8" width="20.4" height="10.4" rx="2.8" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2"/><rect x="2.6" y="2.6" width="16.2" height="6.8" rx="1.4" fill="currentColor"/><path d="M23 4.2v3.6" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+
+          <div class="wx-row">
+            <button type="button" class="nav-back-btn" aria-label="返回挑花">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <div class="nav-advisor-wrap">
+              <span class="ai-orb-btn lg" aria-hidden="true">
+                <canvas class="ai-blob-canvas" aria-hidden="true"></canvas>
+                <span class="ai-orb-fallback" aria-hidden="true"></span>
+              </span>
+              <div>
+                <span class="advisor-name">芙洛拉花艺顾问</span>
+                <span class="advisor-sub">懂花语、配色与写贺卡</span>
+              </div>
+            </div>
+            <div class="wx-capsule" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
+              <span class="wx-capsule-div"></span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>
+            </div>
+          </div>
+
+          <div class="phone-scroll" id="chatScroll">
+            <div class="chat-stream" id="chatStream"></div>
+          </div>
+
+          <div class="chat-dock">
+            <div class="quick-prompts" id="chatPrompts">
+              <button type="button" class="prompt-chip" data-prompt="mom">送妈妈生日，耐放显大方</button>
+              <button type="button" class="prompt-chip" data-prompt="cake">想要特别一点的生日蛋糕花</button>
+              <button type="button" class="prompt-chip" data-prompt="card">换一句更简短高级的贺卡</button>
+            </div>
+            <form class="composer-row" id="chatForm">
+              <input type="text" class="composer-input" id="chatInput" placeholder="比如：送喜欢复古风的朋友，不想太花哨…">
+              <button type="submit" class="composer-send" aria-label="发送">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7Z"/></svg>
+              </button>
+            </form>
+          </div>
+
+          <div class="home-indicator" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════════════
+           SCREEN 04: 详情 · 花束图鉴与纯白抠图爆炸拆解（方案 B 分花独立卡）
+           ═══════════════════════════════════════════════════════ -->
+      <section class="screen-column" aria-label="花束详情与爆炸拆解屏">
+        <div class="screen-caption">
+          <div class="screen-caption-top">
+            <span class="screen-num"><span class="idx">04</span> 详情 · 花束与爆炸拆解</span>
+            <span class="screen-tag">核心杀手锏</span>
+          </div>
+          <span class="screen-desc">顶部成品画廊 → 纯白无框抠图平铺爆炸图 → 单花独立分卡（配图可点进 05 屏）</span>
+        </div>
+
+        <div class="phone">
+          <div class="status-bar" style="background:var(--bg)">
+            <span class="status-time">9:41</span>
+            <div class="dynamic-island" aria-hidden="true"></div>
+            <div class="status-icons" aria-hidden="true">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="6.5" width="2.6" height="4.5" rx="0.8"/><rect x="4" y="4.5" width="2.6" height="6.5" rx="0.8"/><rect x="8" y="2.2" width="2.6" height="8.8" rx="0.8"/><rect x="12" y="0" width="2.6" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"/><path d="M4.2 7a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.8" y="0.8" width="20.4" height="10.4" rx="2.8" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2"/><rect x="2.6" y="2.6" width="16.2" height="6.8" rx="1.4" fill="currentColor"/><path d="M23 4.2v3.6" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+
+          <div class="wx-row bordered">
+            <button type="button" class="nav-back-btn" aria-label="返回挑花">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <span class="nav-center-title">花束配方图鉴</span>
+            <div class="wx-capsule" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
+              <span class="wx-capsule-div"></span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>
+            </div>
+          </div>
+
+          <div class="phone-scroll" id="detailScroll">
+            <!-- Upper Section: Finished Studio Gallery -->
+            <div class="hero-gallery">
+              <img src="assets/guanghua/bouquet-lychee-rose.jpg" alt="荔枝玫瑰雪柳法式手捧成品图">
+              <span class="hero-counter">1 / 4</span>
+            </div>
+            <div class="hero-summary">
+              <div class="hero-title-row">
+                <h1 class="hero-title">荔枝玫瑰雪柳 · 法式手捧</h1>
+                <span class="mist-orb lg" style="--c1:#F298B8;--c2:#F2E3CA;--c3:#77B678" aria-hidden="true"><span class="orb-triad"></span></span>
+              </div>
+              <div class="hero-meta-strip">
+                <span class="meta-pill lime">应季爆款</span>
+                <span class="meta-pill">中号 · 约 30×38cm</span>
+                <span class="meta-pill">整体花期 5–7 天</span>
+              </div>
+              <p class="hero-poetic">柔粉与奶白在雾面纸里自然呼吸，喷泉雪柳拉出轻盈线条；灵感参考配方，实际可交由花店按当日鲜切微调。</p>
+            </div>
+
+            <!-- Lower Section: Seamless Pure-White Cutout Exploded Diagram + Individual Clickable Flower Cards -->
+            <div class="explode-section" id="detailExplodeAnchor">
+              <div class="explode-head">
+                <h2 class="explode-title">花束爆炸拆解</h2>
+                <span class="explode-sub">共 5 种花材与包材 · 点任意卡看单花详情</span>
+              </div>
+
+              <div class="explode-plate">
+                <img src="assets/tiaohua/exploded-lychee-rose-cutout.jpg" alt="荔枝玫瑰雪柳纯白无框抠图平铺爆炸拆解图">
+                <div class="pin-layer">
+                  <span class="callout-pin" style="left:0%;top:2%;--pin-dot:#F4B6C8">① 主花</span>
+                  <span class="callout-pin" style="left:58%;top:2%;--pin-dot:#F6F5F0">② 配花</span>
+                  <span class="callout-pin" style="left:25%;top:88%;--pin-dot:#94B395">③ 叶材</span>
+                  <span class="callout-pin" style="right:0%;top:43%;--pin-dot:#EDE2CF">④ 包装丝带</span>
+                </div>
+              </div>
+
+              <div class="stem-card-list" id="detailStemList"></div>
+            </div>
+          </div>
+
+          <div class="detail-bottom-bar">
+            <button type="button" class="icon-col-btn" id="detailFavBtn" aria-label="收藏花束">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="m12 3.8 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 17l-5.2 2.8 1-5.8-4.2-4.1 5.8-.8L12 3.8Z"/></svg>
+              <span>收藏</span>
+            </button>
+            <button type="button" class="icon-col-btn" aria-label="写贺卡">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 2l2.1 6.4L20.5 10.5l-6.4 2.1L12 19l-2.1-6.4L3.5 10.5l6.4-2.1L12 2z"/></svg>
+              <span>写贺卡</span>
+            </button>
+            <button type="button" class="btn-recipe-primary">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
+              生成微信定制配方卡
+            </button>
+          </div>
+          <div class="home-indicator" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════════════
+           SCREEN 05: 百科 · 单花详情（点击 04 屏任意单花进入）
+           ═══════════════════════════════════════════════════════ -->
+      <section class="screen-column" aria-label="单花百科详情屏">
+        <div class="screen-caption">
+          <div class="screen-caption-top">
+            <span class="screen-num"><span class="idx">05</span> 百科 · 单花详情</span>
+            <span class="screen-tag">点 04 屏花材卡联动</span>
+          </div>
+          <span class="screen-desc">单花纯白特写 · 花语气质、醒花养护 3 步、同色系平替与含这枝花的热门花束</span>
+        </div>
+
+        <div class="phone">
+          <div class="status-bar" style="background:var(--bg)">
+            <span class="status-time">9:41</span>
+            <div class="dynamic-island" aria-hidden="true"></div>
+            <div class="status-icons" aria-hidden="true">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="6.5" width="2.6" height="4.5" rx="0.8"/><rect x="4" y="4.5" width="2.6" height="6.5" rx="0.8"/><rect x="8" y="2.2" width="2.6" height="8.8" rx="0.8"/><rect x="12" y="0" width="2.6" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"/><path d="M4.2 7a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.8" y="0.8" width="20.4" height="10.4" rx="2.8" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2"/><rect x="2.6" y="2.6" width="16.2" height="6.8" rx="1.4" fill="currentColor"/><path d="M23 4.2v3.6" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+
+          <div class="wx-row bordered">
+            <button type="button" class="nav-back-btn" aria-label="返回花束详情">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <span class="nav-center-title">单花图鉴百科</span>
+            <div class="wx-capsule" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
+              <span class="wx-capsule-div"></span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>
+            </div>
+          </div>
+
+          <div class="stem-switch-bar" id="singleSwitchBar" role="tablist" aria-label="切换查看本束单花百科"></div>
+
+          <div class="phone-scroll" id="singleScroll">
+            <div class="single-flower-stage" id="singleStage"></div>
+          </div>
+
+          <div class="home-indicator" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════════════
+           SCREEN 06: 导出 · 微信定制配方卡（方案 B · 零配置直出）
+           ═══════════════════════════════════════════════════════ -->
+      <section class="screen-column" aria-label="微信定制配方卡屏">
+        <div class="screen-caption">
+          <div class="screen-caption-top">
+            <span class="screen-num"><span class="idx">06</span> 导出 · 微信定制配方卡</span>
+            <span class="screen-tag">零配置直出闭环</span>
+          </div>
+          <span class="screen-desc">成品+抠图拆解双对照 · 一行选填备注给花店 · 转发本地花店按图制作</span>
+        </div>
+
+        <div class="phone soft-canvas">
+          <div class="phone-wash" aria-hidden="true"></div>
+          <div class="status-bar">
+            <span class="status-time">9:41</span>
+            <div class="dynamic-island" aria-hidden="true"></div>
+            <div class="status-icons" aria-hidden="true">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="6.5" width="2.6" height="4.5" rx="0.8"/><rect x="4" y="4.5" width="2.6" height="6.5" rx="0.8"/><rect x="8" y="2.2" width="2.6" height="8.8" rx="0.8"/><rect x="12" y="0" width="2.6" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"/><path d="M4.2 7a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.8" y="0.8" width="20.4" height="10.4" rx="2.8" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2"/><rect x="2.6" y="2.6" width="16.2" height="6.8" rx="1.4" fill="currentColor"/><path d="M23 4.2v3.6" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+
+          <div class="wx-row">
+            <button type="button" class="nav-back-btn" aria-label="返回详情">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <span class="nav-center-title">微信配方卡</span>
+            <div class="wx-capsule" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
+              <span class="wx-capsule-div"></span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>
+            </div>
+          </div>
+
+          <div class="phone-scroll">
+            <div class="recipe-scroll-pad">
+              <div id="recipeTicketHost"></div>
+
+              <div class="note-input-card">
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                  <span style="font-size:12.5px;font-weight:700;color:var(--fg)">补充一句给花店（选填）</span>
+                  <span style="font-size:11px;color:var(--fg-2)">实时印在卡片底部</span>
+                </div>
+                <input type="text" class="note-input" id="recipeNoteInput" placeholder="如：周六下午3点取，不要百合，包装选雾面纸…">
+              </div>
+
+              <div class="wx-tip-strip">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+                <span>直接发给身边或常去的本地花店微信即可按图制作</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="phone-toast" id="recipeToast">已调起微信转发，可直接发给花店 ✓</div>
+          <div class="export-bottom-bar">
+            <button type="button" class="btn-sec-sm" id="saveRecipeBtn">存相册</button>
+            <button type="button" class="btn-wx-primary" id="shareRecipeBtn">转发给微信好友 / 花店</button>
+          </div>
+          <div class="home-indicator" aria-hidden="true"></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="board-footer">
+    <span>设计系统红线校验：纯白画布 #FFFFFF · 中性图底 #F6F6F8 · 浅色主按钮 #0B051D/白字 · 柔粉 #FFB3C7/#0B051D 墨字 · 液态玻璃三项底栏 296 × 64px（默认选中「挑花」）</span>
+    <span>提示：手机内形态分类、AI 顾问对话、04→05 屏单花卡片联动、06 屏备注与液态玻璃底栏均可直接交互</span>
+  </footer>
+
+  <script>
+    const html = document.documentElement;
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    /* ─────────────────────────────────────────────────────────────
+     * 1. Master Standardized Bouquet Catalog (Pure #F6F6F8 Studio Feel)
+     * ───────────────────────────────────────────────────────────── */
+    const CATALOG = [
+      {
+        id: 'lychee',
+        name: '荔枝玫瑰雪柳 · 法式手捧',
+        stems: '荔枝玫瑰 · 洋牡丹 · 喷泉雪柳',
+        img: 'assets/guanghua/bouquet-lychee-rose.jpg',
+        form: 'bouquet',
+        spot: ['hot', 'rose'],
+        sub: ['gentle', 'gift'],
+        orb: ['#F298B8', '#F2E3CA', '#77B678'],
+        tone: '柔粉奶白',
+        tag: '应季爆款',
+        tagCls: 'lime'
+      },
+      {
+        id: 'bucket-rose',
+        name: '奶油荔枝 × 卡布奇诺抱抱桶',
+        stems: '荔枝玫瑰 · 卡布奇诺 · 白洋桔梗',
+        img: 'assets/tiaohua/form-bucket.jpg',
+        form: 'bucket',
+        spot: ['hot', 'bucket'],
+        sub: ['gentle', 'gift', 'long'],
+        orb: ['#F19BB6', '#B67D5E', '#EFE1CC'],
+        tone: '粉棕奶油',
+        tag: '人气抱抱桶',
+        tagCls: 'blush'
+      },
+      {
+        id: 'cake-peach',
+        name: '三层蜜桃玫瑰 · 鲜花蛋糕',
+        stems: '蜜桃奥斯汀 · 满天星 · 迷你康乃馨',
+        img: 'assets/tiaohua/form-cake.jpg',
+        form: 'cake',
+        spot: ['cake', 'hot'],
+        sub: ['gentle', 'gift'],
+        orb: ['#F39B7E', '#F7E7D4', '#F2AFC0'],
+        tone: '蜜桃奶霜',
+        tag: '生日爆款',
+        tagCls: 'lime'
+      },
+      {
+        id: 'basket-daisy',
+        name: '莫奈花园 · 藤编手提花篮',
+        stems: '奶油洋牡丹 · 洋甘菊 · 淡黄郁金香',
+        img: 'assets/tiaohua/form-basket.jpg',
+        form: 'basket',
+        spot: ['basket', 'seasonal'],
+        sub: ['gentle', 'long'],
+        orb: ['#F2CA52', '#EFE3CA', '#73AA79'],
+        tone: '奶黄森绿',
+        tag: '春游出片',
+        tagCls: 'iris'
+      },
+      {
+        id: 'peony-iris',
+        name: '落日珊瑚芍药 × 紫香豌豆',
+        stems: '珊瑚芍药 · 紫香豌豆 · 落新妇',
+        img: 'assets/guanghua/bouquet-peony-iris.jpg',
+        form: 'bouquet',
+        spot: ['seasonal', 'hot'],
+        sub: ['gift'],
+        orb: ['#EE7D54', '#B08AE0', '#F5A694'],
+        tone: '落日雾紫',
+        tag: '春季限定',
+        tagCls: 'lime'
+      },
+      {
+        id: 'tulip-cream',
+        name: '法式奶黄淡粉郁金香手捧',
+        stems: '法国郁金香 · 奶油洋桔梗',
+        img: 'assets/guanghua/customer-received-tulip.jpg',
+        form: 'bouquet',
+        spot: ['seasonal'],
+        sub: ['gentle', 'gift'],
+        orb: ['#F4CD5C', '#F29EB4', '#F0E4CE'],
+        tone: '奶黄樱粉',
+        tag: '闺蜜热选',
+        tagCls: 'blush'
+      },
+      {
+        id: 'cappuccino',
+        name: '卡布奇诺玫瑰 × 复古洋牡丹',
+        stems: '卡布奇诺玫瑰 · 焦糖洋牡丹 · 芦苇',
+        img: 'assets/guanghua/bouquet-cappuccino-rose.jpg',
+        form: 'bouquet',
+        spot: ['hot'],
+        sub: ['gentle', 'gift'],
+        orb: ['#A97253', '#DFBA96', '#F1E2CE'],
+        tone: '焦糖奶杏',
+        tag: '低饱和复古',
+        tagCls: 'soft'
+      },
+      {
+        id: 'white-green',
+        name: '白绿马蹄莲 · 极简蝴蝶兰',
+        stems: '白马蹄莲 · 蝴蝶兰 · 吊钟叶',
+        img: 'assets/guanghua/bouquet-white-green.jpg',
+        form: 'bouquet',
+        spot: ['clean'],
+        sub: ['long'],
+        orb: ['#EAE6DA', '#6BA96B', '#B6D9A8'],
+        tone: '极简白绿',
+        tag: '小众清冷',
+        tagCls: 'soft'
+      },
+      {
+        id: 'hydrangea-table',
+        name: '雾蓝绣球 × 奶白马醉木瓶插',
+        stems: '浅蓝绣球 · 奶白桔梗 · 马醉木',
+        img: 'assets/guanghua/vase-hydrangea-branch.jpg',
+        form: 'table',
+        spot: ['seasonal', 'clean'],
+        sub: ['long'],
+        orb: ['#6EA8E2', '#EEE8DA', '#71AE7D'],
+        tone: '雾蓝清绿',
+        tag: '花期耐放',
+        tagCls: 'iris'
+      },
+      {
+        id: 'daisy-mini',
+        name: '洋甘菊向日葵 · 轻盈迷你束',
+        stems: '洋甘菊 · 小向日葵 · 蕾丝花',
+        img: 'assets/guanghua/customer-daisy-cafe.jpg',
+        form: 'mini',
+        spot: ['hot'],
+        sub: ['gentle', 'long'],
+        orb: ['#F2BC2C', '#EFE4CE', '#73AD63'],
+        tone: '元气奶黄',
+        tag: '悦己小束',
+        tagCls: 'soft'
+      }
+    ];
+
+    const SEASON_SPOTLIGHTS = {
+      spring: [
+        { key: 'seasonal', name: '当季芍药', img: 'assets/guanghua/bouquet-peony-iris.jpg' },
+        { key: 'hot',      name: '全网爆款', img: 'assets/guanghua/bouquet-lychee-rose.jpg' },
+        { key: 'cake',     name: '生日蛋糕花', img: 'assets/tiaohua/form-cake.jpg' },
+        { key: 'bucket',   name: '法式抱抱桶', img: 'assets/tiaohua/form-bucket.jpg' },
+        { key: 'basket',   name: '藤编花篮', img: 'assets/tiaohua/form-basket.jpg' }
+      ],
+      summer: [
+        { key: 'clean',    name: '当季绣球', img: 'assets/guanghua/vase-hydrangea-branch.jpg' },
+        { key: 'clean',    name: '清透白绿', img: 'assets/guanghua/bouquet-white-green.jpg' },
+        { key: 'cake',     name: '生日蛋糕花', img: 'assets/tiaohua/form-cake.jpg' },
+        { key: 'basket',   name: '田园提篮', img: 'assets/tiaohua/form-basket.jpg' },
+        { key: 'hot',      name: '全网爆款', img: 'assets/guanghua/bouquet-lychee-rose.jpg' }
+      ],
+      autumn: [
+        { key: 'hot',      name: '焦糖复古', img: 'assets/guanghua/bouquet-cappuccino-rose.jpg' },
+        { key: 'bucket',   name: '奶棕抱抱桶', img: 'assets/tiaohua/form-bucket.jpg' },
+        { key: 'basket',   name: '秋游花篮', img: 'assets/tiaohua/form-basket.jpg' },
+        { key: 'cake',     name: '蜜桃蛋糕花', img: 'assets/tiaohua/form-cake.jpg' },
+        { key: 'seasonal', name: '暖阳向日葵', img: 'assets/guanghua/customer-daisy-cafe.jpg' }
+      ],
+      winter: [
+        { key: 'bucket',   name: '绒感抱抱桶', img: 'assets/tiaohua/form-bucket.jpg' },
+        { key: 'hot',      name: '奶油荔枝', img: 'assets/guanghua/bouquet-lychee-rose.jpg' },
+        { key: 'clean',    name: '初雪白绿', img: 'assets/guanghua/bouquet-white-green.jpg' },
+        { key: 'cake',     name: '珍珠蛋糕花', img: 'assets/tiaohua/form-cake.jpg' },
+        { key: 'seasonal', name: '冬日郁金香', img: 'assets/guanghua/customer-received-tulip.jpg' }
+      ]
+    };
+
+    const FORM_META = {
+      bouquet: '手捧花 · 经典自然螺旋打法',
+      bucket:  '抱抱桶 · 立体免插瓶好打理',
+      basket:  '手提花篮 · 松弛出片适合探望',
+      cake:    '蛋糕花 · 生日派对氛围主角',
+      table:   '桌花瓶插 · 居家客厅日常美学',
+      mini:    '迷你小束 · 悦己轻礼无负担',
+      box:     '鲜花礼盒 · 精致仪式感藏礼',
+      bag:     '手提花袋 · 随手一拎通勤友好'
+    };
+
+    function orbHTML(orb, lg = false, phaseIdx = 0) {
+      const delay = -(phaseIdx * 23) % 180;
+      return `<span class="mist-orb ${lg ? 'lg' : ''}" style="--c1:${orb[0]};--c2:${orb[1]};--c3:${orb[2]};--orb-delay:${delay}s" aria-hidden="true"><span class="orb-triad"></span></span>`;
+    }
+
+    function cardHTML(b, idx = 0) {
+      const delay = reduceMotion ? 0 : idx * 55;
+      return `
+        <article class="bouquet-card rising" style="--d:${delay}ms">
+          <div class="bouquet-media">
+            <img src="${b.img}" alt="${b.name}">
+          </div>
+          <div class="bouquet-info">
+            <div class="bouquet-stems">${b.stems}</div>
+            <h3 class="bouquet-name">${b.name}</h3>
+            <div class="bouquet-foot">
+              ${orbHTML(b.orb, false, idx)}
+              <span class="status-micro-tag ${b.tagCls}">${b.tag}</span>
+            </div>
+          </div>
+        </article>`;
+    }
+
+    /* ── Screen 01 Logic: Form Tabs + Dynamic Seasonal Spotlight + Staggered Grid ── */
+    const homeGrid = document.getElementById('homeGrid');
+    const homeSpotlight = document.getElementById('homeSpotlight');
+    const homeScroll = document.getElementById('homeScroll');
+    const homeFormTabs = document.querySelectorAll('#homeFormTabs .form-tab');
+    let homeForm = 'all';
+    let homeSpot = null;
+
+    function renderHomeSpotlight(season) {
+      const list = SEASON_SPOTLIGHTS[season] || SEASON_SPOTLIGHTS.spring;
+      homeSpotlight.innerHTML = list.map((item, idx) => `
+        <button type="button" class="spot-item ${homeSpot === item.key && idx === list.findIndex(x => x.key === homeSpot) ? 'active' : ''}" data-spot="${item.key}">
+          <span class="spot-thumb"><img src="${item.img}" alt="${item.name}"></span>
+          <span class="spot-name">${item.name}</span>
+        </button>`).join('');
+
+      homeSpotlight.querySelectorAll('[data-spot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.spot;
+          homeSpot = (homeSpot === k) ? null : k;
+          renderHomeSpotlight(html.dataset.season || 'spring');
+          renderHomeGrid(true);
+        });
+      });
+    }
+
+    function renderHomeGrid(animate = false) {
+      const renderNow = () => {
+        let items = CATALOG;
+        if (homeForm !== 'all') {
+          items = CATALOG.filter(b => b.form === homeForm);
+          if (items.length === 0) items = CATALOG.slice(0, 4);
+        } else if (homeSpot) {
+          items = CATALOG.filter(b => b.spot.includes(homeSpot));
+        }
+        homeGrid.innerHTML = items.map((b, i) => cardHTML(b, i)).join('');
+      };
+
+      if (!animate || reduceMotion) {
+        renderNow();
+        return;
+      }
+      homeGrid.classList.add('fading');
+      setTimeout(() => {
+        renderNow();
+        homeScroll.scrollTo({ top: 0 });
+        homeGrid.classList.remove('fading');
+      }, 170);
+    }
+
+    homeFormTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        homeFormTabs.forEach(t => t.classList.toggle('active', t === tab));
+        homeForm = tab.dataset.form;
+        homeSpot = null;
+        homeSpotlight.classList.toggle('hidden', homeForm !== 'all');
+        renderHomeSpotlight(html.dataset.season || 'spring');
+        renderHomeGrid(true);
+      });
+    });
+
+    renderHomeSpotlight('spring');
+    renderHomeGrid(false);
+
+    /* ── Screen 02 Logic: Dedicated Form Category View + All-Forms Directory Drawer ── */
+    const phoneForm = document.getElementById('phoneForm');
+    const s2Grid = document.getElementById('s2Grid');
+    const s2SearchHint = document.getElementById('s2SearchHint');
+    const s2FormTabs = document.querySelectorAll('#s2FormTabs .form-tab');
+    const s2SubChips = document.querySelectorAll('#s2SubChips .sub-chip');
+    let s2Form = 'bucket';
+    let s2Sub = 'all';
+
+    function renderS2() {
+      if (s2SearchHint) s2SearchHint.textContent = `搜${FORM_META[s2Form] || '标准化花束图鉴'}…`;
+      let primary = CATALOG.filter(b => b.form === s2Form);
+      let rest = CATALOG.filter(b => b.form !== s2Form);
+      let list = [...primary, ...rest.slice(0, Math.max(0, 4 - primary.length))];
+      if (s2Sub !== 'all') {
+        const subFiltered = list.filter(b => b.sub.includes(s2Sub));
+        if (subFiltered.length > 0) list = subFiltered;
+      }
+      s2Grid.innerHTML = list.map((b, i) => cardHTML(b, i)).join('');
+    }
+
+    s2FormTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        s2FormTabs.forEach(t => t.classList.toggle('active', t === tab));
+        s2Form = tab.dataset.s2Form;
+        s2Sub = 'all';
+        s2SubChips.forEach((c, idx) => c.classList.toggle('active', idx === 0));
+        renderS2();
+      });
+    });
+
+    s2SubChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        s2SubChips.forEach(c => c.classList.toggle('active', c === chip));
+        s2Sub = chip.dataset.sub;
+        renderS2();
+      });
+    });
+
+    const DIR_ITEMS = [
+      { id: 'bouquet', name: '手捧花',   img: 'assets/guanghua/bouquet-lychee-rose.jpg' },
+      { id: 'bucket',  name: '抱抱桶',   img: 'assets/tiaohua/form-bucket.jpg' },
+      { id: 'basket',  name: '手提花篮', img: 'assets/tiaohua/form-basket.jpg' },
+      { id: 'cake',    name: '蛋糕花',   img: 'assets/tiaohua/form-cake.jpg' },
+      { id: 'box',     name: '鲜花花盒', img: 'assets/guanghua/bouquet-cappuccino-rose.jpg' },
+      { id: 'bag',     name: '手提花袋', img: 'assets/guanghua/customer-received-tulip.jpg' },
+      { id: 'table',   name: '桌花瓶插', img: 'assets/guanghua/vase-hydrangea-branch.jpg' },
+      { id: 'mini',    name: '迷你小束', img: 'assets/guanghua/customer-daisy-cafe.jpg' }
+    ];
+
+    const dirGrid = document.getElementById('dirGrid');
+    function renderDir() {
+      dirGrid.innerHTML = DIR_ITEMS.map(d => `
+        <button type="button" class="dir-cell ${s2Form === d.id ? 'active' : ''}" data-dir-pick="${d.id}">
+          <img src="${d.img}" alt="${d.name}">
+          <span>${d.name}</span>
+        </button>`).join('');
+      dirGrid.querySelectorAll('[data-dir-pick]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          s2Form = btn.dataset.dirPick;
+          s2FormTabs.forEach(t => t.classList.toggle('active', t.dataset.s2Form === s2Form));
+          phoneForm.classList.remove('dir-open');
+          renderDir();
+          renderS2();
+        });
+      });
+    }
+    document.getElementById('openDirBtn').addEventListener('click', () => { renderDir(); phoneForm.classList.add('dir-open'); });
+    document.getElementById('closeDirBtn').addEventListener('click', () => phoneForm.classList.remove('dir-open'));
+    document.getElementById('dirScrim').addEventListener('click', () => phoneForm.classList.remove('dir-open'));
+    renderDir();
+    renderS2();
+
+    /* ── Screen 03 Logic: Conversational AI Floral Advisor (Scheme C) ── */
+    const chatStream = document.getElementById('chatStream');
+    const chatScroll = document.getElementById('chatScroll');
+    const chatInput = document.getElementById('chatInput');
+
+    function chatCardsHTML(ids) {
+      const list = ids.map(id => CATALOG.find(b => b.id === id)).filter(Boolean);
+      const reasons = {
+        'tulip-cream': '奶黄配淡粉自带松弛春日感，不过分甜腻，养两天还会自然弯出弧度。',
+        'white-green': '零甜腻感的干净白绿色系，特别衬简约穿搭，拍照极显审美。',
+        'hydrangea-table': '雾蓝绣球端庄清透，马醉木水养花期长，送长辈或放客厅都很体面。',
+        'bucket-rose': '奶白礼桶自带仪式感，不用额外找花瓶，花期也比普通手捧更省心。',
+        'cake-peach': '三层鲜花蛋糕仪式感拉满，拍生日照非常惊艳，闺蜜收到一定会发朋友圈。',
+        'lychee': '花头紧实带浅荔枝甜香，双层雾面奶白纸怎么送都不踩雷。'
+      };
+      return `
+        <div class="chat-cards-row">
+          ${list.map(b => `
+            <article class="chat-bouquet-card">
+              <div class="chat-bouquet-media">
+                <img src="${b.img}" alt="${b.name}">
+                <span class="status-micro-tag ${b.tagCls}">${b.tag}</span>
+              </div>
+              <div class="chat-bouquet-body">
+                <div class="chat-bouquet-top">
+                  <span class="chat-bouquet-name">${b.name}</span>
+                  ${orbHTML(b.orb)}
+                </div>
+                <div class="chat-bouquet-why">${reasons[b.id] || b.stems}</div>
+                <div class="chat-card-actions">
+                  <span class="iris-link">看爆炸拆解 ›</span>
+                  <button type="button" class="mini-pink-btn">发花店</button>
+                </div>
+              </div>
+            </article>`).join('')}
+        </div>`;
+    }
+
+    function chatGreetingHTML(quote) {
+      return `
+        <div class="greeting-card">
+          <div class="greeting-head">
+            <span>顺手替你拟的手写贺卡</span>
+            <button type="button" class="iris-link" onclick="this.textContent='已复制 ✓'">复制</button>
+          </div>
+          <div class="greeting-paper">${quote}</div>
+        </div>`;
+    }
+
+    function appendChat(role, content, shouldScroll = true) {
+      const row = document.createElement('div');
+      row.className = `msg-row ${role}`;
+      row.innerHTML = content;
+      chatStream.appendChild(row);
+      if (shouldScroll) chatScroll.scrollTo({ top: chatScroll.scrollHeight, behavior: 'smooth' });
+    }
+
+    // Seed conversation scrolled cleanly at top so opening bubble is never clipped
+    appendChat('bot', `<div class="bubble bot">Hi～直接告诉我你要送谁、大概预算，或者随口形容一下 TA 的气质，我帮你挑最对味的花束，顺手写张不尴尬的贺卡。</div>`, false);
+    appendChat('user', `<div class="bubble user">闺蜜下周 26 岁生日，她平时穿衣很简约干净，不太喜欢太甜腻的大红大粉</div>`, false);
+    appendChat('bot', `
+      <div class="bubble bot">懂了！她会更吃低饱和、有呼吸感的配色。给你挑了 2 束不容易撞款、拿在手里很显审美的：</div>
+      ${chatCardsHTML(['tulip-cream', 'white-green'])}
+      ${chatGreetingHTML('二十六岁的新一岁，愿你永远自在舒展，手边常有好天气和新鲜花。')}
+    `, false);
+
+    const CHAT_PROMPTS = {
+      mom: {
+        user: '送妈妈生日，耐放显大方',
+        reply: '送妈妈首选花期长、回家不用费心剪插的大气款，这两款很稳妥：',
+        ids: ['bucket-rose', 'hydrangea-table'],
+        quote: '妈妈生日快乐，愿您每天都有好心情，像这束花一样明媚舒心、平安康健。'
+      },
+      cake: {
+        user: '想要特别一点的生日蛋糕花',
+        reply: '最近生日派对超火的是这种三层蜜桃玫瑰鲜花蛋糕，搭配法式手捧一起送很有惊喜感：',
+        ids: ['cake-peach', 'lychee'],
+        quote: '把一整年的甜与花香叠成生日蛋糕送给你，愿你岁岁常欢愉。'
+      },
+      card: {
+        user: '换一句更简短高级的贺卡',
+        reply: '给你换成更克制留白的版本，手写在空白卡片上非常耐看：',
+        ids: null,
+        quote: '生辰快乐，自在如风，常有花开。'
+      }
+    };
+
+    document.querySelectorAll('#chatPrompts .prompt-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const d = CHAT_PROMPTS[btn.dataset.prompt];
+        appendChat('user', `<div class="bubble user">${d.user}</div>`);
+        setTimeout(() => {
+          appendChat('bot', `
+            <div class="bubble bot">${d.reply}</div>
+            ${d.ids ? chatCardsHTML(d.ids) : ''}
+            ${chatGreetingHTML(d.quote)}
+          `);
+        }, 200);
+      });
+    });
+
+    document.getElementById('chatForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const val = chatInput.value.trim();
+      if (!val) return;
+      chatInput.value = '';
+      appendChat('user', `<div class="bubble user">${val}</div>`);
+      setTimeout(() => {
+        appendChat('bot', `
+          <div class="bubble bot">收到你的想法！按这个气质，为你挑了两款最贴合的标准化配方：</div>
+          ${chatCardsHTML(['lychee', 'bucket-rose'])}
+          ${chatGreetingHTML('把这一刻的好心情包进花里，愿收到它的人笑起来比春天更明亮。')}
+        `);
+      }, 220);
+    });
+
+    /* ── Screen 04 & Screen 05 Linked Logic: Separated Single-Flower Cards → Single-Flower Encyclopedia ── */
+    const STEMS = [
+      {
+        id: 'lychee-rose',
+        idx: '①',
+        role: '主花',
+        isMain: true,
+        name: '荔枝玫瑰',
+        latin: "Rosa 'Lychee' · 粉白复色花园玫瑰",
+        qty: '5 枝',
+        img: 'assets/tiaohua/stem-lychee-rose.jpg',
+        orb: ['#F6B8CB', '#FCE8EE', '#FAF5EE'],
+        season: '应季 3–6 月',
+        vaseLife: '瓶插 5–7 天',
+        scent: '淡荔枝果甜香',
+        meaning: '温柔的偏爱、清甜而不张扬的喜欢',
+        altText: '洛神玫瑰 / 粉荔枝 / 奶油奥斯汀',
+        alts: [
+          { name: '洛神玫瑰', hex: '#F2B4C8' },
+          { name: '粉荔枝',   hex: '#F6C6D4' },
+          { name: '奶油奥斯汀', hex: '#F6E8D8' }
+        ],
+        care: [
+          '最外层 1–2 片略微泛绿的是天然保护瓣，能护住花型，保留着别撕光。',
+          '收到拆束后底部 45° 斜剪 2cm，深水醒花 3 小时，花头会明显更挺括。',
+          '每 2 天换一次清水并重新修剪 1cm，避开暖气、空调口与阳光直射。'
+        ],
+        related: ['lychee', 'bucket-rose']
+      },
+      {
+        id: 'ranunculus',
+        idx: '①',
+        role: '主花',
+        isMain: true,
+        name: '浅粉洋牡丹',
+        latin: 'Ranunculus asiaticus · 花毛茛',
+        qty: '3 枝',
+        img: 'assets/tiaohua/stem-ranunculus.jpg',
+        orb: ['#F7D5CE', '#FAF7F0', '#E4EBD6'],
+        season: '应季 2–5 月',
+        vaseLife: '瓶插 7–10 天',
+        scent: '几乎无香 · 敏感友好',
+        meaning: '层层叠叠的细腻温柔与被偏爱的浪漫',
+        altText: '奶油洋桔梗 / 白荔枝玫瑰',
+        alts: [
+          { name: '奶油洋桔梗', hex: '#FAF6EB' },
+          { name: '白荔枝玫瑰', hex: '#F6EEE8' }
+        ],
+        care: [
+          '花茎中空偏软，水插只需要 5–8cm 浅水，水位太高容易烂茎。',
+          '刚收到花苞偏紧很正常，温度适宜时每天都会层层绽开变大。',
+          '花头较重时可以搭着雪柳或尤加利叶借力支撑，避免弯折。'
+        ],
+        related: ['lychee', 'basket-daisy']
+      },
+      {
+        id: 'spiraea',
+        idx: '②',
+        role: '配花',
+        isMain: false,
+        name: '喷泉雪柳',
+        latin: 'Spiraea thunbergii · 春日线条花材',
+        qty: '3–4 枝',
+        img: 'assets/tiaohua/stem-spiraea.jpg',
+        orb: ['#FAF9F5', '#D6E4C8', '#8FA97E'],
+        season: '应季 2–4 月',
+        vaseLife: '瓶插 7–10 天',
+        scent: '极淡清草木香',
+        meaning: '轻盈自在、随风舒展的春日呼吸感',
+        altText: '珍珠梅 / 白色小飞燕 / 蕾丝花',
+        alts: [
+          { name: '珍珠梅',   hex: '#FAF9F4' },
+          { name: '白小飞燕', hex: '#F4F3EE' },
+          { name: '蕾丝花',   hex: '#EEF2E8' }
+        ],
+        care: [
+          '属于木本花枝，瓶插前在枝条底部纵剪一个 2cm 十字口，吸水效率翻倍。',
+          '高水位深水养护，偶尔在细枝小花上轻轻喷一层水雾更耐开。',
+          '小花凋落之后嫩绿新叶还会继续抽芽，能再欣赏很久。'
+        ],
+        related: ['lychee', 'white-green']
+      },
+      {
+        id: 'eucalyptus',
+        idx: '③',
+        role: '叶材',
+        isMain: false,
+        name: '银叶尤加利（带果）',
+        latin: 'Eucalyptus cinerea · 银灰观叶植物',
+        qty: '3 枝',
+        img: 'assets/tiaohua/stem-eucalyptus.jpg',
+        orb: ['#95B49A', '#CBD7CD', '#E6EBE6'],
+        season: '四季稳定供应',
+        vaseLife: '瓶插 10–14 天',
+        scent: '清冽草木精油香',
+        meaning: '宁静克制、默默守护的温柔底色',
+        altText: '细叶尤加利 / 银叶菊 / 吊钟叶',
+        alts: [
+          { name: '细叶尤加利', hex: '#95B59A' },
+          { name: '银叶菊',     hex: '#C4D1C8' },
+          { name: '吊钟叶',     hex: '#84A87E' }
+        ],
+        care: [
+          '去掉浸在水面以下的全部叶片，避免泡水发浑影响其他花材。',
+          '低饱和灰绿自带高级滤镜，能很好地中和粉色的甜腻感。',
+          '鲜花谢后把尤加利单独取出倒挂在通风阴凉处，能自然风干成永久干叶。'
+        ],
+        related: ['lychee', 'basket-daisy']
+      },
+      {
+        id: 'wrapping',
+        idx: '④',
+        role: '包装丝带',
+        isMain: false,
+        name: '雾面奶白韩素纸与香槟丝带',
+        latin: 'Matte Korean Floral Paper & Satin Ribbon',
+        qty: '双层抓褶',
+        img: 'assets/tiaohua/stem-wrapping.jpg',
+        orb: ['#FAF4E8', '#E9DCC8', '#D7C4A8'],
+        season: '花店常备基础包材',
+        vaseLife: '防水雾面 · 可拆插',
+        scent: '无味环保雾面质感',
+        meaning: '柔雾留白，把视觉主角完整留给真实花色',
+        altText: '米白雪梨纸 / 浅燕麦棉纸',
+        alts: [
+          { name: '米白雪梨纸', hex: '#F8F5EE' },
+          { name: '浅燕麦棉纸', hex: '#EDE5D8' }
+        ],
+        care: [
+          '嘱咐花艺师选用哑光雾面韩素纸，避免反光亮面玻璃纸显得廉价。',
+          '双层纸留出空气感自然抓褶，轮廓蓬松舒展而不僵硬。',
+          '底端配同色系香槟细丝带，长尾自然垂落更有法式松弛感。'
+        ],
+        related: ['lychee', 'tulip-cream']
+      }
+    ];
+
+    let activeStemId = 'lychee-rose';
+    const detailStemList = document.getElementById('detailStemList');
+    const singleSwitchBar = document.getElementById('singleSwitchBar');
+    const singleStage = document.getElementById('singleStage');
+    const singleScroll = document.getElementById('singleScroll');
+
+    function renderDetailStems() {
+      detailStemList.innerHTML = STEMS.map(s => `
+        <button type="button" class="stem-spec-card ${s.id === activeStemId ? 'linked-active' : ''}" data-pick-stem="${s.id}">
+          <div class="stem-top-row">
+            <div class="stem-thumb"><img src="${s.img}" alt="${s.name}"></div>
+            <div class="stem-head-info">
+              <div class="stem-name-line">
+                <span class="stem-name-left">
+                  <span class="role-chip ${s.isMain ? 'main' : ''}">${s.idx} ${s.role}</span>
+                  <span class="stem-title">${s.name}</span>
+                </span>
+                <span class="iris-link" style="font-size:11.5px;flex-shrink:0">详情 ›</span>
+              </div>
+              <div class="stem-sub-line">
+                <span>参考用量：${s.qty}</span>
+                <span style="color:var(--success);font-weight:600">${s.vaseLife}</span>
+              </div>
+            </div>
+          </div>
+          <div class="stem-kv-grid">
+            <div class="kv-item">
+              <span class="kv-k">花语寓意</span>
+              <span class="kv-v">${s.meaning}</span>
+            </div>
+            <div class="kv-item" style="text-align:right">
+              <span class="kv-k">花季</span>
+              <span class="kv-v">${s.season}</span>
+            </div>
+            <div class="kv-item full">
+              <span class="kv-k">缺货同色系平替</span>
+              <span class="kv-v">${s.altText}</span>
+            </div>
+          </div>
+        </button>`).join('');
+
+      detailStemList.querySelectorAll('[data-pick-stem]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeStemId = btn.dataset.pickStem;
+          renderDetailStems();
+          renderSingleFlower();
+        });
+      });
+    }
+
+    function renderSingleFlower() {
+      singleSwitchBar.innerHTML = STEMS.map(s => `
+        <button type="button" class="stem-switch-pill ${s.id === activeStemId ? 'active' : ''}" data-switch-stem="${s.id}">${s.name.split('（')[0].replace('雾面奶白韩素纸与香槟丝带', '奶白包装纸')}</button>`).join('');
+
+      singleSwitchBar.querySelectorAll('[data-switch-stem]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeStemId = btn.dataset.switchStem;
+          renderDetailStems();
+          renderSingleFlower();
+        });
+      });
+
+      const s = STEMS.find(x => x.id === activeStemId) || STEMS[0];
+      const relCards = s.related.map(id => CATALOG.find(b => b.id === id)).filter(Boolean);
+
+      singleStage.innerHTML = `
+        <div class="single-hero-frame">
+          <img src="${s.img}" alt="${s.name}特写">
+        </div>
+
+        <div class="single-head">
+          <div>
+            <h1 class="single-name-zh">${s.name}</h1>
+            <div class="single-name-latin">${s.latin}</div>
+          </div>
+          ${orbHTML(s.orb, true)}
+        </div>
+
+        <div class="hero-meta-strip">
+          <span class="meta-pill lime">${s.season}</span>
+          <span class="meta-pill">${s.vaseLife}</span>
+          <span class="meta-pill">${s.scent}</span>
+        </div>
+
+        <div class="single-quote-card">
+          <span class="single-quote-label">花语与气质</span>
+          <p class="single-quote-text">${s.meaning}</p>
+        </div>
+
+        <div class="care-card">
+          <h3 class="card-sec-title">醒花与养护要点</h3>
+          <div class="care-list">
+            ${s.care.map((line, i) => `
+              <div class="care-row">
+                <span class="care-num">${i + 1}</span>
+                <span>${line}</span>
+              </div>`).join('')}
+          </div>
+        </div>
+
+        <div class="care-card">
+          <h3 class="card-sec-title">花店缺货 · 推荐同色系平替</h3>
+          <div class="alt-pill-row">
+            ${s.alts.map(a => `<span class="alt-pill"><i style="background:${a.hex}"></i>${a.name}</span>`).join('')}
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <h3 class="card-sec-title">含「${s.name.split('（')[0].replace('雾面奶白韩素纸与香槟丝带', '这款包材')}」的热门花束</h3>
+            <span class="iris-link">看全部 ›</span>
+          </div>
+          <div class="related-row">
+            ${relCards.map(b => `
+              <div class="related-mini">
+                <img src="${b.img}" alt="${b.name}">
+                <div class="related-mini-name">${b.name}</div>
+              </div>`).join('')}
+          </div>
+        </div>`;
+
+      singleScroll.scrollTo({ top: 0 });
+    }
+
+    renderDetailStems();
+    renderSingleFlower();
+
+    /* Screen 04 Scroll Position Controls (Default at Exploded Diagram for instant inspection) */
+    const detailScroll = document.getElementById('detailScroll');
+    const detailExplodeAnchor = document.getElementById('detailExplodeAnchor');
+    const detailExplodeBtn = document.getElementById('detailExplodeBtn');
+    const detailTopBtn = document.getElementById('detailTopBtn');
+
+    function setDetailPos(mode, instant = false) {
+      const y = mode === 'explode' ? Math.max(0, detailExplodeAnchor.offsetTop - 4) : 0;
+      detailScroll.scrollTo({ top: y, behavior: instant ? 'auto' : 'smooth' });
+      detailExplodeBtn.setAttribute('aria-pressed', String(mode === 'explode'));
+      detailTopBtn.setAttribute('aria-pressed', String(mode === 'top'));
+    }
+
+    detailExplodeBtn.addEventListener('click', () => setDetailPos('explode'));
+    detailTopBtn.addEventListener('click', () => setDetailPos('top'));
+    window.addEventListener('load', () => setDetailPos('explode', true));
+
+    /* Favorite micro toggle */
+    const detailFavBtn = document.getElementById('detailFavBtn');
+    let detailFaved = false;
+    detailFavBtn.addEventListener('click', () => {
+      detailFaved = !detailFaved;
+      detailFavBtn.querySelector('svg').setAttribute('fill', detailFaved ? 'currentColor' : 'none');
+      detailFavBtn.style.color = detailFaved ? '#E28C22' : '';
+      detailFavBtn.querySelector('span').textContent = detailFaved ? '已收藏' : '收藏';
+    });
+
+    /* ── Screen 06 Logic: Scheme B Zero-Config WeChat Recipe Card ── */
+    const recipeTicketHost = document.getElementById('recipeTicketHost');
+    const recipeNoteInput = document.getElementById('recipeNoteInput');
+    const recipeToast = document.getElementById('recipeToast');
+    let recipeToastTimer = null;
+
+    function renderRecipeTicket() {
+      const note = recipeNoteInput.value.trim();
+      recipeTicketHost.innerHTML = `
+        <article class="recipe-ticket">
+          <div class="ticket-top-band">
+            <span class="ticket-brand"><span class="ticket-brand-dot">F</span> 芙洛拉 · 花束定制参考单</span>
+            <span class="ticket-code">中号 · 约 30×38cm</span>
+          </div>
+
+          <div class="ticket-visuals">
+            <div class="ticket-photo-box">
+              <img src="assets/guanghua/bouquet-lychee-rose.jpg" alt="成品参考">
+              <span class="ticket-pic-tag">成品参考</span>
+            </div>
+            <div class="ticket-photo-box cutout">
+              <img src="assets/tiaohua/exploded-lychee-rose-cutout.jpg" alt="纯白抠图花材拆解">
+              <span class="ticket-pic-tag light">花材拆解</span>
+            </div>
+          </div>
+
+          <div class="ticket-body">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+              <h2 class="ticket-name">荔枝玫瑰雪柳 · 法式手捧</h2>
+              ${orbHTML(['#F29CB9', '#F5E9D6', '#7DB57B'])}
+            </div>
+
+            <div class="recipe-rows">
+              <div class="recipe-line"><span class="recipe-k">主花</span><span class="recipe-v">荔枝玫瑰 5枝 · 浅粉洋牡丹 3枝</span></div>
+              <div class="recipe-line"><span class="recipe-k">配花</span><span class="recipe-v">喷泉雪柳 3–4枝</span></div>
+              <div class="recipe-line"><span class="recipe-k">叶材</span><span class="recipe-v">银叶尤加利（带果）3枝</span></div>
+              <div class="recipe-line"><span class="recipe-k">包装</span><span class="recipe-v">双层雾面奶白韩素纸 + 香槟窄丝带</span></div>
+            </div>
+
+            <div class="ticket-prefs">
+              <span class="pref-tag ok">瓶插花期 5–7 天</span>
+              <span class="pref-tag">✓ 允许当日同色系微调</span>
+              ${note ? `<span class="pref-tag warn">备注：${note}</span>` : ''}
+            </div>
+
+            <div class="ticket-greeting">
+              <strong>附手写贺卡语</strong>
+              <span>「愿你像这束春天里的花，永远自在舒展，被温柔和好天气偏爱。」</span>
+            </div>
+          </div>
+
+          <div class="ticket-footer">
+            <span>灵感参考配方 · 可按当日鲜切微调</span>
+            <span class="ticket-watermark">由 芙洛拉 Flora 生成</span>
+          </div>
+        </article>`;
+    }
+
+    recipeNoteInput.addEventListener('input', renderRecipeTicket);
+    renderRecipeTicket();
+
+    function showRecipeToast(msg) {
+      recipeToast.textContent = msg;
+      recipeToast.classList.add('show');
+      clearTimeout(recipeToastTimer);
+      recipeToastTimer = setTimeout(() => recipeToast.classList.remove('show'), 1800);
+    }
+    document.getElementById('saveRecipeBtn').addEventListener('click', () => showRecipeToast('已保存高清配方卡到手机相册 ✓'));
+    document.getElementById('shareRecipeBtn').addEventListener('click', () => showRecipeToast('已调起微信转发，可直接发给花店 ✓'));
+
+    /* ─────────────────────────────────────────────────────────────
+     * 2. Alipay iOS 26 Liquid Glass 3-Tab Dock + 640ms Multi-Layer Rig
+     *    (Default Active Tab = 1 「挑花」, synced with guanghua.html)
+     * ───────────────────────────────────────────────────────────── */
+    const DOCK_MARKUP = `
+      <nav class="floating-dock" data-interactive-dock aria-label="底部导航">
+        <span class="dock-slider" aria-hidden="true"><i></i></span>
+        <button type="button" class="dock-tab" data-tab="bloom" data-idx="0" aria-label="逛花" aria-selected="false">
+          <span class="dock-rest">
+            <img class="dock-outline-ico" src="assets/dock/outline-bloom.png" alt="" draggable="false">
+            <span>逛花</span>
+          </span>
+          <img class="dock-hero-ico" data-hero-tab="bloom" src="assets/dock/spring-bloom.png" alt="" draggable="false">
+        </button>
+        <button type="button" class="dock-tab active" data-tab="palette" data-idx="1" aria-label="挑花" aria-selected="true">
+          <span class="dock-rest">
+            <img class="dock-outline-ico" src="assets/dock/outline-palette.png" alt="" draggable="false">
+            <span>挑花</span>
+          </span>
+          <img class="dock-hero-ico" data-hero-tab="palette" src="assets/dock/spring-palette.png" alt="" draggable="false">
+        </button>
+        <button type="button" class="dock-tab" data-tab="me" data-idx="2" aria-label="我的" aria-selected="false">
+          <span class="dock-rest">
+            <img class="dock-outline-ico" src="assets/dock/outline-me.png" alt="" draggable="false">
+            <span>我的</span>
+          </span>
+          <img class="dock-hero-ico" data-hero-tab="me" src="assets/dock/spring-me.png" alt="" draggable="false">
+        </button>
+      </nav>`;
+
+    document.querySelectorAll('[data-dock-host]').forEach(host => { host.innerHTML = DOCK_MARKUP; });
+
+    function upgradeHeroRig(imgEl) {
+      if (!imgEl || imgEl.tagName !== 'IMG') return imgEl;
+      const tab = imgEl.dataset.heroTab;
+      if (!tab) return imgEl;
+      const src = imgEl.getAttribute('src') || `assets/dock/spring-${tab}.png`;
+      const rig = document.createElement('span');
+      rig.className = `dock-hero-ico hero-rig rig-${tab}`;
+      rig.dataset.heroTab = tab;
+      rig.style.setProperty('--hero-url', `url("${src}")`);
+      rig.setAttribute('aria-hidden', 'true');
+
+      let layersHTML = '';
+      if (tab === 'bloom') {
+        layersHTML = `<span class="hr-layers"><span class="hr-layer bl-petal bl-p0"></span><span class="hr-layer bl-petal bl-p1"></span><span class="hr-layer bl-petal bl-p2"></span><span class="hr-layer bl-petal bl-p3"></span><span class="hr-layer bl-petal bl-p4"></span><span class="hr-layer bl-inner"></span><span class="hr-layer bl-core"></span></span>`;
+      } else if (tab === 'palette') {
+        layersHTML = `<span class="hr-layers"><span class="hr-layer pal-plate"><span class="pal-dim pal-dim-0"></span><span class="pal-dim pal-dim-1"></span><span class="pal-dim pal-dim-2"></span><span class="pal-dim pal-dim-3"></span></span><span class="hr-layer pal-dot pal-dot-0"></span><span class="hr-layer pal-dot pal-dot-1"></span><span class="hr-layer pal-dot pal-dot-2"></span><span class="hr-layer pal-dot pal-dot-3"></span><span class="pal-spark pal-spark-0"></span><span class="pal-spark pal-spark-1"></span><span class="pal-spark pal-spark-2"></span><span class="pal-spark pal-spark-3"></span></span>`;
+      } else if (tab === 'me') {
+        layersHTML = `<span class="hr-layers"><span class="hr-layer me-bust"></span><span class="hr-layer me-brooch"></span></span>`;
+      }
+
+      rig.innerHTML = `${layersHTML}<img class="hr-final" src="${src}" alt="" draggable="false"><span class="hr-sheen"></span>`;
+      imgEl.replaceWith(rig);
+      return rig;
+    }
+
+    function playHeroRig(rig) {
+      if (!rig || reduceMotion) return;
+      rig.classList.remove('playing');
+      void rig.offsetWidth;
+      rig.classList.add('playing');
+    }
+
+    document.querySelectorAll('img.dock-hero-ico[data-hero-tab]').forEach(upgradeHeroRig);
+
+    const dockControllers = [];
+    function wireDock(navEl) {
+      const slider = navEl.querySelector('.dock-slider');
+      const blob = slider ? slider.querySelector('i') : null;
+      const tabs = [...navEl.querySelectorAll('.dock-tab')];
+      const PAD = 4;
+      let idx = Math.max(0, tabs.findIndex(t => t.classList.contains('active')));
+      let visualIdx = idx;
+
+      const unit = () => (navEl.clientWidth - PAD * 2) / tabs.length;
+      const xFor = i => PAD + i * unit();
+      const place = x => { if (slider) slider.style.transform = `translateX(${x}px)`; };
+
+      function setActiveVisual(i, triggerAnim) {
+        const changed = i !== visualIdx;
+        visualIdx = i;
+        tabs.forEach((t, k) => {
+          t.classList.toggle('active', k === i);
+          t.setAttribute('aria-selected', String(k === i));
+          if (k !== i) {
+            const r = t.querySelector('.hero-rig');
+            if (r) r.classList.remove('playing');
+          }
+        });
+        if (triggerAnim && (changed || triggerAnim === 'force')) {
+          playHeroRig(tabs[i].querySelector('.hero-rig'));
+        }
+      }
+
+      function stretch() {
+        if (reduceMotion || !blob) return;
+        blob.classList.remove('stretch');
+        void blob.offsetWidth;
+        blob.classList.add('stretch');
+      }
+
+      function select(i, force) {
+        if (i === idx && !force) {
+          stretch();
+          playHeroRig(tabs[i].querySelector('.hero-rig'));
+          return;
+        }
+        idx = i;
+        setActiveVisual(i, 'force');
+        place(xFor(i));
+        stretch();
+      }
+
+      function layout() {
+        if (!slider || navEl.clientWidth === 0) return;
+        slider.style.width = unit() + 'px';
+        place(xFor(idx));
+      }
+
+      if (slider) {
+        slider.style.transition = 'none';
+        layout();
+        void slider.offsetWidth;
+        slider.style.transition = '';
+      }
+
+      let drag = null;
+      let suppress = false;
+      navEl.addEventListener('pointerdown', e => {
+        if (!slider) return;
+        const rect = navEl.getBoundingClientRect();
+        const scale = rect.width / (navEl.clientWidth || rect.width || 1);
+        drag = { x: e.clientX, base: xFor(idx), moved: false, id: e.pointerId, scale };
+      });
+      navEl.addEventListener('pointermove', e => {
+        if (!drag) return;
+        const dx = (e.clientX - drag.x) / drag.scale;
+        if (!drag.moved && Math.abs(dx) > 6) {
+          drag.moved = true;
+          try { navEl.setPointerCapture(drag.id); } catch (_) {}
+          navEl.classList.add('dragging');
+        }
+        if (!drag.moved) return;
+        const u = unit();
+        const min = PAD;
+        const max = PAD + u * (tabs.length - 1);
+        let x = drag.base + dx;
+        if (x < min) x = min - Math.sqrt(min - x) * 2;
+        if (x > max) x = max + Math.sqrt(x - max) * 2;
+        place(x);
+        setActiveVisual(Math.max(0, Math.min(tabs.length - 1, Math.round((x - PAD) / u))), true);
+      });
+      const endDrag = () => {
+        if (!drag) return;
+        if (drag.moved && slider) {
+          const u = unit();
+          const m = new DOMMatrix(getComputedStyle(slider).transform).m41;
+          const next = Math.max(0, Math.min(tabs.length - 1, Math.round((m - PAD) / u)));
+          navEl.classList.remove('dragging');
+          idx = next;
+          setActiveVisual(next, false);
+          place(xFor(next));
+          stretch();
+          suppress = true;
+          setTimeout(() => { suppress = false; }, 50);
+        }
+        drag = null;
+      };
+      navEl.addEventListener('pointerup', endDrag);
+      navEl.addEventListener('pointercancel', endDrag);
+
+      tabs.forEach((t, i) => {
+        t.addEventListener('click', () => { if (!suppress) select(i); });
+      });
+
+      dockControllers.push({ layout });
+    }
+
+    document.querySelectorAll('[data-interactive-dock]').forEach(wireDock);
+    window.addEventListener('resize', () => dockControllers.forEach(d => d.layout()));
+
+    /* ─────────────────────────────────────────────────────────────
+     * 3. Luminous White-Crystal AI Blob (WebGL Fragment Shader)
+     *    1 shared offscreen WebGL shader -> blitted crisp to all AI orb canvases
+     *    Pure pearlescent white crystal sphere, vivid iridescent Fresnel glass rim,
+     *    warm prism flare & domain-warped swirling liquid aurora plume inside
+     * ───────────────────────────────────────────────────────────── */
+    const AI_BLOB_PALETTES = {
+      spring: {
+        c1:    [0.98, 0.24, 0.68], // Sakura Magenta-Pink
+        c2:    [0.06, 0.78, 0.98], // Luminous Crystal Cyan
+        c3:    [0.54, 0.34, 0.98], // Iris Violet
+        flare: [1.00, 0.72, 0.16]  // Sunlit Amber-Gold Prism
+      },
+      summer: {
+        c1:    [0.04, 0.80, 0.56], // Emerald Mint
+        c2:    [0.12, 0.54, 0.98], // Clear Sky Blue
+        c3:    [0.16, 0.82, 0.86], // Lagoon Turquoise
+        flare: [0.64, 0.88, 0.14]  // Citrus Sunburst
+      },
+      autumn: {
+        c1:    [0.98, 0.44, 0.16], // Amber Persimmon
+        c2:    [0.94, 0.24, 0.50], // Autumn Rose
+        c3:    [0.68, 0.34, 0.92], // Dusk Plum
+        flare: [0.98, 0.74, 0.18]  // Osmanthus Gold
+      },
+      winter: {
+        c1:    [0.16, 0.72, 0.98], // Glacial Ice Blue
+        c2:    [0.46, 0.36, 0.98], // Frost Periwinkle
+        c3:    [0.96, 0.30, 0.62], // Winter Berry
+        flare: [0.46, 0.84, 1.00]  // Ice Prism Sky
+      }
+    };
+
+    const aiBlobState = {
+      cur: {
+        c1:    [...AI_BLOB_PALETTES.spring.c1],
+        c2:    [...AI_BLOB_PALETTES.spring.c2],
+        c3:    [...AI_BLOB_PALETTES.spring.c3],
+        flare: [...AI_BLOB_PALETTES.spring.flare]
+      },
+      target: AI_BLOB_PALETTES.spring,
+      hover: 0,
+      hoverTarget: 0
+    };
+
+    function setAiBlobSeason(s) {
+      aiBlobState.target = AI_BLOB_PALETTES[s] || AI_BLOB_PALETTES.spring;
+    }
+
+    (function initAiBlobShader() {
+      const targets = [...document.querySelectorAll('.ai-blob-canvas')];
+      if (!targets.length) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const ctxList = targets.map(cvs => {
+        const size = cvs.parentElement.classList.contains('lg') ? 40 : 34;
+        cvs.width = Math.round(size * dpr);
+        cvs.height = Math.round(size * dpr);
+        const btn = cvs.parentElement;
+        btn.addEventListener('pointerenter', () => { aiBlobState.hoverTarget = 1; });
+        btn.addEventListener('pointerleave', () => { aiBlobState.hoverTarget = 0; });
+        btn.addEventListener('click', () => {
+          aiBlobState.hover = 1.4;
+        });
+        return cvs.getContext('2d');
+      });
+
+      const off = document.createElement('canvas');
+      off.width = 192;
+      off.height = 192;
+      const gl = off.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
+      if (!gl) {
+        html.dataset.webgl = 'off';
+        return;
+      }
+
+      const vertSrc = `
+        attribute vec2 aPos;
+        varying vec2 vUv;
+        void main() {
+          vUv = aPos * 0.5 + 0.5;
+          gl_Position = vec4(aPos, 0.0, 1.0);
+        }
+      `;
+
+      const fragSrc = `
+        precision highp float;
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform vec3 uC1;
+        uniform vec3 uC2;
+        uniform vec3 uC3;
+        uniform vec3 uFlare;
+        uniform float uHover;
+
+        void main() {
+          vec2 uv = vUv * 2.0 - 1.0;
+          float r = length(uv);
+          float ang = atan(uv.y, uv.x);
+
+          // Calm, organic fluid rhythm (boosts smoothly on hover/click)
+          float t = uTime * (0.72 + uHover * 0.28);
+
+          // 1. Rimless Smooth Organic Breathing Silhouette (No hard circle frame!)
+          // Pure C-infinity harmonic waves -> silky smooth living contour, zero noise clutter
+          float wobble =
+              0.068 * sin(2.0 * ang - t * 1.05)
+            + 0.048 * cos(3.0 * ang + t * 0.82)
+            + 0.020 * sin(4.0 * ang - t * 1.38);
+          float breath = 1.0 + 0.028 * sin(t * 1.45);
+          float edgeR = (0.76 + wobble) * breath;
+          float d = r / edgeR; // 0 = center, 1 = organic edge
+
+          // 2. Smooth Swirling 3-Lobe Liquid Light Field (Clean, Bold, Zero FBM Clutter)
+          // Gentle radial swirl so colors flow like liquid silk inside the orb
+          float swirl = 0.55 * exp(-d * d * 1.2) * sin(t * 0.55) + t * 0.22;
+          float cs = cos(swirl), sn = sin(swirl);
+          vec2 p = mat2(cs, -sn, sn, cs) * uv;
+
+          // 3 evenly orbiting smooth Gaussian color nodes (strictly positive -> zero black gaps!)
+          vec2 n1 = vec2(cos(t * 0.68),        sin(t * 0.68))        * 0.34;
+          vec2 n2 = vec2(cos(t * 0.68 + 2.094), sin(t * 0.68 + 2.094)) * 0.36;
+          vec2 n3 = vec2(cos(t * 0.68 + 4.188), sin(t * 0.68 + 4.188)) * 0.34;
+          vec2 n4 = vec2(cos(-t * 0.52 + 0.8),  sin(-t * 0.52 + 0.8))  * 0.40;
+
+          float w1 = exp(-dot(p - n1, p - n1) * 3.1);
+          float w2 = exp(-dot(p - n2, p - n2) * 3.1);
+          float w3 = exp(-dot(p - n3, p - n3) * 3.1);
+          float w4 = exp(-dot(p - n4, p - n4) * 5.2) * 0.52;
+
+          vec3 fluidCol = (uC1 * w1 + uC2 * w2 + uC3 * w3 + uFlare * w4) / (w1 + w2 + w3 + w4 + 0.0001);
+
+          // 3. White-Base Pearlescent Luminous Core & Silky Inner Depth
+          // Bright pearl-white heart drifting softly inside the vivid liquid colors
+          vec2 heartPos = vec2(sin(t * 0.62) * 0.11, cos(t * 0.50) * 0.10 + 0.04);
+          float heart = exp(-dot(uv - heartPos, uv - heartPos) * 5.6);
+
+          // Subtle glossy upper-left liquid highlight for tactile 3D sheen
+          vec2 specPos = vec2(-0.22, 0.26);
+          float spec = exp(-dot(uv - specPos, uv - specPos) * 9.5) * 0.48;
+
+          // Keep a clean airy white-lit translucency: luminous white base mixed with silky color
+          vec3 col = mix(vec3(1.0, 0.996, 1.0), fluidCol, 0.82);
+          col = mix(col, vec3(1.0, 0.998, 1.0), heart * 0.72);
+          col = mix(col, vec3(1.0), spec);
+          // Slightly brighten outer feather so it melts cleanly into white without dark edging
+          col = mix(col, mix(fluidCol, vec3(1.0), 0.24), smoothstep(0.68, 1.06, d) * 0.45);
+          col = clamp(col, 0.0, 1.0);
+
+          // 4. Completely Borderless Soft Liquid Edge + Delicate Breathing Aura
+          // Zero circular outline, zero white rim, zero hard border!
+          float bodyAlpha = 1.0 - smoothstep(0.76, 1.06, d);
+          float auraAlpha = exp(-max(0.0, d - 0.74) * 4.4) * 0.34 * (1.0 + 0.25 * uHover);
+          float alpha = clamp(max(bodyAlpha, auraAlpha), 0.0, 1.0);
+
+          // Ensure clean zero-alpha before canvas boundary so nothing ever clips
+          alpha *= (1.0 - smoothstep(0.84, 1.0, r));
+
+          gl_FragColor = vec4(col * alpha, alpha);
+        }
+      `;
+
+      function compile(type, src) {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          throw new Error(gl.getShaderInfoLog(sh) || 'shader compile error');
+        }
+        return sh;
+      }
+
+      try {
+        const prog = gl.createProgram();
+        gl.attachShader(prog, compile(gl.VERTEX_SHADER, vertSrc));
+        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fragSrc));
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(prog) || 'program link error');
+        }
+        gl.useProgram(prog);
+
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const aPos = gl.getAttribLocation(prog, 'aPos');
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+        const uTime  = gl.getUniformLocation(prog, 'uTime');
+        const uC1    = gl.getUniformLocation(prog, 'uC1');
+        const uC2    = gl.getUniformLocation(prog, 'uC2');
+        const uC3    = gl.getUniformLocation(prog, 'uC3');
+        const uFlare = gl.getUniformLocation(prog, 'uFlare');
+        const uHover = gl.getUniformLocation(prog, 'uHover');
+
+        gl.viewport(0, 0, off.width, off.height);
+        gl.clearColor(0, 0, 0, 0);
+
+        const startTs = performance.now();
+        function lerpVec3(cur, dst, k) {
+          cur[0] += (dst[0] - cur[0]) * k;
+          cur[1] += (dst[1] - cur[1]) * k;
+          cur[2] += (dst[2] - cur[2]) * k;
+        }
+
+        function drawFrame(now) {
+          const elapsed = reduceMotion ? 2.4 : (now - startTs) * 0.001;
+          const k = reduceMotion ? 1.0 : 0.09;
+          lerpVec3(aiBlobState.cur.c1,    aiBlobState.target.c1,    k);
+          lerpVec3(aiBlobState.cur.c2,    aiBlobState.target.c2,    k);
+          lerpVec3(aiBlobState.cur.c3,    aiBlobState.target.c3,    k);
+          lerpVec3(aiBlobState.cur.flare, aiBlobState.target.flare, k);
+          aiBlobState.hover += (aiBlobState.hoverTarget - aiBlobState.hover) * 0.08;
+
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.uniform1f(uTime, elapsed);
+          gl.uniform3fv(uC1, aiBlobState.cur.c1);
+          gl.uniform3fv(uC2, aiBlobState.cur.c2);
+          gl.uniform3fv(uC3, aiBlobState.cur.c3);
+          gl.uniform3fv(uFlare, aiBlobState.cur.flare);
+          gl.uniform1f(uHover, aiBlobState.hover);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+          for (let i = 0; i < ctxList.length; i++) {
+            const c = ctxList[i];
+            if (!c) continue;
+            c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+            c.drawImage(off, 0, 0, c.canvas.width, c.canvas.height);
+          }
+
+          if (!reduceMotion) requestAnimationFrame(drawFrame);
+        }
+
+        if (reduceMotion) {
+          drawFrame(startTs);
+          window.__redrawAiBlob = () => drawFrame(startTs);
+        } else {
+          requestAnimationFrame(drawFrame);
+        }
+      } catch (err) {
+        html.dataset.webgl = 'off';
+      }
+    })();
+
+    /* ── Four-Season Switcher & Fit-All Scale ── */
+    const seasonBtns = document.querySelectorAll('.ctrl-btn[data-season]');
+    ['spring', 'summer', 'autumn', 'winter'].forEach(s => {
+      ['bloom', 'palette', 'me'].forEach(t => {
+        const pre = new Image();
+        pre.src = `assets/dock/${s}-${t}.png`;
+      });
+    });
+
+    function applySeason(s) {
+      html.dataset.season = s;
+      seasonBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.season === s)));
+      document.querySelectorAll('.dock-hero-ico[data-hero-tab]').forEach(el => {
+        const tab = el.dataset.heroTab;
+        const url = `assets/dock/${s}-${tab}.png`;
+        el.style.setProperty('--hero-url', `url("${url}")`);
+        const finalImg = el.querySelector('.hr-final');
+        if (finalImg) finalImg.src = url;
+      });
+      setAiBlobSeason(s);
+      if (window.__redrawAiBlob) window.__redrawAiBlob();
+      renderHomeSpotlight(s);
+    }
+
+    seasonBtns.forEach(btn => btn.addEventListener('click', () => applySeason(btn.dataset.season)));
+
+    const boardCanvas = document.getElementById('boardCanvas');
+    const screensRow = document.getElementById('screensRow');
+    const fitToggle = document.getElementById('fitToggle');
+    let fitMode = false;
+    function applyFitScale() {
+      if (!fitMode) {
+        boardCanvas.classList.remove('fit-mode');
+        screensRow.style.transform = '';
+        screensRow.style.height = '';
+        return;
+      }
+      boardCanvas.scrollLeft = 0;
+      boardCanvas.classList.add('fit-mode');
+      const totalWidth = 6 * 390 + 5 * 28; // 2480px for 6 screens
+      const avail = Math.max(320, window.innerWidth - 48);
+      const scale = Math.min(1, avail / totalWidth);
+      screensRow.style.transform = `scale(${scale})`;
+      screensRow.style.height = `${Math.ceil(920 * scale)}px`;
+    }
+    fitToggle.addEventListener('click', () => {
+      fitMode = !fitMode;
+      fitToggle.setAttribute('aria-pressed', String(fitMode));
+      applyFitScale();
+    });
+    window.addEventListener('resize', () => { if (fitMode) applyFitScale(); });
+  </script>
+</body>
+</html>
