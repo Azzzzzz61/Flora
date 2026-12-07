@@ -556,39 +556,12 @@
     }
     .soft-tab-btn.active .cnt { color: var(--fg); }
 
-    /* Soft Sub-Pills inside 「收藏」 */
-    .sub-pill-bar {
-      padding: 2px 14px 8px;
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
-
-    .sub-pill {
-      height: 29px;
-      padding: 0 13px;
-      border-radius: var(--radius-pill);
-      background: var(--surface-warm);
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--fg-2);
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .sub-pill.active {
-      background: var(--flora-cta-bg);
-      color: var(--flora-cta-fg);
-    }
-
     /* Soft Rounded 3-Column Photo Grid (Zero 90-Degree Corners!) */
     .soft-grid-3 {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      padding: 2px 14px 4px;
+      padding: 4px 14px 4px;
     }
 
     .soft-tile {
@@ -675,12 +648,12 @@
     .soft-draft-overlay strong { font-size: 12px; font-weight: 700; }
     .soft-draft-overlay span { font-size: 10px; opacity: 0.92; font-variant-numeric: tabular-nums; }
 
-    /* 「收藏 → 花束」: Soft Rounded 2-Column Studio Cards (1:1 synced with tiaohua.html) */
+    /* 「收藏」: 仅承接「挑花」花束款式（1:1 synced with tiaohua.html） */
     .bouquet-shelf {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      padding: 2px 14px 4px;
+      padding: 4px 14px 4px;
     }
 
     .shelf-card {
@@ -693,9 +666,11 @@
       flex-direction: column;
       text-align: left;
       cursor: pointer;
+      transition: transform var(--motion-fast) var(--ease-standard), box-shadow 220ms var(--ease-standard);
     }
 
-    .shelf-card.active-pick { border-color: var(--fg); }
+    .shelf-card:active { transform: scale(0.985); }
+    .shelf-card.active-pick { box-shadow: 0 6px 18px rgba(11, 5, 29, 0.08); }
 
     .shelf-media {
       position: relative;
@@ -706,22 +681,6 @@
     }
 
     .shelf-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
-
-    .shelf-note-tag {
-      position: absolute;
-      left: 8px;
-      top: 8px;
-      height: 20px;
-      padding: 0 8px;
-      border-radius: var(--radius-pill);
-      background: rgba(255, 255, 255, 0.92);
-      border: 0.5px solid rgba(11, 5, 29, 0.08);
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--fg);
-      display: inline-flex;
-      align-items: center;
-    }
 
     .shelf-body { padding: 9px 10px 10px; display: flex; flex-direction: column; gap: 8px; }
 
@@ -1175,21 +1134,20 @@
     .guest-headline { margin: 6px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--fg); line-height: 28px; }
     .guest-sub { margin: 0; font-size: 13.5px; color: var(--fg-2); line-height: 20px; max-width: 280px; }
 
-    .guest-bottom-group { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .guest-bottom-group { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 11px; }
 
-    .cache-strip {
-      width: 100%;
-      padding: 12px 14px;
-      border-radius: 20px;
-      background: var(--surface-warm);
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      text-align: left;
+    .login-phone-note {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--fg-2);
+      line-height: 17px;
     }
-    .cache-strip img { width: 44px; height: 44px; border-radius: 14px; object-fit: cover; flex-shrink: 0; }
-    .cache-strip-copy strong { display: block; font-size: 13px; color: var(--fg); font-variant-numeric: tabular-nums; }
-    .cache-strip-copy span { display: block; margin-top: 2px; font-size: 11.5px; color: var(--fg-2); }
+
+    .login-policy-note {
+      font-size: 11px;
+      color: var(--meta);
+      line-height: 16px;
+    }
 
     .btn-primary-52 {
       width: 100%;
@@ -1476,7 +1434,7 @@
       </div>
       <div>
         <div class="board-title">「我的」v1 四屏评审画板（柔圆胶囊版）</div>
-        <div class="board-subtitle">零生硬直角 · 悬浮胶囊三栏（作品｜喜欢｜收藏）· 柔圆留白图格与挑花圆润画廊 100% 统一</div>
+        <div class="board-subtitle">零二级分类 · 作品/喜欢专放「逛花」内容，收藏专放「挑花」花束款式（含配方卡）</div>
       </div>
     </div>
 
@@ -1507,7 +1465,7 @@
             <span class="screen-num"><span class="idx">01</span> 我的 · 个人主页</span>
             <span class="screen-tag">零生硬直角</span>
           </div>
-          <span class="screen-desc">悬浮胶囊三栏（作品｜喜欢｜收藏）· 15px 柔圆留白三列图格 & 挑花同源圆润花束卡</span>
+          <span class="screen-desc">作品/喜欢＝逛花 3 列柔圆图格 · 收藏＝挑花 2 列花束卡（无二级标签）</span>
         </div>
 
         <div class="phone">
@@ -1540,7 +1498,7 @@
             <span class="screen-num"><span class="idx">02</span> 花束 · 配方卡直出</span>
             <span class="screen-tag">花束即配方卡</span>
           </div>
-          <span class="screen-desc">去掉生硬顶栏横线 · 22px 柔圆配方单 + 全胶囊标签与备注输入框</span>
+          <span class="screen-desc">点 01 屏「收藏」任意花束进入 · 22px 柔圆配方单 + 全胶囊标签与备注</span>
         </div>
 
         <div class="phone soft-canvas">
@@ -1626,9 +1584,9 @@
         <div class="screen-caption">
           <div class="screen-caption-top">
             <span class="screen-num"><span class="idx">04</span> 访客 · 未登录态</span>
-            <span class="screen-tag">先用后登</span>
+            <span class="screen-tag">未登录仅浏览</span>
           </div>
-          <span class="screen-desc">纯白呼吸留白 · 柔圆暂存条与一键微信登录，不拦路体验</span>
+          <span class="screen-desc">未登录仅可逛花看图鉴 · 仅留微信手机号一键登录，多端账号统一</span>
         </div>
 
         <div class="phone">
@@ -1653,7 +1611,7 @@
   </main>
 
   <footer class="board-footer">
-    <span>圆润度升级：全面消除 0px 直角与贯穿横线，统一 15–24px 柔圆卡片与 999px 全胶囊控件，与逛花 / 挑花手感 100% 一体</span>
+    <span>信息分区极简规则：作品 / 喜欢只放「逛花」社区内容（3 列柔圆图格）；收藏只放「挑花」官方花束款式（2 列圆润花束卡，含配方卡）</span>
     <span>视觉基线：纯白画廊 #FFFFFF · 中性图底 #F6F6F8 · 墨黑主钮 #0B051D · 柔粉 #FFB3C7/#0B051D · 296×64 液态玻璃底栏（我的激活）</span>
   </footer>
 
@@ -1712,8 +1670,7 @@
      * ───────────────────────────────────────────────────────────── */
     const state = {
       season: 'spring',
-      tab: 'likes',          // Default on 「喜欢」 or 「收藏」? Let's start on 「喜欢」 or 「收藏」 — start on 「收藏」 so all 4 screens tell 1 connected story, and verify 「喜欢」「作品」 are equally soft!
-      savedSub: 'bouquets',
+      tab: 'saved',          // 'works' (逛花作品) | 'likes' (逛花喜欢) | 'saved' (挑花收藏)
       bouquetId: 'lychee',
       s3Mode: 'share',
       guestSynced: false,
@@ -1724,7 +1681,6 @@
         avatar: 'assets/guanghua/customer-received-tulip.jpg'
       }
     };
-    state.tab = 'saved';
 
     const SAVED_BOUQUETS = [
       {
@@ -1741,7 +1697,6 @@
         wrap: '双层雾面奶白韩素纸 + 香槟窄丝带',
         vaseLife: '瓶插花期 5–7 天',
         note: '周六下午 3 点取，包装选雾面奶白纸',
-        sentTag: '发过花店',
         quote: '愿你像这束春天里的花，永远自在舒展，被温柔和好天气偏爱。'
       },
       {
@@ -1758,7 +1713,6 @@
         wrap: '奶白哑光礼桶 + 浅香槟宽丝带',
         vaseLife: '插泥观赏 5–7 天',
         note: '',
-        sentTag: '',
         quote: '不用另外找花瓶，拆开放在窗边就很好看。'
       },
       {
@@ -1775,7 +1729,6 @@
         wrap: '浅咖水洗牛皮揉纸 + 米白布带',
         vaseLife: '瓶插花期 6–8 天',
         note: '给偏爱低饱和复古色的朋友，不要太粉嫩',
-        sentTag: '含备注',
         quote: '像午后一杯温热拿铁，温柔又耐看。'
       },
       {
@@ -1792,7 +1745,6 @@
         wrap: '奶白透明手提蛋糕盒 + 珠光丝带',
         vaseLife: '插泥观赏 5–7 天',
         note: '生日当天上午送达，附小蜡烛牌',
-        sentTag: '发过花店',
         quote: '岁岁常欢愉，今年的花也要开成最热闹的样子。'
       }
     ];
@@ -1810,12 +1762,6 @@
       { img: 'assets/guanghua/care-floral-shears.jpg', likes: '621', video: true, title: '洋牡丹斜剪醒花能多开一周' },
       { img: 'assets/guanghua/bouquet-white-green.jpg', likes: '298', video: false, title: '白绿马蹄莲配蝴蝶兰' },
       { img: 'assets/guanghua/customer-daisy-cafe.jpg', likes: '189', video: false, title: '巨鹿路街角洋甘菊小花束' }
-    ];
-
-    const SAVED_NOTES = [
-      { img: 'assets/guanghua/care-floral-shears.jpg', likes: '621', video: true, title: '刚收到的洋牡丹别急着满水插' },
-      { img: 'assets/guanghua/vase-hydrangea-branch.jpg', likes: '194', video: true, title: '一枝马醉木配浅蓝绣球' },
-      { img: 'assets/guanghua/bouquet-white-green.jpg', likes: '298', video: false, title: '白绿马蹄莲蝴蝶兰极简手捧' }
     ];
 
     function orbHTML(orb, phaseIdx = 0) {
@@ -1870,7 +1816,6 @@
 
     function renderS1() {
       const p = state.profile;
-      const savedTotal = SAVED_BOUQUETS.length + SAVED_NOTES.length;
       let contentHTML = '';
 
       if (state.tab === 'works') {
@@ -1878,37 +1823,23 @@
       } else if (state.tab === 'likes') {
         contentHTML = softGridHTML(MY_LIKES, { withDraft: false, filledHeart: true });
       } else {
-        const subBar = `
-          <div class="sub-pill-bar" role="tablist" aria-label="收藏内容分类">
-            <button type="button" class="sub-pill ${state.savedSub === 'bouquets' ? 'active' : ''}" data-saved-sub="bouquets">
-              花束 ${SAVED_BOUQUETS.length}
-            </button>
-            <button type="button" class="sub-pill ${state.savedSub === 'notes' ? 'active' : ''}" data-saved-sub="notes">
-              逛花笔记 ${SAVED_NOTES.length}
-            </button>
+        // 「收藏」只放「挑花」官方花束款式（含配方卡），纯图无角标
+        contentHTML = `
+          <div class="bouquet-shelf">
+            ${SAVED_BOUQUETS.map((b, i) => `
+              <article class="shelf-card ${b.id === state.bouquetId ? 'active-pick' : ''} rising" style="--d:${reduceMotion ? 0 : i * 35}ms" data-pick-bouquet="${b.id}" role="button" tabindex="0">
+                <div class="shelf-media">
+                  <img src="${b.img}" alt="${b.name}">
+                </div>
+                <div class="shelf-body">
+                  <h3 class="shelf-name">${b.name}</h3>
+                  <div class="shelf-foot">
+                    ${orbHTML(b.orb, i)}
+                    <button type="button" class="shelf-send-btn" data-quick-send="${b.id}">分享</button>
+                  </div>
+                </div>
+              </article>`).join('')}
           </div>`;
-
-        if (state.savedSub === 'bouquets') {
-          contentHTML = subBar + `
-            <div class="bouquet-shelf">
-              ${SAVED_BOUQUETS.map((b, i) => `
-                <article class="shelf-card ${b.id === state.bouquetId ? 'active-pick' : ''} rising" style="--d:${reduceMotion ? 0 : i * 35}ms" data-pick-bouquet="${b.id}" role="button" tabindex="0">
-                  <div class="shelf-media">
-                    <img src="${b.img}" alt="${b.name}">
-                    ${b.sentTag ? `<span class="shelf-note-tag">${b.sentTag}</span>` : ''}
-                  </div>
-                  <div class="shelf-body">
-                    <h3 class="shelf-name">${b.name}</h3>
-                    <div class="shelf-foot">
-                      ${orbHTML(b.orb, i)}
-                      <button type="button" class="shelf-send-btn" data-quick-send="${b.id}">发花店</button>
-                    </div>
-                  </div>
-                </article>`).join('')}
-            </div>`;
-        } else {
-          contentHTML = subBar + softGridHTML(SAVED_NOTES, { withDraft: false, filledHeart: false });
-        }
       }
 
       s1Host.innerHTML = `
@@ -1939,7 +1870,7 @@
                 喜欢 <span class="cnt">${MY_LIKES.length}</span>
               </button>
               <button type="button" class="soft-tab-btn ${state.tab === 'saved' ? 'active' : ''}" data-tab="saved">
-                收藏 <span class="cnt">${savedTotal}</span>
+                收藏 <span class="cnt">${SAVED_BOUQUETS.length}</span>
               </button>
             </div>
           </div>
@@ -1950,13 +1881,6 @@
       s1Host.querySelectorAll('[data-tab]').forEach(btn => {
         btn.addEventListener('click', () => {
           state.tab = btn.dataset.tab;
-          renderS1();
-        });
-      });
-
-      s1Host.querySelectorAll('[data-saved-sub]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.savedSub = btn.dataset.savedSub;
           renderS1();
         });
       });
@@ -1975,7 +1899,7 @@
       s1Host.querySelectorAll('[data-quick-send]').forEach(btn => {
         btn.addEventListener('click', e => {
           e.stopPropagation();
-          showToast('s1Toast', '已调起微信转发，可直接发给花店按图制作 ✓');
+          showToast('s1Toast', '已调起微信分享，可发给好友或花店 ✓');
         });
       });
 
@@ -2092,12 +2016,8 @@
 
     s2NoteInput.addEventListener('input', () => {
       const r = SAVED_BOUQUETS.find(x => x.id === state.bouquetId);
-      if (r) {
-        r.note = s2NoteInput.value;
-        if (r.note.trim() && !r.sentTag) r.sentTag = '含备注';
-      }
+      if (r) r.note = s2NoteInput.value;
       renderS2();
-      renderS1();
     });
 
     document.getElementById('s2SaveBtn').addEventListener('click', () => showToast('s2Toast', '已保存高清配方卡到手机相册 ✓'));
@@ -2202,7 +2122,7 @@
               </div>
 
               <div class="field-block">
-                <div class="field-label">常驻城市 <span class="hint">同步「逛花 · 同城」</span></div>
+                <div class="field-label">常驻城市 <span class="hint">展示在个人主页与名片</span></div>
                 <div class="chip-picker">
                   ${CITY_OPTIONS.map(c => `<button type="button" class="pick-pill ${p.city === c ? 'active' : ''}" data-pick-city="${c}">${c}</button>`).join('')}
                 </div>
@@ -2257,34 +2177,22 @@
               <img class="gw-en" src="../brand/assets/flora-wordmark-en.png" alt="Flora">
             </div>
             <h1 class="guest-headline">把喜欢的花，存在自己的小本子里</h1>
-            <p class="guest-sub">作品、喜欢与收藏的花束都安静收在这里</p>
+            <p class="guest-sub">登录后即可喜欢、收藏花束与发布笔记</p>
           </div>
 
           <div class="guest-bottom-group">
-            <div class="cache-strip">
-              <img src="assets/guanghua/bouquet-lychee-rose.jpg" alt="暂存花束">
-              <div class="cache-strip-copy">
-                <strong>本机已暂存 4 束花、1 篇草稿</strong>
-                <span>微信登录后自动带走，换设备也不丢失</span>
-              </div>
-            </div>
-
             <button type="button" class="btn-primary-52" id="s4LoginBtn">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 4C5.36 4 2 6.84 2 10.35c0 2.04 1.13 3.85 2.89 5.01l-.74 2.24 2.57-1.29c.88.24 1.81.39 2.78.39.26 0 .52-.01.77-.04a5.7 5.7 0 0 1-.27-1.71c0-3.23 2.98-5.85 6.66-5.85.3 0 .6.02.89.05C16.84 6.23 13.48 4 9.5 4Zm-2.6 4.7a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Zm5.2 0a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Zm4.55 1.8c-3.05 0-5.53 2.13-5.53 4.75s2.48 4.75 5.53 4.75c.72 0 1.42-.12 2.06-.34l1.94.98-.55-1.68c1.31-.89 2.13-2.22 2.13-3.71 0-2.62-2.48-4.75-5.58-4.75Zm-1.85 3.6a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5Zm3.7 0a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5Z"/></svg>
               微信一键登录
             </button>
-
-            <button type="button" class="iris-link" id="s4PeekBtn">先看看本机暂存的花束 ›</button>
+            <span class="login-phone-note">使用微信绑定手机号登录 · 后续多端账号通用</span>
+            <span class="login-policy-note">登录即同意《用户协议》与《隐私政策》</span>
           </div>`;
 
         document.getElementById('s4LoginBtn').addEventListener('click', () => {
           state.guestSynced = true;
           renderS4();
-          showToast('s4Toast', '微信登录成功，已同步 4 束花与 1 篇草稿 ✓');
-        });
-
-        document.getElementById('s4PeekBtn').addEventListener('click', () => {
-          showToast('s4Toast', '已打开本机暂存花束（见第 02 屏配方卡）✓');
+          showToast('s4Toast', '已授权微信手机号 138****6682 登录 ✓');
         });
       } else {
         s4GuestHost.innerHTML = `
@@ -2292,9 +2200,9 @@
             <img src="${state.profile.avatar}" alt="${state.profile.name}" style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid #fff;box-shadow:0 4px 12px rgba(11,5,29,0.1)">
             <div>
               <h2 style="margin:0;font-size:17px;color:var(--fg)">欢迎回来，${state.profile.name}</h2>
-              <p style="margin:5px 0 0;font-size:12.5px;color:var(--fg-2)">本机暂存的 4 束花与 1 篇草稿已自动同步</p>
+              <p style="margin:5px 0 0;font-size:12.5px;color:var(--fg-2)" class="tabular">已绑定手机号 138****6682 · 跨端账号通用</p>
             </div>
-            <span class="lime-badge">同步已完成 ✓</span>
+            <span class="lime-badge">微信手机号登录成功 ✓</span>
             <button type="button" class="iris-link" id="s4ResetBtn" style="margin-top:4px">切回「未登录态」继续看</button>
           </div>`;
 
