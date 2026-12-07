@@ -1,4 +1,4 @@
-<view class="flora-page {{seasonClass}}">
+<view class="flora-page catalog-page {{seasonClass}}">
   <view class="flora-top-wash"></view>
 
   <top-nav>
@@ -11,11 +11,11 @@
 
   <!-- 方案 1B：44px 搜索胶囊 + 显性「AI 帮挑」入口 -->
   <view class="search-ai-row">
-    <view class="search-pill" bindtap="onOpenSearch" role="button" aria-label="搜索花材与花束图鉴">
+    <view class="search-pill" bindtap="onOpenSearch" aria-role="button" aria-label="搜索花材与花束图鉴">
       <text class="search-icon">⌕</text>
       <text class="search-placeholder">搜花材、荔枝玫瑰、抱抱桶…</text>
     </view>
-    <view class="ai-help-pill" bindtap="onOpenAiAdvisor" role="button" aria-label="打开智能挑花 AI 花艺顾问">
+    <view class="ai-help-pill" bindtap="onOpenAiAdvisor" aria-role="button" aria-label="打开智能挑花 AI 花艺顾问">
       <view class="ai-orb-dot" aria-hidden="true"></view>
       <text class="ai-help-label">AI 帮挑</text>
     </view>
@@ -37,7 +37,7 @@
         </view>
       </view>
     </scroll-view>
-    <view class="form-more-btn" bindtap="onOpenFormCategory" role="button" aria-label="查看全部花束形态">
+    <view class="form-more-btn" bindtap="onOpenFormCategory" aria-role="button" aria-label="查看全部花束形态">
       <text>更多 ›</text>
     </view>
   </view>
@@ -63,11 +63,11 @@
     <view
       class="all-species-btn"
       bindtap="onOpenSpeciesDirectory"
-      role="button"
+      aria-role="button"
       aria-label="查看全部 12 种单花图鉴"
     >
       <view class="all-species-box">⊞</view>
-      <text class="spot-name">全部花材›</text>
+      <text class="spot-name">全部花材 ›</text>
     </view>
   </view>
 
@@ -78,32 +78,14 @@
     </text>
     <view class="species-filter-actions">
       <text class="flora-iris-link" bindtap="onOpenActiveSpeciesWiki">看单花百科 ›</text>
-      <view class="clear-chip" bindtap="onClearSpeciesFilter" aria-label="清除花材筛选">✕</view>
+      <view class="clear-chip" aria-role="button" bindtap="onClearSpeciesFilter" aria-label="清除花材筛选">✕</view>
     </view>
   </view>
 
   <!-- 纯白画廊 × 中性 #F6F6F8 棚拍双列花束货架 -->
-  <view class="catalog-wrap dock-safe-pad">
-    <view class="catalog-grid">
-      <view
-        wx:for="{{bouquets}}"
-        wx:key="id"
-        class="bouquet-card"
-        data-id="{{item.id}}"
-        bindtap="onOpenBouquet"
-      >
-        <view class="bouquet-media">
-          <image class="bouquet-img" src="{{item.coverUrl}}" mode="aspectFill" lazy-load />
-        </view>
-        <view class="bouquet-info">
-          <text class="bouquet-stems">{{item.stemsSummary}}</text>
-          <text class="bouquet-name">{{item.name}}</text>
-          <view class="bouquet-foot">
-            <mist-orb colors="{{item.orb}}" size="sm" />
-            <text class="flora-tag flora-tag-{{item.badgeTone}}">{{item.badgeText}}</text>
-          </view>
-        </view>
-      </view>
+  <scroll-view class="shelf-scroll" scroll-y scroll-into-view="shelf-{{activeForm}}-{{activeSpeciesId}}">
+    <view id="shelf-{{activeForm}}-{{activeSpeciesId}}" class="catalog-wrap catalog-grid">
+      <bouquet-card wx:for="{{bouquets}}" wx:key="key" item="{{item}}" index="{{index}}" bind:tap="onOpenBouquet" />
     </view>
-  </view>
+  </scroll-view>
 </view>

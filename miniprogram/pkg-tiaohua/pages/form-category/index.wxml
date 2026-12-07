@@ -1,44 +1,71 @@
-<view class="flora-page">
-  <top-nav title="花束形态分类" showBack="{{true}}" bordered="{{true}}" />
+<page-meta page-style="{{dirOpen ? 'overflow: hidden;' : ''}}" />
+<view class="flora-page {{seasonClass}}">
+  <top-nav title="形态分类" showBack="{{true}}" />
+  <view class="search-ai-row">
+    <view class="search-pill" bindtap="onOpenSearch" aria-role="button" aria-label="搜索花材与花束图鉴">
+      <text class="search-icon">⌕</text>
+      <text class="search-placeholder">{{searchHint}}</text>
+    </view>
+    <view class="ai-help-pill" bindtap="onOpenAiAdvisor" aria-role="button" aria-label="打开智能挑花 AI 花艺顾问">
+      <view class="ai-orb-dot" aria-hidden="true"></view>
+      <text class="ai-help-label">AI 帮挑</text>
+    </view>
+  </view>
 
-  <scroll-view class="tabs-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
-    <view class="tabs-row">
-      <view
-        wx:for="{{formTabs}}"
-        wx:key="id"
-        class="tab-pill {{activeForm === item.id ? 'active' : ''}}"
-        data-form="{{item.id}}"
-        bindtap="onSelectForm"
-      >
-        {{item.label}}
+  <view class="form-tabs-row">
+    <scroll-view class="form-tabs-scroll" scroll-x scroll-into-view="center-{{activeForm}}" show-scrollbar="{{false}}">
+      <view class="form-tabs-inner">
+        <view wx:for="{{formTabs}}" wx:key="id" class="form-tab {{item.id === activeForm ? 'active' : ''}}"
+          data-form="{{item.id}}" bindtap="onSelectForm" aria-role="button">
+          <view class="center-anchor" id="center-{{item.id}}"></view>
+          {{item.label}}
+          <view wx:if="{{item.id === activeForm}}" class="form-tab-line"></view>
+        </view>
       </view>
+    </scroll-view>
+    <view class="form-more-btn" bindtap="openDirectory" aria-role="button" aria-label="展开全部形态">全部形态 ›</view>
+  </view>
+
+  <scroll-view class="sub-scroll" scroll-x show-scrollbar="{{false}}">
+    <view class="sub-row">
+      <view wx:for="{{subTabs}}" wx:key="id" class="sub-chip {{item.id === activeSub ? 'selected' : ''}}"
+        data-sub="{{item.id}}" bindtap="onSelectSub" aria-role="button">{{item.label}}</view>
     </view>
   </scroll-view>
 
-  <view class="page-pad">
-    <view class="section-meta">
-      <text class="section-title">共 <text class="tabular">{{bouquets.length}}</text> 款严格同形态花束</text>
-      <text class="section-sub">单形态纯净分列 · 不混排其他形态</text>
+  <view wx:if="{{ready}}" class="results">
+    <view wx:if="{{bouquets.length}}" class="grid">
+      <bouquet-card wx:for="{{bouquets}}" wx:key="key" item="{{item}}" index="{{index}}" bind:tap="onOpenBouquet" />
     </view>
+    <view wx:else class="empty">
+      <text>当前「{{formName}}」下暂无符合「{{subName}}」的款式</text>
+      <button data-sub="all" bindtap="onSelectSub">查看全部{{formName}}</button>
+    </view>
+    <block wx:if="{{extras.length}}">
+      <view class="more-heading">
+        <text>更多相似氛围推荐 · 其他形态</text>
+        <text class="more-note">不混入当前分类</text>
+      </view>
+      <view class="grid">
+        <bouquet-card wx:for="{{extras}}" wx:key="key" item="{{item}}" index="{{index}}" bind:tap="onOpenBouquet" />
+      </view>
+    </block>
+  </view>
 
-    <view class="grid-2">
-      <view
-        wx:for="{{bouquets}}"
-        wx:key="id"
-        class="card"
-        data-id="{{item.id}}"
-        bindtap="onOpenBouquet"
-      >
-        <view class="card-media">
-          <image class="card-img" src="{{item.coverUrl}}" mode="aspectFill" />
-        </view>
-        <view class="card-body">
-          <text class="card-name">{{item.name}}</text>
-          <view class="card-foot">
-            <mist-orb colors="{{item.orb}}" size="sm" />
-            <text class="flora-tag flora-tag-{{item.badgeTone}}">{{item.badgeText}}</text>
-          </view>
-        </view>
+  <view class="directory {{dirOpen ? 'open' : ''}}" aria-hidden="{{!dirOpen}}">
+    <view class="scrim" bindtap="closeDirectory"></view>
+    <view class="sheet" aria-role="dialog" aria-label="全部花束形态目录">
+      <view class="sheet-handle" aria-hidden="true"></view>
+      <view class="sheet-heading">
+        <text>全部 <text class="tabular">{{directory.length}}</text> 种花束形态</text>
+        <button class="close" bindtap="closeDirectory" aria-label="关闭全部形态目录">收起</button>
+      </view>
+      <view class="directory-grid">
+        <button wx:for="{{directory}}" wx:key="id" class="cell {{activeForm === item.id ? 'current' : ''}}"
+          data-form="{{item.id}}" bindtap="onSelectForm">
+          <image src="{{item.imageUrl}}" mode="aspectFill" />
+          <text>{{item.name}}</text>
+        </button>
       </view>
     </view>
   </view>

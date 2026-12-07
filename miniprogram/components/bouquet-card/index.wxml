@@ -1,0 +1,13 @@
+<view wx:if="{{item.id}}" class="bouquet-card" style="animation-delay: {{index < 6 ? index * 30 : 180}}ms" catchtap="onTap" aria-role="button" aria-label="查看{{item.name}}详情">
+  <view class="bouquet-media">
+    <image class="bouquet-img" src="{{item.coverUrl}}" mode="aspectFill" lazy-load />
+  </view>
+  <view class="bouquet-info">
+    <text class="bouquet-stems">{{item.stemsSummary}}</text>
+    <text class="bouquet-name">{{item.name}}</text>
+    <view class="bouquet-foot">
+      <mist-orb colors="{{item.orb}}" size="sm" />
+      <text class="flora-tag flora-tag-{{item.badgeTone}}">{{item.badgeText}}</text>
+    </view>
+  </view>
+</view>

@@ -4,8 +4,8 @@ import { BRAND_ASSETS, resolveMediaUrl } from '../../config/media';
 import { getSeasonMeta } from '../../config/seasons';
 import { getFormTabs, listBouquets } from '../../services/bouquet';
 import { getSeasonalSpecies } from '../../services/species';
-import type { BouquetBadgeTone, BouquetFormFilter } from '../../types/bouquet';
-import type { OrbPalette } from '../../types/species';
+import type { BouquetItem, BouquetFormFilter } from '../../types/bouquet';
+import { toCard, type BouquetCard } from '../../components/bouquet-card/model';
 
 interface SpotlightView {
   readonly id: string;
@@ -13,41 +13,36 @@ interface SpotlightView {
   readonly imageUrl: string;
 }
 
-interface BouquetCardView {
-  readonly id: string;
-  readonly name: string;
-  readonly stemsSummary: string;
-  readonly coverUrl: string;
-  readonly orb: OrbPalette;
-  readonly badgeText: string;
-  readonly badgeTone: BouquetBadgeTone;
-}
-
 interface TabBarSyncTarget {
   syncState?: (selectedIndex: number, season?: SeasonKey) => void;
 }
 
 Page({
+  catalog: [] as BouquetItem[],
   data: {
-    brandIcon: BRAND_ASSETS.icon,
+    brandIcon: resolveMediaUrl(BRAND_ASSETS.icon),
     seasonClass: '',
     formTabs: getFormTabs().slice(0, 5),
     activeForm: 'all' as BouquetFormFilter,
     activeSpeciesId: '',
     activeSpeciesName: '',
     spotlightSpecies: [] as SpotlightView[],
-    bouquets: [] as BouquetCardView[],
+    bouquets: [] as BouquetCard[],
   },
 
-  onLoad() {
-    this.loadCatalogData();
+  async onLoad() {
+    this.catalog = await listBouquets();
+    this.refreshBouquets();
   },
 
   onShow() {
     const app = getApp<FloraAppOption>();
     const season = app.globalData.season || FEATURES.DEFAULT_SEASON;
     const meta = getSeasonMeta(season);
-    this.setData({ seasonClass: meta.className });
+    if (meta.className !== this.data.seasonClass) {
+      this.setData({ seasonClass: meta.className, spotlightSpecies: [], activeSpeciesId: '', activeSpeciesName: '' });
+      this.refreshBouquets();
+    }
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
     tabBar?.syncState?.(1, season);
     this.loadSeasonalSpotlight(season);
@@ -55,6 +50,7 @@ Page({
 
   async loadSeasonalSpotlight(season: SeasonKey) {
     const list = await getSeasonalSpecies(season);
+    if (this.data.seasonClass !== getSeasonMeta(season).className) return;
     this.setData({
       spotlightSpecies: list.map((sp) => ({
         id: sp.id,
@@ -64,30 +60,15 @@ Page({
     });
   },
 
-  async loadCatalogData() {
-    const app = getApp<FloraAppOption>();
-    const season = app.globalData.season || FEATURES.DEFAULT_SEASON;
-    await this.loadSeasonalSpotlight(season);
-    await this.refreshBouquets();
-  },
-
-  async refreshBouquets() {
-    const list = await listBouquets({
-      form: this.data.activeForm,
-      speciesId: this.data.activeForm === 'all' ? this.data.activeSpeciesId || undefined : undefined,
-    });
-    const visible = this.data.activeForm === 'all' && !this.data.activeSpeciesId ? list.slice(0, 10) : list;
-    this.setData({
-      bouquets: visible.map((b) => ({
-        id: b.id,
-        name: b.name,
-        stemsSummary: b.stemsSummary,
-        coverUrl: resolveMediaUrl(b.coverImageKey),
-        orb: b.orb,
-        badgeText: b.badgeText,
-        badgeTone: b.badgeTone,
-      })),
-    });
+  refreshBouquets() {
+    const { activeForm, activeSpeciesId } = this.data;
+    let visible = this.catalog.slice(0, 10);
+    if (activeForm !== 'all') {
+      visible = this.catalog.filter((item) => item.form === activeForm);
+    } else if (activeSpeciesId) {
+      visible = this.catalog.filter((item) => item.speciesIds.includes(activeSpeciesId));
+    }
+    this.setData({ bouquets: visible.map((item) => toCard(item, activeForm + activeSpeciesId)) });
   },
 
   onSelectForm(e: WechatMiniprogram.BaseEvent) {
@@ -95,16 +76,8 @@ Page({
     if (!form || form === this.data.activeForm) {
       return;
     }
-    this.setData(
-      {
-        activeForm: form,
-        activeSpeciesId: '',
-        activeSpeciesName: '',
-      },
-      () => {
-        this.refreshBouquets();
-      }
-    );
+    this.setData({ activeForm: form, activeSpeciesId: '', activeSpeciesName: '' });
+    this.refreshBouquets();
   },
 
   onTapSpotlightSpecies(e: WechatMiniprogram.BaseEvent) {
@@ -117,27 +90,14 @@ Page({
       return;
     }
     const found = this.data.spotlightSpecies.find((item) => item.id === id);
-    this.setData(
-      {
-        activeSpeciesId: id,
-        activeSpeciesName: found?.name || '',
-      },
-      () => {
-        this.refreshBouquets();
-      }
-    );
+    if (!found) return;
+    this.setData({ activeSpeciesId: found.id, activeSpeciesName: found.name });
+    this.refreshBouquets();
   },
 
   onClearSpeciesFilter() {
-    this.setData(
-      {
-        activeSpeciesId: '',
-        activeSpeciesName: '',
-      },
-      () => {
-        this.refreshBouquets();
-      }
-    );
+    this.setData({ activeSpeciesId: '', activeSpeciesName: '' });
+    this.refreshBouquets();
   },
 
   onOpenActiveSpeciesWiki() {
@@ -154,7 +114,7 @@ Page({
   },
 
   onOpenFormCategory() {
-    wx.navigateTo({ url: '/pkg-tiaohua/pages/form-category/index?form=bucket' });
+    wx.navigateTo({ url: `/pkg-tiaohua/pages/form-category/index?form=${this.data.activeForm}&openDir=1` });
   },
 
   onOpenAiAdvisor() {
@@ -165,8 +125,8 @@ Page({
     wx.navigateTo({ url: '/pkg-guanghua/pages/search/index?scope=tiaohua' });
   },
 
-  onOpenBouquet(e: WechatMiniprogram.BaseEvent) {
-    const id = (e.currentTarget.dataset as { id?: string }).id;
+  onOpenBouquet(e: WechatMiniprogram.CustomEvent<{ id: string }>) {
+    const { id } = e.detail;
     if (!id) {
       return;
     }

@@ -1,3 +1,5 @@
+@import "./catalog-header.wxss";
+
 .brand-lockup {
   display: flex;
   align-items: center;
@@ -20,131 +22,6 @@
 .brand-sub {
   font-size: 11px;
   color: var(--fg-2);
-}
-
-.search-ai-row {
-  position: relative;
-  z-index: 15;
-  padding: 6px 14px 8px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.search-pill {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  padding: 0 13px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid var(--flora-border-glass);
-  box-shadow: var(--elev-raised);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.search-icon {
-  font-size: 16px;
-  color: var(--meta);
-}
-
-.search-placeholder {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  color: var(--meta);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ai-help-pill {
-  height: 44px;
-  padding: 0 12px 0 8px;
-  border-radius: var(--radius-pill);
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--flora-shadow-card);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.ai-orb-dot {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 30% 28%, var(--flora-ai-c1), transparent 68%),
-    radial-gradient(circle at 74% 68%, var(--flora-ai-c2), transparent 68%),
-    radial-gradient(circle at 32% 76%, var(--flora-ai-c3), transparent 72%),
-    #FFFFFF;
-  box-shadow: 0 2px 8px var(--flora-ai-glow);
-}
-
-.ai-help-label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--fg);
-}
-
-.form-tabs-row {
-  position: relative;
-  z-index: 12;
-  padding: 2px 14px 0;
-  display: flex;
-  align-items: center;
-  border-bottom: 1px solid var(--border-soft);
-}
-
-.form-tabs-scroll {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.form-tabs-inner {
-  display: inline-flex;
-  align-items: center;
-  gap: 16px;
-  padding-right: 10px;
-}
-
-.form-tab {
-  position: relative;
-  padding: 6px 0 10px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--fg-2);
-  flex-shrink: 0;
-}
-
-.form-tab.active {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--fg);
-}
-
-.form-tab-line {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  transform: translateX(-50%);
-  width: 18px;
-  height: 2.5px;
-  border-radius: 99px;
-  background-color: var(--fg);
-}
-
-.form-more-btn {
-  padding: 6px 0 10px 10px;
-  border-left: 1px solid var(--border-soft);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--fg);
-  flex-shrink: 0;
 }
 
 .spotlight-wrap {
@@ -235,9 +112,9 @@
 
 .species-filter-bar {
   margin: 4px 14px 8px;
-  padding: 8px 12px;
+  padding: 0 4px 0 12px;
   border-radius: var(--radius-sm);
-  background-color: var(--flora-surface-blush);
+  background-color: var(--surface-warm);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -257,8 +134,8 @@
 }
 
 .clear-chip {
-  width: 24px;
-  height: 24px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background-color: var(--surface);
   color: var(--fg-2);
@@ -271,68 +148,18 @@
 .catalog-wrap {
   position: relative;
   z-index: 5;
-  padding: 8px 14px 0;
+  padding: 8px 14px calc(88px + env(safe-area-inset-bottom));
 }
 
 .catalog-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-
-.bouquet-card {
-  border-radius: var(--radius-lg);
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--flora-shadow-card);
-  overflow: hidden;
+.catalog-page {
   display: flex;
   flex-direction: column;
+  height: 100vh;
 }
-
-/* 视觉红线：纯中性 #F6F6F8 棚拍底，严禁粉色图底 */
-.bouquet-media {
-  width: 100%;
-  height: 196px;
-  background-color: var(--surface-warm);
-}
-
-.bouquet-img {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.bouquet-info {
-  padding: 10px 11px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.bouquet-stems {
-  font-size: 11px;
-  color: var(--meta);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.bouquet-name {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
-  color: var(--fg);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.bouquet-foot {
-  margin-top: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
+.shelf-scroll { flex: 1; min-height: 0; position: relative; }
+.species-filter-actions { flex-shrink: 0; }

@@ -1,0 +1,69 @@
+.bouquet-card {
+  border-radius: 16px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--flora-shadow-card);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 视觉红线：纯中性 #F6F6F8 棚拍底，严禁粉色图底 */
+.bouquet-media {
+  width: 100%;
+  aspect-ratio: 1;
+  background-color: var(--surface-warm);
+}
+
+.bouquet-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.bouquet-info {
+  padding: 10px 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bouquet-stems {
+  font-size: 11px;
+  color: var(--fg-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bouquet-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--fg);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.bouquet-foot {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bouquet-card {
+  animation: card-rise var(--motion-base) var(--ease-standard) both;
+}
+
+@keyframes card-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bouquet-card { animation: none; }
+}

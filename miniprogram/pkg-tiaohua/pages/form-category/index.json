@@ -1,6 +1,6 @@
 {
   "usingComponents": {
     "top-nav": "/components/top-nav/index",
-    "mist-orb": "/components/mist-orb/index"
+    "bouquet-card": "/components/bouquet-card/index"
   }
 }
