@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>芙洛拉 Flora · 「挑花」高保真六屏评审画板</title>
+  <title>芙洛拉 Flora · 「挑花」高保真七屏评审画板</title>
   <link rel="stylesheet" href="../design-system/tokens.css">
   <style>
     /* ─────────────────────────────────────────────────────────────
@@ -268,6 +268,16 @@
 
     .phone.soft-canvas {
       background: #F7F6FA;
+    }
+
+    .phone.focus-pulse {
+      animation: screenFocusPulse 1100ms var(--ease-standard);
+    }
+
+    @keyframes screenFocusPulse {
+      0%   { box-shadow: var(--device-shadow), 0 0 0 8px var(--device-bezel); }
+      28%  { box-shadow: 0 28px 64px rgba(91, 63, 217, 0.20), 0 0 0 8px var(--device-bezel), 0 0 0 13px rgba(91, 63, 217, 0.28); }
+      100% { box-shadow: var(--device-shadow), 0 0 0 8px var(--device-bezel); }
     }
 
     /* Seasonal Atmospheric Top Wash (Living Breathing Mist — synced with guanghua.html) */
@@ -724,51 +734,90 @@
       flex-shrink: 0;
     }
 
-    /* Dynamic Seasonal & Trending Visual Shortcuts (Soft Rounded — Shown ONLY under 「推荐」 tab) */
+    /* Dynamic Seasonal Featured Flower Species Quick-Pick Strip (Shown ONLY under 「推荐」 tab) */
     .spotlight-strip {
       position: relative;
       z-index: 10;
-      padding: 10px 14px 6px;
+      padding: 9px 12px 5px;
       background: transparent;
       display: flex;
-      align-items: center;
-      gap: 11px;
-      overflow-x: auto;
-      scrollbar-width: none;
+      align-items: flex-start;
+      gap: 4px;
       flex-shrink: 0;
     }
-    .spotlight-strip::-webkit-scrollbar { display: none; }
     .spotlight-strip.hidden { display: none; }
+
+    .spotlight-scroll {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 2px 10px 2px 1px;
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+      mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+    }
+    .spotlight-scroll::-webkit-scrollbar { display: none; }
 
     .spot-item {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 5px;
-      width: 62px;
+      gap: 4px;
+      width: 54px;
       flex-shrink: 0;
     }
 
     .spot-thumb {
       position: relative;
-      width: 52px;
-      height: 52px;
-      border-radius: 16px;
-      background: var(--surface-warm);
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      background: #FFFFFF;
       border: 1px solid var(--border-soft);
+      padding: 3px;
       overflow: hidden;
-      transition: border-color 200ms var(--ease-standard), transform 200ms var(--ease-standard);
+      box-shadow: 0 2px 8px rgba(11, 5, 29, 0.035);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 200ms var(--ease-standard), box-shadow 200ms var(--ease-standard), transform 200ms var(--ease-standard);
     }
 
     .spot-item.active .spot-thumb {
       border: 1.5px solid var(--fg);
+      box-shadow: 0 0 0 2.5px var(--flora-surface-blush), 0 3px 10px rgba(11, 5, 29, 0.08);
     }
 
     .spot-thumb img {
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: contain;
       display: block;
+      mix-blend-mode: multiply;
+    }
+
+    .spot-item.all-species-btn {
+      width: 60px;
+      padding-left: 7px;
+      border-left: 1px solid var(--border-soft);
+      padding-top: 2px;
+    }
+
+    .spot-item.all-species-btn .spot-thumb {
+      border-radius: 16px;
+      background: var(--surface-warm);
+      border: 1px solid var(--border);
+      padding: 0;
+      color: var(--fg);
+      box-shadow: none;
+    }
+
+    .spot-item.all-species-btn:hover .spot-thumb {
+      background: var(--flora-surface-blush);
+      border-color: var(--flora-border-control);
     }
 
     .spot-name {
@@ -776,11 +825,83 @@
       font-weight: 500;
       color: var(--fg);
       white-space: nowrap;
+      line-height: 1.25;
     }
 
     .spot-item.active .spot-name {
       font-weight: 700;
     }
+
+    .spot-item.all-species-btn .spot-name {
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+    }
+
+    .spot-item.all-species-btn .spot-name .chev {
+      color: var(--flora-accent-iris);
+      font-weight: 700;
+    }
+
+    /* Dismissible Active-Species Filter Banner on Screen 01 */
+    .home-species-bar {
+      position: relative;
+      z-index: 10;
+      margin: 2px 12px 4px;
+      padding: 6px 8px 6px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-warm);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+      animation: fadeRise 180ms var(--ease-standard) both;
+    }
+    .home-species-bar.hidden { display: none; }
+
+    .home-species-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .home-species-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .home-species-wiki-btn {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--flora-accent-iris);
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+    }
+
+    .home-species-clear {
+      position: relative;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(11, 5, 29, 0.08);
+      color: var(--fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .home-species-clear::after { content: ""; position: absolute; inset: -8px; }
 
     /* Sub-Filter Chips for Specific Form View (Screen 02) */
     .sub-filter-row {
@@ -1629,7 +1750,205 @@
     }
 
     /* ─────────────────────────────────────────────────────────────
-     * SCREEN 05: 百科 · 单花详情（点击任意单花进入）
+     * SCREEN 05: 图鉴 · 全花材目录（12 种纯白单花标本 3 列网格）
+     * ───────────────────────────────────────────────────────────── */
+    .nav-center-stack {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      pointer-events: none;
+    }
+
+    .nav-title-main {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--fg);
+      line-height: 1.18;
+      white-space: nowrap;
+    }
+
+    .nav-title-sub {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--meta);
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .species-filter-row {
+      position: relative;
+      z-index: 10;
+      padding: 8px 12px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+    .species-filter-row::-webkit-scrollbar { display: none; }
+
+    .species-chip {
+      height: 27px;
+      padding: 0 9px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-warm);
+      color: var(--fg-2);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .species-chip.active {
+      background: var(--flora-cta-bg);
+      color: var(--flora-cta-fg);
+    }
+
+    .species-chip .chip-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--success);
+      flex-shrink: 0;
+    }
+
+    .species-chip.active .chip-dot {
+      background: var(--flora-highlight-bg);
+    }
+
+    .species-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding: 9px 12px 12px;
+    }
+
+    .species-card {
+      position: relative;
+      background: #FFFFFF;
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 5px 5px 7px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 1.5px;
+      transition:
+        border-color 180ms var(--ease-standard),
+        box-shadow 200ms var(--ease-standard),
+        transform 160ms var(--ease-standard);
+    }
+
+    .species-card:hover {
+      border-color: var(--flora-border-control);
+    }
+
+    .species-card.active {
+      border: 1.5px solid var(--fg);
+      box-shadow: 0 6px 16px rgba(11, 5, 29, 0.08);
+    }
+
+    .species-pet-dot {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      z-index: 2;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 0 2.5px var(--flora-success-bg);
+      pointer-events: none;
+    }
+
+    .species-photo {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #FFFFFF;
+      border-radius: 10px;
+      padding: 2px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .species-photo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      mix-blend-mode: multiply;
+    }
+
+    .species-name {
+      margin-top: 3px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fg);
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+
+    .species-vibe {
+      font-size: 10.5px;
+      font-weight: 400;
+      color: #6A6578;
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .species-count {
+      margin-top: 2px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--meta);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .species-legend {
+      margin: 0 12px 34px;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: var(--surface-warm);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      color: var(--fg-2);
+      line-height: 1.4;
+    }
+
+    .species-legend-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 0 2.5px var(--flora-success-bg);
+      flex-shrink: 0;
+    }
+
+    /* ─────────────────────────────────────────────────────────────
+     * SCREEN 06: 百科 · 单花详情（联动 01 / 04 / 05 屏）
      * ───────────────────────────────────────────────────────────── */
     .stem-switch-bar {
       padding: 8px 14px;
@@ -1842,8 +2161,86 @@
       text-overflow: ellipsis;
     }
 
+    .meta-pill.pet-safe {
+      background: var(--flora-success-bg);
+      color: var(--success);
+      gap: 5px;
+    }
+
+    .meta-pill.pet-warn {
+      background: var(--flora-warning-bg);
+      color: var(--warn);
+      gap: 5px;
+    }
+
+    .meta-pill .pet-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .single-flower-stage.switching {
+      animation: fadeRise 220ms var(--ease-standard) both;
+    }
+
+    .guanghua-link-card {
+      width: 100%;
+      text-align: left;
+      margin-top: 2px;
+      padding: 12px 13px;
+      border-radius: 14px;
+      background: var(--surface-warm);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .guanghua-link-card:hover {
+      border-color: var(--flora-border-control);
+      background: #F1F0F5;
+    }
+
+    .guanghua-link-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .guanghua-link-ico {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: #FFFFFF;
+      border: 1px solid var(--border-soft);
+      color: var(--flora-accent-iris);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .guanghua-link-text {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--fg);
+      line-height: 1.38;
+    }
+
+    .guanghua-link-chev {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--flora-accent-iris);
+      flex-shrink: 0;
+      line-height: 1;
+    }
+
     /* ─────────────────────────────────────────────────────────────
-     * SCREEN 06: 导出 · 微信定制配方卡（方案 B · 零配置一键直出）
+     * SCREEN 07: 导出 · 微信定制配方卡（方案 B · 零配置一键直出）
      * ───────────────────────────────────────────────────────────── */
     .recipe-scroll-pad {
       padding: 8px 14px 104px;
@@ -2444,8 +2841,8 @@
     <div class="board-brand">
       <span class="flora-pill-mark">芙洛拉 Flora</span>
       <div>
-        <div class="board-title">「挑花」高保真六屏并排评审画板</div>
-        <div class="board-subtitle">390 × 844 微信小程序视口 · 严格引用 design-system/tokens.css · 标准化图鉴 + AI 花艺顾问 + 纯白抠图爆炸拆解 + 单花百科 + 微信配方卡</div>
+        <div class="board-title">「挑花」高保真七屏并排评审画板</div>
+        <div class="board-subtitle">390 × 844 微信小程序视口 · 严格引用 design-system/tokens.css · 四季热门花材快选 + 12 种全花材图鉴 + AI 花艺顾问 + 纯白抠图爆炸拆解 + 单花百科 + 微信配方卡</div>
       </div>
     </div>
 
@@ -2468,20 +2865,20 @@
     </div>
   </header>
 
-  <!-- ═══ 6 Side-by-Side 390×844 Phone Screens ═══ -->
+  <!-- ═══ 7 Side-by-Side 390×844 Phone Screens ═══ -->
   <main class="board-canvas" id="boardCanvas">
     <div class="screens-row" id="screensRow">
 
       <!-- ═══════════════════════════════════════════════════════
            SCREEN 01: 挑花 · 推荐（默认首屏）
            ═══════════════════════════════════════════════════════ -->
-      <section class="screen-column" aria-label="挑花 推荐首屏">
+      <section class="screen-column" id="screenCol01" aria-label="挑花 推荐首屏">
         <div class="screen-caption">
           <div class="screen-caption-top">
             <span class="screen-num"><span class="idx">01</span> 挑花 · 推荐</span>
             <span class="screen-tag">默认首屏</span>
           </div>
-          <span class="screen-desc">搜索栏内嵌四季闪动 AI 光球 → 固定形态分类 → 应季快捷位 → 柔和圆角双列货架</span>
+          <span class="screen-desc">搜索栏内嵌四季闪动 AI 光球 → 固定形态分类 → 四季热门花材快选 + 全部花材入口 → 柔和圆角双列货架</span>
         </div>
 
         <div class="phone">
@@ -2532,8 +2929,9 @@
             </button>
           </div>
 
-          <!-- Row 4: Dynamic Seasonal & Viral Spotlight Strip (only visible under 推荐) -->
-          <div class="spotlight-strip" id="homeSpotlight" role="group" aria-label="应季与爆火款式快捷位"></div>
+          <!-- Row 4: Dynamic Seasonal Featured Flower Species Quick-Pick Strip (only visible under 推荐) -->
+          <div class="spotlight-strip" id="homeSpotlight" role="group" aria-label="当季热门花材快选条"></div>
+          <div class="home-species-bar hidden" id="homeSpeciesBar" aria-live="polite"></div>
 
           <!-- Main Dewu-Style 2-Column Standardized Bouquet Grid -->
           <div class="phone-scroll" id="homeScroll">
@@ -2789,18 +3187,18 @@
       </section>
 
       <!-- ═══════════════════════════════════════════════════════
-           SCREEN 05: 百科 · 单花详情（点击 04 屏任意单花进入）
+           SCREEN 05: 图鉴 · 全花材目录（12 种纯白单花标本 3 列图鉴）
            ═══════════════════════════════════════════════════════ -->
-      <section class="screen-column" aria-label="单花百科详情屏">
+      <section class="screen-column" id="screenCol05" aria-label="全花材图鉴目录屏">
         <div class="screen-caption">
           <div class="screen-caption-top">
-            <span class="screen-num"><span class="idx">05</span> 百科 · 单花详情</span>
-            <span class="screen-tag">点 04 屏花材卡联动</span>
+            <span class="screen-num"><span class="idx">05</span> 图鉴 · 全花材目录</span>
+            <span class="screen-tag">12 种纯白标本库</span>
           </div>
-          <span class="screen-desc">单花纯白特写 · 花语气质、醒花养护 3 步、同色系平替与含这枝花的热门花束</span>
+          <span class="screen-desc">纯白无框单花标本 3 列网格 · 轻量气质与养宠筛选 · 点任一花材即联动 06 屏单花百科</span>
         </div>
 
-        <div class="phone">
+        <div class="phone" id="phoneSpecies">
           <div class="status-bar" style="background:var(--bg)">
             <span class="status-time">9:41</span>
             <div class="dynamic-island" aria-hidden="true"></div>
@@ -2812,7 +3210,66 @@
           </div>
 
           <div class="wx-row bordered">
-            <button type="button" class="nav-back-btn" aria-label="返回花束详情">
+            <button type="button" class="nav-back-btn" id="speciesBackBtn" aria-label="返回挑花推荐">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <div class="nav-center-stack">
+              <span class="nav-title-main">全花材图鉴</span>
+              <span class="nav-title-sub" id="speciesCountLabel">12 种花材</span>
+            </div>
+            <div class="wx-capsule" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
+              <span class="wx-capsule-div"></span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>
+            </div>
+          </div>
+
+          <div class="species-filter-row" id="speciesFilterRow" role="tablist" aria-label="按花材气质与场景筛选">
+            <button type="button" class="species-chip active" data-sp-filter="all">全部</button>
+            <button type="button" class="species-chip" data-sp-filter="seasonal">当季正美</button>
+            <button type="button" class="species-chip" data-sp-filter="romantic">温柔浪漫</button>
+            <button type="button" class="species-chip" data-sp-filter="elder">送长辈得体</button>
+            <button type="button" class="species-chip" data-sp-filter="minimal">清冷高级</button>
+            <button type="button" class="species-chip" data-sp-filter="petSafe"><span class="chip-dot" aria-hidden="true"></span>养宠安全</button>
+          </div>
+
+          <div class="phone-scroll" id="speciesScroll">
+            <div class="species-grid" id="speciesGrid"></div>
+            <div class="species-legend">
+              <span class="species-legend-dot" aria-hidden="true"></span>
+              <span>右上角带绿点的花材对猫狗友好，养宠家庭可安心插瓶</span>
+            </div>
+          </div>
+
+          <div class="home-indicator" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════════════
+           SCREEN 06: 百科 · 单花详情（联动 01 / 04 / 05 屏进入）
+           ═══════════════════════════════════════════════════════ -->
+      <section class="screen-column" id="screenCol06" aria-label="单花百科详情屏">
+        <div class="screen-caption">
+          <div class="screen-caption-top">
+            <span class="screen-num"><span class="idx">06</span> 百科 · 单花详情</span>
+            <span class="screen-tag">01 / 04 / 05 屏联动</span>
+          </div>
+          <span class="screen-desc">单花纯白特写 · 养宠安全标、花语气质、醒花 3 步、同色系平替与逛花晒花入口</span>
+        </div>
+
+        <div class="phone" id="phoneSingle">
+          <div class="status-bar" style="background:var(--bg)">
+            <span class="status-time">9:41</span>
+            <div class="dynamic-island" aria-hidden="true"></div>
+            <div class="status-icons" aria-hidden="true">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="6.5" width="2.6" height="4.5" rx="0.8"/><rect x="4" y="4.5" width="2.6" height="6.5" rx="0.8"/><rect x="8" y="2.2" width="2.6" height="8.8" rx="0.8"/><rect x="12" y="0" width="2.6" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"/><path d="M4.2 7a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.8" y="0.8" width="20.4" height="10.4" rx="2.8" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2"/><rect x="2.6" y="2.6" width="16.2" height="6.8" rx="1.4" fill="currentColor"/><path d="M23 4.2v3.6" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+
+          <div class="wx-row bordered">
+            <button type="button" class="nav-back-btn" id="singleBackBtn" aria-label="返回全花材图鉴">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
             </button>
             <span class="nav-center-title">单花图鉴百科</span>
@@ -2823,23 +3280,24 @@
             </div>
           </div>
 
-          <div class="stem-switch-bar" id="singleSwitchBar" role="tablist" aria-label="切换查看本束单花百科"></div>
+          <div class="stem-switch-bar" id="singleSwitchBar" role="tablist" aria-label="切换查看单花百科"></div>
 
           <div class="phone-scroll" id="singleScroll">
             <div class="single-flower-stage" id="singleStage"></div>
           </div>
 
+          <div class="phone-toast" id="singleToast"></div>
           <div class="home-indicator" aria-hidden="true"></div>
         </div>
       </section>
 
       <!-- ═══════════════════════════════════════════════════════
-           SCREEN 06: 导出 · 微信定制配方卡（方案 B · 零配置直出）
+           SCREEN 07: 导出 · 微信定制配方卡（方案 B · 零配置直出）
            ═══════════════════════════════════════════════════════ -->
       <section class="screen-column" aria-label="微信定制配方卡屏">
         <div class="screen-caption">
           <div class="screen-caption-top">
-            <span class="screen-num"><span class="idx">06</span> 导出 · 微信定制配方卡</span>
+            <span class="screen-num"><span class="idx">07</span> 导出 · 微信定制配方卡</span>
             <span class="screen-tag">零配置直出闭环</span>
           </div>
           <span class="screen-desc">成品+抠图拆解双对照 · 一行选填备注给花店 · 转发本地花店按图制作</span>
@@ -2902,7 +3360,7 @@
 
   <footer class="board-footer">
     <span>设计系统红线校验：纯白画布 #FFFFFF · 中性图底 #F6F6F8 · 浅色主按钮 #0B051D/白字 · 柔粉 #FFB3C7/#0B051D 墨字 · 液态玻璃三项底栏 296 × 64px（默认选中「挑花」）</span>
-    <span>提示：手机内形态分类、AI 顾问对话、04→05 屏单花卡片联动、06 屏备注与液态玻璃底栏均可直接交互</span>
+    <span>提示：手机内四季花材快选、形态分类、AI 顾问对话、04→06 屏拆解联动、05→06 屏全花材图鉴联动、07 屏备注与液态玻璃底栏均可直接交互</span>
   </footer>
 
   <script>
@@ -2919,6 +3377,7 @@
         stems: '荔枝玫瑰 · 洋牡丹 · 喷泉雪柳',
         img: 'assets/guanghua/bouquet-lychee-rose.jpg',
         form: 'bouquet',
+        species: ['rose', 'ranunculus'],
         spot: ['hot', 'rose'],
         sub: ['gentle', 'gift'],
         orb: ['#F298B8', '#F2E3CA', '#77B678'],
@@ -2932,6 +3391,7 @@
         stems: '荔枝玫瑰 · 卡布奇诺 · 白洋桔梗',
         img: 'assets/tiaohua/form-bucket.jpg',
         form: 'bucket',
+        species: ['rose', 'lisianthus'],
         spot: ['hot', 'bucket'],
         sub: ['gentle', 'gift', 'long'],
         orb: ['#F19BB6', '#B67D5E', '#EFE1CC'],
@@ -2945,6 +3405,7 @@
         stems: '蜜桃奥斯汀 · 满天星 · 迷你康乃馨',
         img: 'assets/tiaohua/form-cake.jpg',
         form: 'cake',
+        species: ['rose', 'carnation'],
         spot: ['cake', 'hot'],
         sub: ['gentle', 'gift'],
         orb: ['#F39B7E', '#F7E7D4', '#F2AFC0'],
@@ -2958,6 +3419,7 @@
         stems: '奶油洋牡丹 · 洋甘菊 · 淡黄郁金香',
         img: 'assets/tiaohua/form-basket.jpg',
         form: 'basket',
+        species: ['ranunculus', 'chamomile', 'tulip'],
         spot: ['basket', 'seasonal'],
         sub: ['gentle', 'long'],
         orb: ['#F2CA52', '#EFE3CA', '#73AA79'],
@@ -2971,6 +3433,7 @@
         stems: '珊瑚芍药 · 紫香豌豆 · 落新妇',
         img: 'assets/guanghua/bouquet-peony-iris.jpg',
         form: 'bouquet',
+        species: ['peony'],
         spot: ['seasonal', 'hot'],
         sub: ['gift'],
         orb: ['#EE7D54', '#B08AE0', '#F5A694'],
@@ -2984,6 +3447,7 @@
         stems: '法国郁金香 · 奶油洋桔梗',
         img: 'assets/guanghua/customer-received-tulip.jpg',
         form: 'bouquet',
+        species: ['tulip', 'lisianthus'],
         spot: ['seasonal'],
         sub: ['gentle', 'gift'],
         orb: ['#F4CD5C', '#F29EB4', '#F0E4CE'],
@@ -2997,6 +3461,7 @@
         stems: '卡布奇诺玫瑰 · 焦糖洋牡丹 · 芦苇',
         img: 'assets/guanghua/bouquet-cappuccino-rose.jpg',
         form: 'bouquet',
+        species: ['rose', 'ranunculus'],
         spot: ['hot'],
         sub: ['gentle', 'gift'],
         orb: ['#A97253', '#DFBA96', '#F1E2CE'],
@@ -3010,6 +3475,7 @@
         stems: '白马蹄莲 · 蝴蝶兰 · 吊钟叶',
         img: 'assets/guanghua/bouquet-white-green.jpg',
         form: 'bouquet',
+        species: ['calla', 'orchid'],
         spot: ['clean'],
         sub: ['long'],
         orb: ['#EAE6DA', '#6BA96B', '#B6D9A8'],
@@ -3023,6 +3489,7 @@
         stems: '浅蓝绣球 · 奶白桔梗 · 马醉木',
         img: 'assets/guanghua/vase-hydrangea-branch.jpg',
         form: 'table',
+        species: ['hydrangea', 'lisianthus'],
         spot: ['seasonal', 'clean'],
         sub: ['long'],
         orb: ['#6EA8E2', '#EEE8DA', '#71AE7D'],
@@ -3036,45 +3503,421 @@
         stems: '洋甘菊 · 小向日葵 · 蕾丝花',
         img: 'assets/guanghua/customer-daisy-cafe.jpg',
         form: 'mini',
+        species: ['chamomile', 'sunflower'],
         spot: ['hot'],
         sub: ['gentle', 'long'],
         orb: ['#F2BC2C', '#EFE4CE', '#73AD63'],
         tone: '元气奶黄',
         tag: '悦己小束',
         tagCls: 'soft'
+      },
+      {
+        id: 'camellia-calla',
+        name: '初雪山茶 × 白马蹄莲礼盒',
+        stems: '奶白山茶花 · 白马蹄莲 · 蝴蝶兰',
+        img: 'assets/guanghua/vase-hydrangea-branch.jpg',
+        form: 'box',
+        species: ['camellia', 'calla', 'orchid'],
+        spot: ['clean'],
+        sub: ['gentle', 'long'],
+        orb: ['#F3F0E8', '#C8DFCE', '#6CA872'],
+        tone: '初雪白绿',
+        tag: '清冷礼盒',
+        tagCls: 'soft'
+      },
+      {
+        id: 'camellia-carnation',
+        name: '暖杏康乃馨 × 奶油山茶礼盒',
+        stems: '杏粉康乃馨 · 奶油山茶 · 荔枝玫瑰',
+        img: 'assets/tiaohua/form-bucket.jpg',
+        form: 'box',
+        species: ['carnation', 'camellia', 'rose'],
+        spot: ['hot'],
+        sub: ['gentle', 'gift', 'long'],
+        orb: ['#F3C3B8', '#F6ECE0', '#8EB38D'],
+        tone: '杏粉奶白',
+        tag: '送长辈首选',
+        tagCls: 'blush'
+      },
+      {
+        id: 'peony-hydrangea',
+        name: '莎拉芍药 × 雾蓝绣球手提袋',
+        stems: '粉莎拉芍药 · 雾蓝绣球 · 洋桔梗',
+        img: 'assets/guanghua/bouquet-lychee-rose.jpg',
+        form: 'bag',
+        species: ['peony', 'hydrangea', 'lisianthus'],
+        spot: ['seasonal'],
+        sub: ['gentle', 'gift'],
+        orb: ['#F3A5BA', '#8AB4E2', '#F4E9DC'],
+        tone: '粉蓝莫奈',
+        tag: '当季限定',
+        tagCls: 'lime'
+      },
+      {
+        id: 'sunflower-bag',
+        name: '晴日向日葵 × 洋甘菊手提袋',
+        stems: '暖金向日葵 · 洋甘菊 · 康乃馨',
+        img: 'assets/tiaohua/form-basket.jpg',
+        form: 'bag',
+        species: ['sunflower', 'chamomile', 'carnation'],
+        spot: ['seasonal'],
+        sub: ['gift', 'long'],
+        orb: ['#F2BE32', '#F4E8CE', '#70A86A'],
+        tone: '暖阳森绿',
+        tag: '明亮治愈',
+        tagCls: 'iris'
       }
     ];
 
-    const SEASON_SPOTLIGHTS = {
-      spring: [
-        { key: 'seasonal', name: '当季芍药', img: 'assets/guanghua/bouquet-peony-iris.jpg' },
-        { key: 'hot',      name: '全网爆款', img: 'assets/guanghua/bouquet-lychee-rose.jpg' },
-        { key: 'cake',     name: '生日蛋糕花', img: 'assets/tiaohua/form-cake.jpg' },
-        { key: 'bucket',   name: '法式抱抱桶', img: 'assets/tiaohua/form-bucket.jpg' },
-        { key: 'basket',   name: '藤编花篮', img: 'assets/tiaohua/form-basket.jpg' }
-      ],
-      summer: [
-        { key: 'clean',    name: '当季绣球', img: 'assets/guanghua/vase-hydrangea-branch.jpg' },
-        { key: 'clean',    name: '清透白绿', img: 'assets/guanghua/bouquet-white-green.jpg' },
-        { key: 'cake',     name: '生日蛋糕花', img: 'assets/tiaohua/form-cake.jpg' },
-        { key: 'basket',   name: '田园提篮', img: 'assets/tiaohua/form-basket.jpg' },
-        { key: 'hot',      name: '全网爆款', img: 'assets/guanghua/bouquet-lychee-rose.jpg' }
-      ],
-      autumn: [
-        { key: 'hot',      name: '焦糖复古', img: 'assets/guanghua/bouquet-cappuccino-rose.jpg' },
-        { key: 'bucket',   name: '奶棕抱抱桶', img: 'assets/tiaohua/form-bucket.jpg' },
-        { key: 'basket',   name: '秋游花篮', img: 'assets/tiaohua/form-basket.jpg' },
-        { key: 'cake',     name: '蜜桃蛋糕花', img: 'assets/tiaohua/form-cake.jpg' },
-        { key: 'seasonal', name: '暖阳向日葵', img: 'assets/guanghua/customer-daisy-cafe.jpg' }
-      ],
-      winter: [
-        { key: 'bucket',   name: '绒感抱抱桶', img: 'assets/tiaohua/form-bucket.jpg' },
-        { key: 'hot',      name: '奶油荔枝', img: 'assets/guanghua/bouquet-lychee-rose.jpg' },
-        { key: 'clean',    name: '初雪白绿', img: 'assets/guanghua/bouquet-white-green.jpg' },
-        { key: 'cake',     name: '珍珠蛋糕花', img: 'assets/tiaohua/form-cake.jpg' },
-        { key: 'seasonal', name: '冬日郁金香', img: 'assets/guanghua/customer-received-tulip.jpg' }
-      ]
+    /* 12 Core Cut-Flower Species Encyclopedia (Pure-White IKEA-Grade Specimen Library) */
+    const FLOWER_SPECIES = [
+      {
+        id: 'rose',
+        name: '玫瑰',
+        latin: 'Rosa hybrida · 切花月季 / 花园玫瑰',
+        vibe: '温柔百搭',
+        img: 'assets/tiaohua/species-rose.jpg',
+        orb: ['#F5B0C4', '#FCE6ED', '#79AE7A'],
+        season: '四季稳定供应',
+        vaseLife: '瓶插 5–8 天',
+        scent: '淡玫瑰花果香',
+        petSafe: true,
+        petLabel: '对猫狗友好',
+        tags: ['romantic', 'elder'],
+        meaning: '最不会出错的温柔偏爱，从粉雾奶白到复古焦糖都能稳稳撑起整束花的气质。',
+        care: [
+          '最外层 1–2 片略微泛绿的是天然保护瓣，能护住花型与饱满度，无需全部剥掉。',
+          '拆束后去净水位线以下叶片，底部 45° 斜剪 2cm，深水醒花 3–4 小时更挺括。',
+          '每 2 天换水并修剪 1cm，避开空调直吹与成熟水果旁（乙烯会加速开散）。'
+        ],
+        alts: [
+          { name: '荔枝玫瑰', hex: '#F6B8CB' },
+          { name: '卡布奇诺', hex: '#B88468' },
+          { name: '重瓣洋桔梗', hex: '#F6E8E2' }
+        ],
+        related: ['lychee', 'bucket-rose']
+      },
+      {
+        id: 'carnation',
+        name: '康乃馨',
+        latin: 'Dianthus caryophyllus · 香石竹',
+        vibe: '送长辈首选',
+        img: 'assets/tiaohua/species-carnation.jpg',
+        orb: ['#F4BEB2', '#F8E7DD', '#7DA882'],
+        season: '四季常青 · 5 月最丰',
+        vaseLife: '瓶插 10–14 天',
+        scent: '微甜丁香辛香',
+        petSafe: false,
+        petLabel: '养宠建议高处摆放',
+        tags: ['elder', 'romantic'],
+        meaning: '细密荷叶瓣自带温厚包容感，超长花期又体面耐看，是送妈妈与长辈的安心首选。',
+        care: [
+          '花茎有明显节结，修剪时避开节结正中，在两节之间的中段 45° 斜剪更易吸水。',
+          '耐放度极高，中等水位即可，注意不要让叶片泡在水中以保持水质清亮。',
+          '挑杏粉、奶咖、复古紫等莫兰迪色系康乃馨，瞬间摆脱传统俗气感。'
+        ],
+        alts: [
+          { name: '多头小康', hex: '#F2C6BE' },
+          { name: '浅粉洋桔梗', hex: '#F4D8E0' },
+          { name: '蜜桃奥斯汀', hex: '#F3B49E' }
+        ],
+        related: ['cake-peach', 'camellia-carnation']
+      },
+      {
+        id: 'camellia',
+        name: '山茶花',
+        latin: 'Camellia japonica · 东方耐冬山茶',
+        vibe: '清冷高雅',
+        img: 'assets/tiaohua/species-camellia.jpg',
+        orb: ['#F7F4EE', '#F4D5DC', '#3E6B4C'],
+        season: '冬春限定 11–4 月',
+        vaseLife: '瓶插 5–7 天',
+        scent: '清雅微甘淡香',
+        petSafe: true,
+        petLabel: '对猫狗友好',
+        tags: ['minimal', 'elder'],
+        meaning: '油亮深绿叶衬着层叠奶白花瓣，克制、有风骨，像把东方古典画卷收进瓶中。',
+        care: [
+          '属于木本切枝，入瓶前将枝底剪出 2cm 十字裂口或轻敲底部，大幅提升吸水量。',
+          '喜凉爽湿润环境，可定期在叶片表面轻喷薄雾，避开暖气与干燥直晒。',
+          '瓶中保留少量饱满花苞与深绿叶片，枝条线条比堆满花头更显清冷高级。'
+        ],
+        alts: [
+          { name: '奶白花园玫瑰', hex: '#F7F1E6' },
+          { name: '白洋牡丹', hex: '#F5F2EA' },
+          { name: '白马蹄莲', hex: '#EFECE4' }
+        ],
+        related: ['camellia-calla', 'camellia-carnation']
+      },
+      {
+        id: 'tulip',
+        name: '郁金香',
+        latin: 'Tulipa gesneriana · 法式球根切花',
+        vibe: '法式松弛',
+        img: 'assets/tiaohua/species-tulip.jpg',
+        orb: ['#F4C6D2', '#F5DF9B', '#79A874'],
+        season: '冬春应季 12–4 月',
+        vaseLife: '瓶插 5–7 天',
+        scent: '极清淡青草甜香',
+        petSafe: false,
+        petLabel: '养宠建议高处摆放',
+        tags: ['romantic', 'minimal'],
+        meaning: '拥有强烈的向光性与生命力，入瓶后每天都在悄悄长高弯出慵懒优雅的法式弧度。',
+        care: [
+          '醒花时连包装纸一起包紧花头，放入 5–8cm 浅冷水中 2 小时，花茎会重新直挺。',
+          '日常插瓶坚持浅水（约 5cm），水位太深容易泡软中空花茎。',
+          '夜晚放阴凉处或加一颗冰块控温，能让花苞收拢保持优雅杯状更久。'
+        ],
+        alts: [
+          { name: '重瓣郁金香', hex: '#F4B8C8' },
+          { name: '浅黄洋牡丹', hex: '#F5DF98' },
+          { name: '小苍兰', hex: '#F6EBC2' }
+        ],
+        related: ['tulip-cream', 'basket-daisy']
+      },
+      {
+        id: 'peony',
+        name: '芍药',
+        latin: 'Paeonia lactiflora · 五月花相',
+        vibe: '春末顶流',
+        img: 'assets/tiaohua/species-peony.jpg',
+        orb: ['#F4A5BC', '#F8DCE4', '#72A570'],
+        season: '春末限定 4–6 月',
+        vaseLife: '瓶插 5–7 天',
+        scent: '清雅蜜桃幽香',
+        petSafe: false,
+        petLabel: '养宠建议高处摆放',
+        tags: ['romantic'],
+        meaning: '一年仅有一季的盛大浪漫，从紧实小丸子到层叠绽放，甚至会随开放悄悄蜕色。',
+        care: [
+          '选捏起来略微松软、外瓣透出花色的「棉花糖期」花苞，切忌选硬邦邦的青铁蛋。',
+          '花苞表面常带天然黏液蜜露，可用温湿纸巾轻轻擦净，帮助外层花瓣顺利松开。',
+          '中高水位深水瓶插，想要开得更慢可放避阳微凉处，每日换清水最出彩。'
+        ],
+        alts: [
+          { name: '奥斯汀花园玫瑰', hex: '#F3B0C2' },
+          { name: '大花洋牡丹', hex: '#F5C4D0' },
+          { name: '重瓣康乃馨', hex: '#F4C6C0' }
+        ],
+        related: ['peony-iris', 'peony-hydrangea']
+      },
+      {
+        id: 'hydrangea',
+        name: '绣球',
+        latin: 'Hydrangea macrophylla · 八仙花',
+        vibe: '丰盈氛围',
+        img: 'assets/tiaohua/species-hydrangea.jpg',
+        orb: ['#88B4E4', '#C6B8E6', '#72A97A'],
+        season: '春夏盛季 4–9 月',
+        vaseLife: '瓶插 7–12 天',
+        scent: '几乎无香 · 敏感友好',
+        petSafe: false,
+        petLabel: '养宠建议高处摆放',
+        tags: ['romantic', 'elder', 'minimal'],
+        meaning: '一枝就能撑起一整片莫奈花园的团圆与丰盈，低饱和雾蓝与浅紫格外沉静耐看。',
+        care: [
+          '极其喜水，花茎底部 45° 斜剪后再纵劈 2cm，并用剪刀刮掉表皮白色木髓利于吸水。',
+          '高水位深水养护，每天用细雾喷壶轻轻给花球表面补水，花瓣会始终水灵饱满。',
+          '若出现轻微脱水垂头，将整颗花头倒扣浸入清水中 20 分钟即可神奇回春。'
+        ],
+        alts: [
+          { name: '雪球荚蒾', hex: '#DDE8CE' },
+          { name: '浅蓝飞燕草', hex: '#9DC0E6' },
+          { name: '大花蕾丝花', hex: '#EEF2EA' }
+        ],
+        related: ['hydrangea-table', 'peony-hydrangea']
+      },
+      {
+        id: 'ranunculus',
+        name: '洋牡丹',
+        latin: 'Ranunculus asiaticus · 花毛茛',
+        vibe: '灵动千层',
+        img: 'assets/tiaohua/species-ranunculus.jpg',
+        orb: ['#F7D0C8', '#FAF3E8', '#96BA8E'],
+        season: '冬春应季 1–5 月',
+        vaseLife: '瓶插 7–10 天',
+        scent: '几乎无香 · 敏感友好',
+        petSafe: false,
+        petLabel: '养宠建议高处摆放',
+        tags: ['romantic'],
+        meaning: '薄如蝉翼的千层花瓣层层舒展，纤细弯曲的茎干给整束花带来灵动空气感。',
+        care: [
+          '花茎中空偏软，瓶插坚持 5–8cm 浅水，水位过高极易引起根部发软发滑。',
+          '刚入手花苞偏紧很正常，室内常温下每天都会继续舒展变大、透出柔和光泽。',
+          '花头较重时可用圆润小口花瓶或搭配叶材轻托，避免茎干受压折弯。'
+        ],
+        alts: [
+          { name: '蝴蝶洋牡丹', hex: '#F6DDD0' },
+          { name: '奶油洋桔梗', hex: '#F8F2E4' },
+          { name: '浅粉荔枝玫瑰', hex: '#F5C2D2' }
+        ],
+        related: ['lychee', 'cappuccino']
+      },
+      {
+        id: 'calla',
+        name: '马蹄莲',
+        latin: 'Zantedeschia aethiopica · 雕塑系切花',
+        vibe: '极简高级',
+        img: 'assets/tiaohua/species-calla.jpg',
+        orb: ['#F3F1EA', '#DDE6D4', '#6CA66C'],
+        season: '秋冬季佳 10–5 月',
+        vaseLife: '瓶插 7–10 天',
+        scent: '极清雅冷冽淡香',
+        petSafe: false,
+        petLabel: '养宠建议高处摆放',
+        tags: ['minimal'],
+        meaning: '纯粹如现代雕塑的单瓣线条，不事雕琢却自带画廊级清冷高级感，最衬极简审美。',
+        care: [
+          '茎秆光滑肉质且水分充足，插瓶只需 5–7cm 浅水，每天换水并用清水冲净茎底黏液。',
+          '修剪时使用锋利平剪一刀利落切断，可在根部轻缠一圈透明胶带防止茎尾外翻开裂。',
+          '用透明高挑圆柱瓶单品种插 3–5 枝，留白本身就是最打动人的高级构图。'
+        ],
+        alts: [
+          { name: '白掌切花', hex: '#F0EFE8' },
+          { name: '白蝴蝶兰', hex: '#F7F6F2' },
+          { name: '白郁金香', hex: '#F5F2E8' }
+        ],
+        related: ['white-green', 'camellia-calla']
+      },
+      {
+        id: 'sunflower',
+        name: '向日葵',
+        latin: 'Helianthus annuus · 切花向日葵',
+        vibe: '明亮治愈',
+        img: 'assets/tiaohua/species-sunflower.jpg',
+        orb: ['#F2BE2C', '#F8E39A', '#6FA85E'],
+        season: '夏秋主场 5–10 月',
+        vaseLife: '瓶插 7–10 天',
+        scent: '干净青草暖阳气息',
+        petSafe: true,
+        petLabel: '对猫狗友好',
+        tags: ['elder'],
+        meaning: '坦率明朗的金色阳光能量，不挑人也不显矫情，送朋友鼓励、毕业或祝愿都很提气。',
+        care: [
+          '花茎带绒毛易滋生细菌，务必摘除水位以下全部叶片，保持中等水位并每 2 天换水。',
+          '花盘有分量，建议选用底部沉稳的玻璃或陶瓷瓶，防止倾倒并给予足够支撑。',
+          '搭配白色洋甘菊或奶黄桔梗，能柔化高饱和明黄，呈现清爽轻盈的法式田园感。'
+        ],
+        alts: [
+          { name: '泰迪向日葵', hex: '#F0B624' },
+          { name: '黄非洲菊', hex: '#F4CE4A' },
+          { name: '姜荷花 / 黄金球', hex: '#F3D258' }
+        ],
+        related: ['daisy-mini', 'sunflower-bag']
+      },
+      {
+        id: 'lisianthus',
+        name: '洋桔梗',
+        latin: 'Eustoma grandiflorum · 龙胆科切花',
+        vibe: '轻盈耐看',
+        img: 'assets/tiaohua/species-lisianthus.jpg',
+        orb: ['#F4EFE4', '#D7C6EB', '#84B082'],
+        season: '四季常青 · 夏秋最美',
+        vaseLife: '瓶插 10–14 天',
+        scent: '无香 · 居家办公友好',
+        petSafe: true,
+        petLabel: '对猫狗友好',
+        tags: ['romantic', 'minimal'],
+        meaning: '花瓣像轻柔丝绸般卷出细边，单枝多头又格外耐放，是花艺师私藏的氛围感万金油。',
+        care: [
+          '一枝常带多个盛开花朵与青涩小花苞，拆束时剪掉顶端过小不开的青苞可省营养。',
+          '常规中水位清水养护，添加少量切花保鲜剂能让剩余饱满花苞陆续全部绽开。',
+          '换水时顺手摘除已谢的单朵残花，整瓶轻松优雅盛开近两周。'
+        ],
+        alts: [
+          { name: '香槟玫瑰', hex: '#F2E0CC' },
+          { name: '浅紫小菊', hex: '#D8CBE8' },
+          { name: '白洋牡丹', hex: '#F5F2EA' }
+        ],
+        related: ['bucket-rose', 'tulip-cream']
+      },
+      {
+        id: 'orchid',
+        name: '蝴蝶兰',
+        latin: 'Phalaenopsis aphrodite · 兰科切花',
+        vibe: '礼赠贵气',
+        img: 'assets/tiaohua/species-orchid.jpg',
+        orb: ['#F8F7F4', '#E6E2D8', '#6FA674'],
+        season: '秋冬盛季 10–3 月',
+        vaseLife: '瓶插 10–14 天',
+        scent: '几乎无香 · 端庄克制',
+        petSafe: true,
+        petLabel: '对猫狗友好',
+        tags: ['elder', 'minimal'],
+        meaning: '舒展垂坠的蝴蝶弧线自带东方雅致贵气，送长辈、乔迁或极简空间摆花都极有分寸。',
+        care: [
+          '切花蝴蝶兰怕闷热与干燥直吹，保持 18–24℃ 散射光环境能显著拉长花期。',
+          '底部略微斜剪 1cm 即可，切口无需过大，清水中加一滴保鲜液可保花瓣厚实挺括。',
+          '避免把水直接喷到洁白花瓣上，以免水分停留留下细小水渍斑点。'
+        ],
+        alts: [
+          { name: '白万代兰', hex: '#F4F3EE' },
+          { name: '大花蕙兰', hex: '#ECE9DF' },
+          { name: '白马蹄莲', hex: '#F0EEE6' }
+        ],
+        related: ['white-green', 'camellia-calla']
+      },
+      {
+        id: 'chamomile',
+        name: '洋甘菊',
+        latin: 'Tanacetum parthenium · 切花小雏菊',
+        vibe: '清新田园',
+        img: 'assets/tiaohua/species-chamomile.jpg',
+        orb: ['#F6CE46', '#F8F6EE', '#79AE6A'],
+        season: '春夏应季 3–8 月',
+        vaseLife: '瓶插 7–10 天',
+        scent: '清新青苹果草本香',
+        petSafe: false,
+        petLabel: '养宠建议高处摆放',
+        tags: ['romantic'],
+        meaning: '像把清晨微风和野地阳光一把拢进手心，细碎白瓣黄心最擅长点亮松弛的日常心情。',
+        care: [
+          '洋甘菊叶片细碎且极易耗水腐烂，入瓶前务必撸掉中下部全部碎叶，只留顶部花簇。',
+          '刚拿到若有点发蔫，用湿报纸包紧深水醒花 2–3 小时就能立刻恢复挺拔精神。',
+          '中低水位勤换水，单插一束在白瓷瓶或咖啡杯旁，随手一拍就是法式自然大片。'
+        ],
+        alts: [
+          { name: '荷兰小菊', hex: '#F6DE76' },
+          { name: '玛格丽特雏菊', hex: '#F7F4E8' },
+          { name: '白色蕾丝花', hex: '#EFF2EA' }
+        ],
+        related: ['basket-daisy', 'daisy-mini']
+      }
+    ];
+
+    const SEASON_SPECIES = {
+      spring: ['peony', 'tulip', 'rose', 'ranunculus', 'camellia', 'chamomile'],
+      summer: ['hydrangea', 'sunflower', 'lisianthus', 'rose', 'calla', 'chamomile'],
+      autumn: ['rose', 'carnation', 'sunflower', 'calla', 'lisianthus', 'orchid'],
+      winter: ['camellia', 'orchid', 'tulip', 'rose', 'carnation', 'hydrangea']
     };
+
+    let singleMode = 'species';
+    let activeSpeciesId = 'rose';
+    let speciesFilter = 'all';
+
+    function getSpeciesById(id) {
+      return FLOWER_SPECIES.find(sp => sp.id === id) || FLOWER_SPECIES[0];
+    }
+
+    function countBouquetsForSpecies(speciesId) {
+      return CATALOG.filter(b => Array.isArray(b.species) && b.species.includes(speciesId)).length;
+    }
+
+    function focusArtboardScreen(colId) {
+      const col = document.getElementById(colId);
+      if (!col) return;
+      const phone = col.querySelector('.phone');
+      if (typeof fitMode !== 'undefined' && !fitMode && typeof boardCanvas !== 'undefined') {
+        const targetLeft = Math.max(0, col.offsetLeft - Math.max(24, (boardCanvas.clientWidth - col.offsetWidth) / 2));
+        boardCanvas.scrollTo({ left: targetLeft, behavior: reduceMotion ? 'auto' : 'smooth' });
+      }
+      if (phone && !reduceMotion) {
+        phone.classList.remove('focus-pulse');
+        void phone.offsetWidth;
+        phone.classList.add('focus-pulse');
+      }
+    }
 
     const FORM_META = {
       bouquet: '手捧花 · 经典自然螺旋打法',
@@ -3110,40 +3953,100 @@
         </article>`;
     }
 
-    /* ── Screen 01 Logic: Form Tabs + Dynamic Seasonal Spotlight + Staggered Grid ── */
+    /* ── Screen 01 Logic: Form Tabs + Dynamic Seasonal Species Strip + Staggered Grid ── */
     const homeGrid = document.getElementById('homeGrid');
     const homeSpotlight = document.getElementById('homeSpotlight');
+    const homeSpeciesBar = document.getElementById('homeSpeciesBar');
     const homeScroll = document.getElementById('homeScroll');
     const homeFormTabs = document.querySelectorAll('#homeFormTabs .form-tab');
     let homeForm = 'all';
-    let homeSpot = null;
+    let homeSpecies = null;
+
+    function renderHomeSpeciesBar() {
+      if (homeForm !== 'all' || !homeSpecies) {
+        homeSpeciesBar.classList.add('hidden');
+        homeSpeciesBar.innerHTML = '';
+        return;
+      }
+      const sp = getSpeciesById(homeSpecies);
+      const matched = CATALOG.filter(b => Array.isArray(b.species) && b.species.includes(homeSpecies));
+      homeSpeciesBar.classList.remove('hidden');
+      homeSpeciesBar.innerHTML = `
+        <span class="home-species-label">已筛选「${sp.name}」花束 · <span class="tabular">${matched.length}</span> 款</span>
+        <span class="home-species-actions">
+          <button type="button" class="home-species-wiki-btn" id="homeOpenWikiBtn">看单花百科 ›</button>
+          <button type="button" class="home-species-clear" id="homeClearSpeciesBtn" aria-label="清除花材筛选">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </span>`;
+
+      document.getElementById('homeOpenWikiBtn').addEventListener('click', () => {
+        selectSpecies(homeSpecies);
+        focusArtboardScreen('screenCol06');
+      });
+      document.getElementById('homeClearSpeciesBtn').addEventListener('click', () => {
+        homeSpecies = null;
+        renderHomeSpotlight(html.dataset.season || 'spring');
+        renderHomeSpeciesBar();
+        renderHomeGrid(true);
+      });
+    }
 
     function renderHomeSpotlight(season) {
-      const list = SEASON_SPOTLIGHTS[season] || SEASON_SPOTLIGHTS.spring;
-      homeSpotlight.innerHTML = list.map((item, idx) => `
-        <button type="button" class="spot-item ${homeSpot === item.key && idx === list.findIndex(x => x.key === homeSpot) ? 'active' : ''}" data-spot="${item.key}">
-          <span class="spot-thumb"><img src="${item.img}" alt="${item.name}"></span>
-          <span class="spot-name">${item.name}</span>
-        </button>`).join('');
+      const ids = SEASON_SPECIES[season] || SEASON_SPECIES.spring;
+      const itemsHTML = ids.map(id => {
+        const sp = getSpeciesById(id);
+        return `
+          <button type="button" class="spot-item ${homeSpecies === sp.id ? 'active' : ''}" data-spot-species="${sp.id}" aria-pressed="${homeSpecies === sp.id}">
+            <span class="spot-thumb"><img src="${sp.img}" alt="${sp.name}"></span>
+            <span class="spot-name">${sp.name}</span>
+          </button>`;
+      }).join('');
 
-      homeSpotlight.querySelectorAll('[data-spot]').forEach(btn => {
+      const allBtnHTML = `
+        <button type="button" class="spot-item all-species-btn" id="homeAllSpeciesBtn" aria-label="查看全部 12 种花材图鉴">
+          <span class="spot-thumb" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3.5" y="3.5" width="7" height="7" rx="2.2"/>
+              <rect x="13.5" y="3.5" width="7" height="7" rx="2.2"/>
+              <rect x="3.5" y="13.5" width="7" height="7" rx="2.2"/>
+              <rect x="13.5" y="13.5" width="7" height="7" rx="2.2"/>
+            </svg>
+          </span>
+          <span class="spot-name">全部花材<span class="chev">›</span></span>
+        </button>`;
+
+      homeSpotlight.innerHTML = `<div class="spotlight-scroll">${itemsHTML}</div>${allBtnHTML}`;
+
+      homeSpotlight.querySelectorAll('[data-spot-species]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const k = btn.dataset.spot;
-          homeSpot = (homeSpot === k) ? null : k;
+          const id = btn.dataset.spotSpecies;
+          if (homeSpecies === id) {
+            homeSpecies = null;
+          } else {
+            homeSpecies = id;
+            selectSpecies(id);
+          }
           renderHomeSpotlight(html.dataset.season || 'spring');
+          renderHomeSpeciesBar();
           renderHomeGrid(true);
         });
       });
+
+      const allBtn = document.getElementById('homeAllSpeciesBtn');
+      if (allBtn) {
+        allBtn.addEventListener('click', () => focusArtboardScreen('screenCol05'));
+      }
     }
 
     function renderHomeGrid(animate = false) {
       const renderNow = () => {
-        let items = CATALOG;
+        let items = CATALOG.slice(0, 10);
         if (homeForm !== 'all') {
           items = CATALOG.filter(b => b.form === homeForm);
           if (items.length === 0) items = CATALOG.slice(0, 4);
-        } else if (homeSpot) {
-          items = CATALOG.filter(b => b.spot.includes(homeSpot));
+        } else if (homeSpecies) {
+          items = CATALOG.filter(b => Array.isArray(b.species) && b.species.includes(homeSpecies));
         }
         homeGrid.innerHTML = items.map((b, i) => cardHTML(b, i)).join('');
       };
@@ -3164,14 +4067,16 @@
       tab.addEventListener('click', () => {
         homeFormTabs.forEach(t => t.classList.toggle('active', t === tab));
         homeForm = tab.dataset.form;
-        homeSpot = null;
+        homeSpecies = null;
         homeSpotlight.classList.toggle('hidden', homeForm !== 'all');
         renderHomeSpotlight(html.dataset.season || 'spring');
+        renderHomeSpeciesBar();
         renderHomeGrid(true);
       });
     });
 
     renderHomeSpotlight('spring');
+    renderHomeSpeciesBar();
     renderHomeGrid(false);
 
     /* ── Screen 02 Logic: Dedicated Form Category View + All-Forms Directory Drawer ── */
@@ -3550,19 +4455,133 @@
       });
     }
 
-    function renderSingleFlower() {
-      singleSwitchBar.innerHTML = STEMS.map(s => `
-        <button type="button" class="stem-switch-pill ${s.id === activeStemId ? 'active' : ''}" data-switch-stem="${s.id}">${s.name.split('（')[0].replace('雾面奶白韩素纸与香槟丝带', '奶白包装纸')}</button>`).join('');
+    /* ── Screen 05 & Screen 06 Logic: Full 12-Species Directory + Smart Dual-Mode Single-Flower Encyclopedia ── */
+    const STEM_PET_INFO = {
+      'lychee-rose': { petSafe: true,  petLabel: '对猫狗友好' },
+      'ranunculus':  { petSafe: false, petLabel: '养宠建议高处摆放' },
+      'spiraea':     { petSafe: true,  petLabel: '对猫狗友好' },
+      'eucalyptus':  { petSafe: false, petLabel: '养宠建议高处摆放' },
+      'wrapping':    null
+    };
 
-      singleSwitchBar.querySelectorAll('[data-switch-stem]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          activeStemId = btn.dataset.switchStem;
-          renderDetailStems();
-          renderSingleFlower();
-        });
+    const speciesGrid = document.getElementById('speciesGrid');
+    const speciesCountLabel = document.getElementById('speciesCountLabel');
+    const speciesFilterChips = document.querySelectorAll('#speciesFilterRow .species-chip');
+    const singleToast = document.getElementById('singleToast');
+    let singleToastTimer = null;
+
+    function showSingleToast(msg) {
+      if (!singleToast) return;
+      singleToast.textContent = msg;
+      singleToast.classList.add('show');
+      clearTimeout(singleToastTimer);
+      singleToastTimer = setTimeout(() => singleToast.classList.remove('show'), 2100);
+    }
+
+    function getFilteredSpecies() {
+      const season = html.dataset.season || 'spring';
+      if (speciesFilter === 'all') return FLOWER_SPECIES;
+      if (speciesFilter === 'seasonal') {
+        const ids = SEASON_SPECIES[season] || SEASON_SPECIES.spring;
+        return ids.map(id => getSpeciesById(id));
+      }
+      if (speciesFilter === 'petSafe') {
+        return FLOWER_SPECIES.filter(sp => sp.petSafe);
+      }
+      return FLOWER_SPECIES.filter(sp => Array.isArray(sp.tags) && sp.tags.includes(speciesFilter));
+    }
+
+    function renderSpeciesDirectory() {
+      if (!speciesGrid) return;
+      const list = getFilteredSpecies();
+      if (speciesCountLabel) {
+        speciesCountLabel.textContent = speciesFilter === 'all'
+          ? `${FLOWER_SPECIES.length} 种花材`
+          : `当前 ${list.length} / ${FLOWER_SPECIES.length} 种`;
+      }
+      speciesGrid.innerHTML = list.map(sp => {
+        const isActive = singleMode === 'species' && sp.id === activeSpeciesId;
+        const count = countBouquetsForSpecies(sp.id);
+        return `
+          <button type="button" class="species-card ${isActive ? 'active' : ''}" data-dir-species="${sp.id}" aria-pressed="${isActive}">
+            ${sp.petSafe ? '<span class="species-pet-dot" title="养宠安全 · 对猫狗友好" aria-label="对猫狗友好"></span>' : ''}
+            <span class="species-photo">
+              <img src="${sp.img}" alt="${sp.name}纯白标本">
+            </span>
+            <span class="species-name">${sp.name}</span>
+            <span class="species-vibe">${sp.vibe}</span>
+            <span class="species-count">含 ${count} 款</span>
+          </button>`;
+      }).join('');
+
+      speciesGrid.querySelectorAll('[data-dir-species]').forEach(btn => {
+        btn.addEventListener('click', () => selectSpecies(btn.dataset.dirSpecies, true));
       });
+    }
 
-      const s = STEMS.find(x => x.id === activeStemId) || STEMS[0];
+    function selectSpecies(id, animate = true) {
+      activeSpeciesId = id;
+      singleMode = 'species';
+      renderSpeciesDirectory();
+      renderSingleFlower('species', animate);
+    }
+
+    speciesFilterChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        speciesFilterChips.forEach(c => c.classList.toggle('active', c === chip));
+        speciesFilter = chip.dataset.spFilter;
+        renderSpeciesDirectory();
+      });
+    });
+
+    const speciesBackBtn = document.getElementById('speciesBackBtn');
+    if (speciesBackBtn) {
+      speciesBackBtn.addEventListener('click', () => focusArtboardScreen('screenCol01'));
+    }
+
+    const singleBackBtn = document.getElementById('singleBackBtn');
+    if (singleBackBtn) {
+      singleBackBtn.addEventListener('click', () => focusArtboardScreen('screenCol05'));
+    }
+
+    function renderSingleFlower(mode = 'stem', animate = false) {
+      singleMode = mode;
+
+      if (singleMode === 'species') {
+        singleSwitchBar.innerHTML = FLOWER_SPECIES.map(sp => `
+          <button type="button" class="stem-switch-pill ${sp.id === activeSpeciesId ? 'active' : ''}" data-switch-species="${sp.id}">${sp.name}</button>`).join('');
+
+        singleSwitchBar.querySelectorAll('[data-switch-species]').forEach(btn => {
+          btn.addEventListener('click', () => selectSpecies(btn.dataset.switchSpecies, true));
+        });
+
+        const activePill = singleSwitchBar.querySelector('.stem-switch-pill.active');
+        if (activePill) {
+          const targetScroll = Math.max(0, activePill.offsetLeft - (singleSwitchBar.clientWidth - activePill.offsetWidth) / 2);
+          singleSwitchBar.scrollTo({ left: targetScroll, behavior: reduceMotion ? 'auto' : 'smooth' });
+        }
+      } else {
+        singleSwitchBar.innerHTML = STEMS.map(s => `
+          <button type="button" class="stem-switch-pill ${s.id === activeStemId ? 'active' : ''}" data-switch-stem="${s.id}">${s.name.split('（')[0].replace('雾面奶白韩素纸与香槟丝带', '奶白包装纸')}</button>`).join('');
+
+        singleSwitchBar.querySelectorAll('[data-switch-stem]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeStemId = btn.dataset.switchStem;
+            renderDetailStems();
+            renderSingleFlower('stem', true);
+          });
+        });
+
+        renderSpeciesDirectory();
+      }
+
+      const s = singleMode === 'species'
+        ? getSpeciesById(activeSpeciesId)
+        : (STEMS.find(x => x.id === activeStemId) || STEMS[0]);
+      const petInfo = singleMode === 'species'
+        ? { petSafe: s.petSafe, petLabel: s.petLabel }
+        : (STEM_PET_INFO[s.id] || null);
+      const shortName = s.name.split('（')[0].replace('雾面奶白韩素纸与香槟丝带', '这款包材');
       const relCards = s.related.map(id => CATALOG.find(b => b.id === id)).filter(Boolean);
 
       singleStage.innerHTML = `
@@ -3582,6 +4601,7 @@
           <span class="meta-pill lime">${s.season}</span>
           <span class="meta-pill">${s.vaseLife}</span>
           <span class="meta-pill">${s.scent}</span>
+          ${petInfo ? `<span class="meta-pill ${petInfo.petSafe ? 'pet-safe' : 'pet-warn'}"><span class="pet-dot" aria-hidden="true"></span>${petInfo.petLabel}</span>` : ''}
         </div>
 
         <div class="single-quote-card">
@@ -3609,7 +4629,7 @@
 
         <div style="display:flex;flex-direction:column;gap:8px">
           <div style="display:flex;align-items:center;justify-content:space-between">
-            <h3 class="card-sec-title">含「${s.name.split('（')[0].replace('雾面奶白韩素纸与香槟丝带', '这款包材')}」的热门花束</h3>
+            <h3 class="card-sec-title">含「${shortName}」的热门花束</h3>
             <span class="iris-link">看全部 ›</span>
           </div>
           <div class="related-row">
@@ -3619,13 +4639,37 @@
                 <div class="related-mini-name">${b.name}</div>
               </div>`).join('')}
           </div>
-        </div>`;
+        </div>
+
+        <button type="button" class="guanghua-link-card" id="singleGuanghuaBtn">
+          <span class="guanghua-link-left">
+            <span class="guanghua-link-ico" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7.5a4.5 4.5 0 1 1 4.5 4.5M12 7.5A4.5 4.5 0 1 0 7.5 12M12 7.5V9m-4.5 3a4.5 4.5 0 1 0 4.5 4.5M7.5 12H9m7.5 0a4.5 4.5 0 1 1-4.5 4.5m4.5-4.5H15m-3 4.5V15"/><circle cx="12" cy="12" r="2.2"/></svg>
+            </span>
+            <span class="guanghua-link-text">去「逛花」看花友们的真实晒花与养护笔记</span>
+          </span>
+          <span class="guanghua-link-chev" aria-hidden="true">›</span>
+        </button>`;
+
+      const guanghuaBtn = document.getElementById('singleGuanghuaBtn');
+      if (guanghuaBtn) {
+        guanghuaBtn.addEventListener('click', () => {
+          showSingleToast(`已前往「逛花」看「${shortName}」晒花与养护笔记 ›`);
+        });
+      }
+
+      if (animate && !reduceMotion) {
+        singleStage.classList.remove('switching');
+        void singleStage.offsetWidth;
+        singleStage.classList.add('switching');
+      }
 
       singleScroll.scrollTo({ top: 0 });
     }
 
     renderDetailStems();
-    renderSingleFlower();
+    renderSpeciesDirectory();
+    renderSingleFlower('species');
 
     /* Screen 04 Scroll Position Controls (Default at Exploded Diagram for instant inspection) */
     const detailScroll = document.getElementById('detailScroll');
@@ -4173,6 +5217,7 @@
       setAiBlobSeason(s);
       if (window.__redrawAiBlob) window.__redrawAiBlob();
       renderHomeSpotlight(s);
+      renderSpeciesDirectory();
     }
 
     seasonBtns.forEach(btn => btn.addEventListener('click', () => applySeason(btn.dataset.season)));
@@ -4190,7 +5235,7 @@
       }
       boardCanvas.scrollLeft = 0;
       boardCanvas.classList.add('fit-mode');
-      const totalWidth = 6 * 390 + 5 * 28; // 2480px for 6 screens
+      const totalWidth = 7 * 390 + 6 * 28; // 2898px for 7 screens
       const avail = Math.max(320, window.innerWidth - 48);
       const scale = Math.min(1, avail / totalWidth);
       screensRow.style.transform = `scale(${scale})`;

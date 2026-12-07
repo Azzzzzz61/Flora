@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>芙洛拉 Flora · 「逛花」高保真六屏评审画板</title>
+  <title>芙洛拉 Flora · 「逛花」高保真五屏评审画板</title>
   <link rel="stylesheet" href="../design-system/tokens.css">
   <style>
     /* ─────────────────────────────────────────────────────────────
@@ -448,14 +448,14 @@
       inset: -5px; /* expands touch target to 44x44 */
     }
 
-    /* Center Top Feed Tabs: 关注 ｜ 推荐 ｜ 同城 (True optical center aligned to Dynamic Island) */
+    /* Center Top Feed Tabs: 关注 ｜ 推荐 (True optical center aligned to Dynamic Island) */
     .top-tabs {
       position: absolute;
       left: 50%;
       transform: translateX(-50%);
       display: flex;
       align-items: center;
-      gap: 18px;
+      gap: 24px;
     }
 
     .top-tab {
@@ -547,41 +547,7 @@
       inset: -5px;
     }
 
-    /* Local City Bar (Screen 02: 同城) */
-    .city-bar {
-      position: relative;
-      z-index: 10;
-      padding: 9px 16px 2px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-
-    .city-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      height: 30px;
-      padding: 0 11px 0 9px;
-      border-radius: var(--radius-pill);
-      background: var(--flora-surface-glass);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid var(--border);
-      font-size: 12.5px;
-      font-weight: 600;
-      color: var(--fg);
-    }
-
-    .city-meta {
-      font-size: 11.5px;
-      color: var(--fg-2);
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* Followed Florists Horizontal Avatar Bar (Screen 03: 关注) */
+    /* Followed Florists Horizontal Avatar Bar (Screen 02: 关注) */
     .follow-strip {
       position: relative;
       z-index: 10;
@@ -706,33 +672,6 @@
       background: var(--flora-cta-bg);
       color: var(--flora-cta-fg);
       border-color: transparent;
-    }
-
-    .cat-chip.seasonal-chip {
-      background: var(--flora-surface-blush);
-      color: var(--fg);
-      border-color: transparent;
-    }
-
-    .cat-chip.seasonal-chip::before {
-      content: "";
-      display: inline-block;
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--flora-accent-iris);
-      margin-right: 5px;
-      vertical-align: 1px;
-    }
-
-    .cat-chip.seasonal-chip.active {
-      background: var(--flora-cta-bg);
-      color: var(--flora-cta-fg);
-      border-color: transparent;
-    }
-
-    .cat-chip.seasonal-chip.active::before {
-      background: var(--accent);
     }
 
     /* Scrollable Feed Area */
@@ -934,26 +873,8 @@
       color: var(--danger);
     }
 
-    /* Subtle Distance Line for 同城 Tab */
-    .dist-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 10.5px;
-      color: var(--meta);
-      padding-top: 5px;
-      border-top: 1px solid var(--border-soft);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .dist-loc {
-      display: inline-flex;
-      align-items: center;
-      gap: 3px;
-    }
-
     /* ─────────────────────────────────────────────────────────────
-     * Empty Follow Cold-Start State (Screen 03 Toggle)
+     * Empty Follow Cold-Start State (Screen 02 Toggle)
      * ───────────────────────────────────────────────────────────── */
     .follow-filled {
       display: flex;
@@ -1758,7 +1679,7 @@
       transform: scale(0.4);
     }
 
-    /* ── Dock Icon Refinement Specimen Panel (Below the 6 Screens) ── */
+    /* ── Dock Icon Refinement Specimen Panel (Below the 5 Screens) ── */
     .specimen-wrap {
       max-width: 1180px;
       margin: 0 auto 28px;
@@ -2100,7 +2021,7 @@
     }
 
     /* ─────────────────────────────────────────────────────────────
-     * Detail Screens (Screen 04: 花束灵感详情 & Screen 05: 花友晒花详情)
+     * Detail Screens (Screen 03: 花束灵感详情 & Screen 04: 花友晒花详情)
      * ───────────────────────────────────────────────────────────── */
     .detail-nav {
       position: relative;
@@ -2190,6 +2111,12 @@
       font-size: 11.5px;
       font-weight: 600;
       flex-shrink: 0;
+    }
+
+    .mini-follow-btn.following {
+      background: var(--surface-warm);
+      color: var(--fg-2);
+      border-color: var(--border-soft);
     }
 
     .detail-nav-right {
@@ -2313,6 +2240,68 @@
       font-weight: 500;
       display: inline-flex;
       align-items: center;
+    }
+
+    /* Restrained Flora Encyclopedia Linkage Pill (逛花 → 挑花单花百科) */
+    .spec-tag.pedia-link {
+      background: var(--flora-accent-iris-soft);
+      border: 1px solid color-mix(in srgb, var(--flora-accent-iris) 20%, transparent);
+      color: var(--flora-accent-iris);
+      font-weight: 600;
+      gap: 4px;
+      padding: 0 9px;
+    }
+
+    .spec-tag.pedia-link:hover {
+      background: color-mix(in srgb, var(--flora-accent-iris) 13%, #FFFFFF);
+      border-color: color-mix(in srgb, var(--flora-accent-iris) 34%, transparent);
+    }
+
+    .spec-tag.pedia-link .pedia-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--flora-accent-iris);
+      flex-shrink: 0;
+    }
+
+    /* Lightweight In-Phone Toast (Encyclopedia Linkage Feedback) */
+    .phone-toast {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 96px;
+      z-index: 50;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: rgba(11, 5, 29, 0.92);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.42;
+      box-shadow: 0 10px 28px rgba(11, 5, 29, 0.22);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+      pointer-events: none;
+      transition: opacity 220ms var(--ease-standard), transform 260ms var(--ease-standard);
+    }
+
+    .phone-toast.show {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .phone-toast-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
     }
 
     .detail-post-meta {
@@ -2610,7 +2599,7 @@
 
     /* Footer Spec Note */
     /* ─────────────────────────────────────────────────────────────
-     * Screen 06: 发布笔记 Subpage Styles
+     * Screen 05: 发布笔记 Subpage Styles
      * ───────────────────────────────────────────────────────────── */
     .compose-nav-title {
       position: absolute;
@@ -2995,8 +2984,8 @@
     <div class="board-brand">
       <span class="flora-pill-mark">芙洛拉 Flora</span>
       <div>
-        <div class="board-title">「逛花」高保真六屏并排评审画板</div>
-        <div class="board-subtitle">390 × 844 微信小程序视口 · 严格引用 design-system/tokens.css · 极简直出瀑布流 + 发布闭环</div>
+        <div class="board-title">「逛花」高保真五屏并排评审画板</div>
+        <div class="board-subtitle">390 × 844 微信小程序视口 · 严格引用 design-system/tokens.css · 关注｜推荐双栏 + 六大花植社区频道 + 百科联动</div>
       </div>
     </div>
 
@@ -3019,7 +3008,7 @@
     </div>
   </header>
 
-  <!-- ═══ 6 Side-by-Side 390×844 Phone Screens ═══ -->
+  <!-- ═══ 5 Side-by-Side 390×844 Phone Screens ═══ -->
   <main class="board-canvas" id="boardCanvas">
     <div class="screens-row" id="screensRow">
 
@@ -3032,7 +3021,7 @@
             <span class="screen-num"><span class="idx">01</span> 逛花 · 推荐</span>
             <span class="screen-tag">默认首屏</span>
           </div>
-          <span class="screen-desc">春季轻雾光晕 · 三行紧凑顶栏 · 错落双列轻边瀑布流</span>
+          <span class="screen-desc">四季轻雾光晕 · 居中「关注｜推荐」顶栏 · MECE 六大花植频道瀑布流</span>
         </div>
 
         <div class="phone">
@@ -3049,15 +3038,14 @@
             </div>
           </div>
 
-          <!-- Row 1: '+' Publish | 关注 推荐 同城 | WeChat Capsule -->
+          <!-- Row 1: '+' Publish | 关注 推荐 | WeChat Capsule -->
           <div class="wx-row">
-            <button type="button" class="publish-btn" aria-label="发布晒花或日常">
+            <button type="button" class="publish-btn" aria-label="发布晒花或养植笔记">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             </button>
             <div class="top-tabs" role="tablist" aria-label="逛花频道">
               <span class="top-tab">关注</span>
               <span class="top-tab active">推荐</span>
-              <span class="top-tab">同城</span>
             </div>
             <div class="wx-capsule" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
@@ -3070,18 +3058,18 @@
           <div class="search-row">
             <div class="search-pill">
               <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <span class="search-placeholder">搜荔枝玫瑰、法式手捧、养植日常…</span>
+              <span class="search-placeholder" data-seasonal-search="rec">搜多肉徒长怎么办、郁金香醒花、居家绿植…</span>
             </div>
           </div>
 
-          <!-- Row 3: Category Filter Chips -->
-          <div class="chips-row" data-feed-chips="rec" role="group" aria-label="内容分类">
+          <!-- Row 3: MECE 6 Botanical Community Channels -->
+          <div class="chips-row" data-feed-chips="rec" role="group" aria-label="内容频道">
             <button type="button" class="cat-chip active" data-cat="all" aria-pressed="true">全部</button>
-            <button type="button" class="cat-chip seasonal-chip" data-cat="seasonal" aria-pressed="false">春日上新</button>
-            <button type="button" class="cat-chip" data-cat="shop" aria-pressed="false">花束灵感</button>
-            <button type="button" class="cat-chip" data-cat="share" aria-pressed="false">晒花</button>
-            <button type="button" class="cat-chip" data-cat="vase" aria-pressed="false">插瓶日常</button>
-            <button type="button" class="cat-chip" data-cat="care" aria-pressed="false">养护</button>
+            <button type="button" class="cat-chip" data-cat="life" aria-pressed="false">鲜花生活</button>
+            <button type="button" class="cat-chip" data-cat="vase" aria-pressed="false">插瓶美学</button>
+            <button type="button" class="cat-chip" data-cat="plant" aria-pressed="false">盆栽绿植</button>
+            <button type="button" class="cat-chip" data-cat="care" aria-pressed="false">养护攻略</button>
+            <button type="button" class="cat-chip" data-cat="gift" aria-pressed="false">送花灵感</button>
           </div>
 
           <!-- Waterfall Feed -->
@@ -3089,7 +3077,7 @@
             <div class="waterfall" data-feed-grid="rec">
               <!-- Left Column -->
               <div class="wf-col">
-                <article class="feed-card" data-cats="seasonal,shop">
+                <article class="feed-card" data-cats="gift,life">
                   <div class="feed-media r-34">
                     <img src="assets/guanghua/bouquet-lychee-rose.jpg" alt="荔枝玫瑰与雪柳法式手捧实拍">
                   </div>
@@ -3108,12 +3096,31 @@
                   </div>
                 </article>
 
-                <article class="feed-card" data-cats="seasonal,shop">
+                <article class="feed-card" data-cats="plant,care">
+                  <div class="feed-media r-34">
+                    <img src="assets/guanghua/potted-succulent-balcony.jpg" alt="南阳台粗陶盆多肉自然光露养实拍">
+                  </div>
+                  <div class="feed-body">
+                    <h3 class="feed-title">南阳台多肉控型记录：露养两周不再徒长，配土比例附后</h3>
+                    <div class="feed-meta">
+                      <div class="author-wrap">
+                        <span class="author-avatar-init">阳</span>
+                        <span class="author-name">阳台有风</span>
+                      </div>
+                      <span class="like-wrap">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
+                        518
+                      </span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="feed-card" data-cats="gift,life">
                   <div class="feed-media r-11">
                     <img src="assets/guanghua/bouquet-peony-iris.jpg" alt="落日珊瑚芍药与香豌豆手捧">
                   </div>
                   <div class="feed-body">
-                    <h3 class="feed-title">落日珊瑚芍药上线第一周，混搭紫调香豌豆</h3>
+                    <h3 class="feed-title">落日珊瑚芍药搭紫调香豌豆，闺蜜生日送这束太出片</h3>
                     <div class="feed-meta">
                       <div class="author-wrap">
                         <img class="author-avatar" src="assets/guanghua/bouquet-peony-iris.jpg" alt="">
@@ -3127,12 +3134,12 @@
                   </div>
                 </article>
 
-                <article class="feed-card" data-cats="shop">
+                <article class="feed-card" data-cats="gift,vase">
                   <div class="feed-media r-34">
                     <img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="卡布奇诺玫瑰与洋牡丹手捧">
                   </div>
                   <div class="feed-body">
-                    <h3 class="feed-title">卡布奇诺玫瑰与洋牡丹，给偏爱低饱和的你</h3>
+                    <h3 class="feed-title">卡布奇诺玫瑰配洋牡丹，给偏爱低饱和气质的送礼参考</h3>
                     <div class="feed-meta">
                       <div class="author-wrap">
                         <img class="author-avatar" src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="">
@@ -3146,12 +3153,12 @@
                   </div>
                 </article>
 
-                <article class="feed-card" data-cats="seasonal,shop">
+                <article class="feed-card" data-cats="gift,vase">
                   <div class="feed-media r-45">
                     <img src="assets/guanghua/bouquet-white-green.jpg" alt="白绿马蹄莲蝴蝶兰极简手捧">
                   </div>
                   <div class="feed-body">
-                    <h3 class="feed-title">白绿马蹄莲配蝴蝶兰，干净清透很耐看</h3>
+                    <h3 class="feed-title">白绿马蹄莲配蝴蝶兰，极简清透送长辈或乔迁都很体面</h3>
                     <div class="feed-meta">
                       <div class="author-wrap">
                         <img class="author-avatar" src="assets/guanghua/bouquet-white-green.jpg" alt="">
@@ -3168,12 +3175,12 @@
 
               <!-- Right Column -->
               <div class="wf-col">
-                <article class="feed-card" data-cats="seasonal,share">
+                <article class="feed-card" data-cats="life,gift">
                   <div class="feed-media r-45">
-                    <img src="assets/guanghua/customer-received-tulip.jpg" alt="顾客收到的法式郁金香实拍">
+                    <img src="assets/guanghua/customer-received-tulip.jpg" alt="花友收到的法式郁金香实拍">
                   </div>
                   <div class="feed-body">
-                    <h3 class="feed-title">拆开朋友寄来的春日郁金香，客厅瞬间亮起来</h3>
+                    <h3 class="feed-title">拆开朋友寄来的法式郁金香，周日清晨的客厅一下亮起来</h3>
                     <div class="feed-meta">
                       <div class="author-wrap">
                         <span class="author-avatar-init">林</span>
@@ -3187,13 +3194,13 @@
                   </div>
                 </article>
 
-                <article class="feed-card" data-cats="vase">
+                <article class="feed-card" data-cats="vase,life">
                   <div class="feed-media r-34">
                     <img src="assets/guanghua/vase-hydrangea-branch.jpg" alt="雾蓝绣球配马醉木居家插瓶">
                     <span class="video-play-badge" aria-label="视频"><svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor"><path d="M3 1.8 L10.2 6 L3 10.2 Z"/></svg></span>
                   </div>
                   <div class="feed-body">
-                    <h3 class="feed-title">一枝马醉木配浅蓝绣球，阴天客厅的安静角落</h3>
+                    <h3 class="feed-title">一枝马醉木配浅蓝绣球，阴天客厅最安静的插瓶角落</h3>
                     <div class="feed-meta">
                       <div class="author-wrap">
                         <span class="author-avatar-init">禾</span>
@@ -3207,13 +3214,32 @@
                   </div>
                 </article>
 
-                <article class="feed-card" data-cats="care">
+                <article class="feed-card" data-cats="plant,vase,care">
+                  <div class="feed-media r-45">
+                    <img src="assets/guanghua/potted-monstera-sunlight.jpg" alt="客厅阳光窗边龟背竹盆栽实拍">
+                  </div>
+                  <div class="feed-body">
+                    <h3 class="feed-title">客厅南窗这盆龟背竹养了半年，终于裂出大片开背叶</h3>
+                    <div class="feed-meta">
+                      <div class="author-wrap">
+                        <span class="author-avatar-init">苔</span>
+                        <span class="author-name">青苔窗台</span>
+                      </div>
+                      <span class="like-wrap">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
+                        463
+                      </span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="feed-card" data-cats="care,vase">
                   <div class="feed-media r-11">
                     <img src="assets/guanghua/care-floral-shears.jpg" alt="洋牡丹醒花斜剪养护实拍">
                     <span class="video-play-badge" aria-label="视频"><svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor"><path d="M3 1.8 L10.2 6 L3 10.2 Z"/></svg></span>
                   </div>
                   <div class="feed-body">
-                    <h3 class="feed-title">刚收到的洋牡丹别急着满水插，斜剪醒花能多开一周</h3>
+                    <h3 class="feed-title">刚收到的洋牡丹别急着满水插，斜剪醒花多开一整周</h3>
                     <div class="feed-meta">
                       <div class="author-wrap">
                         <span class="author-avatar-init">慢</span>
@@ -3227,12 +3253,12 @@
                   </div>
                 </article>
 
-                <article class="feed-card" data-cats="share,vase">
+                <article class="feed-card" data-cats="life,care">
                   <div class="feed-media r-11">
                     <img src="assets/guanghua/customer-daisy-cafe.jpg" alt="洋甘菊向日葵小花束实拍">
                   </div>
                   <div class="feed-body">
-                    <h3 class="feed-title">下班路过顺手抱了一小束洋甘菊，桌上一下亮了</h3>
+                    <h3 class="feed-title">下班顺手抱束洋甘菊配冰美式，再加一勺维C保鲜技巧</h3>
                     <div class="feed-meta">
                       <div class="author-wrap">
                         <span class="author-avatar-init">满</span>
@@ -3287,231 +3313,15 @@
       </section>
 
       <!-- ═══════════════════════════════════════════════════════
-           SCREEN 02: 逛花 — 同城
-           ═══════════════════════════════════════════════════════ -->
-      <section class="screen-column" aria-label="逛花 同城屏">
-        <div class="screen-caption">
-          <div class="screen-caption-top">
-            <span class="screen-num"><span class="idx">02</span> 逛花 · 同城</span>
-            <span class="screen-tag">同城花友</span>
-          </div>
-          <span class="screen-desc">轻量定位条「上海 · 静安 ▾」· 卡面微露距离与同城花友晒花动态</span>
-        </div>
-
-        <div class="phone">
-          <div class="phone-wash" aria-hidden="true"></div>
-
-          <div class="status-bar">
-            <span class="status-time">9:41</span>
-            <div class="dynamic-island" aria-hidden="true"></div>
-            <div class="status-icons" aria-hidden="true">
-              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="6.5" width="2.6" height="4.5" rx="0.8"/><rect x="4" y="4.5" width="2.6" height="6.5" rx="0.8"/><rect x="8" y="2.2" width="2.6" height="8.8" rx="0.8"/><rect x="12" y="0" width="2.6" height="11" rx="0.8"/></svg>
-              <svg width="15" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"/><path d="M4.2 7a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
-              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.8" y="0.8" width="20.4" height="10.4" rx="2.8" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2"/><rect x="2.6" y="2.6" width="16.2" height="6.8" rx="1.4" fill="currentColor"/><path d="M23 4.2v3.6" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round"/></svg>
-            </div>
-          </div>
-
-          <div class="wx-row">
-            <button type="button" class="publish-btn" aria-label="发布晒花或日常">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-            </button>
-            <div class="top-tabs">
-              <span class="top-tab">关注</span>
-              <span class="top-tab">推荐</span>
-              <span class="top-tab active">同城</span>
-            </div>
-            <div class="wx-capsule" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
-              <span class="wx-capsule-div"></span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>
-            </div>
-          </div>
-
-          <div class="search-row">
-            <div class="search-pill">
-              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <span class="search-placeholder">搜静安附近花友晒花、当季花束…</span>
-            </div>
-          </div>
-
-          <!-- Lightweight City Selector Bar -->
-          <div class="city-bar">
-            <button type="button" class="city-pill" aria-label="切换所在城市">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.2"/></svg>
-              <span>上海 · 静安</span>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <span class="city-meta">上海花友近 7 日分享 128 篇</span>
-          </div>
-
-          <div class="chips-row" data-feed-chips="local" role="group" aria-label="同城内容分类">
-            <button type="button" class="cat-chip active" data-cat="all" aria-pressed="true">全部</button>
-            <button type="button" class="cat-chip seasonal-chip" data-cat="seasonal" aria-pressed="false">春日上新</button>
-            <button type="button" class="cat-chip" data-cat="shop" aria-pressed="false">花束灵感</button>
-            <button type="button" class="cat-chip" data-cat="share" aria-pressed="false">晒花</button>
-            <button type="button" class="cat-chip" data-cat="vase" aria-pressed="false">插瓶日常</button>
-            <button type="button" class="cat-chip" data-cat="care" aria-pressed="false">养护</button>
-          </div>
-
-          <div class="phone-scroll" data-feed-scroll="local">
-            <div class="waterfall" data-feed-grid="local">
-              <div class="wf-col">
-                <article class="feed-card" data-cats="seasonal,shop">
-                  <div class="feed-media r-45">
-                    <img src="assets/guanghua/bouquet-white-green.jpg" alt="白绿马蹄莲蝴蝶兰极简手捧">
-                    <span class="video-play-badge" aria-label="视频"><svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor"><path d="M3 1.8 L10.2 6 L3 10.2 Z"/></svg></span>
-                  </div>
-                  <div class="feed-body">
-                    <h3 class="feed-title">白绿马蹄莲配蝴蝶兰，下午收到的极简干净系手捧</h3>
-                    <div class="feed-meta">
-                      <div class="author-wrap">
-                        <img class="author-avatar" src="assets/guanghua/bouquet-white-green.jpg" alt="">
-                        <span class="author-name">屿花舍</span>
-                      </div>
-                      <span class="like-wrap">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
-                        274
-                      </span>
-                    </div>
-                    <div class="dist-row">
-                      <span class="dist-loc">
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/></svg>
-                        静安寺 · 850m
-                      </span>
-                      <span>2小时前</span>
-                    </div>
-                  </div>
-                </article>
-
-                <article class="feed-card" data-cats="seasonal,shop">
-                  <div class="feed-media r-34">
-                    <img src="assets/guanghua/bouquet-lychee-rose.jpg" alt="荔枝玫瑰与雪柳实拍">
-                  </div>
-                  <div class="feed-body">
-                    <h3 class="feed-title">本周荔枝玫瑰花头很紧实，剪根插瓶撑了快一周</h3>
-                    <div class="feed-meta">
-                      <div class="author-wrap">
-                        <img class="author-avatar" src="assets/guanghua/bouquet-lychee-rose.jpg" alt="">
-                        <span class="author-name">南巷花局</span>
-                      </div>
-                      <span class="like-wrap">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
-                        318
-                      </span>
-                    </div>
-                    <div class="dist-row">
-                      <span class="dist-loc">
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/></svg>
-                        南京西路 · 1.4km
-                      </span>
-                      <span>今天</span>
-                    </div>
-                  </div>
-                </article>
-              </div>
-
-              <div class="wf-col">
-                <article class="feed-card" data-cats="share,vase">
-                  <div class="feed-media r-11">
-                    <img src="assets/guanghua/customer-daisy-cafe.jpg" alt="街角咖啡馆洋甘菊向日葵小花束实拍">
-                  </div>
-                  <div class="feed-body">
-                    <h3 class="feed-title">路过巨鹿路顺手抱了一小束洋甘菊，配冰美式刚好</h3>
-                    <div class="feed-meta">
-                      <div class="author-wrap">
-                        <span class="author-avatar-init">满</span>
-                        <span class="author-name">周小满</span>
-                      </div>
-                      <span class="like-wrap liked">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
-                        189
-                      </span>
-                    </div>
-                    <div class="dist-row">
-                      <span class="dist-loc">
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/></svg>
-                        巨鹿路 · 1.2km
-                      </span>
-                      <span>3小时前</span>
-                    </div>
-                  </div>
-                </article>
-
-                <article class="feed-card" data-cats="shop">
-                  <div class="feed-media r-34">
-                    <img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="卡布奇诺玫瑰手捧实拍">
-                  </div>
-                  <div class="feed-body">
-                    <h3 class="feed-title">安福路午后阳光下的低饱和卡布奇诺手捧，实物超耐看</h3>
-                    <div class="feed-meta">
-                      <div class="author-wrap">
-                        <img class="author-avatar" src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="">
-                        <span class="author-name">雾岛植物</span>
-                      </div>
-                      <span class="like-wrap">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
-                        241
-                      </span>
-                    </div>
-                    <div class="dist-row">
-                      <span class="dist-loc">
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/></svg>
-                        徐汇 · 1.8km
-                      </span>
-                      <span>昨天</span>
-                    </div>
-                  </div>
-                </article>
-              </div>
-            </div>
-          </div>
-
-          <div class="floating-dock-wrap">
-            <nav class="floating-dock" data-interactive-dock aria-label="底部导航">
-              <span class="dock-slider" aria-hidden="true"><i></i></span>
-
-              <!-- 1. 逛花 -->
-              <button type="button" class="dock-tab active" data-tab="bloom" data-idx="0" aria-label="逛花" aria-selected="true">
-                <span class="dock-rest">
-                  <img class="dock-outline-ico" src="assets/dock/outline-bloom.png" alt="" draggable="false">
-                  <span>逛花</span>
-                </span>
-                <img class="dock-hero-ico" data-hero-tab="bloom" src="assets/dock/spring-bloom.png" alt="" draggable="false">
-              </button>
-
-              <!-- 2. 挑花 -->
-              <button type="button" class="dock-tab" data-tab="palette" data-idx="1" aria-label="挑花" aria-selected="false">
-                <span class="dock-rest">
-                  <img class="dock-outline-ico" src="assets/dock/outline-palette.png" alt="" draggable="false">
-                  <span>挑花</span>
-                </span>
-                <img class="dock-hero-ico" data-hero-tab="palette" src="assets/dock/spring-palette.png" alt="" draggable="false">
-              </button>
-
-              <!-- 3. 我的 -->
-              <button type="button" class="dock-tab" data-tab="me" data-idx="2" aria-label="我的" aria-selected="false">
-                <span class="dock-rest">
-                  <img class="dock-outline-ico" src="assets/dock/outline-me.png" alt="" draggable="false">
-                  <span>我的</span>
-                </span>
-                <img class="dock-hero-ico" data-hero-tab="me" src="assets/dock/spring-me.png" alt="" draggable="false">
-              </button>
-            </nav>
-          </div>
-          <div class="home-indicator" aria-hidden="true"></div>
-        </div>
-      </section>
-
-      <!-- ═══════════════════════════════════════════════════════
-           SCREEN 03: 逛花 — 关注（支持一键切换冷启动无关注态）
+           SCREEN 02: 逛花 — 关注（支持一键切换冷启动无关注态）
            ═══════════════════════════════════════════════════════ -->
       <section class="screen-column" id="followScreenCol" aria-label="逛花 关注屏">
         <div class="screen-caption">
           <div class="screen-caption-top">
-            <span class="screen-num"><span class="idx">03</span> 逛花 · 关注</span>
+            <span class="screen-num"><span class="idx">02</span> 逛花 · 关注</span>
             <span class="screen-tag" id="followStateTag">有动态态</span>
           </div>
-          <span class="screen-desc">常看花艺博主与花友头像栏 + 动态流（顶部工具栏可切「冷启动推荐态」）</span>
+          <span class="screen-desc">常看花艺与盆栽养植博主头像栏 + 动态流（顶部工具栏可切「冷启动推荐态」）</span>
         </div>
 
         <div class="phone">
@@ -3528,13 +3338,12 @@
           </div>
 
           <div class="wx-row">
-            <button type="button" class="publish-btn" aria-label="发布晒花或日常">
+            <button type="button" class="publish-btn" aria-label="发布晒花或养植笔记">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             </button>
-            <div class="top-tabs">
+            <div class="top-tabs" role="tablist" aria-label="逛花频道">
               <span class="top-tab active">关注</span>
               <span class="top-tab">推荐</span>
-              <span class="top-tab">同城</span>
             </div>
             <div class="wx-capsule" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
@@ -3546,7 +3355,7 @@
           <div class="search-row">
             <div class="search-pill">
               <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <span class="search-placeholder">搜已关注花友与养植动态…</span>
+              <span class="search-placeholder" data-seasonal-search="follow">搜已关注花友的养植日记、插瓶与晒花…</span>
             </div>
           </div>
 
@@ -3554,7 +3363,7 @@
           <div class="follow-filled">
             <div class="follow-strip">
               <div class="follow-strip-head">
-                <span class="follow-strip-title">常看博主与花友</span>
+                <span class="follow-strip-title">常看花艺与养植博主</span>
                 <span class="iris-link tabular">全部 6 位 ›</span>
               </div>
               <div class="follow-avatars">
@@ -3567,23 +3376,23 @@
                 </div>
                 <div class="follow-item">
                   <div class="follow-ring has-new">
-                    <img src="assets/guanghua/bouquet-peony-iris.jpg" alt="拾光花艺">
+                    <img src="assets/guanghua/potted-succulent-balcony.jpg" alt="阳台有风">
                     <span class="follow-dot"></span>
                   </div>
-                  <span class="follow-name">拾光花艺</span>
+                  <span class="follow-name">阳台有风</span>
                 </div>
                 <div class="follow-item">
                   <div class="follow-ring has-new">
-                    <img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="雾岛植物">
+                    <img src="assets/guanghua/potted-monstera-sunlight.jpg" alt="青苔窗台">
                     <span class="follow-dot"></span>
                   </div>
-                  <span class="follow-name">雾岛植物</span>
+                  <span class="follow-name">青苔窗台</span>
                 </div>
                 <div class="follow-item">
                   <div class="follow-ring">
-                    <img src="assets/guanghua/bouquet-white-green.jpg" alt="南巷花局">
+                    <img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="雾岛植物">
                   </div>
-                  <span class="follow-name">南巷花局</span>
+                  <span class="follow-name">雾岛植物</span>
                 </div>
                 <div class="follow-item">
                   <div class="follow-ring">
@@ -3591,26 +3400,52 @@
                   </div>
                   <span class="follow-name">慢枝日志</span>
                 </div>
+                <div class="follow-item">
+                  <div class="follow-ring">
+                    <img src="assets/guanghua/bouquet-peony-iris.jpg" alt="拾光花艺">
+                  </div>
+                  <span class="follow-name">拾光花艺</span>
+                </div>
               </div>
             </div>
 
-            <div class="chips-row" data-feed-chips="follow" style="padding-top:6px" role="group" aria-label="关注内容分类">
+            <div class="chips-row" data-feed-chips="follow" style="padding-top:6px" role="group" aria-label="关注内容频道">
               <button type="button" class="cat-chip active" data-cat="all" aria-pressed="true">全部</button>
-              <button type="button" class="cat-chip" data-cat="shop" aria-pressed="false">花束灵感</button>
-              <button type="button" class="cat-chip" data-cat="share" aria-pressed="false">晒花</button>
-              <button type="button" class="cat-chip" data-cat="vase" aria-pressed="false">插瓶日常</button>
-              <button type="button" class="cat-chip" data-cat="care" aria-pressed="false">养护</button>
+              <button type="button" class="cat-chip" data-cat="life" aria-pressed="false">鲜花生活</button>
+              <button type="button" class="cat-chip" data-cat="vase" aria-pressed="false">插瓶美学</button>
+              <button type="button" class="cat-chip" data-cat="plant" aria-pressed="false">盆栽绿植</button>
+              <button type="button" class="cat-chip" data-cat="care" aria-pressed="false">养护攻略</button>
+              <button type="button" class="cat-chip" data-cat="gift" aria-pressed="false">送花灵感</button>
             </div>
 
             <div class="phone-scroll" data-feed-scroll="follow">
               <div class="waterfall" data-feed-grid="follow">
                 <div class="wf-col">
-                  <article class="feed-card" data-cats="shop">
+                  <article class="feed-card" data-cats="plant,care">
                     <div class="feed-media r-34">
-                      <img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="卡布奇诺玫瑰上新">
+                      <img src="assets/guanghua/potted-succulent-balcony.jpg" alt="阳台粗陶盆多肉露养控水记录">
                     </div>
                     <div class="feed-body">
-                      <h3 class="feed-title">刚修好一批卡布奇诺玫瑰，低饱和复古配色太戳人</h3>
+                      <h3 class="feed-title">入春第一次大水透浇：粗陶盆配 7 成颗粒土，多肉状态稳了</h3>
+                      <div class="feed-meta">
+                        <div class="author-wrap">
+                          <img class="author-avatar" src="assets/guanghua/potted-succulent-balcony.jpg" alt="">
+                          <span class="author-name">阳台有风</span>
+                        </div>
+                        <span class="like-wrap">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
+                          314
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+
+                  <article class="feed-card" data-cats="gift,vase">
+                    <div class="feed-media r-45">
+                      <img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="卡布奇诺玫瑰低饱和手捧">
+                    </div>
+                    <div class="feed-body">
+                      <h3 class="feed-title">刚修好一批卡布奇诺玫瑰，低饱和复古配色送礼超耐看</h3>
                       <div class="feed-meta">
                         <div class="author-wrap">
                           <img class="author-avatar" src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="">
@@ -3624,8 +3459,8 @@
                     </div>
                   </article>
 
-                  <article class="feed-card" data-cats="shop">
-                    <div class="feed-media r-45">
+                  <article class="feed-card" data-cats="gift,life">
+                    <div class="feed-media r-11">
                       <img src="assets/guanghua/bouquet-white-green.jpg" alt="白绿花束返图">
                     </div>
                     <div class="feed-body">
@@ -3645,12 +3480,12 @@
                 </div>
 
                 <div class="wf-col">
-                  <article class="feed-card" data-cats="shop,share">
+                  <article class="feed-card" data-cats="life,gift">
                     <div class="feed-media r-11">
                       <img src="assets/guanghua/bouquet-peony-iris.jpg" alt="莎拉芍药到货">
                     </div>
                     <div class="feed-body">
-                      <h3 class="feed-title">今日花市挑到的莎拉芍药，自带淡淡果香</h3>
+                      <h3 class="feed-title">周末花市挑到的莎拉芍药，自带淡淡果香放满整个书桌</h3>
                       <div class="feed-meta">
                         <div class="author-wrap">
                           <img class="author-avatar" src="assets/guanghua/bouquet-peony-iris.jpg" alt="">
@@ -3664,13 +3499,32 @@
                     </div>
                   </article>
 
+                  <article class="feed-card" data-cats="plant,vase">
+                    <div class="feed-media r-45">
+                      <img src="assets/guanghua/potted-monstera-sunlight.jpg" alt="客厅阳光龟背竹盆栽实拍">
+                    </div>
+                    <div class="feed-body">
+                      <h3 class="feed-title">给客厅龟背竹擦完叶面灰尘，午后阳光照进来像油画</h3>
+                      <div class="feed-meta">
+                        <div class="author-wrap">
+                          <img class="author-avatar" src="assets/guanghua/potted-monstera-sunlight.jpg" alt="">
+                          <span class="author-name">青苔窗台</span>
+                        </div>
+                        <span class="like-wrap">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.7 5 6.8 5c1.9 0 3.5 1 4.2 2.4h2C13.7 6 15.3 5 17.2 5c3.1 0 5.2 3 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z"/></svg>
+                          279
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+
                   <article class="feed-card" data-cats="care,vase">
-                    <div class="feed-media r-11">
+                    <div class="feed-media r-34">
                       <img src="assets/guanghua/care-floral-shears.jpg" alt="鲜花换水剪枝">
                       <span class="video-play-badge" aria-label="视频"><svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor"><path d="M3 1.8 L10.2 6 L3 10.2 Z"/></svg></span>
                     </div>
                     <div class="feed-body">
-                      <h3 class="feed-title">春日木本花枝剪十字更吸水，两分钟养护笔记</h3>
+                      <h3 class="feed-title">木本花枝剪十字更吸水，两分钟切花醒花养护笔记</h3>
                       <div class="feed-meta">
                         <div class="author-wrap">
                           <span class="author-avatar-init">慢</span>
@@ -3695,11 +3549,11 @@
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c2.2 0 3.4 2.1 2.4 4.3-.6 1.2-1.5 2-2.4 2.4-.9-.4-1.8-1.2-2.4-2.4C8.6 5.6 9.8 3.5 12 3.5Z"/><path d="M20.5 12c0 2.2-2.1 3.4-4.3 2.4-1.2-.6-2-1.5-2.4-2.4.4-.9 1.2-1.8 2.4-2.4 2.2-1 4.3.2 4.3 2.4Z"/><path d="M12 20.5c-2.2 0-3.4-2.1-2.4-4.3.6-1.2 1.5-2 2.4-2.4.9.4 1.8 1.2 2.4 2.4 1 2.2-.2 4.3-2.4 4.3Z"/><path d="M3.5 12c0-2.2 2.1-3.4 4.3-2.4 1.2.6 2 1.5 2.4 2.4-.4.9-1.2 1.8-2.4 2.4-2.2 1-4.3-.2-4.3-2.4Z"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>
               </div>
               <h3 class="empty-title">还没有关注喜欢的花友</h3>
-              <p class="empty-sub">关注几位审美合拍的花艺博主与养植达人，每天刷到真实花束灵感与养护心得</p>
+              <p class="empty-sub">关注几位审美合拍的花艺与盆栽养护博主，每天刷到真实晒花、插瓶与养植干货</p>
             </div>
 
             <div class="rec-section-head">
-              <span class="rec-section-title">为你挑的宝藏花艺与养植博主</span>
+              <span class="rec-section-title">为你挑的花植美学与养护博主</span>
               <span class="iris-link">换一批</span>
             </div>
 
@@ -3710,7 +3564,7 @@
                   <div class="rec-shop-name-row">
                     <span class="rec-shop-name">屿花舍</span>
                   </div>
-                  <div class="rec-shop-meta">上海 · 法式自然风花艺博主 · 68 篇灵感</div>
+                  <div class="rec-shop-meta">鲜花美学 · 法式自然风与送花搭配 · 68 篇灵感</div>
                 </div>
                 <button type="button" class="follow-pill-btn">+ 关注</button>
               </div>
@@ -3723,19 +3577,19 @@
 
             <div class="rec-shop-card">
               <div class="rec-shop-top">
-                <img class="rec-shop-logo" src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="雾岛植物">
+                <img class="rec-shop-logo" src="assets/guanghua/potted-monstera-sunlight.jpg" alt="青苔窗台">
                 <div class="rec-shop-info">
                   <div class="rec-shop-name-row">
-                    <span class="rec-shop-name">雾岛植物</span>
+                    <span class="rec-shop-name">青苔窗台</span>
                   </div>
-                  <div class="rec-shop-meta">上海 · 低饱和配色与居家养植 · 45 篇笔记</div>
+                  <div class="rec-shop-meta">盆栽绿植 · 室内龟背竹与阳台多肉养护 · 52 篇攻略</div>
                 </div>
                 <button type="button" class="follow-pill-btn following">已关注</button>
               </div>
               <div class="rec-thumbs">
-                <div class="rec-thumb"><img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt=""></div>
-                <div class="rec-thumb"><img src="assets/guanghua/bouquet-peony-iris.jpg" alt=""></div>
-                <div class="rec-thumb"><img src="assets/guanghua/vase-hydrangea-branch.jpg" alt=""></div>
+                <div class="rec-thumb"><img src="assets/guanghua/potted-monstera-sunlight.jpg" alt=""></div>
+                <div class="rec-thumb"><img src="assets/guanghua/potted-succulent-balcony.jpg" alt=""></div>
+                <div class="rec-thumb"><img src="assets/guanghua/care-floral-shears.jpg" alt=""></div>
               </div>
             </div>
           </div>
@@ -3777,15 +3631,15 @@
       </section>
 
       <!-- ═══════════════════════════════════════════════════════
-           SCREEN 04: 详情 — 精选花束灵感（衔接挑花图鉴）
+           SCREEN 03: 详情 — 精选花束灵感（衔接挑花图鉴与单花百科）
            ═══════════════════════════════════════════════════════ -->
       <section class="screen-column" aria-label="精选花束详情屏">
         <div class="screen-caption">
           <div class="screen-caption-top">
-            <span class="screen-num"><span class="idx">04</span> 详情 · 花束灵感</span>
+            <span class="screen-num"><span class="idx">03</span> 详情 · 花束灵感</span>
             <span class="screen-tag">关联挑花图鉴</span>
           </div>
-          <span class="screen-desc">高清实拍画廊 · 同款花材配方卡（含爆炸图与花语）· 看爆炸图 / 发花店做同款</span>
+          <span class="screen-desc">高清实拍画廊 · 单花百科轻联动标签 · 同款花材配方卡（含爆炸图与花语）</span>
         </div>
 
         <div class="phone">
@@ -3841,13 +3695,13 @@
 
             <div class="detail-body">
               <h2 class="detail-title">今日新到荔枝玫瑰配雪柳，雾面奶白纸真显高级</h2>
-              <p class="detail-copy">今天花市挑到状态很好的一批荔枝玫瑰，花头紧实自带浅浅荔枝甜香。搭了刚冒新芽的喷泉雪柳与尤加利叶，用双层雾面奶白纸收出自然蓬松感，送朋友或纪念日都耐看。</p>
+              <p class="detail-copy">今天花市挑到状态很好的一批荔枝玫瑰，花头紧实自带浅浅荔枝甜香。搭了刚冒新芽的喷泉雪柳与奶油洋牡丹，用双层雾面奶白纸收出自然蓬松感，送朋友或纪念日都耐看。</p>
 
               <div class="spec-tags">
-                <span class="spec-tag">#荔枝玫瑰</span>
+                <button type="button" class="spec-tag pedia-link" data-pedia-flower="荔枝玫瑰"><span class="pedia-dot" aria-hidden="true"></span>荔枝玫瑰 · 看百科 ›</button>
+                <button type="button" class="spec-tag pedia-link" data-pedia-flower="洋牡丹"><span class="pedia-dot" aria-hidden="true"></span>洋牡丹 · 看百科 ›</button>
                 <span class="spec-tag">#法式自然风</span>
-                <span class="spec-tag">#中号手捧</span>
-                <span class="spec-tag">#春日上新</span>
+                <span class="spec-tag">#送花灵感</span>
               </div>
 
               <div class="detail-post-meta">今天 10:24 · 上海 静安 · 实拍无滤镜</div>
@@ -3910,20 +3764,21 @@
               <button type="button" class="btn-primary-sm">发花店做同款</button>
             </div>
           </div>
+          <div class="phone-toast" role="status" aria-live="polite"></div>
           <div class="home-indicator" aria-hidden="true"></div>
         </div>
       </section>
 
       <!-- ═══════════════════════════════════════════════════════
-           SCREEN 05: 详情 — 花友晒花
+           SCREEN 04: 详情 — 花友晒花
            ═══════════════════════════════════════════════════════ -->
       <section class="screen-column" aria-label="花友晒花详情屏">
         <div class="screen-caption">
           <div class="screen-caption-top">
-            <span class="screen-num"><span class="idx">05</span> 详情 · 花友晒花</span>
+            <span class="screen-num"><span class="idx">04</span> 详情 · 花友晒花</span>
             <span class="screen-tag">微信配方卡衔接</span>
           </div>
-          <span class="screen-desc">真实晒花笔记 · 关联同款花材图鉴 + 一键「微信发花店做同款」</span>
+          <span class="screen-desc">真实晒花笔记 · 单花百科轻联动标签 · 一键「微信发花店做同款」</span>
         </div>
 
         <div class="phone">
@@ -3981,8 +3836,9 @@
               <p class="detail-copy">周末一早收到这束奶黄配淡粉的法式郁金香，包装纸是淡淡的米白揉纸，没有多余塑料感！随手放在餐桌边晒着太阳喝冰美式，心情好到飞起，顺手收藏了同款配方。</p>
 
               <div class="spec-tags">
-                <span class="spec-tag">#收到花啦</span>
-                <span class="spec-tag">#法式郁金香</span>
+                <button type="button" class="spec-tag pedia-link" data-pedia-flower="郁金香"><span class="pedia-dot" aria-hidden="true"></span>郁金香 · 看百科 ›</button>
+                <button type="button" class="spec-tag pedia-link" data-pedia-flower="洋桔梗"><span class="pedia-dot" aria-hidden="true"></span>洋桔梗 · 看百科 ›</button>
+                <span class="spec-tag">#鲜花生活</span>
                 <span class="spec-tag">#奶黄淡粉</span>
               </div>
 
@@ -4049,20 +3905,21 @@
               </button>
             </div>
           </div>
+          <div class="phone-toast" role="status" aria-live="polite"></div>
           <div class="home-indicator" aria-hidden="true"></div>
         </div>
       </section>
 
       <!-- ═══════════════════════════════════════════════════════
-           SCREEN 06: 发布 · 晒花笔记（点击左上角「+」进入）
+           SCREEN 05: 发布 · 晒花笔记（点击左上角「+」进入）
            ═══════════════════════════════════════════════════════ -->
       <section class="screen-column" aria-label="发布晒花笔记子页">
         <div class="screen-caption">
           <div class="screen-caption-top">
-            <span class="screen-num"><span class="idx">06</span> 发布 · 晒花笔记</span>
+            <span class="screen-num"><span class="idx">05</span> 发布 · 晒花笔记</span>
             <span class="screen-tag">点击「+」直达</span>
           </div>
-          <span class="screen-desc">图/视频上传 · 标题正文与频道 · 关联同款花束配方与所在位置</span>
+          <span class="screen-desc">图/视频上传 · 标题正文与五大发布频道 · 关联同款花束配方与所在位置</span>
         </div>
 
         <div class="phone">
@@ -4126,8 +3983,8 @@
               <div class="compose-topics">
                 <span class="topic-pill added"># 收到花啦</span>
                 <span class="topic-pill added"># 法式郁金香</span>
-                <span class="topic-pill">+ #春日插瓶</span>
-                <span class="topic-pill">+ #养护心得</span>
+                <span class="topic-pill">+ #插瓶美学</span>
+                <span class="topic-pill">+ #养护攻略</span>
               </div>
 
               <!-- Content Channel Selector -->
@@ -4137,10 +3994,11 @@
                   <span class="compose-sec-sub">选 1 个更易被花友看到</span>
                 </div>
                 <div class="channel-pills" id="composeChannelPills" role="group" aria-label="选择发布频道">
-                  <button type="button" class="channel-chip" aria-pressed="true">晒花</button>
-                  <button type="button" class="channel-chip" aria-pressed="false">插瓶日常</button>
-                  <button type="button" class="channel-chip" aria-pressed="false">养护</button>
-                  <button type="button" class="channel-chip seasonal-chip-text" aria-pressed="false">春日上新</button>
+                  <button type="button" class="channel-chip" data-channel="life" aria-pressed="true">鲜花生活</button>
+                  <button type="button" class="channel-chip" data-channel="vase" aria-pressed="false">插瓶美学</button>
+                  <button type="button" class="channel-chip" data-channel="plant" aria-pressed="false">盆栽绿植</button>
+                  <button type="button" class="channel-chip" data-channel="care" aria-pressed="false">养护攻略</button>
+                  <button type="button" class="channel-chip" data-channel="gift" aria-pressed="false">送花灵感</button>
                 </div>
               </div>
 
@@ -4280,7 +4138,7 @@
 
   <footer class="board-footer">
     <span>设计系统红线校验：纯白画布 #FFFFFF · 中性图底 #F6F6F8 · 浅色主按钮 #0B051D/白字 · 柔粉 #FFB3C7/#0B051D 墨字 · 液态玻璃三项底栏 296 × 64px</span>
-    <span>提示：手机内底栏与下方标本卡均支持点按与左右拖拽，切换四季按钮可预览顶部流雾与液态玻璃底栏联动</span>
+    <span>提示：点击 01/02 屏六大频道可实时筛选瀑布流，点击 03/04 屏花材「看百科」胶囊体验挑花联动提示，切换四季按钮预览流雾、搜索词与液态玻璃底栏联动</span>
   </footer>
 
   <script>
@@ -4294,11 +4152,23 @@
     const boardCanvas = document.getElementById('boardCanvas');
     const screensRow = document.getElementById('screensRow');
 
-    const SEASON_CHIP_LABEL = {
-      spring: '春日上新',
-      summer: '夏日上新',
-      autumn: '秋日上新',
-      winter: '冬日上新'
+    const SEASON_SEARCH_HINT = {
+      spring: {
+        rec: '搜多肉徒长怎么办、郁金香醒花、居家绿植…',
+        follow: '搜已关注花友的养植日记、插瓶与晒花…'
+      },
+      summer: {
+        rec: '搜绣球垂头怎么救、多肉度夏控水、客厅绿植…',
+        follow: '搜已关注花友的度夏养护、清透插瓶动态…'
+      },
+      autumn: {
+        rec: '搜多肉上色露养、秋季插瓶配色、送花灵感…',
+        follow: '搜已关注花友的秋日露养、低饱和花束动态…'
+      },
+      winter: {
+        rec: '搜龟背竹越冬浇水、银柳腊梅插瓶、年宵盆栽…',
+        follow: '搜已关注花友的冬日暖房养护与晒花动态…'
+      }
     };
 
     const seasonLegendBtns = document.querySelectorAll('[data-season-pick]');
@@ -4317,8 +4187,10 @@
       html.dataset.season = s;
       seasonBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.season === s)));
       seasonLegendBtns.forEach(b => b.setAttribute('data-active', String(b.dataset.seasonPick === s)));
-      document.querySelectorAll('.seasonal-chip, .seasonal-chip-text').forEach(el => {
-        el.textContent = SEASON_CHIP_LABEL[s] || '春日上新';
+      const hints = SEASON_SEARCH_HINT[s] || SEASON_SEARCH_HINT.spring;
+      document.querySelectorAll('[data-seasonal-search]').forEach(el => {
+        const slot = el.dataset.seasonalSearch;
+        if (slot && hints[slot]) el.textContent = hints[slot];
       });
       document.querySelectorAll('.dock-hero-ico[data-hero-tab]').forEach(el => {
         const tab = el.dataset.heroTab;
@@ -4644,7 +4516,7 @@
     document.querySelectorAll('[data-interactive-dock]').forEach(wireDock);
     window.addEventListener('resize', () => dockControllers.forEach(d => d.layout()));
 
-    /* ── Category Chip Filtering + Staggered Card Rise Animation (Screens 01 / 02 / 03) ── */
+    /* ── Category Chip Filtering + Staggered Card Rise Animation (Screens 01 / 02) ── */
     document.querySelectorAll('[data-feed-chips]').forEach(chipBar => {
       const key = chipBar.dataset.feedChips;
       const grid = document.querySelector(`[data-feed-grid="${key}"]`);
@@ -4728,7 +4600,39 @@
     followFilledBtn.addEventListener('click', () => setFollowEmpty(false));
     followEmptyBtn.addEventListener('click', () => setFollowEmpty(true));
 
-    /* Screen 06 Compose Subpage Interactive Controls */
+    /* Screen 03 & 04: Restrained Encyclopedia Linkage Toast (逛花 → 挑花 · 单花图鉴百科) */
+    const phoneToastTimers = new WeakMap();
+    function showPhoneToast(phoneEl, message) {
+      if (!phoneEl) return;
+      const toast = phoneEl.querySelector('.phone-toast');
+      if (!toast) return;
+      toast.innerHTML = `<span class="phone-toast-dot" aria-hidden="true"></span><span>${message}</span>`;
+      toast.classList.add('show');
+      const prev = phoneToastTimers.get(toast);
+      if (prev) clearTimeout(prev);
+      const timer = setTimeout(() => {
+        toast.classList.remove('show');
+      }, 2600);
+      phoneToastTimers.set(toast, timer);
+    }
+
+    document.querySelectorAll('.pedia-link[data-pedia-flower]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const flower = btn.dataset.pediaFlower || '';
+        const prefix = flower ? `「${flower}」` : '';
+        showPhoneToast(btn.closest('.phone'), `${prefix}已联动「挑花 · 单花图鉴百科」查看花语与养护`);
+      });
+    });
+
+    /* Lightweight Follow Button Toggle (Screen 02 Cold-Start & Screen 03 / 04 Header) */
+    document.querySelectorAll('.follow-pill-btn, .mini-follow-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const isFollowing = btn.classList.toggle('following');
+        btn.textContent = isFollowing ? '已关注' : '+ 关注';
+      });
+    });
+
+    /* Screen 05 Compose Subpage Interactive Controls */
     document.querySelectorAll('#composeChannelPills .channel-chip').forEach(chip => {
       chip.addEventListener('click', () => {
         document.querySelectorAll('#composeChannelPills .channel-chip').forEach(c => c.setAttribute('aria-pressed', String(c === chip)));
@@ -4756,7 +4660,7 @@
       }
       boardCanvas.scrollLeft = 0;
       boardCanvas.classList.add('fit-mode');
-      const totalWidth = 6 * 390 + 5 * 28; // 2480px for 6 screens
+      const totalWidth = 5 * 390 + 4 * 28; // 2062px for 5 screens
       const avail = Math.max(320, window.innerWidth - 48);
       const scale = Math.min(1, avail / totalWidth);
       screensRow.style.transform = `scale(${scale})`;
