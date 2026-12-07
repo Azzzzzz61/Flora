@@ -1,0 +1,194 @@
+@import "./styles/tokens.wxss";
+
+page {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+  -webkit-font-smoothing: antialiased;
+  box-sizing: border-box;
+}
+
+view,
+scroll-view,
+text,
+image,
+button,
+input,
+textarea {
+  box-sizing: border-box;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  line-height: normal;
+  border-radius: 0;
+}
+
+button::after {
+  border: none;
+}
+
+/* 等宽数字（金额、尺寸、数量强制启用） */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 页面根容器：承载动态四季 class */
+.flora-page {
+  position: relative;
+  min-height: 100vh;
+  background-color: var(--bg);
+  color: var(--fg);
+}
+
+/* 顶部四季流雾光晕（仅探索类页使用，底部平滑融进纯白画布） */
+.flora-top-wash {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 238px;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    var(--flora-wash-start) 0%,
+    var(--flora-wash-mid) 42%,
+    var(--flora-wash-end) 100%
+  );
+  opacity: 0.42;
+}
+
+/* 滚动容器给 296x64 液态玻璃底栏预留安全区空间 */
+.dock-safe-pad {
+  padding-bottom: calc(104px + env(safe-area-inset-bottom));
+}
+
+/* 通用 52px 深紫墨黑主按钮（浅色主 CTA 红线） */
+.flora-cta-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 52px;
+  border-radius: var(--radius-pill);
+  background-color: var(--flora-cta-bg);
+  color: var(--flora-cta-fg);
+  font-size: 15px;
+  font-weight: 600;
+  transition: transform var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
+}
+
+.flora-cta-primary:active {
+  transform: scale(0.98);
+  background-color: var(--flora-cta-pressed);
+}
+
+/* 通用 52px 芙洛拉柔粉强调按钮（红线：固定配 #0B051D 墨字，严禁白字） */
+.flora-cta-pink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 52px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent);
+  color: var(--accent-on);
+  font-size: 15px;
+  font-weight: 600;
+  transition: transform var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
+}
+
+.flora-cta-pink:active {
+  transform: scale(0.98);
+  background-color: var(--accent-hover);
+}
+
+/* 通用 52px 描边次按钮 */
+.flora-cta-outline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 52px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--fg);
+  background-color: transparent;
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.flora-cta-outline:active {
+  background-color: var(--flora-surface-blush);
+  transform: scale(0.98);
+}
+
+/* 鸢尾紫轻链接 */
+.flora-iris-link {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--flora-accent-iris);
+}
+
+/* 语义微标签 */
+.flora-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: var(--flora-radius-xs);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.flora-tag-lime {
+  background-color: var(--flora-highlight-bg);
+  color: var(--flora-highlight-fg);
+}
+
+.flora-tag-blush {
+  background-color: var(--flora-surface-blush);
+  color: var(--fg);
+}
+
+.flora-tag-iris {
+  background-color: var(--flora-accent-iris-soft);
+  color: var(--flora-accent-iris);
+}
+
+.flora-tag-soft {
+  background-color: var(--surface-warm);
+  color: var(--fg-2);
+}
+
+.flora-tag-success {
+  background-color: var(--flora-success-bg);
+  color: var(--success);
+}
+
+.flora-tag-warn {
+  background-color: var(--flora-warning-bg);
+  color: var(--warn);
+}
+
+/* 减少动态效果无障碍兼容 */
+@media (prefers-reduced-motion: reduce) {
+  .flora-cta-primary,
+  .flora-cta-pink,
+  .flora-cta-outline {
+    transition: none;
+  }
+}

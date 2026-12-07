@@ -1,0 +1,39 @@
+<view class="flora-page">
+  <top-nav title="全花材纯白图鉴" showBack="{{true}}" bordered="{{true}}" />
+
+  <scroll-view class="filter-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
+    <view class="filter-row">
+      <view
+        wx:for="{{filters}}"
+        wx:key="key"
+        class="filter-chip {{activeFilter === item.key ? 'active' : ''}}"
+        data-key="{{item.key}}"
+        bindtap="onSelectFilter"
+      >
+        {{item.label}}
+      </view>
+    </view>
+  </scroll-view>
+
+  <view class="dir-body">
+    <view class="dir-head">
+      <text class="dir-count tabular">共 {{speciesList.length}} 种纯白单花标本</text>
+      <text class="dir-hint">绿点＝对猫狗友好</text>
+    </view>
+
+    <view class="species-grid-3">
+      <view
+        wx:for="{{speciesList}}"
+        wx:key="id"
+        class="species-card"
+        data-id="{{item.id}}"
+        bindtap="onOpenSpecies"
+      >
+        <view wx:if="{{item.petSafe}}" class="pet-dot" aria-label="对猫狗友好"></view>
+        <image class="species-img" src="{{item.imageUrl}}" mode="aspectFit" />
+        <text class="species-name">{{item.name}}</text>
+        <text class="species-vibe">{{item.vibe}}</text>
+      </view>
+    </view>
+  </view>
+</view>

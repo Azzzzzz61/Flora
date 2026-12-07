@@ -1,0 +1,7 @@
+<view
+  class="mist-orb {{size === 'lg' ? 'lg' : ''}}"
+  style="background: radial-gradient(circle at 28% 28%, {{colors[0]}} 0%, transparent 68%), radial-gradient(circle at 75% 32%, {{colors[1]}} 0%, transparent 70%), radial-gradient(circle at 46% 80%, {{colors[2]}} 0%, transparent 72%), {{colors[1]}};"
+  aria-hidden="true"
+>
+  <view class="mist-orb-sheen"></view>
+</view>

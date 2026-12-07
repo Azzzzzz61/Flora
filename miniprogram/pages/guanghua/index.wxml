@@ -1,0 +1,98 @@
+<view class="flora-page {{seasonClass}}">
+  <view class="flora-top-wash"></view>
+
+  <top-nav>
+    <view slot="center" class="top-tabs" role="tablist" aria-label="逛花内容视角">
+      <view
+        class="top-tab-item {{activeTopTab === 'follow' ? 'active' : ''}}"
+        data-tab="follow"
+        bindtap="onSwitchTopTab"
+        role="tab"
+        aria-selected="{{activeTopTab === 'follow'}}"
+      >
+        <text>关注</text>
+        <view wx:if="{{activeTopTab === 'follow'}}" class="top-tab-bar"></view>
+      </view>
+      <view
+        class="top-tab-item {{activeTopTab === 'recommend' ? 'active' : ''}}"
+        data-tab="recommend"
+        bindtap="onSwitchTopTab"
+        role="tab"
+        aria-selected="{{activeTopTab === 'recommend'}}"
+      >
+        <text>推荐</text>
+        <view wx:if="{{activeTopTab === 'recommend'}}" class="top-tab-bar"></view>
+      </view>
+    </view>
+  </top-nav>
+
+  <!-- 悬浮搜索胶囊（随四季切换养护问答引导词；v1.0 个人主体只读模式隐藏发布 + 钮） -->
+  <view class="search-row">
+    <view class="search-pill" bindtap="onOpenSearch" role="button" aria-label="搜索花植养护攻略与美学笔记">
+      <text class="search-icon">⌕</text>
+      <text class="search-placeholder">{{searchPlaceholder}}</text>
+    </view>
+    <view
+      wx:if="{{enableUgcPosting}}"
+      class="compose-pill"
+      bindtap="onOpenCompose"
+      role="button"
+      aria-label="发布晒花笔记"
+    >
+      <text class="compose-plus">+</text>
+    </view>
+  </view>
+
+  <!-- MECE 六大频道胶囊 -->
+  <scroll-view class="channel-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
+    <view class="channel-row">
+      <view
+        wx:for="{{channels}}"
+        wx:key="key"
+        class="channel-chip {{activeChannel === item.key ? 'active' : ''}}"
+        data-channel="{{item.key}}"
+        bindtap="onSelectChannel"
+      >
+        <text>{{item.label}}</text>
+      </view>
+    </view>
+  </scroll-view>
+
+  <!-- 双列自然光内容流 -->
+  <view class="feed-body dock-safe-pad">
+    <view wx:if="{{!enableUgcPosting}}" class="curated-notice">
+      <text class="flora-tag flora-tag-soft">官方精选花植图鉴</text>
+      <text class="curated-notice-text">每日甄选真实自然光晒花、居家插瓶与养护攻略</text>
+    </view>
+
+    <view wx:if="{{posts.length === 0}}" class="empty-box">
+      <text class="empty-title">当前频道先看到这里</text>
+      <view class="empty-btn" bindtap="onResetChannel">回「全部」继续逛</view>
+    </view>
+
+    <view wx:else class="masonry-grid">
+      <view
+        wx:for="{{posts}}"
+        wx:key="id"
+        class="feed-card"
+        data-id="{{item.id}}"
+        bindtap="onOpenPost"
+      >
+        <view class="feed-media">
+          <image class="feed-img" src="{{item.coverUrl}}" mode="aspectFill" lazy-load />
+          <view wx:if="{{item.isVideo}}" class="video-badge">▶</view>
+        </view>
+        <view class="feed-info">
+          <text class="feed-title">{{item.title}}</text>
+          <view class="feed-meta">
+            <view class="author-wrap">
+              <image class="author-avatar" src="{{item.authorAvatarUrl}}" mode="aspectFill" />
+              <text class="author-name">{{item.authorName}}</text>
+            </view>
+            <text class="like-count tabular">♡ {{item.likeCount}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

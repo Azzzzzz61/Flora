@@ -1,0 +1,28 @@
+<view
+  class="top-nav-shell {{bordered ? 'bordered' : ''}}"
+  style="padding-top: {{statusBarHeight}}px;"
+>
+  <view
+    class="top-nav-row"
+    style="height: {{navBarHeight}}px; padding-right: {{rightSafePadding}}px;"
+  >
+    <view class="top-nav-left">
+      <view
+        wx:if="{{showBack}}"
+        class="back-hit"
+        bindtap="onBackTap"
+        role="button"
+        aria-label="返回上一页"
+      >
+        <view class="back-circle">
+          <text class="back-chev">‹</text>
+        </view>
+      </view>
+      <text wx:if="{{title}}" class="top-nav-title">{{title}}</text>
+      <slot name="left"></slot>
+    </view>
+    <view class="top-nav-center">
+      <slot name="center"></slot>
+    </view>
+  </view>
+</view>

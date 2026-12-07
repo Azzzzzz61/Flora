@@ -1,0 +1,37 @@
+<view class="dock-root flora-theme-root {{seasonClass}}" aria-label="底部导航">
+  <view class="floating-dock" role="tablist">
+    <view
+      class="dock-slider"
+      style="transform: translateX({{sliderX}}px);"
+      aria-hidden="true"
+    >
+      <view class="dock-slider-glass"></view>
+    </view>
+
+    <view
+      wx:for="{{tabs}}"
+      wx:key="key"
+      class="dock-tab {{selected === index ? 'active' : ''}}"
+      data-index="{{index}}"
+      data-path="{{item.pagePath}}"
+      bindtap="onTabTap"
+      role="tab"
+      aria-selected="{{selected === index}}"
+      aria-label="{{item.label}}"
+    >
+      <view class="dock-rest">
+        <image
+          class="dock-outline-ico"
+          src="{{item.outlineIcon}}"
+          mode="aspectFit"
+        />
+        <text class="dock-label">{{item.label}}</text>
+      </view>
+      <image
+        class="dock-hero-ico"
+        src="{{item.heroIcon}}"
+        mode="aspectFit"
+      />
+    </view>
+  </view>
+</view>

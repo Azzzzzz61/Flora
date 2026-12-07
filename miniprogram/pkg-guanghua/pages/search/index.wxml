@@ -1,0 +1,65 @@
+<view class="flora-page">
+  <top-nav title="搜索花植与养护" showBack="{{true}}" bordered="{{true}}" />
+
+  <view class="search-pad">
+    <view class="search-box">
+      <input
+        class="search-input"
+        value="{{keyword}}"
+        placeholder="搜多肉徒长、郁金香醒花、荔枝玫瑰…"
+        confirm-type="search"
+        bindinput="onInput"
+        bindconfirm="onSearch"
+      />
+      <view wx:if="{{keyword}}" class="clear-btn" bindtap="onClear" aria-label="清除搜索词">✕</view>
+      <view class="go-btn" bindtap="onSearch">搜索</view>
+    </view>
+
+    <view class="hot-tags">
+      <view
+        wx:for="{{hotQueries}}"
+        wx:key="*this"
+        class="hot-chip"
+        data-q="{{item}}"
+        bindtap="onPickHot"
+      >
+        {{item}}
+      </view>
+    </view>
+
+    <view wx:if="{{bouquetResults.length > 0}}" class="res-section">
+      <text class="res-title">标准化花束图鉴（<text class="tabular">{{bouquetResults.length}}</text>）</text>
+      <view
+        wx:for="{{bouquetResults}}"
+        wx:key="id"
+        class="res-row"
+        data-id="{{item.id}}"
+        bindtap="onOpenBouquet"
+      >
+        <image class="res-thumb" src="{{item.coverUrl}}" mode="aspectFill" />
+        <view class="res-info">
+          <text class="res-name">{{item.name}}</text>
+          <text class="res-sub">{{item.stemsSummary}}</text>
+        </view>
+        <text class="flora-iris-link">拆解 ›</text>
+      </view>
+    </view>
+
+    <view wx:if="{{postResults.length > 0}}" class="res-section">
+      <text class="res-title">逛花美学与养护攻略（<text class="tabular">{{postResults.length}}</text>）</text>
+      <view
+        wx:for="{{postResults}}"
+        wx:key="id"
+        class="res-row"
+        data-id="{{item.id}}"
+        bindtap="onOpenPost"
+      >
+        <image class="res-thumb" src="{{item.coverUrl}}" mode="aspectFill" />
+        <view class="res-info">
+          <text class="res-name">{{item.title}}</text>
+          <text class="res-sub">{{item.authorName}} · ♡ {{item.likeCount}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

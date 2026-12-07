@@ -1,0 +1,134 @@
+@import "../styles/tokens.wxss";
+
+/* 296 x 64px 居中悬浮 Alipay iOS 26 液态玻璃三项底栏（DESIGN.md §5.5） */
+.dock-root {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.floating-dock {
+  position: relative;
+  width: 296px;
+  height: 64px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.56) 52%,
+    rgba(250, 250, 254, 0.68) 100%
+  );
+  backdrop-filter: blur(20px) saturate(1.85) brightness(1.03);
+  -webkit-backdrop-filter: blur(20px) saturate(1.85) brightness(1.03);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 12px 32px rgba(11, 5, 29, 0.11),
+    0 2px 8px rgba(11, 5, 29, 0.05),
+    0 0 0 0.5px rgba(11, 5, 29, 0.06),
+    inset 0 1px 2px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 2px rgba(11, 5, 29, 0.05);
+}
+
+/* 液态柔光内胶囊（唯一获批弹性缓动特例） */
+.dock-slider {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 96px;
+  height: 54px;
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 420ms var(--ease-dock-spring);
+  will-change: transform;
+}
+
+.dock-slider-glass {
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(239, 239, 244, 0.88) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.94),
+    inset 0 -1px 2px rgba(11, 5, 29, 0.06),
+    0 2px 8px rgba(11, 5, 29, 0.05);
+}
+
+.dock-tab {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dock-rest {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 200ms var(--ease-standard), transform 220ms var(--ease-standard);
+}
+
+.dock-tab.active .dock-rest {
+  opacity: 0;
+  transform: scale(0.74);
+  pointer-events: none;
+}
+
+.dock-outline-ico {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.dock-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 13px;
+  color: var(--fg-2);
+  letter-spacing: 0.1px;
+}
+
+.dock-hero-ico {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  opacity: 0;
+  transform: scale(0.58) translateY(4px);
+  pointer-events: none;
+  transition:
+    opacity 220ms var(--ease-standard),
+    transform 460ms var(--ease-dock-spring);
+}
+
+.dock-tab.active .dock-hero-ico {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-slider,
+  .dock-rest,
+  .dock-hero-ico {
+    transition: opacity 120ms linear;
+  }
+}

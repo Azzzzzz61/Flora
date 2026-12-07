@@ -1,0 +1,163 @@
+.detail-body {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+.hero-media {
+  width: 100%;
+  height: 360px;
+  background-color: var(--surface-warm);
+}
+
+.hero-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.detail-head {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.detail-name {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.explode-section,
+.stems-section {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sec-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.explode-frame {
+  width: 100%;
+  height: 220px;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.explode-img {
+  width: 100%;
+  height: 100%;
+}
+
+.stem-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+}
+
+.stem-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  border: 1px solid var(--border-soft);
+  flex-shrink: 0;
+}
+
+.stem-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stem-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stem-role {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background-color: var(--flora-surface-blush);
+  color: var(--fg);
+}
+
+.stem-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.stem-sub,
+.stem-alt {
+  font-size: 12px;
+  color: var(--fg-2);
+}
+
+.bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background-color: var(--surface);
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fav-btn {
+  width: 56px;
+  height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--fg);
+}
+
+.fav-ico {
+  font-size: 20px;
+  line-height: 20px;
+}
+
+.fav-text {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cta-wrap {
+  flex: 1;
+}

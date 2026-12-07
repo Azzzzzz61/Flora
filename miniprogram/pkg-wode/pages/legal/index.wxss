@@ -1,0 +1,18 @@
+.legal-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.legal-head {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.legal-p {
+  font-size: 14.5px;
+  line-height: 23px;
+  color: var(--fg-2);
+}

@@ -1,0 +1,16 @@
+{
+  "name": "flora-miniprogram",
+  "version": "1.0.0",
+  "private": true,
+  "description": "芙洛拉 Flora — 原生微信小程序（WXML / WXSS + TypeScript）工程",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "check:guard": "node scripts/check-guard.mjs",
+    "check:size": "node scripts/check-size.mjs",
+    "verify": "npm run typecheck && npm run check:guard && npm run check:size"
+  },
+  "devDependencies": {
+    "miniprogram-api-typings": "^4.0.1",
+    "typescript": "^5.7.3"
+  }
+}

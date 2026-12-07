@@ -1,0 +1,154 @@
+<view class="flora-page {{seasonClass}}">
+  <view class="flora-top-wash"></view>
+
+  <top-nav>
+    <view slot="left" class="me-nav-left">
+      <view class="settings-hit" bindtap="onOpenLoginOrSettings" role="button" aria-label="账号与登录态">
+        <view class="settings-pill">⚙</view>
+      </view>
+      <text class="me-nav-title">我的</text>
+    </view>
+  </top-nav>
+
+  <view class="me-body dock-safe-pad">
+    <!-- 未登录态提示卡（点按进 S04 合规登录页） -->
+    <view wx:if="{{!isLoggedIn}}" class="guest-banner">
+      <text class="guest-title">把喜欢的花，存在自己的小本子里</text>
+      <text class="guest-sub">未登录可自由逛花与看图鉴，登录后同步收藏花束与定制备注</text>
+      <view class="flora-cta-primary" bindtap="onOpenLogin">前往登录</view>
+    </view>
+
+    <!-- 已登录态个人资料头 -->
+    <view wx:else class="profile-card">
+      <view class="profile-top">
+        <view class="profile-user">
+          <image class="profile-avatar" src="{{profileAvatarUrl}}" mode="aspectFill" />
+          <view class="profile-meta">
+            <text class="profile-name">{{profile.nickname}}</text>
+            <text wx:if="{{profile.city && profile.city !== '不展示'}}" class="profile-city">{{profile.city}}</text>
+          </view>
+        </view>
+        <view class="profile-actions">
+          <view class="pill-btn" data-mode="share" bindtap="onOpenProfileEdit">名片</view>
+          <view class="pill-btn" data-mode="edit" bindtap="onOpenProfileEdit">编辑资料</view>
+        </view>
+      </view>
+      <text wx:if="{{profile.bio}}" class="profile-bio">{{profile.bio}}</text>
+
+      <!-- 四季流雾切肤联调条（仅替换 2 个顶部流雾 Token + 底栏水晶图标） -->
+      <view class="season-switcher">
+        <text class="season-switcher-label">四季流雾</text>
+        <view class="season-pills">
+          <view
+            wx:for="{{seasons}}"
+            wx:key="key"
+            class="season-pill {{currentSeason === item.key ? 'active' : ''}}"
+            data-season="{{item.key}}"
+            bindtap="onSwitchSeason"
+          >
+            {{item.shortLabel}}
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 吸顶柔圆三栏胶囊：收藏（默认首栏）｜作品｜喜欢 -->
+    <view class="soft-pill-tabs" role="tablist">
+      <view
+        class="soft-tab {{activeTab === 'saved' ? 'active' : ''}}"
+        data-tab="saved"
+        bindtap="onSelectTab"
+      >
+        收藏 <text class="tabular">{{savedCards.length}}</text>
+      </view>
+      <view
+        class="soft-tab {{activeTab === 'works' ? 'active' : ''}}"
+        data-tab="works"
+        bindtap="onSelectTab"
+      >
+        作品 <text class="tabular">{{works.length}}</text>
+      </view>
+      <view
+        class="soft-tab {{activeTab === 'likes' ? 'active' : ''}}"
+        data-tab="likes"
+        bindtap="onSelectTab"
+      >
+        喜欢 <text class="tabular">{{likes.length}}</text>
+      </view>
+    </view>
+
+    <!-- Tab 1：收藏（挑花 2 列柔圆花束卡 + 快捷「配方卡」直出） -->
+    <view wx:if="{{activeTab === 'saved'}}">
+      <view wx:if="{{savedCards.length === 0}}" class="empty-card">
+        <text class="empty-title">还没有收藏的花束</text>
+        <text class="empty-sub">在「挑花」挑一束喜欢的花，随时改备注直出微信定制配方卡</text>
+        <view class="empty-action" bindtap="onGoTiaohua">去「挑花」看看</view>
+      </view>
+      <view wx:else class="saved-grid">
+        <view
+          wx:for="{{savedCards}}"
+          wx:key="bouquetId"
+          class="saved-card"
+          data-id="{{item.bouquetId}}"
+          bindtap="onOpenRecipeCard"
+        >
+          <view class="saved-media">
+            <image class="saved-img" src="{{item.coverUrl}}" mode="aspectFill" />
+          </view>
+          <view class="saved-info">
+            <text class="saved-name">{{item.name}}</text>
+            <view class="saved-foot">
+              <view class="saved-left">
+                <mist-orb colors="{{item.orb}}" size="sm" />
+                <text wx:if="{{item.hasNote}}" class="note-badge">已写备注</text>
+              </view>
+              <view class="recipe-chip">配方卡</view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- Tab 2：作品（受 ENABLE_UGC_POSTING 开关控制） -->
+    <view wx:elif="{{activeTab === 'works'}}">
+      <view wx:if="{{!enableUgcPosting}}" class="empty-card">
+        <text class="empty-title">当前为官方精选图鉴模式</text>
+        <text class="empty-sub">个人晒花发布与草稿箱将在升级主体并开启社区能力后上线</text>
+        <view class="empty-action" bindtap="onGoGuanghua">去「逛花」看精选图鉴</view>
+      </view>
+      <view wx:else class="note-grid-3">
+        <view
+          wx:for="{{works}}"
+          wx:key="postId"
+          class="note-tile"
+          data-id="{{item.postId}}"
+          bindtap="onOpenPost"
+        >
+          <image class="note-tile-img" src="{{item.coverUrl}}" mode="aspectFill" />
+          <view class="note-like-pill tabular">♡ {{item.likeCount}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- Tab 3：喜欢（逛花 3 列柔圆图格） -->
+    <view wx:else>
+      <view wx:if="{{likes.length === 0}}" class="empty-card">
+        <text class="empty-title">还没有点过喜欢的笔记</text>
+        <text class="empty-sub">逛一逛花友们的日常晒花与醒花养护技巧</text>
+        <view class="empty-action" bindtap="onGoGuanghua">去「逛花」发现好内容</view>
+      </view>
+      <view wx:else class="note-grid-3">
+        <view
+          wx:for="{{likes}}"
+          wx:key="postId"
+          class="note-tile"
+          data-id="{{item.postId}}"
+          bindtap="onOpenPost"
+        >
+          <image class="note-tile-img" src="{{item.coverUrl}}" mode="aspectFill" />
+          <view class="note-like-pill tabular">♥ {{item.likeCount}}</view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

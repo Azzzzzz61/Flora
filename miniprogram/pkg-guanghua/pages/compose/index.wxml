@@ -1,0 +1,19 @@
+<view class="flora-page">
+  <top-nav title="发布晒花笔记" showBack="{{true}}" bordered="{{true}}" />
+
+  <!-- 个人主体合规路由级守卫（ENABLE_UGC_POSTING = false） -->
+  <view wx:if="{{!enableUgcPosting}}" class="guard-wrap">
+    <view class="guard-card">
+      <text class="flora-tag flora-tag-soft">v1.0 官方精选图鉴模式</text>
+      <text class="guard-title">社区发帖功能暂未开放</text>
+      <text class="guard-desc">
+        当前版本以精选花植图鉴、单花百科与微信定制配方卡为主，待升级主体并接入微信内容安全审核后开放花友晒花发布。
+      </text>
+      <view class="flora-cta-primary" bindtap="onBack">返回逛花</view>
+    </view>
+  </view>
+
+  <view wx:else class="compose-pad">
+    <text class="compose-tip">UGC 发布表单骨架（升级主体开启 ENABLE_UGC_POSTING=true 后启用）</text>
+  </view>
+</view>

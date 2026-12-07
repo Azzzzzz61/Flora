@@ -1,0 +1,97 @@
+.filter-scroll {
+  width: 100%;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.filter-row {
+  display: inline-flex;
+  gap: 8px;
+  padding: 10px 16px;
+}
+
+.filter-chip {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--fg-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.filter-chip.active {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-on);
+}
+
+.dir-body {
+  padding: 12px 14px 32px;
+}
+
+.dir-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.dir-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.dir-hint {
+  font-size: 11.5px;
+  color: var(--success);
+}
+
+.species-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.species-card {
+  position: relative;
+  padding: 12px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.pet-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--success);
+}
+
+.species-img {
+  width: 72px;
+  height: 72px;
+}
+
+.species-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.species-vibe {
+  font-size: 11px;
+  color: var(--fg-2);
+}

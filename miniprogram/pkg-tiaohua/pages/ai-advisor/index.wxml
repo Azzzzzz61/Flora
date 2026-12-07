@@ -1,0 +1,67 @@
+<view class="flora-page advisor-page">
+  <top-nav title="智能挑花 · AI 花艺顾问" showBack="{{true}}" bordered="{{true}}" />
+
+  <scroll-view class="chat-scroll" scroll-y>
+    <view class="chat-list">
+      <view
+        wx:for="{{messages}}"
+        wx:key="id"
+        class="msg-block {{item.role === 'user' ? 'is-user' : 'is-bot'}}"
+      >
+        <view class="bubble {{item.role === 'user' ? 'bubble-user' : 'bubble-bot'}}">
+          <text>{{item.text}}</text>
+        </view>
+
+        <view wx:if="{{item.cards && item.cards.length > 0}}" class="inline-cards">
+          <view wx:for="{{item.cards}}" wx:for-item="card" wx:key="id" class="rec-card">
+            <image class="rec-img" src="{{card.coverUrl}}" mode="aspectFill" />
+            <view class="rec-body">
+              <text class="rec-name">{{card.name}}</text>
+              <text class="rec-why">{{card.reason}}</text>
+              <view class="rec-actions">
+                <text class="flora-iris-link" data-id="{{card.id}}" bindtap="onOpenDetail">看爆炸拆解 ›</text>
+                <view class="mini-pink-btn" data-id="{{card.id}}" bindtap="onOpenRecipe">发花店</view>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <view wx:if="{{item.greetingCard}}" class="greeting-box">
+          <view class="greeting-head">
+            <text class="greeting-title">顺手替你拟的手写贺卡</text>
+            <text class="flora-iris-link" data-text="{{item.greetingCard}}" bindtap="onCopyGreeting">复制</text>
+          </view>
+          <text class="greeting-text">{{item.greetingCard}}</text>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+
+  <view class="composer-bar">
+    <scroll-view class="prompt-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
+      <view class="prompt-row">
+        <view
+          wx:for="{{quickPrompts}}"
+          wx:key="id"
+          class="prompt-chip"
+          data-msg="{{item.userMessage}}"
+          bindtap="onTapQuickPrompt"
+        >
+          {{item.label}}
+        </view>
+      </view>
+    </scroll-view>
+
+    <view class="input-row">
+      <input
+        class="chat-input"
+        value="{{inputValue}}"
+        placeholder="说下送谁、气质或预算，我帮你配花…"
+        confirm-type="send"
+        bindinput="onInputChange"
+        bindconfirm="onSend"
+      />
+      <view class="send-btn" bindtap="onSend">{{sending ? '搭配中' : '发送'}}</view>
+    </view>
+  </view>
+</view>

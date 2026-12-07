@@ -1,0 +1,55 @@
+<view class="flora-page">
+  <top-nav title="单花图鉴百科" showBack="{{true}}" bordered="{{true}}" />
+
+  <view wx:if="{{species}}" class="wiki-body">
+    <view class="specimen-box">
+      <image class="specimen-img" src="{{imageUrl}}" mode="aspectFit" />
+    </view>
+
+    <view class="wiki-head">
+      <view>
+        <text class="wiki-name">{{species.name}}</text>
+        <text class="wiki-latin">{{species.latin}}</text>
+      </view>
+      <mist-orb colors="{{species.orb}}" size="lg" />
+    </view>
+
+    <view class="pill-strip">
+      <text class="flora-tag flora-tag-lime">{{species.season}}</text>
+      <text class="flora-tag flora-tag-soft">{{species.vaseLife}}</text>
+      <text class="flora-tag flora-tag-soft">{{species.scent}}</text>
+      <text class="flora-tag {{species.petSafe ? 'flora-tag-success' : 'flora-tag-warn'}}">
+        {{species.petLabel}}
+      </text>
+    </view>
+
+    <view class="info-card blush">
+      <text class="card-label">花语与气质</text>
+      <text class="card-body">{{species.meaning}}</text>
+    </view>
+
+    <view class="info-card">
+      <text class="card-title">醒花与养护 3 步</text>
+      <view wx:for="{{species.careSteps}}" wx:key="*this" class="care-row">
+        <text class="care-num tabular">{{index + 1}}</text>
+        <text class="care-text">{{item}}</text>
+      </view>
+    </view>
+
+    <view class="info-card">
+      <text class="card-title">花店缺货 · 同色系平替</text>
+      <view class="alt-row">
+        <view wx:for="{{species.alternatives}}" wx:key="name" class="alt-pill">
+          <view class="alt-dot" style="background-color: {{item.hex}};"></view>
+          <text>{{item.name}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 挑花 → 逛花 轻量双向闭环 -->
+    <view class="guanghua-bridge" bindtap="onGoGuanghuaNotes" role="button">
+      <text class="bridge-text">去「逛花」看花友们的真实晒花与养护笔记</text>
+      <text class="bridge-chev">›</text>
+    </view>
+  </view>
+</view>

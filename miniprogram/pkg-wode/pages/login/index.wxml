@@ -1,0 +1,60 @@
+<view class="flora-page">
+  <top-nav title="账号与登录" showBack="{{true}}" bordered="{{true}}" />
+
+  <view class="login-body">
+    <view class="brand-hero">
+      <view class="brand-squircle">
+        <image class="brand-ico" src="{{brandAssets.icon}}" mode="aspectFit" />
+      </view>
+      <view class="brand-words">
+        <image class="bw-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" />
+        <image class="bw-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
+      </view>
+      <text class="headline">把喜欢的花，存在自己的小本子里</text>
+      <text class="sub">未登录可自由逛花与看图鉴，登录后同步收藏与定制备注</text>
+    </view>
+
+    <!-- v1.0 个人主体（ENABLE_PHONE_AUTH = false）：OpenID + 头像昵称填写 -->
+    <view wx:if="{{!enablePhoneAuth}}" class="openid-card">
+      <text class="mode-badge">个人主体合规登录 · 微信 OpenID</text>
+      <input
+        class="nick-input"
+        type="nickname"
+        value="{{nickname}}"
+        maxlength="16"
+        placeholder="填写你的微信昵称（1–16 字）"
+        bindinput="onNicknameInput"
+      />
+      <view class="flora-cta-primary" bindtap="onOpenIdLogin">微信 OpenID 一键登录</view>
+    </view>
+
+    <!-- 企业/个体户主体（ENABLE_PHONE_AUTH = true）：微信一键绑定手机号 -->
+    <view wx:else class="openid-card">
+      <text class="mode-badge">多端通用账号 · 微信手机号</text>
+      <button
+        class="flora-cta-primary"
+        open-type="{{policyAgreed ? 'getPhoneNumber' : ''}}"
+        bindgetphonenumber="onPhoneLogin"
+        bindtap="onPhoneButtonTap"
+      >
+        微信手机号一键登录
+      </button>
+    </view>
+
+    <text wx:if="{{policyError}}" class="policy-error">{{policyError}}</text>
+
+    <view class="policy-row">
+      <view class="check-hit" bindtap="onTogglePolicy" role="checkbox" aria-checked="{{policyAgreed}}">
+        <view class="checkbox {{policyAgreed ? 'checked' : ''}}">{{policyAgreed ? '✓' : ''}}</view>
+      </view>
+      <view class="policy-text">
+        <text>已阅读并同意</text>
+        <text class="policy-link" data-doc="terms" bindtap="onOpenLegal">《用户协议》</text>
+        <text>与</text>
+        <text class="policy-link" data-doc="privacy" bindtap="onOpenLegal">《隐私政策》</text>
+      </view>
+    </view>
+
+    <view wx:if="{{isLoggedIn}}" class="logout-btn" bindtap="onLogout">退出当前登录（切至访客态）</view>
+  </view>
+</view>

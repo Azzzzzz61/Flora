@@ -1,0 +1,109 @@
+<view class="flora-page {{seasonClass}}">
+  <view class="flora-top-wash"></view>
+
+  <top-nav>
+    <view slot="left" class="brand-lockup">
+      <image class="brand-ico" src="{{brandIcon}}" mode="aspectFit" />
+      <text class="brand-title">挑花</text>
+      <text class="brand-sub">标准化花束图鉴</text>
+    </view>
+  </top-nav>
+
+  <!-- 方案 1B：44px 搜索胶囊 + 显性「AI 帮挑」入口 -->
+  <view class="search-ai-row">
+    <view class="search-pill" bindtap="onOpenSearch" role="button" aria-label="搜索花材与花束图鉴">
+      <text class="search-icon">⌕</text>
+      <text class="search-placeholder">搜花材、荔枝玫瑰、抱抱桶…</text>
+    </view>
+    <view class="ai-help-pill" bindtap="onOpenAiAdvisor" role="button" aria-label="打开智能挑花 AI 花艺顾问">
+      <view class="ai-orb-dot" aria-hidden="true"></view>
+      <text class="ai-help-label">AI 帮挑</text>
+    </view>
+  </view>
+
+  <!-- 固定花束形态分类 + 尾端「更多」进 S02 形态目录 -->
+  <view class="form-tabs-row">
+    <scroll-view class="form-tabs-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
+      <view class="form-tabs-inner">
+        <view
+          wx:for="{{formTabs}}"
+          wx:key="id"
+          class="form-tab {{activeForm === item.id ? 'active' : ''}}"
+          data-form="{{item.id}}"
+          bindtap="onSelectForm"
+        >
+          <text>{{item.label}}</text>
+          <view wx:if="{{activeForm === item.id}}" class="form-tab-line"></view>
+        </view>
+      </view>
+    </scroll-view>
+    <view class="form-more-btn" bindtap="onOpenFormCategory" role="button" aria-label="查看全部花束形态">
+      <text>更多 ›</text>
+    </view>
+  </view>
+
+  <!-- 四季动态热门花材快选条 + 尾端「全部花材 ›」 -->
+  <view wx:if="{{activeForm === 'all'}}" class="spotlight-wrap">
+    <scroll-view class="spotlight-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
+      <view class="spotlight-row">
+        <view
+          wx:for="{{spotlightSpecies}}"
+          wx:key="id"
+          class="spot-item {{activeSpeciesId === item.id ? 'active' : ''}}"
+          data-species-id="{{item.id}}"
+          bindtap="onTapSpotlightSpecies"
+        >
+          <view class="spot-thumb">
+            <image class="spot-img" src="{{item.imageUrl}}" mode="aspectFit" />
+          </view>
+          <text class="spot-name">{{item.name}}</text>
+        </view>
+      </view>
+    </scroll-view>
+    <view
+      class="all-species-btn"
+      bindtap="onOpenSpeciesDirectory"
+      role="button"
+      aria-label="查看全部 12 种单花图鉴"
+    >
+      <view class="all-species-box">⊞</view>
+      <text class="spot-name">全部花材›</text>
+    </view>
+  </view>
+
+  <!-- 花材快选联动条 -->
+  <view wx:if="{{activeSpeciesName}}" class="species-filter-bar">
+    <text class="species-filter-label">
+      已筛选「{{activeSpeciesName}}」花束 · <text class="tabular">{{bouquets.length}}</text> 款
+    </text>
+    <view class="species-filter-actions">
+      <text class="flora-iris-link" bindtap="onOpenActiveSpeciesWiki">看单花百科 ›</text>
+      <view class="clear-chip" bindtap="onClearSpeciesFilter" aria-label="清除花材筛选">✕</view>
+    </view>
+  </view>
+
+  <!-- 纯白画廊 × 中性 #F6F6F8 棚拍双列花束货架 -->
+  <view class="catalog-wrap dock-safe-pad">
+    <view class="catalog-grid">
+      <view
+        wx:for="{{bouquets}}"
+        wx:key="id"
+        class="bouquet-card"
+        data-id="{{item.id}}"
+        bindtap="onOpenBouquet"
+      >
+        <view class="bouquet-media">
+          <image class="bouquet-img" src="{{item.coverUrl}}" mode="aspectFill" lazy-load />
+        </view>
+        <view class="bouquet-info">
+          <text class="bouquet-stems">{{item.stemsSummary}}</text>
+          <text class="bouquet-name">{{item.name}}</text>
+          <view class="bouquet-foot">
+            <mist-orb colors="{{item.orb}}" size="sm" />
+            <text class="flora-tag flora-tag-{{item.badgeTone}}">{{item.badgeText}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

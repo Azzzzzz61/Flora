@@ -1,0 +1,156 @@
+.wiki-body {
+  padding: 16px 16px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.specimen-box {
+  width: 100%;
+  height: 220px;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.specimen-img {
+  width: 196px;
+  height: 196px;
+}
+
+.wiki-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wiki-name {
+  display: block;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.wiki-latin {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+
+.pill-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.info-card {
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.info-card.blush {
+  background-color: var(--flora-surface-blush);
+  border-color: transparent;
+}
+
+.card-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+
+.card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.card-body {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--fg);
+}
+
+.care-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.care-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--flora-cta-bg);
+  color: var(--flora-cta-fg);
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.care-text {
+  flex: 1;
+  font-size: 13.5px;
+  line-height: 21px;
+  color: var(--fg);
+}
+
+.alt-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.alt-pill {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: var(--surface-warm);
+  font-size: 12.5px;
+  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.alt-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--flora-border-control);
+}
+
+.guanghua-bridge {
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-warm);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bridge-text {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.bridge-chev {
+  font-size: 18px;
+  color: var(--flora-accent-iris);
+}

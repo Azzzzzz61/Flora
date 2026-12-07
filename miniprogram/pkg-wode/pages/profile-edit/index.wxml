@@ -1,0 +1,70 @@
+<view class="flora-page">
+  <top-nav title="{{mode === 'share' ? '个人花艺名片' : '编辑资料'}}" showBack="{{true}}" bordered="{{true}}" />
+
+  <view class="seg-wrap">
+    <view class="seg-bar">
+      <view class="seg-btn {{mode === 'share' ? 'active' : ''}}" data-mode="share" bindtap="onSwitchMode">花艺名片</view>
+      <view class="seg-btn {{mode === 'edit' ? 'active' : ''}}" data-mode="edit" bindtap="onSwitchMode">编辑资料</view>
+    </view>
+  </view>
+
+  <view wx:if="{{mode === 'share' && profile}}" class="pad">
+    <view class="namecard">
+      <view class="namecard-head">
+        <image class="nc-ico" src="{{brandAssets.icon}}" mode="aspectFit" />
+        <image class="nc-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" />
+        <image class="nc-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
+      </view>
+      <view class="nc-user">
+        <image class="nc-avatar" src="{{avatarUrl}}" mode="aspectFill" />
+        <view class="nc-meta">
+          <text class="nc-name">{{profile.nickname}}</text>
+          <text class="nc-bio">{{profile.bio}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 编辑态严格回归纯白画布，不加顶部光晕（DESIGN.md §7） -->
+  <view wx:if="{{mode === 'edit'}}" class="pad form-col">
+    <view class="field">
+      <text class="field-label">昵称（1–16 字）</text>
+      <input
+        class="field-input {{nameError ? 'is-error' : ''}}"
+        value="{{draftNickname}}"
+        maxlength="16"
+        placeholder="请输入昵称"
+        bindinput="onNicknameInput"
+      />
+      <text wx:if="{{nameError}}" class="field-error">{{nameError}}</text>
+    </view>
+
+    <view class="field">
+      <text class="field-label">一句话简介（{{draftBio.length}}/36）</text>
+      <textarea
+        class="field-textarea"
+        value="{{draftBio}}"
+        maxlength="36"
+        placeholder="写一句关于花的偏好（选填）"
+        bindinput="onBioInput"
+      />
+    </view>
+
+    <view class="field">
+      <text class="field-label">常驻城市</text>
+      <view class="city-row">
+        <view
+          wx:for="{{cityOptions}}"
+          wx:key="*this"
+          class="city-chip {{draftCity === item ? 'active' : ''}}"
+          data-city="{{item}}"
+          bindtap="onPickCity"
+        >
+          {{item}}
+        </view>
+      </view>
+    </view>
+
+    <view class="flora-cta-primary" bindtap="onSaveProfile">保存资料</view>
+  </view>
+</view>

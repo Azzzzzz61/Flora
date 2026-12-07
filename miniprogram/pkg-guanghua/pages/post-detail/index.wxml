@@ -1,0 +1,69 @@
+<view class="flora-page">
+  <top-nav title="花植笔记详情" showBack="{{true}}" bordered="{{true}}" />
+
+  <view wx:if="{{post}}" class="post-body">
+    <view class="author-bar">
+      <image class="avatar" src="{{authorAvatarUrl}}" mode="aspectFill" />
+      <view class="author-info">
+        <text class="author-name">{{post.author.name}}</text>
+        <text class="author-sub">{{post.author.bio}}</text>
+      </view>
+    </view>
+
+    <view class="gallery-box">
+      <image class="gallery-img" src="{{coverUrl}}" mode="aspectFill" />
+    </view>
+
+    <view class="article-pad">
+      <text class="article-title">{{post.title}}</text>
+      <text class="article-content">{{post.content}}</text>
+
+      <!-- 逛花 → 挑花：轻量单花百科联动标签 -->
+      <view wx:if="{{linkedSpecies.length > 0}}" class="species-links">
+        <view
+          wx:for="{{linkedSpecies}}"
+          wx:key="id"
+          class="species-pill"
+          data-id="{{item.id}}"
+          bindtap="onOpenSpecies"
+        >
+          {{item.name}} · 看百科 ›
+        </view>
+      </view>
+
+      <text class="article-meta">{{post.publishedAtText}} · {{post.locationLabel}}</text>
+
+      <!-- 同款花束爆炸拆解与微信配方卡桥接 -->
+      <view wx:if="{{linkedBouquet}}" class="bridge-card" bindtap="onOpenLinkedBouquet">
+        <image class="bridge-img" src="{{linkedBouquetCover}}" mode="aspectFill" />
+        <view class="bridge-info">
+          <text class="bridge-title">{{linkedBouquet.shortName}} · 同款配方</text>
+          <text class="bridge-sub">{{linkedBouquet.stemsSummary}}</text>
+        </view>
+        <text class="flora-iris-link">看拆解 ›</text>
+      </view>
+
+      <!-- 只读精选评论展示（v1.0 ENABLE_UGC_POSTING=false 隐藏评论输入框与提交按钮） -->
+      <view wx:if="{{post.comments.length > 0}}" class="comments-box">
+        <text class="comments-head">精选花友心得</text>
+        <view wx:for="{{post.comments}}" wx:key="id" class="comment-item">
+          <text class="cmt-author">{{item.authorName}} · {{item.city}}</text>
+          <text class="cmt-body">{{item.content}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="bottom-bar">
+    <view class="like-action" bindtap="onToggleLike" role="button" aria-label="点赞这篇笔记">
+      <text class="like-ico">{{liked ? '♥' : '♡'}}</text>
+      <text class="like-num tabular">{{likeCount}}</text>
+    </view>
+    <view wx:if="{{linkedBouquet}}" class="cta-wrap">
+      <view class="flora-cta-primary" bindtap="onOpenRecipeCard">生成微信配方卡</view>
+    </view>
+    <view wx:else class="readonly-hint">
+      <text>{{enableUgcPosting ? '说点养护心得…' : '官方精选图鉴 · 仅支持点赞收藏灵感'}}</text>
+    </view>
+  </view>
+</view>

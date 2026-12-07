@@ -1,0 +1,143 @@
+.login-body {
+  padding: 24px 20px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.brand-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.brand-squircle {
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--elev-raised);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brand-ico {
+  width: 48px;
+  height: 48px;
+}
+
+.brand-words {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bw-cn {
+  height: 20px;
+}
+
+.bw-en {
+  height: 22px;
+}
+
+.headline {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.sub {
+  font-size: 13px;
+  color: var(--fg-2);
+}
+
+.openid-card {
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mode-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+
+.nick-input {
+  height: 48px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-warm);
+  border: 1px solid var(--flora-border-control);
+  font-size: 15px;
+  color: var(--fg);
+}
+
+.policy-error {
+  font-size: 12.5px;
+  color: var(--danger);
+  text-align: center;
+}
+
+.policy-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+/* >= 44x44px 无障碍触控热区 */
+.check-hit {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.checkbox {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid var(--flora-border-control);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.checkbox.checked {
+  background-color: var(--flora-cta-bg);
+  border-color: var(--flora-cta-bg);
+  color: var(--flora-cta-fg);
+}
+
+.policy-text {
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+
+.policy-link {
+  color: var(--flora-accent-iris);
+  font-weight: 600;
+}
+
+.logout-btn {
+  margin-top: 8px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--danger);
+}

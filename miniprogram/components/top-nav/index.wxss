@@ -1,0 +1,75 @@
+@import "../../styles/tokens.wxss";
+
+.top-nav-shell {
+  position: relative;
+  z-index: 20;
+  width: 100%;
+}
+
+.top-nav-shell.bordered {
+  background-color: var(--bg);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.top-nav-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+}
+
+.top-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 严格 >= 44x44px 触控热区 */
+.back-hit {
+  width: 44px;
+  height: 44px;
+  margin-left: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.back-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.back-chev {
+  font-size: 22px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--fg);
+  transform: translateY(-1px);
+}
+
+.top-nav-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--fg);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top-nav-center {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

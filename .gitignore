@@ -1,2 +1,9 @@
 .DS_Store
 Thumbs.db
+.impeccable/
+node_modules/
+project.private.config.json
+miniprogram/miniprogram_npm/
+*.log
+.env
+.env.*

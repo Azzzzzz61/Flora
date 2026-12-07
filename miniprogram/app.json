@@ -1,0 +1,85 @@
+{
+  "pages": [
+    "pages/guanghua/index",
+    "pages/tiaohua/index",
+    "pages/wode/index"
+  ],
+  "subpackages": [
+    {
+      "root": "pkg-tiaohua",
+      "name": "pkgTiaohua",
+      "pages": [
+        "pages/form-category/index",
+        "pages/ai-advisor/index",
+        "pages/bouquet-detail/index",
+        "pages/species-directory/index",
+        "pages/species-detail/index",
+        "pages/recipe-card/index"
+      ]
+    },
+    {
+      "root": "pkg-guanghua",
+      "name": "pkgGuanghua",
+      "pages": [
+        "pages/post-detail/index",
+        "pages/search/index",
+        "pages/compose/index"
+      ]
+    },
+    {
+      "root": "pkg-wode",
+      "name": "pkgWode",
+      "pages": [
+        "pages/profile-edit/index",
+        "pages/login/index",
+        "pages/legal/index"
+      ]
+    }
+  ],
+  "preloadRule": {
+    "pages/tiaohua/index": {
+      "network": "all",
+      "packages": ["pkgTiaohua"]
+    },
+    "pages/guanghua/index": {
+      "network": "wifi",
+      "packages": ["pkgGuanghua"]
+    },
+    "pages/wode/index": {
+      "network": "wifi",
+      "packages": ["pkgWode"]
+    }
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#5E5868",
+    "selectedColor": "#0B051D",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/guanghua/index",
+        "text": "逛花"
+      },
+      {
+        "pagePath": "pages/tiaohua/index",
+        "text": "挑花"
+      },
+      {
+        "pagePath": "pages/wode/index",
+        "text": "我的"
+      }
+    ]
+  },
+  "window": {
+    "navigationStyle": "custom",
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "芙洛拉 Flora",
+    "navigationBarBackgroundColor": "#FFFFFF",
+    "backgroundColor": "#FFFFFF",
+    "backgroundTextStyle": "dark"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

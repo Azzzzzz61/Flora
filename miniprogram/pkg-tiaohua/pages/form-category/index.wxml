@@ -1,0 +1,45 @@
+<view class="flora-page">
+  <top-nav title="花束形态分类" showBack="{{true}}" bordered="{{true}}" />
+
+  <scroll-view class="tabs-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
+    <view class="tabs-row">
+      <view
+        wx:for="{{formTabs}}"
+        wx:key="id"
+        class="tab-pill {{activeForm === item.id ? 'active' : ''}}"
+        data-form="{{item.id}}"
+        bindtap="onSelectForm"
+      >
+        {{item.label}}
+      </view>
+    </view>
+  </scroll-view>
+
+  <view class="page-pad">
+    <view class="section-meta">
+      <text class="section-title">共 <text class="tabular">{{bouquets.length}}</text> 款严格同形态花束</text>
+      <text class="section-sub">单形态纯净分列 · 不混排其他形态</text>
+    </view>
+
+    <view class="grid-2">
+      <view
+        wx:for="{{bouquets}}"
+        wx:key="id"
+        class="card"
+        data-id="{{item.id}}"
+        bindtap="onOpenBouquet"
+      >
+        <view class="card-media">
+          <image class="card-img" src="{{item.coverUrl}}" mode="aspectFill" />
+        </view>
+        <view class="card-body">
+          <text class="card-name">{{item.name}}</text>
+          <view class="card-foot">
+            <mist-orb colors="{{item.orb}}" size="sm" />
+            <text class="flora-tag flora-tag-{{item.badgeTone}}">{{item.badgeText}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

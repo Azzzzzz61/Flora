@@ -1,0 +1,101 @@
+<view class="flora-page recipe-page">
+  <top-nav title="微信定制配方卡" showBack="{{true}}" bordered="{{true}}" />
+
+  <view wx:if="{{recipe}}" class="recipe-body">
+    <!-- 统一官方配方单（挑花 S07 & 我的 S02 1:1 统一） -->
+    <view class="recipe-ticket">
+      <view class="ticket-top-band">
+        <view class="ticket-brand">
+          <image class="ticket-brand-ico" src="{{brandAssets.icon}}" mode="aspectFit" />
+          <text class="ticket-brand-text">芙洛拉 · 花束定制参考单</text>
+        </view>
+        <text class="ticket-size">{{recipe.sizeSpec}}</text>
+      </view>
+
+      <view class="ticket-visuals {{explodedUrl ? 'dual' : 'single'}}">
+        <view class="photo-box">
+          <image class="photo-img" src="{{coverUrl}}" mode="aspectFill" />
+          <text class="pic-tag">成品参考</text>
+        </view>
+        <view wx:if="{{explodedUrl}}" class="photo-box cutout">
+          <image class="photo-img" src="{{explodedUrl}}" mode="aspectFit" />
+          <text class="pic-tag light">花材拆解</text>
+        </view>
+      </view>
+
+      <view class="ticket-content">
+        <view class="ticket-title-row">
+          <text class="ticket-name">{{recipe.name}}</text>
+          <mist-orb colors="{{recipe.orb}}" size="sm" />
+        </view>
+
+        <view class="recipe-rows">
+          <view class="recipe-line"><text class="rk">主花</text><text class="rv">{{recipe.recipeSummary.main}}</text></view>
+          <view class="recipe-line"><text class="rk">配花</text><text class="rv">{{recipe.recipeSummary.secondary}}</text></view>
+          <view class="recipe-line"><text class="rk">叶材</text><text class="rv">{{recipe.recipeSummary.foliage}}</text></view>
+          <view class="recipe-line"><text class="rk">包装</text><text class="rv">{{recipe.recipeSummary.wrapping}}</text></view>
+        </view>
+
+        <view class="ticket-prefs">
+          <text class="flora-tag flora-tag-success">{{recipe.vaseLife}}</text>
+          <text wx:for="{{selectedPrefs}}" wx:key="*this" class="flora-tag flora-tag-soft">✓ {{item}}</text>
+          <text wx:if="{{customNote}}" class="flora-tag flora-tag-warn">备注：{{customNote}}</text>
+        </view>
+
+        <view class="ticket-greeting">
+          <text class="greeting-k">附手写贺卡语</text>
+          <text class="greeting-v">「{{recipe.greeting}}」</text>
+        </view>
+      </view>
+
+      <view class="ticket-footer">
+        <text class="footer-note">灵感参考配方 · 可按当日鲜切微调</text>
+        <view class="watermark">
+          <text>由</text>
+          <image class="wm-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" />
+          <image class="wm-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
+          <text>生成</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 一键勾选偏好与给花店备注 -->
+    <view class="editor-card">
+      <text class="editor-title">一键勾选给花店的偏好</text>
+      <view class="pref-chips">
+        <view
+          wx:for="{{prefChips}}"
+          wx:key="label"
+          class="pref-chip {{item.active ? 'active' : ''}}"
+          data-label="{{item.label}}"
+          bindtap="onTogglePref"
+        >
+          {{item.active ? '✓ ' : '+ '}}{{item.label}}
+        </view>
+      </view>
+
+      <text class="editor-title">补充备注（预算 / 取花时间等）</text>
+      <input
+        class="note-input"
+        value="{{customNote}}"
+        placeholder="例如：周六下午 3 点取，预算 260 左右"
+        maxlength="60"
+        bindinput="onNoteInput"
+      />
+    </view>
+  </view>
+
+  <!-- 离屏 Canvas 2D 容器（供 M1-04 绘制高清 PNG 配方卡） -->
+  <canvas
+    id="recipeExportCanvas"
+    type="2d"
+    class="offscreen-canvas"
+  />
+
+  <view class="bottom-bar">
+    <view class="flora-cta-outline" bindtap="onCopyRecipeText">复制清单</view>
+    <view class="cta-flex">
+      <view class="flora-cta-primary" bindtap="onShareToFlorist">发给微信花店</view>
+    </view>
+  </view>
+</view>
