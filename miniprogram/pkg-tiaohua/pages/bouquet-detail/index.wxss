@@ -4,7 +4,8 @@
 
 .hero-media {
   width: 100%;
-  height: 360px;
+  height: 78vw;
+  max-height: 360px;
   background-color: var(--surface-warm);
 }
 
@@ -57,10 +58,11 @@
 
 .explode-frame {
   width: 100%;
-  height: 220px;
+  height: 62vw;
+  max-height: 360px;
   border-radius: var(--radius-lg);
   background-color: var(--surface);
-  border: 1px solid var(--border);
+
   overflow: hidden;
 }
 
@@ -160,4 +162,32 @@
 
 .cta-wrap {
   flex: 1;
+}
+
+.gallery-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.gallery-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  color: var(--fg-2);
+}
+
+.gallery-tab.selected {
+  background: var(--surface-warm);
+  color: var(--fg);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flora-cta-primary:active { transform: none; }
 }

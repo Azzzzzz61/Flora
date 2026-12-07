@@ -1,6 +1,13 @@
 <view class="flora-page">
   <top-nav title="单花图鉴百科" showBack="{{true}}" bordered="{{true}}" />
 
+  <scroll-view wx:if="{{species}}" class="wiki-scroll" scroll-x scroll-into-view="chip-{{species.id}}" show-scrollbar="{{false}}">
+    <view class="chip-row">
+      <button wx:for="{{chips}}" wx:key="id" id="chip-{{item.id}}" class="wiki-chip {{species.id === item.id ? 'active' : ''}}"
+        data-id="{{item.id}}" bindtap="onSelect">{{item.label}}</button>
+    </view>
+  </scroll-view>
+  <view wx:else class="wiki-body">{{message}}</view>
   <view wx:if="{{species}}" class="wiki-body">
     <view class="specimen-box">
       <image class="specimen-img" src="{{imageUrl}}" mode="aspectFit" />
@@ -14,11 +21,11 @@
       <mist-orb colors="{{species.orb}}" size="lg" />
     </view>
 
-    <view class="pill-strip">
+    <view class="pill-strip tabular">
       <text class="flora-tag flora-tag-lime">{{species.season}}</text>
       <text class="flora-tag flora-tag-soft">{{species.vaseLife}}</text>
       <text class="flora-tag flora-tag-soft">{{species.scent}}</text>
-      <text class="flora-tag {{species.petSafe ? 'flora-tag-success' : 'flora-tag-warn'}}">
+      <text wx:if="{{species.petLabel}}" class="flora-tag {{species.petSafe ? 'flora-tag-success' : 'flora-tag-warn'}}">
         {{species.petLabel}}
       </text>
     </view>
@@ -29,7 +36,7 @@
     </view>
 
     <view class="info-card">
-      <text class="card-title">醒花与养护 3 步</text>
+      <text class="card-title tabular">{{wrapping ? '包材搭配' : '醒花与养护'}} 3 步</text>
       <view wx:for="{{species.careSteps}}" wx:key="*this" class="care-row">
         <text class="care-num tabular">{{index + 1}}</text>
         <text class="care-text">{{item}}</text>
@@ -39,15 +46,28 @@
     <view class="info-card">
       <text class="card-title">花店缺货 · 同色系平替</text>
       <view class="alt-row">
-        <view wx:for="{{species.alternatives}}" wx:key="name" class="alt-pill">
+        <view wx:for="{{alternatives}}" wx:key="name" class="alt-pill" aria-label="{{item.color}}，{{item.name}}">
           <view class="alt-dot" style="background-color: {{item.hex}};"></view>
           <text>{{item.name}}</text>
         </view>
       </view>
     </view>
 
+    <view class="related-head">
+      <text class="card-title">{{wrapping ? '使用这款包材' : '含该花材'}}的热门花束</text>
+      <button class="more" bindtap="onSeeAll">看全部 ›</button>
+    </view>
+    <scroll-view wx:if="{{related.length}}" class="wiki-scroll" scroll-x show-scrollbar="{{false}}">
+      <view class="related-row">
+        <button wx:for="{{related}}" wx:key="id" class="related-card" bindtap="onOpenBouquet" data-id="{{item.id}}">
+          <image class="related-img" mode="aspectFit" src="{{item.imageUrl}}" />
+          <text>{{item.name}}</text>
+        </button>
+      </view>
+    </scroll-view>
+    <text wx:else class="care-text">暂无关联花束</text>
     <!-- 挑花 → 逛花 轻量双向闭环 -->
-    <view class="guanghua-bridge" bindtap="onGoGuanghuaNotes" role="button">
+    <view class="guanghua-bridge" bindtap="onGoGuanghuaNotes" aria-role="button">
       <text class="bridge-text">去「逛花」看花友们的真实晒花与养护笔记</text>
       <text class="bridge-chev">›</text>
     </view>

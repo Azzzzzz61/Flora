@@ -2,8 +2,15 @@
   <top-nav title="花束与爆炸拆解" showBack="{{true}}" bordered="{{true}}" />
 
   <view wx:if="{{bouquet}}" class="detail-body">
-    <view class="hero-media">
-      <image class="hero-img" src="{{coverUrl}}" mode="aspectFill" />
+    <swiper class="hero-media" current="{{current}}" duration="{{0}}" bindchange="onSlide">
+      <swiper-item wx:for="{{gallery}}" wx:key="*this">
+        <image class="hero-img" src="{{item}}" mode="aspectFit" data-url="{{item}}" bindtap="onPreview"
+          aria-role="button" aria-label="预览{{bouquet.name}}{{index === 0 ? '成品图' : '爆炸拆解图'}}" />
+      </swiper-item>
+    </swiper>
+    <view wx:if="{{gallery.length > 1}}" class="gallery-tabs">
+      <button wx:for="{{gallery}}" wx:key="*this" class="gallery-tab {{current === index ? 'selected' : ''}}"
+        data-index="{{index}}" bindtap="onSelectSlide">{{index === 0 ? '成品' : '爆炸拆解'}}</button>
     </view>
 
     <view class="detail-head">
@@ -13,27 +20,27 @@
       </view>
       <view class="meta-pills">
         <text class="flora-tag flora-tag-{{bouquet.badgeTone}}">{{bouquet.badgeText}}</text>
-        <text class="flora-tag flora-tag-soft">{{bouquet.sizeSpec}}</text>
-        <text class="flora-tag flora-tag-success">{{bouquet.vaseLife}}</text>
+        <text class="flora-tag flora-tag-soft tabular">{{bouquet.sizeSpec}}</text>
+        <text class="flora-tag flora-tag-soft tabular">{{bouquet.vaseLife}}</text>
       </view>
     </view>
 
     <!-- 纯白无框花材爆炸拆解图 -->
-    <view wx:if="{{explodedUrl}}" class="explode-section">
-      <text class="sec-title">纯白平铺花材爆炸拆解</text>
+    <view wx:if="{{gallery[1]}}" class="explode-section">
+      <text class="sec-title">花束爆炸拆解</text>
       <view class="explode-frame">
-        <image class="explode-img" src="{{explodedUrl}}" mode="aspectFit" />
+        <image class="explode-img" src="{{gallery[1]}}" mode="aspectFit" />
       </view>
     </view>
 
     <!-- 独立单材分卡（点击直达单花百科 S06） -->
     <view class="stems-section">
-      <text class="sec-title">花材与包材分卡（点按看单花百科）</text>
+      <text class="sec-title">花材与包材</text>
       <view
         wx:for="{{stems}}"
         wx:key="id"
         class="stem-card"
-        data-species-id="{{item.speciesId}}"
+        aria-role="button" data-id="{{item.id}}"
         bindtap="onOpenStemSpecies"
       >
         <image class="stem-thumb" src="{{item.imageUrl}}" mode="aspectFit" />
@@ -42,22 +49,25 @@
             <text class="stem-role">{{item.stepIndex}} {{item.roleLabel}}</text>
             <text class="stem-name">{{item.name}}</text>
           </view>
-          <text class="stem-sub">参考用量：{{item.quantity}} · {{item.vaseLife}}</text>
-          <text class="stem-alt">缺货平替：{{item.altText}}</text>
+          <text class="stem-sub tabular">参考用量：{{item.quantity}} · {{item.vaseLife}}</text>
+          <text class="stem-sub tabular">{{item.season}}</text>
+          <text class="stem-sub">寓意：{{item.meaning}}</text>
+          <text class="stem-alt">同色系平替：{{item.altText}}</text>
         </view>
-        <text wx:if="{{item.speciesId}}" class="flora-iris-link">百科›</text>
+        <text class="flora-iris-link">›</text>
       </view>
     </view>
   </view>
 
   <!-- 底部操作栏：收藏 + 52px 墨黑主 CTA -->
-  <view class="bottom-bar">
-    <view class="fav-btn" bindtap="onToggleSave" role="button" aria-label="收藏花束">
+  <view wx:if="{{!bouquet}}" class="detail-head">{{message}}</view>
+  <view wx:if="{{bouquet}}" class="bottom-bar">
+    <view class="fav-btn" bindtap="onToggleSave" aria-role="button" aria-label="{{isSaved ? '取消收藏' : '收藏花束'}}">
       <text class="fav-ico">{{isSaved ? '★' : '☆'}}</text>
       <text class="fav-text">{{isSaved ? '已收藏' : '收藏'}}</text>
     </view>
     <view class="cta-wrap">
-      <view class="flora-cta-primary" bindtap="onOpenRecipeCard">生成微信定制配方卡</view>
+      <button class="flora-cta-primary" bindtap="onOpenRecipeCard">生成微信定制配方卡</button>
     </view>
   </view>
 </view>

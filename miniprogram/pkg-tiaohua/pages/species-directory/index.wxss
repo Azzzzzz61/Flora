@@ -11,7 +11,7 @@
 }
 
 .filter-chip {
-  height: 34px;
+  height: 44px;
   padding: 0 13px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
@@ -62,7 +62,6 @@
   position: relative;
   padding: 12px 8px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
   background-color: var(--surface);
   display: flex;
   flex-direction: column;
@@ -81,8 +80,9 @@
 }
 
 .species-img {
-  width: 72px;
-  height: 72px;
+  width: 100%;
+  height: 23vw;
+  max-height: 132px;
 }
 
 .species-name {
@@ -92,6 +92,6 @@
 }
 
 .species-vibe {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-2);
 }
