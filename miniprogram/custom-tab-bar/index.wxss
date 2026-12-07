@@ -14,6 +14,7 @@
 
 .floating-dock {
   position: relative;
+  box-sizing: border-box;
   width: 296px;
   height: 64px;
   padding: 0 4px;
@@ -29,11 +30,12 @@
   );
   backdrop-filter: blur(20px) saturate(1.85) brightness(1.03);
   -webkit-backdrop-filter: blur(20px) saturate(1.85) brightness(1.03);
-  border: 1px solid rgba(255, 255, 255, 0.88);
+
   box-shadow:
     0 12px 32px rgba(11, 5, 29, 0.11),
     0 2px 8px rgba(11, 5, 29, 0.05),
     0 0 0 0.5px rgba(11, 5, 29, 0.06),
+    inset 0 0 0 1px var(--flora-border-glass),
     inset 0 1px 2px rgba(255, 255, 255, 0.96),
     inset 0 -1px 2px rgba(11, 5, 29, 0.05);
 }
@@ -41,25 +43,52 @@
 /* 液态柔光内胶囊（唯一获批弹性缓动特例） */
 .dock-slider {
   position: absolute;
-  top: 4px;
+  top: 5px;
   left: 0;
   width: 96px;
   height: 54px;
   pointer-events: none;
   z-index: 0;
-  transition: transform 420ms var(--ease-dock-spring);
   will-change: transform;
 }
 
+.selected-0 .dock-slider { transform: translateX(4px); }
+.selected-1 .dock-slider { transform: translateX(100px); }
+.selected-2 .dock-slider { transform: translateX(196px); }
+.dock-snap .dock-slider, .settling .dock-slider { transition: transform 420ms var(--ease-dock-spring); }
+.dragging .dock-slider { transition: none; }
+
+.dock-travel,
 .dock-slider-glass {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
+}
+
+.dock-arrival .dock-travel { animation: dock-travel 420ms var(--ease-dock-spring); }
+.dock-arrival .dock-slider-glass { animation: dock-stretch 480ms var(--ease-standard); }
+.dragging .dock-travel, .dragging .dock-slider-glass { animation: none; }
+.dragging .dock-slider-glass { transform: scale(1.07, 1.09); }
+
+@keyframes dock-travel {
+  from { transform: translateX(var(--arrival-offset)); }
+  to { transform: translateX(0); }
+}
+@keyframes dock-stretch {
+  0%, 100% { transform: scale(1); }
+  30% { transform: scale(1.13, 0.93); }
+  64% { transform: scale(0.98, 1.03); }
+}
+@keyframes dock-bloom {
+  from { opacity: 0; transform: scale(0.58) translateY(4px); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.dock-slider-glass {
   border-radius: 9999px;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.76) 0%,
-    rgba(239, 239, 244, 0.88) 100%
-  );
+  background:
+    linear-gradient(180deg, var(--flora-surface-glass), rgba(255, 255, 255, 0.48)),
+    linear-gradient(155deg, var(--flora-wash-mid), var(--flora-wash-start));
   border: 1px solid rgba(255, 255, 255, 0.78);
   box-shadow:
     inset 0 1px 2px rgba(255, 255, 255, 0.94),
@@ -88,7 +117,12 @@
   transition: opacity 200ms var(--ease-standard), transform 220ms var(--ease-standard);
 }
 
-.dock-tab.active .dock-rest {
+.selected-0:not(.previewing) .tab-0 .dock-rest,
+.selected-1:not(.previewing) .tab-1 .dock-rest,
+.selected-2:not(.previewing) .tab-2 .dock-rest,
+.preview-0 .tab-0 .dock-rest,
+.preview-1 .tab-1 .dock-rest,
+.preview-2 .tab-2 .dock-rest {
   opacity: 0;
   transform: scale(0.74);
   pointer-events: none;
@@ -120,15 +154,30 @@
     transform 460ms var(--ease-dock-spring);
 }
 
-.dock-tab.active .dock-hero-ico {
+.selected-0:not(.previewing) .tab-0 .dock-hero-ico,
+.selected-1:not(.previewing) .tab-1 .dock-hero-ico,
+.selected-2:not(.previewing) .tab-2 .dock-hero-ico,
+.preview-0 .tab-0 .dock-hero-ico,
+.preview-1 .tab-1 .dock-hero-ico,
+.preview-2 .tab-2 .dock-hero-ico {
   opacity: 1;
   transform: scale(1) translateY(0);
 }
 
+.dock-arrival.selected-0 .tab-0 .dock-hero-ico,
+.dock-arrival.selected-1 .tab-1 .dock-hero-ico,
+.dock-arrival.selected-2 .tab-2 .dock-hero-ico {
+  animation: dock-bloom 460ms var(--ease-dock-spring);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .dock-slider,
-  .dock-rest,
-  .dock-hero-ico {
-    transition: opacity 120ms linear;
+  .dock-snap .dock-slider, .settling .dock-slider, .dock-rest, .dock-hero-ico { transition: none; }
+  .dock-travel, .dock-slider-glass, .dock-hero-ico, .dock-rest {
+    animation: none !important;
+    transform: none !important;
   }
+  /* Step directly between slots, including when the finger travels past an edge. */
+  .preview-0 .dock-slider { transform: translateX(4px) !important; }
+  .preview-1 .dock-slider { transform: translateX(100px) !important; }
+  .preview-2 .dock-slider { transform: translateX(196px) !important; }
 }

@@ -1,21 +1,24 @@
+<wxs module="dock" src="./dock.wxs" />
 <view class="dock-root flora-theme-root {{seasonClass}}" aria-label="底部导航">
-  <view class="floating-dock" role="tablist">
+  <view class="floating-dock selected-{{selected}} {{snap ? 'dock-snap' : ''}} {{arrival ? 'dock-arrival' : ''}}" aria-role="tablist"
+    style="--arrival-offset: {{arrivalOffset}}px;"
+    data-selected="{{selected}}" data-switching="{{switching}}" revision="{{revision}}" change:revision="{{dock.sync}}"
+    bindtouchstart="{{dock.start}}" catchtouchmove="{{dock.move}}"
+    bindtouchend="{{dock.finish}}" bindtouchcancel="{{dock.finish}}">
     <view
       class="dock-slider"
-      style="transform: translateX({{sliderX}}px);"
       aria-hidden="true"
     >
-      <view class="dock-slider-glass"></view>
+      <view class="dock-travel"><view class="dock-slider-glass"></view></view>
     </view>
 
     <view
       wx:for="{{tabs}}"
       wx:key="key"
-      class="dock-tab {{selected === index ? 'active' : ''}}"
+      class="dock-tab tab-{{index}}"
       data-index="{{index}}"
-      data-path="{{item.pagePath}}"
-      bindtap="onTabTap"
-      role="tab"
+      bindtap="{{dock.tap}}"
+      aria-role="tab"
       aria-selected="{{selected === index}}"
       aria-label="{{item.label}}"
     >

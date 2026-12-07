@@ -1,0 +1,90 @@
+// Each tab page owns its gesture state. Only the release crosses to the logic layer.
+var PAD = 4;
+var UNIT = 96;
+var LAST = 2;
+
+function start(event, owner) {
+  var state = owner.getState();
+  if (event.currentTarget.dataset.switching || event.touches.length !== 1 || state.tracking) return;
+  var touch = event.touches[0];
+  state.tracking = true;
+  state.dragging = false;
+  state.suppressTap = false;
+  state.id = touch.identifier;
+  state.startX = touch.pageX;
+  state.index = event.currentTarget.dataset.selected;
+  state.base = PAD + state.index * UNIT;
+}
+
+function move(event, owner) {
+  var state = owner.getState();
+  if (!state.tracking) return;
+  var touch = event.touches[0];
+  if (!touch || touch.identifier !== state.id) return;
+  var dx = touch.pageX - state.startX;
+  if (!state.dragging) {
+    if (Math.abs(dx) <= 6) return;
+    state.dragging = true;
+    state.dock = owner.selectComponent('.floating-dock');
+    state.slider = owner.selectComponent('.dock-slider');
+    state.dock.addClass('dragging');
+    state.dock.addClass('previewing');
+    state.dock.addClass('preview-' + state.index);
+  }
+
+  var x = state.base + dx;
+  var max = PAD + LAST * UNIT;
+  if (x < PAD) x = PAD - Math.sqrt(PAD - x) * 2;
+  if (x > max) x = max + Math.sqrt(x - max) * 2;
+  state.slider.setStyle({ transform: 'translateX(' + x + 'px)' });
+  var next = Math.max(0, Math.min(LAST, Math.round((x - PAD) / UNIT)));
+  if (next !== state.index) {
+    state.dock.removeClass('preview-' + state.index);
+    state.index = next;
+    state.dock.addClass('preview-' + next);
+  }
+}
+
+function finish(event, owner) {
+  var state = owner.getState();
+  if (!state.tracking) return;
+  for (var i = 0; i < event.changedTouches.length; i++) {
+    if (event.changedTouches[i].identifier === state.id) {
+      state.tracking = false;
+      if (!state.dragging) return;
+      state.dragging = false;
+      state.suppressTap = true;
+      state.dock.addClass('settling');
+      state.dock.removeClass('dragging');
+      state.slider.setStyle({ transform: 'translateX(' + (PAD + state.index * UNIT) + 'px)' });
+      owner.callMethod('onDragCommit', { index: state.index });
+      return;
+    }
+  }
+}
+
+// Clear temporary view-layer overrides once the authoritative page state arrives.
+function sync(value, oldValue, owner) {
+  var state = owner.getState();
+  state.tracking = false;
+  if (state.dock) {
+    state.dock.removeClass('settling');
+    state.dock.removeClass('previewing');
+    state.dock.removeClass('dragging');
+    state.dock.removeClass('preview-' + state.index);
+    state.slider.setStyle({ transform: '' });
+    state.dock = null;
+    state.slider = null;
+  }
+}
+
+function tap(event, owner) {
+  var state = owner.getState();
+  if (state.suppressTap) {
+    state.suppressTap = false;
+    return;
+  }
+  owner.callMethod('onTabTap', { index: event.currentTarget.dataset.index });
+}
+
+module.exports = { start: start, move: move, finish: finish, tap: tap, sync: sync };
