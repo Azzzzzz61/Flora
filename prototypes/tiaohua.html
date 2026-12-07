@@ -107,17 +107,19 @@
       flex-wrap: wrap;
     }
 
-    .flora-pill-mark {
+    .flora-brand-pill {
       display: inline-flex;
       align-items: center;
-      background: var(--accent);
-      color: var(--accent-on);
-      font-size: 14px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      padding: 5px 12px;
-      border-radius: var(--radius-sm);
+      gap: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 5px 13px 5px 8px;
+      border-radius: var(--radius-pill);
     }
+
+    .flora-brand-pill img.bp-ico { width: 22px; height: 22px; object-fit: contain; display: block; }
+    .flora-brand-pill img.bp-cn { height: 14px; width: auto; display: block; }
+    .flora-brand-pill img.bp-en { height: 17px; width: auto; display: block; transform: translateY(1px); }
 
     .board-title {
       font-size: 14px;
@@ -267,7 +269,7 @@
     }
 
     .phone.soft-canvas {
-      background: #F7F6FA;
+      background: var(--surface-warm);
     }
 
     .phone.focus-pulse {
@@ -286,7 +288,7 @@
       top: 0;
       left: 0;
       right: 0;
-      height: 228px;
+      height: 238px;
       z-index: 0;
       pointer-events: none;
       overflow: hidden;
@@ -395,6 +397,27 @@
       flex-shrink: 0;
     }
 
+    .wx-row.header-brand {
+      height: 40px;
+      padding: 0 12px 0 14px;
+    }
+
+    .nav-left-back-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .nav-sub-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+      line-height: 22px;
+      white-space: nowrap;
+    }
+
     .wx-row.bordered {
       background: var(--bg);
       border-bottom: 1px solid var(--border-soft);
@@ -455,7 +478,7 @@
       color: var(--fg);
       position: relative;
     }
-    .nav-back-btn::after { content: ""; position: absolute; inset: -5px; }
+    .nav-back-btn::after { content: ""; position: absolute; inset: -6px; }
 
     .wx-row.bordered .nav-back-btn {
       background: transparent;
@@ -566,43 +589,86 @@
     }
 
     /* ─────────────────────────────────────────────────────────────
-     * SCREEN 01 & 02: Compact Top Search + Luminous Obsidian Glass AI Blob
+     * SCREEN 01 & 02: Breathable 44px Search Pill + Explicit 「AI 帮挑」 Pill
      * ───────────────────────────────────────────────────────────── */
-    .wx-search-row {
+    .search-ai-row {
       position: relative;
       z-index: 15;
-      height: 44px;
-      padding: 2px 12px 0;
+      padding: 4px 14px 8px;
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
       flex-shrink: 0;
     }
 
     .search-pill {
       flex: 1;
       min-width: 0;
-      height: 36px;
+      height: 44px;
       border-radius: var(--radius-pill);
-      background: rgba(255, 255, 255, 0.90);
+      background: rgba(255, 255, 255, 0.92);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       border: 1px solid var(--flora-border-glass);
-      box-shadow: 0 4px 16px rgba(11, 5, 29, 0.055), 0 0 0 0.5px rgba(233, 229, 238, 0.78);
-      padding: 0 2px 0 12px;
+      box-shadow: var(--elev-raised), 0 0 0 0.5px rgba(233, 229, 238, 0.78);
+      padding: 0 12px 0 13px;
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
     }
 
     .search-pill span {
       flex: 1;
       min-width: 0;
-      font-size: 12.5px;
+      font-size: 13px;
       color: var(--meta);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    /* Explicit 44px 「AI 帮挑」 Pill with Live WebGL Seasonal Orb */
+    .ai-help-pill {
+      height: 44px;
+      padding: 0 12px 0 6px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--flora-shadow-card);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+      white-space: nowrap;
+      transition:
+        transform var(--motion-fast) var(--ease-standard),
+        border-color 200ms var(--ease-standard),
+        box-shadow 200ms var(--ease-standard);
+    }
+
+    .ai-help-pill:hover {
+      border-color: var(--flora-border-control);
+      box-shadow: var(--elev-raised);
+    }
+
+    .ai-orb-wrap {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      isolation: isolate;
+    }
+
+    .ai-help-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--fg);
+      letter-spacing: -0.01em;
+      line-height: 1;
     }
 
     /* Luminous Obsidian Crystal AI Blob (WebGL Shader + CSS Fallback) */
@@ -656,7 +722,7 @@
         radial-gradient(62% 62% at 28% 28%, var(--ai-c1) 0%, transparent 72%),
         radial-gradient(62% 62% at 74% 66%, var(--ai-c2) 0%, transparent 72%),
         radial-gradient(66% 66% at 32% 76%, var(--ai-c3) 0%, transparent 75%),
-        #FFFFFF;
+        var(--surface);
       filter: blur(0.4px);
       animation: aiFallbackPulse 5s ease-in-out infinite alternate;
     }
@@ -673,7 +739,7 @@
     .form-tabs-row {
       position: relative;
       z-index: 12;
-      padding: 9px 14px 0;
+      padding: 2px 14px 0;
       display: flex;
       align-items: center;
       gap: 4px;
@@ -723,6 +789,7 @@
     }
 
     .cat-all-btn {
+      position: relative;
       display: inline-flex;
       align-items: center;
       gap: 3px;
@@ -733,6 +800,7 @@
       border-left: 1px solid var(--border-soft);
       flex-shrink: 0;
     }
+    .cat-all-btn::after { content: ""; position: absolute; inset: -11px -4px; }
 
     /* Dynamic Seasonal Featured Flower Species Quick-Pick Strip (Shown ONLY under 「推荐」 tab) */
     .spotlight-strip {
@@ -775,7 +843,7 @@
       width: 50px;
       height: 50px;
       border-radius: 50%;
-      background: #FFFFFF;
+      background: var(--surface);
       border: 1px solid var(--border-soft);
       padding: 3px;
       overflow: hidden;
@@ -907,7 +975,7 @@
     .sub-filter-row {
       position: relative;
       z-index: 10;
-      padding: 9px 14px 4px;
+      padding: 8px 22px 4px 14px;
       background: transparent;
       display: flex;
       align-items: center;
@@ -915,8 +983,76 @@
       overflow-x: auto;
       scrollbar-width: none;
       flex-shrink: 0;
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+      mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
     }
     .sub-filter-row::-webkit-scrollbar { display: none; }
+
+    /* Screen 02 Complementary Section (Prevents Silent Category Mixing) */
+    .catalog-grid.has-more {
+      padding-bottom: 14px;
+    }
+
+    .s2-empty-card {
+      grid-column: 1 / -1;
+      border-radius: var(--radius-md);
+      background: var(--surface-warm);
+      border: 1px solid var(--border-soft);
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+    }
+
+    .s2-empty-text {
+      font-size: 12.5px;
+      color: var(--fg-2);
+      line-height: 1.45;
+    }
+
+    .s2-empty-reset {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    .s2-more-section {
+      padding: 4px 0 0;
+    }
+    .s2-more-section.hidden { display: none; }
+
+    .s2-more-header {
+      margin: 0 12px;
+      padding: 14px 2px 4px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .s2-more-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fg-2);
+      letter-spacing: -0.01em;
+    }
+
+    .s2-more-sub {
+      font-size: 11px;
+      color: var(--meta);
+    }
+
+    .s2-more-grid {
+      padding-top: 8px;
+    }
 
     .sub-chip {
       height: 29px;
@@ -1020,6 +1156,7 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      cursor: pointer;
     }
 
     .bouquet-card.rising {
@@ -1099,10 +1236,10 @@
     }
 
     .status-micro-tag {
-      height: 19px;
+      height: 20px;
       padding: 0 7px;
       border-radius: 6px;
-      font-size: 10px;
+      font-size: 10.5px;
       font-weight: 700;
       display: inline-flex;
       align-items: center;
@@ -1308,13 +1445,43 @@
 
     .greeting-card {
       width: 94%;
-      border-radius: 15px;
+      border-radius: var(--radius-md);
       background: var(--surface);
       border: 1px solid var(--border);
       padding: 11px 12px;
       display: flex;
       flex-direction: column;
       gap: 7px;
+    }
+
+    .thinking-bubble {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--fg-2);
+      font-size: 12.5px;
+    }
+
+    .thinking-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .thinking-dots i {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--flora-accent-iris);
+      opacity: 0.4;
+      animation: thinkingPulse 900ms ease-in-out infinite;
+    }
+    .thinking-dots i:nth-child(2) { animation-delay: 160ms; }
+    .thinking-dots i:nth-child(3) { animation-delay: 320ms; }
+
+    @keyframes thinkingPulse {
+      0%, 80%, 100% { opacity: 0.3; transform: scale(0.85); }
+      40% { opacity: 1; transform: scale(1.1); }
     }
 
     .greeting-head {
@@ -1359,6 +1526,9 @@
       gap: 6px;
       overflow-x: auto;
       scrollbar-width: none;
+      padding-right: 18px;
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+      mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
     }
     .quick-prompts::-webkit-scrollbar { display: none; }
 
@@ -1382,7 +1552,7 @@
 
     .composer-input {
       flex: 1;
-      height: 42px;
+      height: 44px;
       padding: 0 14px;
       border-radius: var(--radius-pill);
       background: var(--surface-warm);
@@ -1392,11 +1562,13 @@
       color: var(--fg);
       outline: none;
     }
+    .composer-input::placeholder { color: var(--meta); opacity: 1; }
     .composer-input:focus { background: var(--bg); border-color: var(--fg); }
 
     .composer-send {
-      width: 42px;
-      height: 42px;
+      position: relative;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
       background: var(--flora-cta-bg);
       color: var(--flora-cta-fg);
@@ -1405,6 +1577,7 @@
       justify-content: center;
       flex-shrink: 0;
     }
+    .composer-send::after { content: ""; position: absolute; inset: -1px; }
 
     /* ─────────────────────────────────────────────────────────────
      * SCREEN 04: 花束详情页（顶部成品画廊 + 纯白抠图爆炸拆解 + 单花独立卡）
@@ -1785,7 +1958,7 @@
     .species-filter-row {
       position: relative;
       z-index: 10;
-      padding: 8px 12px;
+      padding: 8px 22px 8px 12px;
       background: var(--bg);
       border-bottom: 1px solid var(--border-soft);
       display: flex;
@@ -1794,6 +1967,8 @@
       overflow-x: auto;
       scrollbar-width: none;
       flex-shrink: 0;
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+      mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
     }
     .species-filter-row::-webkit-scrollbar { display: none; }
 
@@ -1833,14 +2008,14 @@
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      padding: 9px 12px 12px;
+      padding: 8px 12px 36px;
     }
 
     .species-card {
       position: relative;
-      background: #FFFFFF;
+      background: var(--surface);
       border: 1px solid var(--border-soft);
-      border-radius: 14px;
+      border-radius: var(--radius-md);
       padding: 5px 5px 7px;
       display: flex;
       flex-direction: column;
@@ -1859,7 +2034,7 @@
 
     .species-card.active {
       border: 1.5px solid var(--fg);
-      box-shadow: 0 6px 16px rgba(11, 5, 29, 0.08);
+      box-shadow: var(--flora-shadow-card);
     }
 
     .species-pet-dot {
@@ -1878,7 +2053,7 @@
     .species-photo {
       width: 100%;
       aspect-ratio: 1 / 1;
-      background: #FFFFFF;
+      background: var(--surface);
       border-radius: 10px;
       padding: 2px;
       overflow: hidden;
@@ -1907,7 +2082,7 @@
     .species-vibe {
       font-size: 10.5px;
       font-weight: 400;
-      color: #6A6578;
+      color: var(--fg-2);
       line-height: 1.3;
       white-space: nowrap;
       overflow: hidden;
@@ -1917,7 +2092,7 @@
 
     .species-count {
       margin-top: 2px;
-      font-size: 10px;
+      font-size: 10.5px;
       font-weight: 600;
       color: var(--meta);
       font-variant-numeric: tabular-nums;
@@ -1925,9 +2100,9 @@
     }
 
     .species-legend {
-      margin: 0 12px 34px;
-      padding: 9px 11px;
-      border-radius: 12px;
+      margin: 8px 12px 0;
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
       background: var(--surface-warm);
       border: 1px solid var(--border-soft);
       display: flex;
@@ -1935,7 +2110,11 @@
       gap: 7px;
       font-size: 11px;
       color: var(--fg-2);
-      line-height: 1.4;
+      line-height: 1.35;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
     }
 
     .species-legend-dot {
@@ -1951,7 +2130,7 @@
      * SCREEN 06: 百科 · 单花详情（联动 01 / 04 / 05 屏）
      * ───────────────────────────────────────────────────────────── */
     .stem-switch-bar {
-      padding: 8px 14px;
+      padding: 8px 24px 8px 14px;
       display: flex;
       align-items: center;
       gap: 6px;
@@ -1960,6 +2139,8 @@
       border-bottom: 1px solid var(--border-soft);
       background: var(--bg);
       flex-shrink: 0;
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+      mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
     }
     .stem-switch-bar::-webkit-scrollbar { display: none; }
 
@@ -1991,7 +2172,7 @@
       width: 100%;
       aspect-ratio: 4 / 3;
       border-radius: 18px;
-      background: #FFFFFF;
+      background: var(--surface);
       border: 1px solid var(--border-soft);
       padding: 10px;
       display: flex;
@@ -2137,10 +2318,19 @@
     }
 
     .related-mini {
-      border-radius: 12px;
+      width: 100%;
+      text-align: left;
+      border-radius: var(--radius-sm);
       background: var(--surface);
       border: 1px solid var(--border);
       overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color 180ms var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
+    }
+
+    .related-mini:hover {
+      border-color: var(--flora-border-control);
     }
 
     .related-mini img {
@@ -2201,7 +2391,7 @@
 
     .guanghua-link-card:hover {
       border-color: var(--flora-border-control);
-      background: #F1F0F5;
+      background: var(--flora-disabled-bg);
     }
 
     .guanghua-link-left {
@@ -2215,7 +2405,7 @@
       width: 30px;
       height: 30px;
       border-radius: 10px;
-      background: #FFFFFF;
+      background: var(--surface);
       border: 1px solid var(--border-soft);
       color: var(--flora-accent-iris);
       display: inline-flex;
@@ -2240,18 +2430,18 @@
     }
 
     /* ─────────────────────────────────────────────────────────────
-     * SCREEN 07: 导出 · 微信定制配方卡（方案 B · 零配置一键直出）
+     * SCREEN 07: 导出 · 花束配方卡（100% 统一 wode.html 配方单设计语言）
      * ───────────────────────────────────────────────────────────── */
     .recipe-scroll-pad {
-      padding: 8px 14px 104px;
+      padding: 6px 14px 116px;
       display: flex;
       flex-direction: column;
       gap: 11px;
     }
 
     .recipe-ticket {
-      border-radius: 18px;
-      background: #FFFFFF;
+      border-radius: var(--radius-lg);
+      background: var(--surface);
       border: 1px solid var(--border);
       overflow: hidden;
       display: flex;
@@ -2259,7 +2449,7 @@
     }
 
     .ticket-top-band {
-      padding: 10px 13px 9px;
+      padding: 11px 14px 10px;
       border-bottom: 1px dashed var(--border);
       display: flex;
       align-items: center;
@@ -2276,17 +2466,11 @@
       color: var(--fg);
     }
 
-    .ticket-brand-dot {
-      width: 16px;
-      height: 16px;
-      border-radius: 5px;
-      background: var(--accent);
-      color: var(--accent-on);
-      font-size: 9.5px;
-      font-weight: 800;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
+    .ticket-brand img {
+      width: 18px;
+      height: 18px;
+      object-fit: contain;
+      display: block;
     }
 
     .ticket-code {
@@ -2297,22 +2481,22 @@
     }
 
     .ticket-visuals {
-      padding: 11px 13px 0;
+      padding: 12px 14px 0;
       display: grid;
       grid-template-columns: 1.15fr 1fr;
-      gap: 8px;
+      gap: 9px;
     }
 
     .ticket-photo-box {
       position: relative;
-      aspect-ratio: 4 / 3.4;
-      border-radius: 12px;
+      aspect-ratio: 4 / 3.35;
+      border-radius: 14px;
       background: var(--surface-warm);
       overflow: hidden;
     }
 
     .ticket-photo-box.cutout {
-      background: #FFFFFF;
+      background: var(--surface);
       border: 1px solid var(--border-soft);
       padding: 4px;
     }
@@ -2331,14 +2515,14 @@
 
     .ticket-pic-tag {
       position: absolute;
-      left: 6px;
-      bottom: 6px;
-      height: 17px;
-      padding: 0 6px;
-      border-radius: 5px;
-      background: rgba(11, 5, 29, 0.56);
-      color: #FFFFFF;
-      font-size: 9.5px;
+      left: 7px;
+      bottom: 7px;
+      height: 20px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      background: rgba(11, 5, 29, 0.58);
+      color: var(--flora-cta-fg);
+      font-size: 10.5px;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
@@ -2351,10 +2535,10 @@
     }
 
     .ticket-body {
-      padding: 10px 13px 11px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
     }
 
     .ticket-name {
@@ -2365,9 +2549,9 @@
     }
 
     .recipe-rows {
-      border-radius: 11px;
+      border-radius: 14px;
       background: var(--surface-warm);
-      padding: 8px 10px;
+      padding: 9px 11px;
       display: flex;
       flex-direction: column;
       gap: 5px;
@@ -2378,7 +2562,7 @@
       align-items: baseline;
       gap: 8px;
       font-size: 11.5px;
-      line-height: 1.42;
+      line-height: 1.45;
     }
 
     .recipe-k {
@@ -2388,35 +2572,50 @@
       flex-shrink: 0;
     }
 
-    .recipe-v { color: var(--fg); font-weight: 500; flex: 1; }
+    .recipe-v {
+      color: var(--fg);
+      font-weight: 500;
+      flex: 1;
+      font-variant-numeric: tabular-nums;
+    }
 
     .ticket-prefs {
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
       flex-wrap: wrap;
     }
 
     .pref-tag {
-      height: 22px;
-      padding: 0 7px;
-      border-radius: 6px;
+      min-height: 24px;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
       background: var(--surface-warm);
       color: var(--fg);
       font-size: 10.5px;
       font-weight: 600;
+      line-height: 1.35;
       display: inline-flex;
       align-items: center;
       font-variant-numeric: tabular-nums;
     }
 
     .pref-tag.ok { background: var(--flora-success-bg); color: var(--success); }
-    .pref-tag.warn { background: var(--flora-warning-bg); color: var(--warn); }
+    .pref-tag.warn {
+      background: var(--flora-warning-bg);
+      color: var(--warn);
+      min-height: 24px;
+      height: auto;
+      padding: 4px 10px;
+      line-height: 1.38;
+      word-break: break-word;
+      max-width: 100%;
+    }
 
     .ticket-greeting {
-      border-radius: 10px;
+      border-radius: 14px;
       background: var(--flora-surface-blush);
-      padding: 8px 10px;
+      padding: 9px 11px;
       font-size: 11.5px;
       line-height: 1.5;
       color: var(--fg);
@@ -2434,48 +2633,80 @@
     }
 
     .ticket-footer {
-      padding: 8px 13px;
+      padding: 9px 14px 11px;
       border-top: 1px dashed var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      font-size: 10px;
+      font-size: 10.5px;
       color: var(--fg-2);
     }
 
     .ticket-watermark {
-      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       color: var(--fg);
-      background: var(--accent);
-      padding: 2px 7px;
-      border-radius: 5px;
+      font-weight: 600;
       flex-shrink: 0;
     }
+    .ticket-watermark img.tw-cn { height: 11px; width: auto; display: block; }
+    .ticket-watermark img.tw-en { height: 14px; width: auto; display: block; transform: translateY(1px); }
 
     .note-input-card {
-      border-radius: 14px;
-      background: #FFFFFF;
+      border-radius: var(--radius-lg);
+      background: var(--surface);
       border: 1px solid var(--border);
-      padding: 10px 12px;
+      padding: 12px 13px;
       display: flex;
       flex-direction: column;
+      gap: 9px;
+    }
+
+    .pref-quick-row {
+      display: flex;
+      align-items: center;
       gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pref-quick-chip {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-warm);
+      border: 1px solid var(--border-soft);
+      color: var(--fg-2);
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .pref-quick-chip.active {
+      background: var(--flora-cta-bg);
+      border-color: var(--flora-cta-bg);
+      color: var(--flora-cta-fg);
     }
 
     .note-input {
       width: 100%;
-      height: 36px;
-      padding: 0 10px;
-      border-radius: 10px;
+      min-height: 48px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
       background: var(--surface-warm);
-      border: 1px solid var(--border-soft);
+      border: 1px solid var(--flora-border-control);
       font-family: inherit;
-      font-size: 12.5px;
+      font-size: 13px;
       color: var(--fg);
       outline: none;
+      transition: background-color 180ms var(--ease-standard), border-color 180ms var(--ease-standard);
     }
-    .note-input:focus { background: #FFFFFF; border-color: var(--fg); }
+    .note-input::placeholder { color: var(--meta); opacity: 1; }
+    .note-input:focus { background: var(--bg); border: 1.5px solid var(--fg); }
 
     .wx-tip-strip {
       display: flex;
@@ -2492,24 +2723,25 @@
       right: 0;
       bottom: 0;
       z-index: 30;
-      padding: 10px 14px 26px;
+      padding: 11px 14px 26px;
       background: rgba(255, 255, 255, 0.94);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
-      border-top: 1px solid var(--border-soft);
+      border-radius: 24px 24px 0 0;
+      box-shadow: 0 -6px 24px rgba(11, 5, 29, 0.05);
       display: flex;
       align-items: center;
       gap: 8px;
     }
 
     .btn-sec-sm {
-      height: 46px;
-      padding: 0 16px;
+      height: 52px;
+      padding: 0 18px;
       border-radius: var(--radius-pill);
-      border: 1.4px solid var(--border);
-      background: #FFFFFF;
+      border: 1.5px solid var(--flora-border-control);
+      background: var(--surface);
       color: var(--fg);
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 600;
       white-space: nowrap;
       flex-shrink: 0;
@@ -2517,12 +2749,12 @@
 
     .btn-wx-primary {
       flex: 1;
-      height: 46px;
-      padding: 0 14px;
+      height: 52px;
+      padding: 0 16px;
       border-radius: var(--radius-pill);
       background: var(--flora-cta-bg);
       color: var(--flora-cta-fg);
-      font-size: 13.5px;
+      font-size: 14.5px;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
@@ -2534,12 +2766,12 @@
     .phone-toast {
       position: absolute;
       left: 50%;
-      bottom: 92px;
+      bottom: 98px;
       transform: translate(-50%, 8px);
       padding: 8px 14px;
       border-radius: var(--radius-pill);
       background: var(--flora-cta-bg);
-      color: #FFFFFF;
+      color: var(--flora-cta-fg);
       font-size: 12px;
       font-weight: 600;
       white-space: nowrap;
@@ -2641,7 +2873,11 @@
         inset 0 1.2px 1.6px rgba(255, 255, 255, 0.94),
         inset 0 -1.2px 2.2px rgba(11, 5, 29, 0.065),
         0 2px 8px rgba(11, 5, 29, 0.055);
-      transition: background 280ms var(--ease-standard), box-shadow 240ms var(--ease-standard), transform 240ms var(--ease-standard);
+      transition:
+        background 280ms var(--ease-standard),
+        box-shadow 240ms var(--ease-standard),
+        transform 240ms var(--ease-standard),
+        border-color 240ms var(--ease-standard);
     }
 
     .dock-slider i::after {
@@ -2660,7 +2896,18 @@
 
     .floating-dock.dragging .dock-slider i {
       transform: scale(1.07, 1.09);
+      background:
+        radial-gradient(120% 90% at 45% 0%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.14) 58%),
+        linear-gradient(
+          180deg,
+          color-mix(in srgb, rgba(255, 255, 255, 0.56) 76%, var(--flora-wash-mid) 24%) 0%,
+          color-mix(in srgb, rgba(15, 20, 38, 0.075) 82%, var(--flora-wash-start) 18%) 100%
+        );
       border-color: rgba(255, 255, 255, 0.96);
+      box-shadow:
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.98),
+        inset 0 -1.5px 3px rgba(11, 5, 29, 0.08),
+        0 6px 18px rgba(11, 5, 29, 0.12);
     }
 
     @keyframes dockLiquidMorph {
@@ -2686,6 +2933,8 @@
       user-select: none;
     }
     .dock-tab:active { transform: none; }
+    .dock-tab:active .dock-rest { transform: scale(0.95); }
+    .dock-tab.active:active .dock-hero-ico { transform: scale(0.94); }
 
     .dock-rest {
       display: flex;
@@ -2839,10 +3088,14 @@
   <!-- ═══ Artboard Review Toolbar ═══ -->
   <header class="board-header">
     <div class="board-brand">
-      <span class="flora-pill-mark">芙洛拉 Flora</span>
+      <div class="flora-brand-pill">
+        <img class="bp-ico" src="../brand/assets/flora-icon.png" alt="芙洛拉图标">
+        <img class="bp-cn" src="../brand/assets/flora-wordmark-cn.png" alt="芙洛拉">
+        <img class="bp-en" src="../brand/assets/flora-wordmark-en.png" alt="Flora">
+      </div>
       <div>
         <div class="board-title">「挑花」高保真七屏并排评审画板</div>
-        <div class="board-subtitle">390 × 844 微信小程序视口 · 严格引用 design-system/tokens.css · 四季热门花材快选 + 12 种全花材图鉴 + AI 花艺顾问 + 纯白抠图爆炸拆解 + 单花百科 + 微信配方卡</div>
+        <div class="board-subtitle">390 × 844 微信小程序视口 · 严格引用 design-system/tokens.css · 显性 AI 帮挑 + 四季热门花材快选 + 12 种全花材图鉴 + AI 花艺顾问 + 纯白抠图爆炸拆解 + 单花百科 + 花束配方卡</div>
       </div>
     </div>
 
@@ -2878,7 +3131,7 @@
             <span class="screen-num"><span class="idx">01</span> 挑花 · 推荐</span>
             <span class="screen-tag">默认首屏</span>
           </div>
-          <span class="screen-desc">搜索栏内嵌四季闪动 AI 光球 → 固定形态分类 → 四季热门花材快选 + 全部花材入口 → 柔和圆角双列货架</span>
+          <span class="screen-desc">44px 独立搜索栏 + 显性「AI 帮挑」光球胶囊 → 固定形态分类 → 四季热门花材快选 + 全部花材入口 → 柔和圆角双列货架</span>
         </div>
 
         <div class="phone">
@@ -2893,21 +3146,32 @@
             </div>
           </div>
 
-          <!-- Row 1: Search Pill (with Embedded Seasonal Glowing AI Orb) + WeChat Capsule -->
-          <div class="wx-search-row">
-            <div class="search-pill">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color:var(--fg-2);flex-shrink:0"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <span>搜荔枝玫瑰、抱抱桶、蛋糕花…</span>
-              <button type="button" class="ai-orb-btn" title="智能挑花 · AI 花艺顾问" aria-label="智能挑花 · AI 花艺顾问">
-                <canvas class="ai-blob-canvas" aria-hidden="true"></canvas>
-                <span class="ai-orb-fallback" aria-hidden="true"></span>
-              </button>
+          <!-- Row 1: Clean Flora Title + WeChat Capsule (Zero Collision) -->
+          <div class="wx-row header-brand">
+            <div class="nav-brand-left">
+              <h1>挑花</h1>
+              <span>花束图鉴</span>
             </div>
             <div class="wx-capsule" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
               <span class="wx-capsule-div"></span>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>
             </div>
+          </div>
+
+          <!-- Row 2: 44px Floating Search Pill + Explicit 「AI 帮挑」 Pill -->
+          <div class="search-ai-row">
+            <div class="search-pill">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color:var(--fg-2);flex-shrink:0"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <span>搜花材、荔枝玫瑰、抱抱桶…</span>
+            </div>
+            <button type="button" class="ai-help-pill" data-open-ai title="智能挑花 · AI 花艺顾问" aria-label="AI 帮挑 · 智能花艺顾问">
+              <span class="ai-orb-wrap" aria-hidden="true">
+                <canvas class="ai-blob-canvas"></canvas>
+                <span class="ai-orb-fallback"></span>
+              </span>
+              <span class="ai-help-label">AI 帮挑</span>
+            </button>
           </div>
 
           <!-- Row 3: Fixed Bouquet-Form Horizontal Category Bar -->
@@ -2923,7 +3187,7 @@
               <button type="button" class="form-tab" data-form="table">桌花瓶插</button>
               <button type="button" class="form-tab" data-form="mini">迷你小束</button>
             </div>
-            <button type="button" class="cat-all-btn" aria-label="展开全部分类">
+            <button type="button" class="cat-all-btn" id="homeCatAllBtn" aria-label="展开全部分类">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
               分类
             </button>
@@ -2947,13 +3211,13 @@
       <!-- ═══════════════════════════════════════════════════════
            SCREEN 02: 挑花 · 形态分类（如：抱抱桶 / 手提花篮 / 蛋糕花）
            ═══════════════════════════════════════════════════════ -->
-      <section class="screen-column" aria-label="挑花 形态分类屏">
+      <section class="screen-column" id="screenCol02" aria-label="挑花 形态分类屏">
         <div class="screen-caption">
           <div class="screen-caption-top">
             <span class="screen-num"><span class="idx">02</span> 挑花 · 形态分类</span>
             <span class="screen-tag">形态分类态</span>
           </div>
-          <span class="screen-desc">切进抱抱桶/花篮/蛋糕花时自动收起快捷位 · 点右上「≡ 分类」可展全形态目录</span>
+          <span class="screen-desc">完整形态标签严格分栏（不静默混入其他形态）· 不足 4 款以分割线清晰承接更多氛围推荐</span>
         </div>
 
         <div class="phone" id="phoneForm">
@@ -2968,14 +3232,12 @@
             </div>
           </div>
 
-          <div class="wx-search-row">
-            <div class="search-pill">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color:var(--fg-2);flex-shrink:0"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <span id="s2SearchHint">搜抱抱桶 · 立体免插瓶好打理…</span>
-              <button type="button" class="ai-orb-btn" title="智能挑花 · AI 花艺顾问" aria-label="智能挑花 · AI 花艺顾问">
-                <canvas class="ai-blob-canvas" aria-hidden="true"></canvas>
-                <span class="ai-orb-fallback" aria-hidden="true"></span>
+          <div class="wx-row header-brand">
+            <div class="nav-left-back-group">
+              <button type="button" class="nav-back-btn" id="s2BackBtn" aria-label="返回挑花推荐">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
               </button>
+              <span class="nav-sub-title">形态分类</span>
             </div>
             <div class="wx-capsule" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
@@ -2984,12 +3246,29 @@
             </div>
           </div>
 
+          <div class="search-ai-row">
+            <div class="search-pill">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color:var(--fg-2);flex-shrink:0"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <span id="s2SearchHint">搜抱抱桶 · 立体免插瓶好打理…</span>
+            </div>
+            <button type="button" class="ai-help-pill" data-open-ai title="智能挑花 · AI 花艺顾问" aria-label="AI 帮挑 · 智能花艺顾问">
+              <span class="ai-orb-wrap" aria-hidden="true">
+                <canvas class="ai-blob-canvas"></canvas>
+                <span class="ai-orb-fallback"></span>
+              </span>
+              <span class="ai-help-label">AI 帮挑</span>
+            </button>
+          </div>
+
           <div class="form-tabs-row">
-            <div class="form-tabs-scroll" id="s2FormTabs" role="tablist">
+            <div class="form-tabs-scroll" id="s2FormTabs" role="tablist" aria-label="花束形态分类">
+              <button type="button" class="form-tab" data-s2-form="all">推荐</button>
               <button type="button" class="form-tab" data-s2-form="bouquet">手捧花</button>
               <button type="button" class="form-tab active" data-s2-form="bucket">抱抱桶</button>
               <button type="button" class="form-tab" data-s2-form="basket">手提花篮</button>
               <button type="button" class="form-tab" data-s2-form="cake">蛋糕花</button>
+              <button type="button" class="form-tab" data-s2-form="box">花盒</button>
+              <button type="button" class="form-tab" data-s2-form="bag">手提花袋</button>
               <button type="button" class="form-tab" data-s2-form="table">桌花瓶插</button>
               <button type="button" class="form-tab" data-s2-form="mini">迷你小束</button>
             </div>
@@ -3007,8 +3286,9 @@
             <button type="button" class="sub-chip" data-sub="long">耐放好打理</button>
           </div>
 
-          <div class="phone-scroll">
+          <div class="phone-scroll" id="s2Scroll">
             <div class="catalog-grid" id="s2Grid"></div>
+            <div class="s2-more-section hidden" id="s2MoreSection"></div>
           </div>
 
           <!-- All-Forms Quick Directory Drawer -->
@@ -3029,7 +3309,7 @@
       <!-- ═══════════════════════════════════════════════════════
            SCREEN 03: 智能挑花 · AI 花艺顾问（方案 C 定稿）
            ═══════════════════════════════════════════════════════ -->
-      <section class="screen-column" aria-label="智能挑花 AI 花艺顾问屏">
+      <section class="screen-column" id="screenCol03" aria-label="智能挑花 AI 花艺顾问屏">
         <div class="screen-caption">
           <div class="screen-caption-top">
             <span class="screen-num"><span class="idx">03</span> 智能挑花 · AI 花艺顾问</span>
@@ -3051,7 +3331,7 @@
           </div>
 
           <div class="wx-row">
-            <button type="button" class="nav-back-btn" aria-label="返回挑花">
+            <button type="button" class="nav-back-btn" id="chatBackBtn" aria-label="返回挑花">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
             </button>
             <div class="nav-advisor-wrap">
@@ -3089,6 +3369,7 @@
             </form>
           </div>
 
+          <div class="phone-toast" id="chatToast" style="bottom:134px"></div>
           <div class="home-indicator" aria-hidden="true"></div>
         </div>
       </section>
@@ -3102,7 +3383,7 @@
             <span class="screen-num"><span class="idx">04</span> 详情 · 花束与爆炸拆解</span>
             <span class="screen-tag">核心杀手锏</span>
           </div>
-          <span class="screen-desc">顶部成品画廊 → 纯白无框抠图平铺爆炸图 → 单花独立分卡（配图可点进 05 屏）</span>
+          <span class="screen-desc">顶部成品画廊 → 纯白无框抠图平铺爆炸图 → 单花独立分卡（配图可点进 06 屏）</span>
         </div>
 
         <div class="phone">
@@ -3233,12 +3514,13 @@
             <button type="button" class="species-chip" data-sp-filter="petSafe"><span class="chip-dot" aria-hidden="true"></span>养宠安全</button>
           </div>
 
+          <div class="species-legend">
+            <span class="species-legend-dot" aria-hidden="true"></span>
+            <span>绿点表示对猫狗友好，养宠家庭可安心挑选</span>
+          </div>
+
           <div class="phone-scroll" id="speciesScroll">
             <div class="species-grid" id="speciesGrid"></div>
-            <div class="species-legend">
-              <span class="species-legend-dot" aria-hidden="true"></span>
-              <span>右上角带绿点的花材对猫狗友好，养宠家庭可安心插瓶</span>
-            </div>
           </div>
 
           <div class="home-indicator" aria-hidden="true"></div>
@@ -3292,15 +3574,15 @@
       </section>
 
       <!-- ═══════════════════════════════════════════════════════
-           SCREEN 07: 导出 · 微信定制配方卡（方案 B · 零配置直出）
+           SCREEN 07: 导出 · 花束配方卡（100% 统一 wode.html 配方单设计语言）
            ═══════════════════════════════════════════════════════ -->
-      <section class="screen-column" aria-label="微信定制配方卡屏">
+      <section class="screen-column" id="screenCol07" aria-label="微信定制配方卡屏">
         <div class="screen-caption">
           <div class="screen-caption-top">
-            <span class="screen-num"><span class="idx">07</span> 导出 · 微信定制配方卡</span>
+            <span class="screen-num"><span class="idx">07</span> 导出 · 花束配方卡</span>
             <span class="screen-tag">零配置直出闭环</span>
           </div>
-          <span class="screen-desc">成品+抠图拆解双对照 · 一行选填备注给花店 · 转发本地花店按图制作</span>
+          <span class="screen-desc">成品+抠图拆解双对照 · 一键偏好胶囊 + 给花店备注 · 转发本地花店按图制作</span>
         </div>
 
         <div class="phone soft-canvas">
@@ -3316,10 +3598,10 @@
           </div>
 
           <div class="wx-row">
-            <button type="button" class="nav-back-btn" aria-label="返回详情">
+            <button type="button" class="nav-back-btn" id="recipeBackBtn" aria-label="返回详情">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
             </button>
-            <span class="nav-center-title">微信配方卡</span>
+            <span class="nav-center-title">花束配方卡</span>
             <div class="wx-capsule" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="1.7"/></svg>
               <span class="wx-capsule-div"></span>
@@ -3333,8 +3615,14 @@
 
               <div class="note-input-card">
                 <div style="display:flex;align-items:center;justify-content:space-between">
-                  <span style="font-size:12.5px;font-weight:700;color:var(--fg)">补充一句给花店（选填）</span>
-                  <span style="font-size:11px;color:var(--fg-2)">实时印在卡片底部</span>
+                  <span style="font-size:12.5px;font-weight:700;color:var(--fg)">给花店补一句备注（选填）</span>
+                  <span style="font-size:11px;color:var(--fg-2)">实时印在配方卡上</span>
+                </div>
+                <div class="pref-quick-row" id="recipePrefChips" role="group" aria-label="一键偏好标签">
+                  <button type="button" class="pref-quick-chip active" data-pref="允许当日同色系微调" aria-pressed="true">允许当日同色系微调</button>
+                  <button type="button" class="pref-quick-chip" data-pref="不要百合/浓香" aria-pressed="false">不要百合/浓香</button>
+                  <button type="button" class="pref-quick-chip" data-pref="养宠安全优先" aria-pressed="false">养宠安全优先</button>
+                  <button type="button" class="pref-quick-chip" data-pref="包装选雾面奶白" aria-pressed="false">包装选雾面奶白</button>
                 </div>
                 <input type="text" class="note-input" id="recipeNoteInput" placeholder="如：周六下午3点取，不要百合，包装选雾面纸…">
               </div>
@@ -3349,7 +3637,7 @@
           <div class="phone-toast" id="recipeToast">已调起微信转发，可直接发给花店 ✓</div>
           <div class="export-bottom-bar">
             <button type="button" class="btn-sec-sm" id="saveRecipeBtn">存相册</button>
-            <button type="button" class="btn-wx-primary" id="shareRecipeBtn">转发给微信好友 / 花店</button>
+            <button type="button" class="btn-wx-primary" id="shareRecipeBtn">发给微信好友 / 花店</button>
           </div>
           <div class="home-indicator" aria-hidden="true"></div>
         </div>
@@ -3366,6 +3654,16 @@
   <script>
     const html = document.documentElement;
     const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, ch => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[ch]));
+    }
 
     /* ─────────────────────────────────────────────────────────────
      * 1. Master Standardized Bouquet Catalog (Pure #F6F6F8 Studio Feel)
@@ -3904,8 +4202,7 @@
       return CATALOG.filter(b => Array.isArray(b.species) && b.species.includes(speciesId)).length;
     }
 
-    function focusArtboardScreen(colId) {
-      const col = document.getElementById(colId);
+    function focusArtboardEl(col) {
       if (!col) return;
       const phone = col.querySelector('.phone');
       if (typeof fitMode !== 'undefined' && !fitMode && typeof boardCanvas !== 'undefined') {
@@ -3919,7 +4216,16 @@
       }
     }
 
+    function focusArtboardScreen(colId) {
+      focusArtboardEl(document.getElementById(colId));
+    }
+
+    function focusDetailScreen() {
+      focusArtboardEl(document.querySelector('[aria-label="花束详情与爆炸拆解屏"]'));
+    }
+
     const FORM_META = {
+      all:     '花材、荔枝玫瑰、抱抱桶',
       bouquet: '手捧花 · 经典自然螺旋打法',
       bucket:  '抱抱桶 · 立体免插瓶好打理',
       basket:  '手提花篮 · 松弛出片适合探望',
@@ -3930,6 +4236,25 @@
       bag:     '手提花袋 · 随手一拎通勤友好'
     };
 
+    const FORM_LABELS = {
+      all: '推荐',
+      bouquet: '手捧花',
+      bucket: '抱抱桶',
+      basket: '手提花篮',
+      cake: '蛋糕花',
+      box: '花盒',
+      bag: '手提花袋',
+      table: '桌花瓶插',
+      mini: '迷你小束'
+    };
+
+    const SUB_LABELS = {
+      all: '全部款式',
+      gentle: '温柔低饱和',
+      gift: '生日 / 纪念日',
+      long: '耐放好打理'
+    };
+
     function orbHTML(orb, lg = false, phaseIdx = 0) {
       const delay = -(phaseIdx * 23) % 180;
       return `<span class="mist-orb ${lg ? 'lg' : ''}" style="--c1:${orb[0]};--c2:${orb[1]};--c3:${orb[2]};--orb-delay:${delay}s" aria-hidden="true"><span class="orb-triad"></span></span>`;
@@ -3938,7 +4263,7 @@
     function cardHTML(b, idx = 0) {
       const delay = reduceMotion ? 0 : idx * 55;
       return `
-        <article class="bouquet-card rising" style="--d:${delay}ms">
+        <article class="bouquet-card rising" style="--d:${delay}ms" data-bouquet-id="${b.id}" tabindex="0" role="button" aria-label="查看${b.name}配方详情">
           <div class="bouquet-media">
             <img src="${b.img}" alt="${b.name}">
           </div>
@@ -3952,6 +4277,10 @@
           </div>
         </article>`;
     }
+
+    document.querySelectorAll('[data-open-ai]').forEach(btn => {
+      btn.addEventListener('click', () => focusArtboardScreen('screenCol03'));
+    });
 
     /* ── Screen 01 Logic: Form Tabs + Dynamic Seasonal Species Strip + Staggered Grid ── */
     const homeGrid = document.getElementById('homeGrid');
@@ -4079,25 +4408,101 @@
     renderHomeSpeciesBar();
     renderHomeGrid(false);
 
+    homeGrid.addEventListener('click', e => {
+      if (e.target.closest('.bouquet-card')) focusDetailScreen();
+    });
+    homeGrid.addEventListener('keydown', e => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.bouquet-card')) {
+        e.preventDefault();
+        focusDetailScreen();
+      }
+    });
+
+    const homeCatAllBtn = document.getElementById('homeCatAllBtn');
+    if (homeCatAllBtn) {
+      homeCatAllBtn.addEventListener('click', () => {
+        focusArtboardScreen('screenCol02');
+        renderDir();
+        phoneForm.classList.add('dir-open');
+      });
+    }
+
     /* ── Screen 02 Logic: Dedicated Form Category View + All-Forms Directory Drawer ── */
     const phoneForm = document.getElementById('phoneForm');
     const s2Grid = document.getElementById('s2Grid');
+    const s2MoreSection = document.getElementById('s2MoreSection');
+    const s2Scroll = document.getElementById('s2Scroll');
     const s2SearchHint = document.getElementById('s2SearchHint');
+    const s2FormTabsWrap = document.getElementById('s2FormTabs');
     const s2FormTabs = document.querySelectorAll('#s2FormTabs .form-tab');
     const s2SubChips = document.querySelectorAll('#s2SubChips .sub-chip');
     let s2Form = 'bucket';
     let s2Sub = 'all';
 
     function renderS2() {
-      if (s2SearchHint) s2SearchHint.textContent = `搜${FORM_META[s2Form] || '标准化花束图鉴'}…`;
-      let primary = CATALOG.filter(b => b.form === s2Form);
-      let rest = CATALOG.filter(b => b.form !== s2Form);
-      let list = [...primary, ...rest.slice(0, Math.max(0, 4 - primary.length))];
-      if (s2Sub !== 'all') {
-        const subFiltered = list.filter(b => b.sub.includes(s2Sub));
-        if (subFiltered.length > 0) list = subFiltered;
+      if (s2SearchHint) {
+        s2SearchHint.textContent = s2Form === 'all'
+          ? '搜花材、荔枝玫瑰、抱抱桶…'
+          : `搜${FORM_META[s2Form] || '标准化花束图鉴'}…`;
       }
-      s2Grid.innerHTML = list.map((b, i) => cardHTML(b, i)).join('');
+
+      let primary = s2Form === 'all'
+        ? CATALOG.slice(0, 10)
+        : CATALOG.filter(b => b.form === s2Form);
+
+      if (s2Sub !== 'all') {
+        primary = primary.filter(b => b.sub.includes(s2Sub));
+      }
+
+      if (primary.length === 0) {
+        const formLabel = FORM_LABELS[s2Form] || '当前形态';
+        const subLabel = SUB_LABELS[s2Sub] || '';
+        s2Grid.innerHTML = `
+          <div class="s2-empty-card">
+            <span class="s2-empty-text">当前「${formLabel}」下暂无符合「${subLabel}」的款式</span>
+            <button type="button" class="s2-empty-reset" id="s2EmptyResetBtn">查看全部${formLabel}</button>
+          </div>`;
+        const resetBtn = document.getElementById('s2EmptyResetBtn');
+        if (resetBtn) {
+          resetBtn.addEventListener('click', () => {
+            s2Sub = 'all';
+            s2SubChips.forEach((c, idx) => c.classList.toggle('active', idx === 0));
+            renderS2();
+          });
+        }
+      } else {
+        s2Grid.innerHTML = primary.map((b, i) => cardHTML(b, i)).join('');
+      }
+
+      const showMore = s2Form !== 'all' && primary.length < 4;
+      s2Grid.classList.toggle('has-more', showMore);
+
+      if (showMore && s2MoreSection) {
+        const otherForms = CATALOG.filter(b => b.form !== s2Form);
+        const preferred = s2Sub !== 'all' ? otherForms.filter(b => b.sub.includes(s2Sub)) : otherForms;
+        const pool = preferred.length >= 4 ? preferred : [...preferred, ...otherForms.filter(b => !preferred.includes(b))];
+        const extras = pool.slice(0, 4);
+        s2MoreSection.classList.remove('hidden');
+        s2MoreSection.innerHTML = `
+          <div class="s2-more-header">
+            <span class="s2-more-title">更多相似氛围推荐 · 其他形态</span>
+            <span class="s2-more-sub">不混入当前分类</span>
+          </div>
+          <div class="catalog-grid s2-more-grid">
+            ${extras.map((b, i) => cardHTML(b, primary.length + i)).join('')}
+          </div>`;
+      } else if (s2MoreSection) {
+        s2MoreSection.classList.add('hidden');
+        s2MoreSection.innerHTML = '';
+      }
+    }
+
+    function scrollS2ActiveTabIntoView() {
+      const activeTab = s2FormTabsWrap && s2FormTabsWrap.querySelector('.form-tab.active');
+      if (activeTab && s2FormTabsWrap) {
+        const targetScroll = Math.max(0, activeTab.offsetLeft - (s2FormTabsWrap.clientWidth - activeTab.offsetWidth) / 2);
+        s2FormTabsWrap.scrollTo({ left: targetScroll, behavior: reduceMotion ? 'auto' : 'smooth' });
+      }
     }
 
     s2FormTabs.forEach(tab => {
@@ -4107,6 +4512,8 @@
         s2Sub = 'all';
         s2SubChips.forEach((c, idx) => c.classList.toggle('active', idx === 0));
         renderS2();
+        if (s2Scroll) s2Scroll.scrollTo({ top: 0 });
+        scrollS2ActiveTabIntoView();
       });
     });
 
@@ -4117,6 +4524,24 @@
         renderS2();
       });
     });
+
+    [s2Grid, s2MoreSection].forEach(el => {
+      if (!el) return;
+      el.addEventListener('click', e => {
+        if (e.target.closest('.bouquet-card')) focusDetailScreen();
+      });
+      el.addEventListener('keydown', e => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.bouquet-card')) {
+          e.preventDefault();
+          focusDetailScreen();
+        }
+      });
+    });
+
+    const s2BackBtn = document.getElementById('s2BackBtn');
+    if (s2BackBtn) {
+      s2BackBtn.addEventListener('click', () => focusArtboardScreen('screenCol01'));
+    }
 
     const DIR_ITEMS = [
       { id: 'bouquet', name: '手捧花',   img: 'assets/guanghua/bouquet-lychee-rose.jpg' },
@@ -4139,10 +4564,14 @@
       dirGrid.querySelectorAll('[data-dir-pick]').forEach(btn => {
         btn.addEventListener('click', () => {
           s2Form = btn.dataset.dirPick;
+          s2Sub = 'all';
           s2FormTabs.forEach(t => t.classList.toggle('active', t.dataset.s2Form === s2Form));
+          s2SubChips.forEach((c, idx) => c.classList.toggle('active', idx === 0));
           phoneForm.classList.remove('dir-open');
           renderDir();
           renderS2();
+          if (s2Scroll) s2Scroll.scrollTo({ top: 0 });
+          scrollS2ActiveTabIntoView();
         });
       });
     }
@@ -4156,6 +4585,21 @@
     const chatStream = document.getElementById('chatStream');
     const chatScroll = document.getElementById('chatScroll');
     const chatInput = document.getElementById('chatInput');
+    const chatToast = document.getElementById('chatToast');
+    let chatToastTimer = null;
+
+    function showChatToast(msg) {
+      if (!chatToast) return;
+      chatToast.textContent = msg;
+      chatToast.classList.add('show');
+      clearTimeout(chatToastTimer);
+      chatToastTimer = setTimeout(() => chatToast.classList.remove('show'), 1900);
+    }
+
+    const chatBackBtn = document.getElementById('chatBackBtn');
+    if (chatBackBtn) {
+      chatBackBtn.addEventListener('click', () => focusArtboardScreen('screenCol01'));
+    }
 
     function chatCardsHTML(ids) {
       const list = ids.map(id => CATALOG.find(b => b.id === id)).filter(Boolean);
@@ -4182,8 +4626,8 @@
                 </div>
                 <div class="chat-bouquet-why">${reasons[b.id] || b.stems}</div>
                 <div class="chat-card-actions">
-                  <span class="iris-link">看爆炸拆解 ›</span>
-                  <button type="button" class="mini-pink-btn">发花店</button>
+                  <button type="button" class="iris-link" data-chat-action="detail" data-bouquet-name="${escapeHTML(b.name)}">看爆炸拆解 ›</button>
+                  <button type="button" class="mini-pink-btn" data-chat-action="recipe" data-bouquet-name="${escapeHTML(b.name)}">发花店</button>
                 </div>
               </div>
             </article>`).join('')}
@@ -4195,7 +4639,7 @@
         <div class="greeting-card">
           <div class="greeting-head">
             <span>顺手替你拟的手写贺卡</span>
-            <button type="button" class="iris-link" onclick="this.textContent='已复制 ✓'">复制</button>
+            <button type="button" class="iris-link" data-copy-greeting="${escapeHTML(quote)}">复制</button>
           </div>
           <div class="greeting-paper">${quote}</div>
         </div>`;
@@ -4207,7 +4651,52 @@
       row.innerHTML = content;
       chatStream.appendChild(row);
       if (shouldScroll) chatScroll.scrollTo({ top: chatScroll.scrollHeight, behavior: 'smooth' });
+      return row;
     }
+
+    function appendThinkingReply(replyHTML) {
+      if (reduceMotion) {
+        appendChat('bot', replyHTML);
+        return;
+      }
+      const thinkingRow = appendChat('bot', `
+        <div class="bubble bot thinking-bubble" role="status" aria-live="polite">
+          <span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>正在为你搭配花材…</span>
+        </div>`);
+      setTimeout(() => {
+        if (thinkingRow.parentNode) thinkingRow.remove();
+        appendChat('bot', replyHTML);
+      }, 360);
+    }
+
+    chatStream.addEventListener('click', e => {
+      const actionBtn = e.target.closest('[data-chat-action]');
+      if (actionBtn) {
+        const action = actionBtn.dataset.chatAction;
+        const name = actionBtn.dataset.bouquetName || '这款花束';
+        if (action === 'detail') {
+          focusDetailScreen();
+          showChatToast(`已在 04 屏打开「${name}」爆炸拆解 ›`);
+        } else if (action === 'recipe') {
+          focusArtboardScreen('screenCol07');
+          showChatToast(`已联动 07 屏生成配方卡 ›`);
+          if (typeof showRecipeToast === 'function') {
+            showRecipeToast('已备好花束配方卡，可直接发给花店 ✓');
+          }
+        }
+        return;
+      }
+      const copyBtn = e.target.closest('[data-copy-greeting]');
+      if (copyBtn) {
+        const text = copyBtn.dataset.copyGreeting || '';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        }
+        copyBtn.textContent = '已复制 ✓';
+        showChatToast('贺卡语已复制，可贴给花店手写 ✓');
+      }
+    });
 
     // Seed conversation scrolled cleanly at top so opening bubble is never clipped
     appendChat('bot', `<div class="bubble bot">Hi～直接告诉我你要送谁、大概预算，或者随口形容一下 TA 的气质，我帮你挑最对味的花束，顺手写张不尴尬的贺卡。</div>`, false);
@@ -4243,13 +4732,11 @@
       btn.addEventListener('click', () => {
         const d = CHAT_PROMPTS[btn.dataset.prompt];
         appendChat('user', `<div class="bubble user">${d.user}</div>`);
-        setTimeout(() => {
-          appendChat('bot', `
-            <div class="bubble bot">${d.reply}</div>
-            ${d.ids ? chatCardsHTML(d.ids) : ''}
-            ${chatGreetingHTML(d.quote)}
-          `);
-        }, 200);
+        appendThinkingReply(`
+          <div class="bubble bot">${d.reply}</div>
+          ${d.ids ? chatCardsHTML(d.ids) : ''}
+          ${chatGreetingHTML(d.quote)}
+        `);
       });
     });
 
@@ -4258,14 +4745,12 @@
       const val = chatInput.value.trim();
       if (!val) return;
       chatInput.value = '';
-      appendChat('user', `<div class="bubble user">${val}</div>`);
-      setTimeout(() => {
-        appendChat('bot', `
-          <div class="bubble bot">收到你的想法！按这个气质，为你挑了两款最贴合的标准化配方：</div>
-          ${chatCardsHTML(['lychee', 'bucket-rose'])}
-          ${chatGreetingHTML('把这一刻的好心情包进花里，愿收到它的人笑起来比春天更明亮。')}
-        `);
-      }, 220);
+      appendChat('user', `<div class="bubble user">${escapeHTML(val)}</div>`);
+      appendThinkingReply(`
+        <div class="bubble bot">收到你的想法！按这个气质，为你挑了两款最贴合的标准化配方：</div>
+        ${chatCardsHTML(['lychee', 'bucket-rose'])}
+        ${chatGreetingHTML('把这一刻的好心情包进花里，愿收到它的人笑起来比春天更明亮。')}
+      `);
     });
 
     /* ── Screen 04 & Screen 05 Linked Logic: Separated Single-Flower Cards → Single-Flower Encyclopedia ── */
@@ -4630,14 +5115,14 @@
         <div style="display:flex;flex-direction:column;gap:8px">
           <div style="display:flex;align-items:center;justify-content:space-between">
             <h3 class="card-sec-title">含「${shortName}」的热门花束</h3>
-            <span class="iris-link">看全部 ›</span>
+            <button type="button" class="iris-link" id="singleSeeAllBtn">看全部 ›</button>
           </div>
           <div class="related-row">
             ${relCards.map(b => `
-              <div class="related-mini">
+              <button type="button" class="related-mini" data-rel-bouquet="${b.id}" data-rel-name="${escapeHTML(b.name)}">
                 <img src="${b.img}" alt="${b.name}">
                 <div class="related-mini-name">${b.name}</div>
-              </div>`).join('')}
+              </button>`).join('')}
           </div>
         </div>
 
@@ -4650,6 +5135,34 @@
           </span>
           <span class="guanghua-link-chev" aria-hidden="true">›</span>
         </button>`;
+
+      singleStage.querySelectorAll('[data-rel-bouquet]').forEach(cardBtn => {
+        cardBtn.addEventListener('click', () => {
+          const bName = cardBtn.dataset.relName || '该花束';
+          focusDetailScreen();
+          showSingleToast(`已联动 04 屏查看「${bName}」配方拆解 ›`);
+        });
+      });
+
+      const seeAllBtn = document.getElementById('singleSeeAllBtn');
+      if (seeAllBtn) {
+        seeAllBtn.addEventListener('click', () => {
+          if (singleMode === 'species') {
+            homeForm = 'all';
+            homeSpecies = activeSpeciesId;
+            homeFormTabs.forEach(t => t.classList.toggle('active', t.dataset.form === 'all'));
+            homeSpotlight.classList.remove('hidden');
+            renderHomeSpotlight(html.dataset.season || 'spring');
+            renderHomeSpeciesBar();
+            renderHomeGrid(true);
+            focusArtboardScreen('screenCol01');
+            showSingleToast(`已在 01 屏筛选含「${shortName}」的全部花束 ›`);
+          } else {
+            focusDetailScreen();
+            showSingleToast(`已在 04 屏定位「${shortName}」对应花束 ›`);
+          }
+        });
+      }
 
       const guanghuaBtn = document.getElementById('singleGuanghuaBtn');
       if (guanghuaBtn) {
@@ -4698,18 +5211,38 @@
       detailFavBtn.querySelector('span').textContent = detailFaved ? '已收藏' : '收藏';
     });
 
-    /* ── Screen 06 Logic: Scheme B Zero-Config WeChat Recipe Card ── */
+    /* ── Screen 07 Logic: Canonical Bouquet Recipe Card (Unified with wode.html) ── */
     const recipeTicketHost = document.getElementById('recipeTicketHost');
     const recipeNoteInput = document.getElementById('recipeNoteInput');
+    const recipePrefChipBtns = document.querySelectorAll('#recipePrefChips .pref-quick-chip');
     const recipeToast = document.getElementById('recipeToast');
     let recipeToastTimer = null;
 
+    const RECIPE_PREF_ORDER = [
+      '允许当日同色系微调',
+      '不要百合/浓香',
+      '养宠安全优先',
+      '包装选雾面奶白'
+    ];
+    const recipePrefs = new Set(['允许当日同色系微调']);
+
     function renderRecipeTicket() {
       const note = recipeNoteInput.value.trim();
+      const activePrefPills = RECIPE_PREF_ORDER
+        .filter(label => recipePrefs.has(label))
+        .map(label => {
+          const cls = label === '养宠安全优先' ? 'pref-tag ok' : 'pref-tag';
+          return `<span class="${cls}">✓ ${escapeHTML(label)}</span>`;
+        })
+        .join('');
+
       recipeTicketHost.innerHTML = `
         <article class="recipe-ticket">
           <div class="ticket-top-band">
-            <span class="ticket-brand"><span class="ticket-brand-dot">F</span> 芙洛拉 · 花束定制参考单</span>
+            <span class="ticket-brand">
+              <img src="../brand/assets/flora-icon.png" alt="芙洛拉">
+              <span>芙洛拉 · 花束定制参考单</span>
+            </span>
             <span class="ticket-code">中号 · 约 30×38cm</span>
           </div>
 
@@ -4739,8 +5272,8 @@
 
             <div class="ticket-prefs">
               <span class="pref-tag ok">瓶插花期 5–7 天</span>
-              <span class="pref-tag">✓ 允许当日同色系微调</span>
-              ${note ? `<span class="pref-tag warn">备注：${note}</span>` : ''}
+              ${activePrefPills}
+              ${note ? `<span class="pref-tag warn">备注：${escapeHTML(note)}</span>` : ''}
             </div>
 
             <div class="ticket-greeting">
@@ -4751,13 +5284,39 @@
 
           <div class="ticket-footer">
             <span>灵感参考配方 · 可按当日鲜切微调</span>
-            <span class="ticket-watermark">由 芙洛拉 Flora 生成</span>
+            <span class="ticket-watermark">
+              由
+              <img class="tw-cn" src="../brand/assets/flora-wordmark-cn.png" alt="芙洛拉">
+              <img class="tw-en" src="../brand/assets/flora-wordmark-en.png" alt="Flora">
+              生成
+            </span>
           </div>
         </article>`;
     }
 
+    recipePrefChipBtns.forEach(chip => {
+      chip.addEventListener('click', () => {
+        const label = chip.dataset.pref;
+        if (!label) return;
+        if (recipePrefs.has(label)) {
+          recipePrefs.delete(label);
+        } else {
+          recipePrefs.add(label);
+        }
+        const active = recipePrefs.has(label);
+        chip.classList.toggle('active', active);
+        chip.setAttribute('aria-pressed', String(active));
+        renderRecipeTicket();
+      });
+    });
+
     recipeNoteInput.addEventListener('input', renderRecipeTicket);
     renderRecipeTicket();
+
+    const recipeBackBtn = document.getElementById('recipeBackBtn');
+    if (recipeBackBtn) {
+      recipeBackBtn.addEventListener('click', () => focusDetailScreen());
+    }
 
     function showRecipeToast(msg) {
       recipeToast.textContent = msg;
@@ -4942,6 +5501,13 @@
 
       tabs.forEach((t, i) => {
         t.addEventListener('click', () => { if (!suppress) select(i); });
+        t.addEventListener('keydown', e => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          e.preventDefault();
+          const n = (idx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+          select(n);
+          tabs[n].focus();
+        });
       });
 
       dockControllers.push({ layout });
@@ -5005,10 +5571,11 @@
 
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
       const ctxList = targets.map(cvs => {
-        const size = cvs.parentElement.classList.contains('lg') ? 40 : 34;
+        const host = cvs.parentElement;
+        const size = host.classList.contains('lg') ? 40 : (host.classList.contains('ai-orb-wrap') ? 28 : 34);
         cvs.width = Math.round(size * dpr);
         cvs.height = Math.round(size * dpr);
-        const btn = cvs.parentElement;
+        const btn = host.closest('.ai-help-pill, .ai-orb-btn') || host;
         btn.addEventListener('pointerenter', () => { aiBlobState.hoverTarget = 1; });
         btn.addEventListener('pointerleave', () => { aiBlobState.hoverTarget = 0; });
         btn.addEventListener('click', () => {

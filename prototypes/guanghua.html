@@ -18,52 +18,6 @@
       --device-shadow: 0 28px 64px rgba(11, 5, 29, 0.14), 0 4px 16px rgba(11, 5, 29, 0.06);
       --board-scale: 1;
       --spring: cubic-bezier(0.32, 1.28, 0.52, 1);
-
-      /* Four-Season Luminous 3D Dock Emblem Palette — Spring Default (春 · 樱雾) */
-      --ill-1: #FFD9E6; --ill-2: #F38DB0;       /* 主花色：樱粉花瓣 */
-      --ill-3: #DCD2FF; --ill-4: #8E76EC;       /* 辅花色：鸢尾淡紫 */
-      --ill-5: #EAF9C2; --ill-6: #A6D457;       /* 点缀色 A：春芽草绿 */
-      --ill-7: #FFE3CF; --ill-8: #F9A270;       /* 点缀色 B：柔暖蜜桃 */
-      --ill-core-1: #FFF7D6; --ill-core-2: #EFAE3D;
-      --ill-stamen: #F3C766; --ill-pollen: #E9A23B;
-      --ill-tint: #5B3F8C;
-    }
-
-    [data-season="summer"] {
-      --ill-1: #D3F2F8; --ill-2: #4DB3D1;       /* 主花色：晴空绣球蓝 */
-      --ill-3: #D4F5E4; --ill-4: #3EA87B;       /* 辅花色：青瓷薄荷 */
-      --ill-5: #F0FAC6; --ill-6: #9ED145;       /* 点缀色 A：嫩芽柠绿 */
-      --ill-7: #E0F2FF; --ill-8: #72B2E4;       /* 点缀色 B：清泉浅蓝 */
-      --ill-core-1: #F9FDD4; --ill-core-2: #C8DE4E;
-      --ill-stamen: #BCE05E; --ill-pollen: #85B635;
-      --ill-tint: #256878;
-    }
-
-    [data-season="autumn"] {
-      --ill-1: #FFE5C9; --ill-2: #E89448;       /* 主花色：桂花暖杏 */
-      --ill-3: #FADAD9; --ill-4: #D47280;       /* 辅花色：秋霞枯粉 */
-      --ill-5: #FFF1C2; --ill-6: #DFB03A;       /* 点缀色 A：金桂琥珀 */
-      --ill-7: #E6EBBD; --ill-8: #8EA24B;       /* 点缀色 B：秋橄榄叶 */
-      --ill-core-1: #FFF6D0; --ill-core-2: #E2A12E;
-      --ill-stamen: #F2C45A; --ill-pollen: #D18722;
-      --ill-tint: #824B30;
-    }
-
-    [data-season="winter"] {
-      --ill-1: #FFD6DE; --ill-2: #D54B67;       /* 主花色：冬青冷莓 */
-      --ill-3: #DCE3F7; --ill-4: #768ACE;       /* 辅花色：初雪冷蓝紫 */
-      --ill-5: #EBE4FA; --ill-6: #9E86D6;       /* 点缀色 A：雾紫霜影 */
-      --ill-7: #D6EAE4; --ill-8: #5B968B;       /* 点缀色 B：冷杉灰绿 */
-      --ill-core-1: #FFEBF0; --ill-core-2: #E37896;
-      --ill-stamen: #EFA3B8; --ill-pollen: #C95272;
-      --ill-tint: #48467A;
-    }
-
-    [data-theme="dark"] {
-      --board-bg: #070312;
-      --board-card: rgba(26, 20, 44, 0.86);
-      --device-bezel: #27203B;
-      --device-shadow: 0 28px 68px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.06);
     }
 
     html, body {
@@ -90,7 +44,12 @@
     }
     button:active { transform: scale(0.98); }
     :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-    [data-theme="dark"] :focus-visible { outline-color: var(--accent); }
+
+    input::placeholder,
+    textarea::placeholder {
+      color: var(--meta);
+      opacity: 1;
+    }
 
     .tabular { font-variant-numeric: tabular-nums; }
 
@@ -118,18 +77,19 @@
       flex-wrap: wrap;
     }
 
-    .flora-pill-mark {
+    .flora-brand-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      background: var(--accent);
-      color: var(--accent-on);
-      font-size: 14px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      padding: 5px 12px;
-      border-radius: var(--radius-sm);
+      gap: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 5px 13px 5px 8px;
+      border-radius: var(--radius-pill);
     }
+
+    .flora-brand-pill img.bp-ico { width: 22px; height: 22px; object-fit: contain; display: block; }
+    .flora-brand-pill img.bp-cn { height: 14px; width: auto; display: block; }
+    .flora-brand-pill img.bp-en { height: 17px; width: auto; display: block; transform: translateY(1px); }
 
     .board-title {
       font-size: 14px;
@@ -140,6 +100,7 @@
     .board-subtitle {
       font-size: 12px;
       color: var(--fg-2);
+      margin-top: 1px;
     }
 
     .board-controls {
@@ -260,6 +221,7 @@
     .screen-desc {
       font-size: 12px;
       color: var(--fg-2);
+      min-height: 36px;
     }
 
     /* ─────────────────────────────────────────────────────────────
@@ -409,19 +371,10 @@
       color: var(--fg);
     }
 
-    [data-theme="dark"] .wx-capsule {
-      background: rgba(255, 255, 255, 0.10);
-      border-color: rgba(255, 255, 255, 0.16);
-    }
-
     .wx-capsule-div {
       width: 1px;
       height: 15px;
       background: rgba(11, 5, 29, 0.14);
-    }
-
-    [data-theme="dark"] .wx-capsule-div {
-      background: rgba(255, 255, 255, 0.18);
     }
 
     /* Left '+' Publish Button on Row 1 (balances right WeChat capsule) */
@@ -445,7 +398,7 @@
     .publish-btn::after {
       content: "";
       position: absolute;
-      inset: -5px; /* expands touch target to 44x44 */
+      inset: -6px; /* expands 32x32 padding-box (34x34 border-box) to 44x44 */
     }
 
     /* Center Top Feed Tabs: 关注 ｜ 推荐 (True optical center aligned to Dynamic Island) */
@@ -468,7 +421,7 @@
     }
 
     .top-tab.active {
-      font-size: 16.5px;
+      font-size: 17px;
       font-weight: 700;
       color: var(--fg);
     }
@@ -505,12 +458,6 @@
       display: flex;
       align-items: center;
       gap: 9px;
-    }
-
-    [data-theme="dark"] .search-pill {
-      background: var(--flora-surface-glass);
-      border-color: var(--flora-border-glass);
-      box-shadow: var(--elev-raised);
     }
 
     .search-icon {
@@ -578,8 +525,11 @@
       display: flex;
       align-items: flex-start;
       gap: 14px;
+      padding-right: 22px;
       overflow-x: auto;
       scrollbar-width: none;
+      -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+              mask-image: linear-gradient(to right, #000 88%, transparent 100%);
     }
     .follow-avatars::-webkit-scrollbar { display: none; }
 
@@ -606,10 +556,6 @@
       border-color: var(--fg);
     }
 
-    [data-theme="dark"] .follow-ring.has-new {
-      border-color: var(--accent);
-    }
-
     .follow-ring img {
       width: 100%;
       height: 100%;
@@ -626,8 +572,8 @@
       width: 10px;
       height: 10px;
       border-radius: 50%;
-      background: var(--accent);
-      border: 2px solid var(--bg);
+      background: var(--danger);
+      border: 1.5px solid var(--surface);
     }
 
     .follow-name {
@@ -645,13 +591,15 @@
     .chips-row {
       position: relative;
       z-index: 10;
-      padding: 10px 16px 8px;
+      padding: 10px 22px 8px 16px;
       display: flex;
       align-items: center;
       gap: 7px;
       overflow-x: auto;
       scrollbar-width: none;
       flex-shrink: 0;
+      -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+              mask-image: linear-gradient(to right, #000 88%, transparent 100%);
     }
     .chips-row::-webkit-scrollbar { display: none; }
 
@@ -661,7 +609,7 @@
       border-radius: var(--radius-pill);
       background: var(--bg);
       border: 1px solid var(--border);
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 600;
       color: var(--fg-2);
       white-space: nowrap;
@@ -728,7 +676,7 @@
     .wf-end-note {
       grid-column: 1 / -1;
       text-align: center;
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--meta);
       padding: 12px 8px 4px;
     }
@@ -736,13 +684,13 @@
     .wf-end-note button {
       color: var(--flora-accent-iris);
       font-weight: 600;
-      font-size: 11.5px;
+      font-size: 12px;
     }
 
     .feed-media {
       position: relative;
       width: 100%;
-      background: var(--surface-warm); /* Strict neutral #F6F6F8 — zero pink cast */
+      background: var(--surface-warm); /* Strict neutral surface-warm — zero pink cast */
       overflow: hidden;
     }
 
@@ -767,7 +715,7 @@
       background: rgba(11, 5, 29, 0.44);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
-      color: #FFFFFF;
+      color: var(--surface);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -783,7 +731,7 @@
 
     .feed-title {
       margin: 0;
-      font-size: 13.5px;
+      font-size: 14px;
       font-weight: 600;
       line-height: 1.38;
       color: var(--fg);
@@ -825,8 +773,9 @@
       background: var(--surface-warm);
       border: 0.5px solid var(--border);
       color: var(--fg);
-      font-size: 9.5px;
+      font-size: 11px;
       font-weight: 700;
+      line-height: 1;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -842,16 +791,16 @@
       min-width: 0;
     }
 
-    /* Subtle Boutique Florist Verified Badge (Botanical Lime from DESIGN.md) */
+    /* Subtle Botanical Highlight Badge (Botanical Lime from DESIGN.md) */
     .florist-badge {
       display: inline-flex;
       align-items: center;
-      height: 15px;
-      padding: 0 4.5px;
-      border-radius: 4px;
+      height: 18px;
+      padding: 0 6px;
+      border-radius: 5px;
       background: var(--flora-highlight-bg);
       color: var(--flora-highlight-fg);
-      font-size: 9.5px;
+      font-size: 11px;
       font-weight: 700;
       line-height: 1;
       flex-shrink: 0;
@@ -926,7 +875,7 @@
 
     .empty-sub {
       margin: 0;
-      font-size: 12.5px;
+      font-size: 13px;
       line-height: 1.5;
       color: var(--fg-2);
       max-width: 26ch;
@@ -984,13 +933,13 @@
     }
 
     .rec-shop-name {
-      font-size: 14.5px;
+      font-size: 15px;
       font-weight: 700;
       color: var(--fg);
     }
 
     .rec-shop-meta {
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--fg-2);
       margin-top: 2px;
       font-variant-numeric: tabular-nums;
@@ -1184,7 +1133,7 @@
       align-items: center;
       justify-content: center;
       color: #141024;
-      font-size: 10.5px;
+      font-size: 11px;
       font-weight: 500;
       line-height: 13px;
       letter-spacing: 0.015em;
@@ -1653,32 +1602,6 @@
       100% { opacity: 1; transform: scale(1) rotate(0deg); }
     }
 
-    /* Unread Message Badge */
-    .dock-msg-badge {
-      position: absolute;
-      top: 7px;
-      left: calc(50% + 4px);
-      min-width: 17px;
-      height: 17px;
-      padding: 0 4px;
-      border-radius: 9px;
-      border: 1.5px solid #FFFFFF;
-      background: var(--danger);
-      color: #FFFFFF;
-      font-size: 10px;
-      font-weight: 600;
-      line-height: 14px;
-      text-align: center;
-      font-variant-numeric: tabular-nums;
-      pointer-events: none;
-      transition: opacity 200ms, transform var(--motion-base) var(--spring);
-    }
-
-    .dock-msg-badge.gone {
-      opacity: 0;
-      transform: scale(0.4);
-    }
-
     /* ── Dock Icon Refinement Specimen Panel (Below the 5 Screens) ── */
     .specimen-wrap {
       max-width: 1180px;
@@ -1715,7 +1638,7 @@
 
     .specimen-sub {
       margin: 4px 0 0;
-      font-size: 12.5px;
+      font-size: 13px;
       color: var(--fg-2);
     }
 
@@ -1735,7 +1658,7 @@
       border-radius: var(--radius-pill);
       border: 1px solid var(--border);
       background: var(--surface-warm);
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--fg-2);
     }
@@ -1867,7 +1790,7 @@
     }
 
     .icon-tile .tile-label {
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 600;
       color: #141024;
     }
@@ -1952,6 +1875,7 @@
       color: var(--fg-2);
       font-size: 12px;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
     }
 
     .lab-btn-pill[aria-pressed="true"] {
@@ -1962,7 +1886,7 @@
 
     .bloom-lab-note {
       margin: 0;
-      font-size: 11.5px;
+      font-size: 12px;
       line-height: 1.5;
       color: var(--fg-2);
     }
@@ -1977,7 +1901,7 @@
       border-radius: 20px;
       overflow: hidden;
       min-width: 340px;
-      background: #F6F6F8;
+      background: var(--surface-warm);
       border: 1px solid var(--border-soft);
     }
 
@@ -2046,6 +1970,7 @@
     }
 
     .nav-back-btn {
+      position: relative;
       width: 36px;
       height: 36px;
       border-radius: 50%;
@@ -2054,6 +1979,12 @@
       justify-content: center;
       color: var(--fg);
       flex-shrink: 0;
+    }
+
+    .nav-back-btn::after {
+      content: "";
+      position: absolute;
+      inset: -4px; /* expands 36x36 to 44x44 touch target */
     }
 
     .detail-author-mini {
@@ -2078,6 +2009,7 @@
       display: flex;
       flex-direction: column;
       min-width: 0;
+      flex: 1;
     }
 
     .detail-author-row {
@@ -2087,7 +2019,7 @@
     }
 
     .detail-author-name {
-      font-size: 13.5px;
+      font-size: 14px;
       font-weight: 700;
       color: var(--fg);
       white-space: nowrap;
@@ -2096,9 +2028,13 @@
     }
 
     .detail-author-sub {
-      font-size: 10.5px;
+      font-size: 11px;
       color: var(--meta);
-      line-height: 1.2;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 155px;
     }
 
     .mini-follow-btn {
@@ -2108,7 +2044,7 @@
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--fg);
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 600;
       flex-shrink: 0;
     }
@@ -2122,11 +2058,12 @@
     .detail-nav-right {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       flex-shrink: 0;
     }
 
     .nav-share-btn {
+      position: relative;
       width: 30px;
       height: 30px;
       border-radius: 50%;
@@ -2136,17 +2073,27 @@
       color: var(--fg);
     }
 
+    .nav-share-btn::after {
+      content: "";
+      position: absolute;
+      inset: -7px; /* expands 30x30 to 44x44 touch target with clearance from wx-capsule */
+    }
+
     /* Hero Photo Carousel */
+    .phone-scroll.detail-scroll {
+      padding-bottom: 104px;
+    }
+
     .detail-hero {
       position: relative;
       width: 100%;
-      aspect-ratio: 390 / 372;
+      aspect-ratio: 390 / 316;
       background: var(--surface-warm);
       overflow: hidden;
     }
 
     .detail-hero.customer-hero {
-      aspect-ratio: 390 / 326;
+      aspect-ratio: 390 / 282;
     }
 
     .detail-hero img {
@@ -2171,7 +2118,7 @@
       background: rgba(11, 5, 29, 0.56);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
-      color: #FFFFFF;
+      color: var(--surface);
       font-size: 11px;
       font-weight: 600;
       display: inline-flex;
@@ -2184,7 +2131,7 @@
       align-items: center;
       justify-content: center;
       gap: 5px;
-      padding: 10px 0 2px;
+      padding: 9px 0 2px;
       background: var(--bg);
     }
 
@@ -2202,10 +2149,10 @@
 
     /* Detail Content Body */
     .detail-body {
-      padding: 8px 18px 100px;
+      padding: 6px 18px 24px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
 
     .detail-title {
@@ -2236,7 +2183,7 @@
       border-radius: var(--radius-pill);
       background: var(--surface-warm);
       color: var(--fg-2);
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 500;
       display: inline-flex;
       align-items: center;
@@ -2253,7 +2200,7 @@
     }
 
     .spec-tag.pedia-link:hover {
-      background: color-mix(in srgb, var(--flora-accent-iris) 13%, #FFFFFF);
+      background: color-mix(in srgb, var(--flora-accent-iris) 13%, var(--surface));
       border-color: color-mix(in srgb, var(--flora-accent-iris) 34%, transparent);
     }
 
@@ -2270,14 +2217,14 @@
       position: absolute;
       left: 16px;
       right: 16px;
-      bottom: 96px;
+      bottom: 100px;
       z-index: 50;
       padding: 10px 14px;
       border-radius: 14px;
       background: rgba(11, 5, 29, 0.92);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
-      color: #FFFFFF;
+      color: var(--surface);
       font-size: 12px;
       font-weight: 500;
       line-height: 1.42;
@@ -2305,12 +2252,12 @@
     }
 
     .detail-post-meta {
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--meta);
       font-variant-numeric: tabular-nums;
     }
 
-    /* Layered Bordered Card (Shop Profile / Customer Bridge) */
+    /* Layered Bordered Card (Formula Reference Bridge) */
     .bridge-card {
       border-radius: var(--radius-lg);
       background: var(--surface);
@@ -2320,8 +2267,12 @@
       margin-top: 2px;
     }
 
+    .bridge-card.bridge-interactive {
+      cursor: pointer;
+    }
+
     .bridge-top {
-      padding: 13px 14px;
+      padding: 12px 14px;
       display: flex;
       align-items: center;
       gap: 11px;
@@ -2350,7 +2301,7 @@
     }
 
     .bridge-name {
-      font-size: 14.5px;
+      font-size: 15px;
       font-weight: 700;
       color: var(--fg);
     }
@@ -2363,7 +2314,7 @@
       border-radius: 6px;
       background: var(--flora-highlight-bg);
       color: var(--flora-highlight-fg);
-      font-size: 10.5px;
+      font-size: 11px;
       font-weight: 700;
     }
 
@@ -2396,7 +2347,7 @@
 
     /* Customer Detail Blush Prompt Strip inside Bridge Card */
     .bridge-blush-bottom {
-      padding: 11px 14px;
+      padding: 10px 14px;
       background: var(--flora-surface-blush);
       border-top: 1px solid var(--border-soft);
       display: flex;
@@ -2410,18 +2361,6 @@
       line-height: 1.45;
       color: var(--fg);
       flex: 1;
-    }
-
-    .bridge-pink-mini {
-      height: 30px;
-      padding: 0 11px;
-      border-radius: var(--radius-pill);
-      background: var(--accent);
-      color: var(--accent-on);
-      font-size: 11.5px;
-      font-weight: 700;
-      white-space: nowrap;
-      flex-shrink: 0;
     }
 
     /* Comments Preview */
@@ -2484,6 +2423,7 @@
       font-size: 11px;
       color: var(--meta);
       margin-top: 3px;
+      font-variant-numeric: tabular-nums;
     }
 
     .comment-like {
@@ -2492,7 +2432,7 @@
       align-items: center;
       gap: 2px;
       color: var(--meta);
-      font-size: 10.5px;
+      font-size: 11px;
       font-variant-numeric: tabular-nums;
       padding-top: 2px;
     }
@@ -2504,7 +2444,7 @@
       right: 0;
       bottom: 0;
       z-index: 30;
-      padding: 10px 16px 26px;
+      padding: 10px 16px 24px;
       background: var(--flora-dock-bg);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
@@ -2518,7 +2458,7 @@
     .detail-metrics {
       display: flex;
       align-items: center;
-      gap: 13px;
+      gap: 12px;
       flex-shrink: 0;
     }
 
@@ -2531,7 +2471,7 @@
       min-width: 34px;
       min-height: 44px;
       color: var(--fg);
-      font-size: 10.5px;
+      font-size: 11px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
@@ -2549,52 +2489,32 @@
     }
 
     .btn-outline-sm {
-      height: 44px;
+      height: 52px;
       padding: 0 14px;
       border-radius: var(--radius-pill);
       border: 1.5px solid var(--fg);
       background: transparent;
       color: var(--fg);
-      font-size: 13.5px;
+      font-size: 14px;
       font-weight: 600;
       white-space: nowrap;
-    }
-
-    [data-theme="dark"] .btn-outline-sm {
-      border-color: var(--accent);
+      flex-shrink: 0;
     }
 
     .btn-primary-sm {
-      height: 44px;
-      padding: 0 17px;
+      height: 52px;
+      padding: 0 18px;
       border-radius: var(--radius-pill);
       background: var(--flora-cta-bg);
       color: var(--flora-cta-fg);
-      font-size: 13.5px;
+      font-size: 14px;
       font-weight: 600;
-      white-space: nowrap;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-    }
-
-    /* Flora Pink Accent CTA (strictly #FFB3C7 + #0B051D ink) */
-    .btn-pink-sm {
-      height: 44px;
-      padding: 0 19px;
-      border-radius: var(--radius-pill);
-      background: var(--accent);
-      color: var(--accent-on);
-      font-size: 13.5px;
-      font-weight: 700;
       white-space: nowrap;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
       flex: 1;
-      max-width: 196px;
     }
 
     /* Footer Spec Note */
@@ -2629,7 +2549,7 @@
       height: 88px;
       border-radius: var(--radius-sm);
       background: var(--surface-warm);
-      overflow: hidden;
+      overflow: visible;
       flex-shrink: 0;
       border: 1px solid var(--border-soft);
     }
@@ -2639,20 +2559,21 @@
       height: 100%;
       object-fit: cover;
       display: block;
+      border-radius: calc(var(--radius-sm) - 1px);
     }
 
     .cover-pill {
       position: absolute;
       left: 6px;
       bottom: 6px;
-      height: 18px;
+      height: 19px;
       padding: 0 6px;
       border-radius: 6px;
       background: rgba(11, 5, 29, 0.56);
       backdrop-filter: blur(6px);
       -webkit-backdrop-filter: blur(6px);
-      color: #FFFFFF;
-      font-size: 10px;
+      color: var(--surface);
+      font-size: 11px;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
@@ -2662,14 +2583,20 @@
       position: absolute;
       top: 5px;
       right: 5px;
-      width: 18px;
-      height: 18px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
-      background: rgba(11, 5, 29, 0.48);
-      color: #FFFFFF;
+      background: rgba(11, 5, 29, 0.56);
+      color: var(--surface);
       display: inline-flex;
       align-items: center;
       justify-content: center;
+    }
+
+    .slot-remove::after {
+      content: "";
+      position: absolute;
+      inset: -11px; /* expands 22x22 to 44x44 touch target */
     }
 
     .media-add-slot {
@@ -2688,13 +2615,13 @@
     }
 
     .media-add-label {
-      font-size: 10.5px;
+      font-size: 11px;
       font-weight: 600;
       color: var(--fg-2);
     }
 
     .media-add-count {
-      font-size: 10px;
+      font-size: 11px;
       color: var(--meta);
       font-variant-numeric: tabular-nums;
     }
@@ -2703,6 +2630,7 @@
       margin: 8px 0 0;
       font-size: 11px;
       color: var(--meta);
+      font-variant-numeric: tabular-nums;
     }
 
     .compose-title-row {
@@ -2753,7 +2681,7 @@
       border-radius: var(--radius-pill);
       background: var(--surface-warm);
       color: var(--fg-2);
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 500;
       display: inline-flex;
       align-items: center;
@@ -2787,6 +2715,7 @@
     .compose-sec-sub {
       font-size: 11px;
       color: var(--meta);
+      font-variant-numeric: tabular-nums;
     }
 
     .channel-pills {
@@ -2803,7 +2732,7 @@
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--fg-2);
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 600;
     }
 
@@ -2851,7 +2780,7 @@
     }
 
     .setting-label {
-      font-size: 13.5px;
+      font-size: 14px;
       font-weight: 600;
       color: var(--fg);
     }
@@ -2867,7 +2796,7 @@
       display: inline-flex;
       align-items: center;
       gap: 3px;
-      font-size: 12.5px;
+      font-size: 13px;
       color: var(--fg-2);
       flex-shrink: 0;
     }
@@ -2877,7 +2806,7 @@
       font-weight: 600;
     }
 
-    /* Pill Toggle Switch (44x26, Obsidian #0B051D on-track) */
+    /* Pill Toggle Switch (44x26, Obsidian on-track) */
     .flora-switch {
       position: relative;
       width: 44px;
@@ -2896,7 +2825,7 @@
       width: 20px;
       height: 20px;
       border-radius: 50%;
-      background: #FFFFFF;
+      background: var(--surface);
       box-shadow: 0 1.5px 4px rgba(11, 5, 29, 0.18);
       transition: transform 260ms var(--ease-standard);
     }
@@ -2915,7 +2844,7 @@
       right: 0;
       bottom: 0;
       z-index: 30;
-      padding: 10px 16px 26px;
+      padding: 10px 16px 24px;
       background: var(--flora-dock-bg);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
@@ -2932,7 +2861,7 @@
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--fg);
-      font-size: 13.5px;
+      font-size: 14px;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
@@ -2982,7 +2911,11 @@
   <!-- ═══ Artboard Review Toolbar (Outside Phone Screens) ═══ -->
   <header class="board-header">
     <div class="board-brand">
-      <span class="flora-pill-mark">芙洛拉 Flora</span>
+      <div class="flora-brand-pill">
+        <img class="bp-ico" src="../brand/assets/flora-icon.png" alt="芙洛拉图标">
+        <img class="bp-cn" src="../brand/assets/flora-wordmark-cn.png" alt="芙洛拉">
+        <img class="bp-en" src="../brand/assets/flora-wordmark-en.png" alt="Flora">
+      </div>
       <div>
         <div class="board-title">「逛花」高保真五屏并排评审画板</div>
         <div class="board-subtitle">390 × 844 微信小程序视口 · 严格引用 design-system/tokens.css · 关注｜推荐双栏 + 六大花植社区频道 + 百科联动</div>
@@ -3082,7 +3015,7 @@
                     <img src="assets/guanghua/bouquet-lychee-rose.jpg" alt="荔枝玫瑰与雪柳法式手捧实拍">
                   </div>
                   <div class="feed-body">
-                    <h3 class="feed-title">今日新到荔枝玫瑰配雪柳，雾面奶白纸真显高级</h3>
+                    <h3 class="feed-title">花市挑到的荔枝玫瑰配雪柳，雾面奶白纸真显高级</h3>
                     <div class="feed-meta">
                       <div class="author-wrap">
                         <img class="author-avatar" src="assets/guanghua/bouquet-lychee-rose.jpg" alt="">
@@ -3445,7 +3378,7 @@
                       <img src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="卡布奇诺玫瑰低饱和手捧">
                     </div>
                     <div class="feed-body">
-                      <h3 class="feed-title">刚修好一批卡布奇诺玫瑰，低饱和复古配色送礼超耐看</h3>
+                      <h3 class="feed-title">把卡布奇诺玫瑰修剪插进陶瓶，配焦糖色太温柔</h3>
                       <div class="feed-meta">
                         <div class="author-wrap">
                           <img class="author-avatar" src="assets/guanghua/bouquet-cappuccino-rose.jpg" alt="">
@@ -3461,10 +3394,10 @@
 
                   <article class="feed-card" data-cats="gift,life">
                     <div class="feed-media r-11">
-                      <img src="assets/guanghua/bouquet-white-green.jpg" alt="白绿花束返图">
+                      <img src="assets/guanghua/bouquet-white-green.jpg" alt="白绿色系客厅插花实拍">
                     </div>
                     <div class="feed-body">
-                      <h3 class="feed-title">干净的白绿色系返图，给不爱甜腻粉调的女生</h3>
+                      <h3 class="feed-title">给客厅换了一束白绿色系，视觉瞬间清凉下来</h3>
                       <div class="feed-meta">
                         <div class="author-wrap">
                           <img class="author-avatar" src="assets/guanghua/bouquet-white-green.jpg" alt="">
@@ -3482,7 +3415,7 @@
                 <div class="wf-col">
                   <article class="feed-card" data-cats="life,gift">
                     <div class="feed-media r-11">
-                      <img src="assets/guanghua/bouquet-peony-iris.jpg" alt="莎拉芍药到货">
+                      <img src="assets/guanghua/bouquet-peony-iris.jpg" alt="周末花市挑到的莎拉芍药">
                     </div>
                     <div class="feed-body">
                       <h3 class="feed-title">周末花市挑到的莎拉芍药，自带淡淡果香放满整个书桌</h3>
@@ -3681,9 +3614,9 @@
             </div>
           </div>
 
-          <div class="phone-scroll">
+          <div class="phone-scroll detail-scroll">
             <div class="detail-hero">
-              <img src="assets/guanghua/bouquet-lychee-rose.jpg" alt="今日新到荔枝玫瑰配雪柳实拍">
+              <img src="assets/guanghua/bouquet-lychee-rose.jpg" alt="花市挑到的荔枝玫瑰配雪柳实拍">
               <span class="slide-counter">1 / 4</span>
             </div>
             <div class="hero-dots" aria-hidden="true">
@@ -3694,8 +3627,8 @@
             </div>
 
             <div class="detail-body">
-              <h2 class="detail-title">今日新到荔枝玫瑰配雪柳，雾面奶白纸真显高级</h2>
-              <p class="detail-copy">今天花市挑到状态很好的一批荔枝玫瑰，花头紧实自带浅浅荔枝甜香。搭了刚冒新芽的喷泉雪柳与奶油洋牡丹，用双层雾面奶白纸收出自然蓬松感，送朋友或纪念日都耐看。</p>
+              <h2 class="detail-title">花市挑到的荔枝玫瑰配雪柳，雾面奶白纸真显高级</h2>
+              <p class="detail-copy">今天花市挑到状态很好的一把荔枝玫瑰，花头紧实自带浅浅荔枝甜香。搭了刚冒新芽的喷泉雪柳与奶油洋牡丹，用双层雾面奶白纸收出自然蓬松感，送朋友或纪念日都耐看。</p>
 
               <div class="spec-tags">
                 <button type="button" class="spec-tag pedia-link" data-pedia-flower="荔枝玫瑰"><span class="pedia-dot" aria-hidden="true"></span>荔枝玫瑰 · 看百科 ›</button>
@@ -3707,7 +3640,7 @@
               <div class="detail-post-meta">今天 10:24 · 上海 静安 · 实拍无滤镜</div>
 
               <!-- Bouquet Formula Bridge Card -->
-              <div class="bridge-card">
+              <div class="bridge-card bridge-interactive" role="button" tabindex="0" data-bridge-name="荔枝玫瑰雪柳">
                 <div class="bridge-top">
                   <img class="bridge-thumb" src="assets/guanghua/bouquet-lychee-rose.jpg" alt="荔枝玫瑰与雪柳标准化图鉴">
                   <div class="bridge-info">
@@ -3756,8 +3689,8 @@
               </button>
             </div>
             <div class="detail-ctas">
-              <button type="button" class="btn-outline-sm">看爆炸图</button>
-              <button type="button" class="btn-primary-sm">发花店做同款</button>
+              <button type="button" class="btn-outline-sm" data-detail-action="explode">看爆炸图</button>
+              <button type="button" class="btn-primary-sm" data-detail-action="recipe">生成微信配方卡</button>
             </div>
           </div>
           <div class="phone-toast" role="status" aria-live="polite"></div>
@@ -3774,7 +3707,7 @@
             <span class="screen-num"><span class="idx">04</span> 详情 · 花友晒花</span>
             <span class="screen-tag">微信配方卡衔接</span>
           </div>
-          <span class="screen-desc">真实晒花笔记 · 单花百科轻联动标签 · 一键「微信发花店做同款」</span>
+          <span class="screen-desc">真实晒花笔记 · 单花百科轻联动标签 · 一键「生成微信配方卡」</span>
         </div>
 
         <div class="phone">
@@ -3799,7 +3732,7 @@
                   <div class="detail-author-row">
                     <span class="detail-author-name">林听晚</span>
                   </div>
-                  <span class="detail-author-sub">上海 · 长宁</span>
+                  <span class="detail-author-sub">上海 · 静安</span>
                 </div>
               </div>
               <button type="button" class="mini-follow-btn">+ 关注</button>
@@ -3816,9 +3749,9 @@
             </div>
           </div>
 
-          <div class="phone-scroll">
+          <div class="phone-scroll detail-scroll">
             <div class="detail-hero customer-hero">
-              <img src="assets/guanghua/customer-received-tulip.jpg" alt="顾客晒单：餐桌晨光法式郁金香">
+              <img src="assets/guanghua/customer-received-tulip.jpg" alt="花友晒花：餐桌晨光法式郁金香">
               <span class="slide-counter">1 / 3</span>
             </div>
             <div class="hero-dots" aria-hidden="true">
@@ -3838,10 +3771,10 @@
                 <span class="spec-tag">#奶黄淡粉</span>
               </div>
 
-              <div class="detail-post-meta">昨天 16:40 · 上海 长宁</div>
+              <div class="detail-post-meta">昨天 16:40 · 上海 静安</div>
 
               <!-- Formula Reference Bridge: Linked Encyclopedia Entry + WeChat Recipe Card -->
-              <div class="bridge-card">
+              <div class="bridge-card bridge-interactive" role="button" tabindex="0" data-bridge-name="法式奶黄郁金香">
                 <div class="bridge-top">
                   <img class="bridge-thumb" src="assets/guanghua/customer-received-tulip.jpg" alt="法式奶黄郁金香同款配方">
                   <div class="bridge-info">
@@ -3851,11 +3784,10 @@
                     </div>
                     <div class="bridge-sub">法国郁金香 · 奶油洋桔梗 · 花语：温柔的祝福</div>
                   </div>
-                  <span class="iris-link" style="flex-shrink:0">拆解 ›</span>
                 </div>
                 <div class="bridge-blush-bottom">
-                  <span class="bridge-blush-copy">想让身边的花店照着包一束？一键生成花材清单与尺寸卡，直接发微信</span>
-                  <button type="button" class="bridge-pink-mini">生成配方卡</button>
+                  <span class="bridge-blush-copy">想让身边花店照着包一束？含花材清单与尺寸卡，直接发微信</span>
+                  <span class="iris-link" style="flex-shrink:0">查看拆解 ›</span>
                 </div>
               </div>
 
@@ -3891,9 +3823,9 @@
               </button>
             </div>
             <div class="detail-ctas">
-              <button type="button" class="btn-pink-sm">
+              <button type="button" class="btn-primary-sm" data-detail-action="recipe">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
-                微信发花店做同款
+                生成微信配方卡
               </button>
             </div>
           </div>
@@ -4013,7 +3945,7 @@
                     <span class="setting-label">所在位置</span>
                   </div>
                   <span class="setting-val">
-                    <span>上海 · 长宁</span>
+                    <span>上海 · 静安</span>
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
                   </span>
                 </button>
@@ -4284,7 +4216,6 @@
       const slider = navEl.querySelector('.dock-slider');
       const blob = slider ? slider.querySelector('i') : null;
       const tabs = [...navEl.querySelectorAll('.dock-tab')];
-      const msgBadge = navEl.querySelector('.dock-msg-badge');
       const PAD = 4;
       let idx = 0;
       let visualIdx = 0;
@@ -4326,9 +4257,6 @@
         setActiveVisual(i, 'force');
         place(xFor(i));
         stretch();
-        if (msgBadge && tabs[i].dataset.tab === 'chat') {
-          msgBadge.classList.add('gone');
-        }
       }
 
       function layout() {
@@ -4613,6 +4541,30 @@
         const flower = btn.dataset.pediaFlower || '';
         const prefix = flower ? `「${flower}」` : '';
         showPhoneToast(btn.closest('.phone'), `${prefix}已联动「挑花 · 单花图鉴百科」查看花语与养护`);
+      });
+    });
+
+    document.querySelectorAll('.bridge-interactive[data-bridge-name]').forEach(card => {
+      const trigger = () => {
+        const name = card.dataset.bridgeName || '';
+        showPhoneToast(card.closest('.phone'), `已打开「${name}」同款花材拆解与爆炸图`);
+      };
+      card.addEventListener('click', trigger);
+      card.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          trigger();
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-detail-action]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.detailAction;
+        const msg = action === 'explode'
+          ? '已展开同款花束 3D 花材爆炸图与配比说明'
+          : '已生成微信配方卡（含主配花清单与尺寸），可直接发花店';
+        showPhoneToast(btn.closest('.phone'), msg);
       });
     });
 

@@ -212,18 +212,19 @@ rounded:
 
 ### 5.5 导航与弹层外壳（Chrome & Overlay）
 - **Top Progress Track（顶部极细进度条）**：高度 `3px`，全圆角，轨道 `border-hairline`，进度条 `accent-iris`。
-- **Floating Pill Dock（悬浮胶囊底部导航）**：高度 `62px`，悬浮于底部安全区上方 `12px`，圆角 `32px`，背景 `dock-bg` + `blur(20px)` + `elevation.dock` + `1px border-hairline`。激活项包一层全圆角 `dock-active-pill` 内胶囊，配实心/加粗图标与 `ink-primary` 标签（或高保真原型中的居中微插画态）；未激活配细线图标与 `ink-secondary`。适配 v1 顾客端三个核心入口（**逛花｜挑花｜我的**），在 `375–390px` 屏宽下留白充裕、不拥挤，并兼容未来平滑扩展。
+- **Floating Pill Dock（悬浮胶囊底部导航）**：v1 高保真原型定稿为 `296 × 64px` 居中悬浮的 **Alipay iOS 26 液态玻璃（Liquid Glass）** 全圆角胶囊（`999px` / `dock: 32px`），悬浮于底部安全区上方 `18px`，背景为 `dock-bg` + `blur(20px)` 液态柔光棱镜质感 + `elevation.dock` + `1px border-hairline`。适配 v1 顾客端三个核心入口（**逛花｜挑花｜我的**），支持点按、横向拖拽跟随（含边缘阻尼）及键盘方向键切换：激活项由液态内胶囊平滑包裹，中文标签柔和收起，居中绽放当季 `44px` 四季水晶立体图标；未激活项保留细线图标与 `ink-secondary` 紧凑中文标签。在原生端或微信小程序 `custom-tab-bar` 轻量实现中，可平滑映射为标准 `62–64px` 磨砂悬浮胶囊 + `dock-active-pill` 内胶囊（配实心/加粗图标与 `ink-primary` 标签），在 `375–390px` 屏宽下留白充裕，并兼容未来平滑扩展。
 - **Bottom Sheet Shell（底部弹层外壳）**：顶部圆角 `24px`，顶部居中 `38 × 4` 拖拽条（`border-control`），背景 `surface-elevated`，配 `elevation.sheet` 与 `scrim` 遮罩，`340ms` 顺滑上滑进入。
 
 ---
 
 ## 6. Motion & Accessibility（动效与无障碍）
 
-- **缓动曲线**：统一使用 `cubic-bezier(0.22, 1, 0.36, 1)`，避免生硬瞬切：
+- **缓动曲线**：全局 UI 动效统一使用 `cubic-bezier(0.22, 1, 0.36, 1)`，避免生硬瞬切：
   - 按压反馈：`160ms`，缩放 `0.98`；
   - 胶囊/色环/标签切换：`280ms`；
-  - 底部弹层滑入滑出：`340ms`。
-- **减少动态效果**：遵循 `prefers-reduced-motion: reduce`（及系统设置），开启后取消位移与缩放，仅保留极快透明度过渡。
+  - 底部弹层滑入滑出：`340ms`；
+  - **唯一批准的微动效特例（液态玻璃悬浮底栏）**：仅允许在悬浮底栏内胶囊弹性滑行与 `640ms` 四季水晶图标多层绽放微动效中使用 `cubic-bezier(0.32, 1.28, 0.52, 1)`；该特例必须严格遵循 `prefers-reduced-motion: reduce`（开启后取消位移动效、弹性过冲与缩放），其他页面组件一律维持全局标准缓动。
+- **减少动态效果**：严格遵循 `prefers-reduced-motion: reduce`（及系统设置），开启后取消位移、缩放与弹性回弹（含悬浮底栏滑行与四季水晶图标绽放），仅保留极快透明度过渡。
 - **触控与读屏**：独立操作热区 `≥ 44 × 44`；所有纯图标按钮提供明确中文读屏标签；关键报价说明或错误提示不依赖短暂消失的 Toast 单独承载。
 
 ---
