@@ -225,6 +225,37 @@ export async function toggleSaveBouquet(bouquetId: string): Promise<{ readonly s
   return mockDelay({ saved: true });
 }
 
+export interface RemovedSavedBouquet {
+  readonly record: SavedBouquetRecord;
+  readonly index: number;
+}
+
+export async function removeSavedBouquet(bouquetId: string): Promise<RemovedSavedBouquet | null> {
+  const list = FEATURES.USE_MOCK_DATA ? readSavedBouquetsStore() : await listSavedBouquets();
+  const index = list.findIndex(item => item.bouquetId === bouquetId);
+  if (index < 0) return null;
+  const [record] = list.splice(index, 1);
+  if (FEATURES.USE_MOCK_DATA) {
+    writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, list);
+  } else {
+    await apiRequest({ path: `/v1/me/saved-bouquets/${encodeURIComponent(bouquetId)}`, method: 'DELETE' });
+  }
+  return { record, index };
+}
+
+export async function restoreSavedBouquet({ record, index }: RemovedSavedBouquet): Promise<void> {
+  if (!FEATURES.USE_MOCK_DATA) {
+    await apiRequest({
+      path: `/v1/me/saved-bouquets/${encodeURIComponent(record.bouquetId)}`,
+      method: 'PUT', data: { ...record, index },
+    });
+    return;
+  }
+  const list = readSavedBouquetsStore().filter(item => item.bouquetId !== record.bouquetId);
+  list.splice(index, 0, record);
+  writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, list);
+}
+
 export async function updateSavedBouquetRecipe(
   bouquetId: string,
   patch: {
@@ -245,18 +276,13 @@ export async function updateSavedBouquetRecipe(
 
   const list = readSavedBouquetsStore();
   const idx = list.findIndex((item) => item.bouquetId === bouquetId);
+  if (idx < 0) throw new FloraApiError(40401, '这款花束已取消收藏');
   const record: SavedBouquetRecord = {
-    bouquetId,
-    savedAt: idx >= 0 ? list[idx].savedAt : new Date().toISOString(),
+    ...list[idx],
     selectedPrefs: [...patch.selectedPrefs],
     customNote: patch.customNote,
-    customGreeting: idx >= 0 ? list[idx].customGreeting : undefined,
   };
-  if (idx >= 0) {
-    list[idx] = record;
-  } else {
-    list.unshift(record);
-  }
+  list[idx] = record;
   writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, list);
   return mockDelay(record);
 }

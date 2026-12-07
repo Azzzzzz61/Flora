@@ -1,5 +1,5 @@
 .recipe-page {
-  background-color: var(--surface-warm);
+  background-color: var(--bg);
 }
 
 .recipe-body {
@@ -86,7 +86,7 @@
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: rgba(11, 5, 29, 0.64);
-  color: #FFFFFF;
+  color: var(--surface);
   font-size: 10.5px;
   font-weight: 600;
 }
@@ -223,7 +223,7 @@
 }
 
 .pref-chip {
-  height: 34px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
@@ -275,4 +275,79 @@
 
 .cta-flex {
   flex: 1;
+}
+
+.ticket-visuals.dual .photo-box { height: auto; aspect-ratio: 1; }
+.ticket-visuals.dual .photo-img { position: absolute; inset: 0; }
+.ticket-name, .rv, .greeting-v, .ticket-size, .ticket-prefs .flora-tag {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.ticket-prefs .flora-tag { border-radius: 12px; }
+
+.history-row {
+  display: flex;
+  align-items: center;
+  padding: 8px 16px 0;
+  gap: 8px;
+}
+.history-scroll { flex: 1; min-width: 0; white-space: nowrap; }
+.history-pill, .remove-link, .text-link, .undo-toast button, .retry {
+  margin: 0;
+  padding: 0 10px;
+  min-height: 44px;
+  line-height: 44px;
+  font-size: 13px;
+  background: transparent;
+  color: var(--fg);
+}
+.recipe-page button::after { border: 0; }
+.history-pill {
+  display: inline-block;
+  margin-right: 6px;
+  background: var(--surface-warm);
+  border-radius: var(--radius-pill);
+}
+.history-pill.current { background: var(--fg); color: var(--surface); }
+.remove-link { flex-shrink: 0; }
+.text-link { align-self: flex-start; color: var(--flora-accent-iris); }
+.empty-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  margin: 16px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.undo-toast {
+  position: fixed;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  left: 16px;
+  right: 16px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  background: var(--fg);
+  color: var(--surface);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+.undo-toast button { color: var(--accent); min-width: 44px; }
+.bottom-bar button { margin: 0; }
+.bottom-bar .retry {
+  position: absolute;
+  right: 16px;
+  bottom: 100%;
+  color: var(--warn);
+  background: var(--flora-warning-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bottom-bar button:active { transform: none; transition: none; }
 }

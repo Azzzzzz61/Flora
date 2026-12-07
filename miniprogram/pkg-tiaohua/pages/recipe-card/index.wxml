@@ -1,6 +1,14 @@
 <view class="flora-page recipe-page">
   <top-nav title="微信定制配方卡" showBack="{{true}}" bordered="{{true}}" />
 
+  <view wx:if="{{fromSaved && history.length}}" class="history-row">
+    <scroll-view id="historySwitchBar" scroll-x scroll-into-view="saved-{{recipe.bouquetId}}" class="history-scroll" aria-label="切换已收藏花束">
+      <button wx:for="{{history}}" wx:key="id" id="saved-{{item.id}}" data-id="{{item.id}}" bindtap="onSwitch"
+        class="history-pill {{item.id === recipe.bouquetId ? 'current' : ''}}" aria-label="切换到{{item.label}}">{{item.label}}</button>
+    </scroll-view>
+    <button class="remove-link" aria-label="取消收藏当前花束" disabled="{{changing || exporting}}" bindtap="onRemove">取消收藏</button>
+  </view>
+
   <view wx:if="{{recipe}}" class="recipe-body">
     <!-- 统一官方配方单（挑花 S07 & 我的 S02 1:1 统一） -->
     <view class="recipe-ticket">
@@ -9,7 +17,7 @@
           <image class="ticket-brand-ico" src="{{brandAssets.icon}}" mode="aspectFit" />
           <text class="ticket-brand-text">芙洛拉 · 花束定制参考单</text>
         </view>
-        <text class="ticket-size">{{recipe.sizeSpec}}</text>
+        <text class="ticket-size tabular">{{recipe.sizeSpec}}</text>
       </view>
 
       <view class="ticket-visuals {{explodedUrl ? 'dual' : 'single'}}">
@@ -29,17 +37,17 @@
           <mist-orb colors="{{recipe.orb}}" size="sm" />
         </view>
 
-        <view class="recipe-rows">
+        <view class="recipe-rows tabular">
           <view class="recipe-line"><text class="rk">主花</text><text class="rv">{{recipe.recipeSummary.main}}</text></view>
           <view class="recipe-line"><text class="rk">配花</text><text class="rv">{{recipe.recipeSummary.secondary}}</text></view>
           <view class="recipe-line"><text class="rk">叶材</text><text class="rv">{{recipe.recipeSummary.foliage}}</text></view>
           <view class="recipe-line"><text class="rk">包装</text><text class="rv">{{recipe.recipeSummary.wrapping}}</text></view>
         </view>
 
-        <view class="ticket-prefs">
+        <view class="ticket-prefs tabular">
           <text class="flora-tag flora-tag-success">{{recipe.vaseLife}}</text>
-          <text wx:for="{{selectedPrefs}}" wx:key="*this" class="flora-tag flora-tag-soft">✓ {{item}}</text>
-          <text wx:if="{{customNote}}" class="flora-tag flora-tag-warn">备注：{{customNote}}</text>
+          <text wx:for="{{recipe.selectedPrefs}}" wx:key="*this" class="flora-tag {{item === '养宠安全优先' ? 'flora-tag-success' : 'flora-tag-soft'}}">✓ {{item}}</text>
+          <text wx:if="{{recipe.customNote}}" class="flora-tag flora-tag-warn">备注：{{recipe.customNote}}</text>
         </view>
 
         <view class="ticket-greeting">
@@ -67,6 +75,7 @@
           wx:for="{{prefChips}}"
           wx:key="label"
           class="pref-chip {{item.active ? 'active' : ''}}"
+          aria-role="checkbox" aria-checked="{{item.active}}" aria-label="{{item.label}}"
           data-label="{{item.label}}"
           bindtap="onTogglePref"
         >
@@ -77,12 +86,20 @@
       <text class="editor-title">补充备注（预算 / 取花时间等）</text>
       <input
         class="note-input"
-        value="{{customNote}}"
+        value="{{recipe.customNote}}"
         placeholder="例如：周六下午 3 点取，预算 260 左右"
-        maxlength="60"
+        disabled="{{changing || exporting}}"
+        maxlength="200"
         bindinput="onNoteInput"
       />
+      <button class="text-link" bindtap="onCopyRecipeText">复制文字清单</button>
     </view>
+  </view>
+  <view wx:elif="{{ready || loadError}}" class="empty-card">
+    <text>{{loadError ? '配方卡加载失败' : (fromSaved ? (loggedIn ? '还没有收藏的花束' : '登录后查看收藏的花束') : '暂时找不到这款花束')}}</text>
+    <button wx:if="{{loadError}}" class="text-link" bindtap="loadCards">重新加载</button>
+    <button wx:elif="{{fromSaved && !loggedIn}}" class="text-link" bindtap="onLogin">去登录</button>
+    <button wx:else class="text-link" bindtap="onBrowse">去挑花</button>
   </view>
 
   <!-- 离屏 Canvas 2D 容器（供 M1-04 绘制高清 PNG 配方卡） -->
@@ -92,10 +109,12 @@
     class="offscreen-canvas"
   />
 
-  <view class="bottom-bar">
-    <view class="flora-cta-outline" bindtap="onCopyRecipeText">复制清单</view>
-    <view class="cta-flex">
-      <view class="flora-cta-primary" bindtap="onShareToFlorist">发给微信花店</view>
-    </view>
+  <view wx:if="{{undoName}}" class="undo-toast" role="status">
+    <text>已取消收藏「{{undoName}}」·</text><button bindtap="onUndo" aria-label="撤销取消收藏">撤销</button>
+  </view>
+  <view wx:if="{{recipe}}" class="bottom-bar">
+    <button wx:if="{{retryAction}}" class="retry" bindtap="onRetry">操作失败，点此重试</button>
+    <button class="flora-cta-outline" disabled="{{exporting || changing}}" bindtap="onSave">存相册</button>
+    <button class="flora-cta-primary cta-flex" disabled="{{exporting || changing}}" bindtap="onShare">{{exporting ? '正在生成配方卡…' : '发给微信花店'}}</button>
   </view>
 </view>
