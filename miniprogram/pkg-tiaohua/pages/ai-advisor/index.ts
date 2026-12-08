@@ -9,9 +9,10 @@ import {
 import { getBouquetById } from '../../../services/bouquet';
 import type { AiConversationItem, OpenAIChatMessage } from '../../../types/ai';
 
-interface InlineBouquetCard {
-  readonly id: string;
-  readonly name: string;
+import { getSeasonMeta } from '../../../config/seasons';
+import type { BouquetItem } from '../../../types/bouquet';
+
+interface InlineBouquetCard extends Pick<BouquetItem, 'id' | 'shortName' | 'orb' | 'badgeText' | 'badgeTone'> {
   readonly coverUrl: string;
   readonly reason: string;
 }
@@ -41,7 +42,10 @@ async function hydrateConversationItem(item: AiConversationItem): Promise<ChatMe
       }
       return {
         id: b.id,
-        name: b.name,
+        shortName: b.shortName,
+        badgeText: b.badgeText,
+        badgeTone: b.badgeTone,
+        orb: b.orb,
         coverUrl: resolveMediaUrl(b.coverImageKey),
         reason: item.bouquetReasons?.[id] || b.aiReason,
       };
@@ -62,12 +66,52 @@ Page({
     quickPrompts: getAiQuickPrompts(),
     inputValue: '',
     sending: false,
+    ready: false,
+    loadFailed: false,
+    seasonClass: '',
+    anchor: '',
+    failedId: '',
+    copied: {} as Record<string, boolean>,
   },
 
-  async onLoad() {
-    const seeds = getInitialAiConversation();
-    const hydrated = await Promise.all(seeds.map(hydrateConversationItem));
-    this.setData({ messages: hydrated });
+  disposed: false,
+  copyTimers: new Map<string, ReturnType<typeof setTimeout>>(),
+
+  onLoad() {
+    this.copyTimers = new Map();
+    this.syncSeason();
+    this.loadConversation();
+  },
+
+  onShow() {
+    this.syncSeason();
+  },
+
+  syncSeason() {
+    const season = getApp<FloraAppOption>().globalData.season || FEATURES.DEFAULT_SEASON;
+    this.setData({ seasonClass: getSeasonMeta(season).className });
+  },
+
+  async loadConversation() {
+    if (this.data.sending) return;
+    this.setData({ sending: true, loadFailed: false });
+    try {
+      const messages = await Promise.all(getInitialAiConversation().map(hydrateConversationItem));
+      if (!this.disposed) this.setData({ messages, ready: true, sending: false });
+    } catch {
+      if (!this.disposed) this.setData({ loadFailed: true, sending: false });
+    }
+  },
+
+  onUnload() {
+    this.disposed = true;
+    this.copyTimers.forEach(timer => clearTimeout(timer));
+    this.copyTimers.clear();
+  },
+
+  scrollToLatest() {
+    if (this.disposed) return;
+    this.setData({ anchor: this.data.anchor === 'chat-end-a' ? 'chat-end-b' : 'chat-end-a' });
   },
 
   onInputChange(e: WechatMiniprogram.Input) {
@@ -84,15 +128,15 @@ Page({
 
   onSend() {
     const text = this.data.inputValue.trim();
-    if (!text) {
+    if (!text || this.data.sending || !this.data.ready) {
       return;
     }
     this.setData({ inputValue: '' });
     this.sendMessage(text);
   },
 
-  async sendMessage(userText: string) {
-    if (this.data.sending) {
+  sendMessage(userText: string) {
+    if (this.data.sending || !this.data.ready) {
       return;
     }
     const userMsg: ChatMessageView = {
@@ -101,13 +145,23 @@ Page({
       text: userText,
     };
     const nextList = [...this.data.messages, userMsg];
-    this.setData({ messages: nextList, sending: true });
+    this.requestReply(nextList);
+  },
+
+  onRetry() {
+    if (!this.data.failedId || this.data.sending) return;
+    this.requestReply(this.data.messages);
+  },
+
+  async requestReply(nextList: ChatMessageView[]) {
+    this.setData({ messages: nextList, sending: true, failedId: '' }, () => this.scrollToLatest());
 
     try {
       const app = getApp<FloraAppOption>();
       const history: OpenAIChatMessage[] = nextList.map((m) => ({
         role: m.role === 'user' ? 'user' : 'assistant',
-        content: m.text,
+        content: [m.text, ...(m.cards || []).map(card => card.shortName), m.greetingCard]
+          .filter(Boolean).join('\n'),
       }));
       const reply = await requestAiFloralAdvice({
         season: app.globalData.season || FEATURES.DEFAULT_SEASON,
@@ -122,13 +176,13 @@ Page({
         bouquetReasons: reply.bouquetReasons,
         greetingCard: reply.greetingCard,
       });
+      if (this.disposed) return;
       this.setData({
         messages: [...this.data.messages, botView],
         sending: false,
-      });
+      }, () => this.scrollToLatest());
     } catch {
-      this.setData({ sending: false });
-      wx.showToast({ title: '花艺顾问开小差了，请稍后再试', icon: 'none' });
+      if (!this.disposed) this.setData({ sending: false, failedId: nextList[nextList.length - 1].id }, () => this.scrollToLatest());
     }
   },
 
@@ -149,15 +203,23 @@ Page({
   },
 
   onCopyGreeting(e: WechatMiniprogram.BaseEvent) {
-    const text = (e.currentTarget.dataset as { text?: string }).text;
-    if (!text) {
-      return;
-    }
+    const { id } = e.currentTarget.dataset;
+    const text = this.data.messages.find(message => message.id === id)?.greetingCard;
+    if (!text) return;
     wx.setClipboardData({
       data: text,
-      success() {
-        wx.showToast({ title: '贺卡语已复制', icon: 'none' });
+      success: () => {
+        if (this.disposed) return;
+        const previous = this.copyTimers.get(id);
+        if (previous !== undefined) clearTimeout(previous);
+        this.setData({ copied: { ...this.data.copied, [id]: true } });
+        this.copyTimers.set(id, setTimeout(() => {
+          this.copyTimers.delete(id);
+          if (this.disposed) return;
+          this.setData({ copied: { ...this.data.copied, [id]: false } });
+        }, 2400));
       },
+      fail: () => wx.showToast({ title: '复制未完成，请再点一次', icon: 'none' }),
     });
   },
 });

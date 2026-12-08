@@ -1,67 +1,61 @@
-<view class="flora-page advisor-page">
-  <top-nav title="智能挑花 · AI 花艺顾问" showBack="{{true}}" bordered="{{true}}" />
+<view class="flora-page {{seasonClass}} advisor-page">
+  <view class="flora-top-wash" aria-hidden="true"></view>
+  <top-nav showBack="{{true}}" bordered="{{false}}">
+    <view slot="left" class="advisor-brand">
+      <view class="advisor-orb" aria-hidden="true"></view>
+      <view class="advisor-label"><text class="advisor-name">芙洛拉花艺顾问</text><text class="advisor-sub">懂花语、配色与写贺卡</text></view>
+    </view>
+  </top-nav>
 
-  <scroll-view class="chat-scroll" scroll-y>
+  <scroll-view class="chat-scroll" scroll-y scroll-into-view="{{anchor}}" scroll-with-animation>
     <view class="chat-list">
-      <view
-        wx:for="{{messages}}"
-        wx:key="id"
-        class="msg-block {{item.role === 'user' ? 'is-user' : 'is-bot'}}"
-      >
-        <view class="bubble {{item.role === 'user' ? 'bubble-user' : 'bubble-bot'}}">
-          <text>{{item.text}}</text>
-        </view>
-
-        <view wx:if="{{item.cards && item.cards.length > 0}}" class="inline-cards">
-          <view wx:for="{{item.cards}}" wx:for-item="card" wx:key="id" class="rec-card">
-            <image class="rec-img" src="{{card.coverUrl}}" mode="aspectFill" />
-            <view class="rec-body">
-              <text class="rec-name">{{card.name}}</text>
-              <text class="rec-why">{{card.reason}}</text>
-              <view class="rec-actions">
-                <text class="flora-iris-link" data-id="{{card.id}}" bindtap="onOpenDetail">看爆炸拆解 ›</text>
-                <view class="mini-pink-btn" data-id="{{card.id}}" bindtap="onOpenRecipe">发花店</view>
+      <view wx:for="{{messages}}" wx:key="id" class="msg-block {{item.role === 'user' ? 'is-user' : ''}}">
+        <view class="bubble {{item.role === 'user' ? 'bubble-user' : 'bubble-bot'}}">{{item.text}}</view>
+        <scroll-view wx:if="{{item.cards && item.cards.length}}" class="inline-cards" scroll-x enable-flex show-scrollbar="{{false}}">
+          <view class="cards-row">
+            <view wx:for="{{item.cards}}" wx:for-item="card" wx:key="id" class="rec-card">
+              <view class="rec-media">
+                <image class="rec-img" src="{{card.coverUrl}}" mode="aspectFill" aria-label="{{card.shortName}}" />
+                <text class="rec-badge flora-tag--{{card.badgeTone}}">{{card.badgeText}}</text>
+              </view>
+              <view class="rec-body">
+                <view class="rec-heading"><text class="rec-name">{{card.shortName}}</text><mist-orb colors="{{card.orb}}" size="sm" /></view>
+                <text class="rec-why">{{card.reason}}</text>
+                <view class="rec-actions">
+                  <button class="text-action" data-id="{{card.id}}" bindtap="onOpenDetail" aria-label="看{{card.shortName}}爆炸拆解">看爆炸拆解 ›</button>
+                  <button class="recipe-action" data-id="{{card.id}}" bindtap="onOpenRecipe" aria-label="打开发花店配方卡"><text>发花店</text></button>
+                </view>
               </view>
             </view>
           </view>
-        </view>
-
+        </scroll-view>
         <view wx:if="{{item.greetingCard}}" class="greeting-box">
           <view class="greeting-head">
             <text class="greeting-title">顺手替你拟的手写贺卡</text>
-            <text class="flora-iris-link" data-text="{{item.greetingCard}}" bindtap="onCopyGreeting">复制</text>
+            <button class="text-action" data-id="{{item.id}}" bindtap="onCopyGreeting" aria-label="复制手写贺卡">{{copied[item.id] ? '已复制 ✓' : '复制'}}</button>
           </view>
-          <text class="greeting-text">{{item.greetingCard}}</text>
+          <text class="greeting-paper">{{item.greetingCard}}</text>
         </view>
       </view>
+      <view wx:if="{{sending && ready}}" class="bubble bubble-bot thinking"><view class="dots" aria-hidden="true"><view class="dot"></view><view class="dot"></view><view class="dot"></view></view>正在为你搭配花材…</view>
+      <view wx:if="{{failedId || loadFailed}}" class="bubble bubble-bot">
+        <text>{{loadFailed ? '开场花束暂时没能加载。' : '刚才的搭配没能送达，你的话还在。'}}</text>
+        <button wx:if="{{loadFailed}}" class="text-action" bindtap="loadConversation">重新加载</button>
+        <button wx:else class="text-action" bindtap="onRetry">重新搭配</button>
+      </view>
+      <view class="anchors"><view id="chat-end-a"></view><view id="chat-end-b"></view></view>
     </view>
   </scroll-view>
 
   <view class="composer-bar">
     <scroll-view class="prompt-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
       <view class="prompt-row">
-        <view
-          wx:for="{{quickPrompts}}"
-          wx:key="id"
-          class="prompt-chip"
-          data-msg="{{item.userMessage}}"
-          bindtap="onTapQuickPrompt"
-        >
-          {{item.label}}
-        </view>
+        <button wx:for="{{quickPrompts}}" wx:key="id" class="prompt-hit" data-msg="{{item.userMessage}}" disabled="{{sending || !ready}}" bindtap="onTapQuickPrompt"><text>{{item.label}}</text></button>
       </view>
     </scroll-view>
-
     <view class="input-row">
-      <input
-        class="chat-input"
-        value="{{inputValue}}"
-        placeholder="说下送谁、气质或预算，我帮你配花…"
-        confirm-type="send"
-        bindinput="onInputChange"
-        bindconfirm="onSend"
-      />
-      <view class="send-btn" bindtap="onSend">{{sending ? '搭配中' : '发送'}}</view>
+      <input class="chat-input" value="{{inputValue}}" placeholder="说说送谁、喜欢什么花或预算…" placeholder-class="input-placeholder" aria-label="想咨询的挑花问题" confirm-type="send" bindinput="onInputChange" bindconfirm="onSend" />
+      <button class="send-btn" bindtap="onSend" disabled="{{!ready || sending || !inputValue}}" aria-label="发送消息">发送</button>
     </view>
   </view>
 </view>

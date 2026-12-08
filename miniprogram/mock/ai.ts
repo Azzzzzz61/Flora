@@ -50,41 +50,54 @@ export interface MockAiMatcherRule {
   readonly greetingCard: string;
 }
 
+export const SHORT_GREETINGS = [
+  '愿你手边有花，心里有光。',
+  '寻常日子，也值得一束花。',
+  '把好天气，留一份给你。',
+  '愿此刻的欢喜，慢慢开。',
+] as const;
+
 export const MOCK_AI_MATCHER_RULES: readonly MockAiMatcherRule[] = [
   {
-    keywords: ['贺卡', '文案', '祝福语', '简短'],
-    replyText: '给你换成更克制留白的版本，手写在空白卡片上非常耐看：',
-    bouquetIds: [],
-    greetingCard: '生辰快乐，自在如风，常有花开。',
+    keywords: ['妈妈', '长辈', '母亲', '阿姨', '奶奶', '外婆', '耐放'],
+    replyText: '想送得大方，又省去找花瓶的功夫，可以看看这两种搭配。',
+    bouquetIds: ['camellia-carnation', 'bucket-rose'],
+    greetingCard: '愿花在案头慢慢开，愿您日日都有好心情。',
   },
   {
-    keywords: ['妈妈', '长辈', '母亲', '阿姨', '奶奶', '大方', '体面'],
-    replyText: '送妈妈或长辈首选花期长、回家不用费心剪插的大气款，这两款很稳妥：',
-    bouquetIds: ['bucket-rose', 'camellia-carnation'],
-    greetingCard: '妈妈生日快乐，愿您每天都有好心情，像这束花一样明媚舒心、平安康健。',
-  },
-  {
-    keywords: ['蛋糕', '派对', '惊喜'],
-    replyText: '最近生日派对超火的是这种三层蜜桃玫瑰鲜花蛋糕，搭配法式手捧一起送很有惊喜感：',
-    bouquetIds: ['cake-peach', 'lychee'],
-    greetingCard: '把一整年的甜与花香叠成生日蛋糕送给你，愿你岁岁常欢愉。',
-  },
-  {
-    keywords: ['猫', '狗', '宠物', '养宠', '安全'],
-    replyText: '帮你避开了对宠物不友好的花材，挑了两款猫狗友好且颜值很稳的配方：',
-    bouquetIds: ['bucket-rose', 'camellia-calla'],
-    greetingCard: '愿你和家里的小毛孩，每天都自在晒太阳、平安喜乐。',
+    keywords: ['蛋糕', '派对'],
+    replyText: '把蜜桃色玫瑰叠成蛋糕的样子，很适合摆在生日桌中央。',
+    bouquetIds: ['cake-peach'],
+    greetingCard: '新的一岁，愿你的愿望都有地方开花。',
   },
   {
     keywords: ['清冷', '简约', '极简', '白绿', '男生', '乔迁'],
-    replyText: '极简清透不甜腻的白绿或雾蓝系最显品位，这两款放在空间里非常加分：',
+    replyText: '可以从白绿和雾蓝两种配色里挑，放在房间里也清爽。',
     bouquetIds: ['white-green', 'hydrangea-table'],
-    greetingCard: '清透舒展，愿新的一段日子安静明亮、顺遂常伴。',
+    greetingCard: '愿往后的日子，安静明亮，自在舒展。',
   },
   {
-    keywords: ['花篮', '探望', '野餐', '春游', '治愈'],
-    replyText: '松弛出片又自带好心情的组合，藤编花篮与晴日手提花袋都很适合随手拎着出发：',
+    keywords: ['花篮', '探望', '野餐', '春游', '探病'],
+    replyText: '拎着就能出发的花礼，到了野餐垫或床头也方便摆放。',
     bouquetIds: ['basket-daisy', 'sunflower-bag'],
-    greetingCard: '把一整篮春天和阳光带给你，愿你每天都轻松明朗。',
+    greetingCard: '带来一点晴天，陪你度过今天。',
+  },
+  {
+    keywords: ['纪念日', '表白', '浪漫', '爱人', '情人节'],
+    replyText: '荔枝玫瑰的柔粉和芍药的粉蓝，都适合把心意说得轻一点。',
+    bouquetIds: ['lychee', 'peony-hydrangea'],
+    greetingCard: '寻常的一天，因为是和你，就值得纪念。',
+  },
+  {
+    keywords: ['百元', '一百', '小束', '性价比', '便宜', '实惠', '平价'],
+    replyText: '可以从枝数轻巧的迷你束问价，具体金额以花店当天报价为准。',
+    bouquetIds: ['daisy-mini'],
+    greetingCard: '一小束晴天，送给今天的你。',
+  },
+  {
+    keywords: ['生日', '闺蜜'],
+    replyText: '奶黄郁金香和粉蓝芍药都适合做生日花礼，看看哪种颜色更像她。',
+    bouquetIds: ['tulip-cream', 'peony-hydrangea'],
+    greetingCard: '又是一年花开，愿你自在生长。',
   },
 ];
