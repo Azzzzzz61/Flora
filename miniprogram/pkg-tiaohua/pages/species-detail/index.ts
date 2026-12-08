@@ -1,3 +1,4 @@
+import { FEATURES } from '../../../config/features';
 import { resolveMediaUrl } from '../../../config/media';
 import { getBouquetById, listBouquets } from '../../../services/bouquet';
 import { listSpecies } from '../../../services/species';
@@ -25,6 +26,7 @@ Page({
   entries: [] as readonly Entry[],
   bouquets: [] as (BouquetTile & { speciesIds: readonly string[] })[],
   data: {
+    enableGuanghua: FEATURES.ENABLE_GUANGHUA,
     species: null as Entry | null,
     imageUrl: '',
     chips: [] as { id: string; label: string }[],

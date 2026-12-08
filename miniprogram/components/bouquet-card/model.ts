@@ -5,6 +5,7 @@ export function toCard(bouquet: BouquetItem, selection: string) {
   return {
     key: selection + '/' + bouquet.id,
     id: bouquet.id,
+    shortName: bouquet.shortName,
     name: bouquet.name,
     stemsSummary: bouquet.stemsSummary,
     coverUrl: resolveMediaUrl(bouquet.coverImageKey),

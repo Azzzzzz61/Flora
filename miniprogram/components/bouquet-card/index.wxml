@@ -4,7 +4,7 @@
   </view>
   <view class="bouquet-info">
     <text class="bouquet-stems">{{item.stemsSummary}}</text>
-    <text class="bouquet-name">{{item.name}}</text>
+    <text class="bouquet-name">{{item.shortName}}</text>
     <view class="bouquet-foot">
       <mist-orb colors="{{item.orb}}" size="sm" />
       <text class="flora-tag flora-tag-{{item.badgeTone}}">{{item.badgeText}}</text>

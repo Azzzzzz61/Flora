@@ -1,11 +1,20 @@
 @import "../styles/tokens.wxss";
 
-/* 296 x 64px 居中悬浮 Alipay iOS 26 液态玻璃三项底栏（DESIGN.md §5.5） */
+.dock-bottom-fade {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(38px + max(14px, calc(env(safe-area-inset-bottom) - 14px)));
+  background: linear-gradient(to bottom, transparent, var(--surface));
+  pointer-events: none;
+  z-index: 39;
+}
 .dock-root {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(18px + env(safe-area-inset-bottom));
+  bottom: max(14px, calc(env(safe-area-inset-bottom) - 14px));
   z-index: 40;
   display: flex;
   justify-content: center;
@@ -15,8 +24,8 @@
 .floating-dock {
   position: relative;
   box-sizing: border-box;
-  width: 296px;
-  height: 64px;
+  width: 216px;
+  height: 60px;
   padding: 0 4px;
   border-radius: 9999px;
   pointer-events: auto;
@@ -43,18 +52,17 @@
 /* 液态柔光内胶囊（唯一获批弹性缓动特例） */
 .dock-slider {
   position: absolute;
-  top: 5px;
+  top: 4px;
   left: 0;
-  width: 96px;
-  height: 54px;
+  width: 104px;
+  height: 52px;
   pointer-events: none;
   z-index: 0;
   will-change: transform;
 }
 
 .selected-0 .dock-slider { transform: translateX(4px); }
-.selected-1 .dock-slider { transform: translateX(100px); }
-.selected-2 .dock-slider { transform: translateX(196px); }
+.selected-1 .dock-slider { transform: translateX(108px); }
 .dock-snap .dock-slider, .settling .dock-slider { transition: transform 420ms var(--ease-dock-spring); }
 .dragging .dock-slider { transition: none; }
 
@@ -119,10 +127,8 @@
 
 .selected-0:not(.previewing) .tab-0 .dock-rest,
 .selected-1:not(.previewing) .tab-1 .dock-rest,
-.selected-2:not(.previewing) .tab-2 .dock-rest,
 .preview-0 .tab-0 .dock-rest,
-.preview-1 .tab-1 .dock-rest,
-.preview-2 .tab-2 .dock-rest {
+.preview-1 .tab-1 .dock-rest {
   opacity: 0;
   transform: scale(0.74);
   pointer-events: none;
@@ -144,8 +150,8 @@
 
 .dock-hero-ico {
   position: absolute;
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   opacity: 0;
   transform: scale(0.58) translateY(4px);
   pointer-events: none;
@@ -156,17 +162,14 @@
 
 .selected-0:not(.previewing) .tab-0 .dock-hero-ico,
 .selected-1:not(.previewing) .tab-1 .dock-hero-ico,
-.selected-2:not(.previewing) .tab-2 .dock-hero-ico,
 .preview-0 .tab-0 .dock-hero-ico,
-.preview-1 .tab-1 .dock-hero-ico,
-.preview-2 .tab-2 .dock-hero-ico {
+.preview-1 .tab-1 .dock-hero-ico {
   opacity: 1;
   transform: scale(1) translateY(0);
 }
 
 .dock-arrival.selected-0 .tab-0 .dock-hero-ico,
-.dock-arrival.selected-1 .tab-1 .dock-hero-ico,
-.dock-arrival.selected-2 .tab-2 .dock-hero-ico {
+.dock-arrival.selected-1 .tab-1 .dock-hero-ico {
   animation: dock-bloom 460ms var(--ease-dock-spring);
 }
 
@@ -178,6 +181,5 @@
   }
   /* Step directly between slots, including when the finger travels past an edge. */
   .preview-0 .dock-slider { transform: translateX(4px) !important; }
-  .preview-1 .dock-slider { transform: translateX(100px) !important; }
-  .preview-2 .dock-slider { transform: translateX(196px) !important; }
+  .preview-1 .dock-slider { transform: translateX(108px) !important; }
 }

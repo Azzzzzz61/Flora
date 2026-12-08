@@ -44,7 +44,7 @@ Page({
       this.refreshBouquets();
     }
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
-    tabBar?.syncState?.(1, season);
+    tabBar?.syncState?.(0, season);
     this.loadSeasonalSpotlight(season);
   },
 

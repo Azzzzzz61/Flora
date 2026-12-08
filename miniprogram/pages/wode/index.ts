@@ -16,6 +16,7 @@ type MeTabKey = 'saved' | 'works' | 'likes';
 
 interface SavedBouquetCardView {
   readonly bouquetId: string;
+  readonly shortName: string;
   readonly name: string;
   readonly coverUrl: string;
   readonly orb: OrbPalette;
@@ -41,6 +42,7 @@ Page({
       key: k,
       shortLabel: SEASON_CONFIG[k].shortLabel,
     })),
+    enableGuanghua: FEATURES.ENABLE_GUANGHUA,
     enableUgcPosting: FEATURES.ENABLE_UGC_POSTING,
     isLoggedIn: true,
     profile: null as UserProfile | null,
@@ -60,7 +62,7 @@ Page({
       seasonClass: meta.className,
     });
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
-    tabBar?.syncState?.(2, season);
+    tabBar?.syncState?.(1, season);
     this.loadProfileData();
   },
 
@@ -68,8 +70,8 @@ Page({
     const [session, savedRecords, worksList, likesList] = await Promise.all([
       getUserSession(),
       listSavedBouquets(),
-      listMyWorks(),
-      listMyLikes(),
+      FEATURES.ENABLE_GUANGHUA ? listMyWorks() : [],
+      FEATURES.ENABLE_GUANGHUA ? listMyLikes() : [],
     ]);
 
     const resolvedSaved = await Promise.all(
@@ -80,6 +82,7 @@ Page({
         }
         return {
           bouquetId: bouquet.id,
+          shortName: bouquet.shortName,
           name: bouquet.name,
           coverUrl: resolveMediaUrl(bouquet.coverImageKey),
           orb: bouquet.orb,
@@ -123,7 +126,7 @@ Page({
       seasonClass: meta.className,
     });
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
-    tabBar?.syncState?.(2, season);
+    tabBar?.syncState?.(1, season);
     wx.showToast({ title: `已切换：${meta.label}`, icon: 'none' });
   },
 

@@ -1,6 +1,5 @@
 {
   "pages": [
-    "pages/guanghua/index",
     "pages/tiaohua/index",
     "pages/wode/index"
   ],
@@ -41,10 +40,6 @@
       "network": "all",
       "packages": ["pkgTiaohua"]
     },
-    "pages/guanghua/index": {
-      "network": "wifi",
-      "packages": ["pkgGuanghua"]
-    },
     "pages/wode/index": {
       "network": "wifi",
       "packages": ["pkgWode"]
@@ -57,10 +52,6 @@
     "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [
-      {
-        "pagePath": "pages/guanghua/index",
-        "text": "逛花"
-      },
       {
         "pagePath": "pages/tiaohua/index",
         "text": "挑花"

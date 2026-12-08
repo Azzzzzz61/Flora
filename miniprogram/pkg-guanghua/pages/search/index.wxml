@@ -1,12 +1,12 @@
 <view class="flora-page">
-  <top-nav title="搜索花植与养护" showBack="{{true}}" bordered="{{true}}" />
+  <top-nav title="{{title}}" showBack="{{true}}" bordered="{{true}}" />
 
   <view class="search-pad">
     <view class="search-box">
       <input
         class="search-input"
         value="{{keyword}}"
-        placeholder="搜多肉徒长、郁金香醒花、荔枝玫瑰…"
+        placeholder="{{placeholder}}"
         confirm-type="search"
         bindinput="onInput"
         bindconfirm="onSearch"
@@ -45,7 +45,19 @@
       </view>
     </view>
 
-    <view wx:if="{{postResults.length > 0}}" class="res-section">
+    <view wx:if="{{speciesResults.length}}" class="res-section">
+      <text class="res-title">单花百科（<text class="tabular">{{speciesResults.length}}</text>）</text>
+      <view wx:for="{{speciesResults}}" wx:key="id" class="res-row" data-id="{{item.id}}" bindtap="onOpenSpecies">
+        <image class="res-thumb" src="{{item.coverUrl}}" mode="aspectFit" />
+        <view class="res-info">
+          <text class="res-name">{{item.name}}</text>
+          <text class="res-sub">{{item.latin}}</text>
+        </view>
+        <text class="flora-iris-link">百科 ›</text>
+      </view>
+    </view>
+
+    <view wx:if="{{enableGuanghua && postResults.length > 0}}" class="res-section">
       <text class="res-title">逛花美学与养护攻略（<text class="tabular">{{postResults.length}}</text>）</text>
       <view
         wx:for="{{postResults}}"

@@ -1,7 +1,7 @@
 // Each tab page owns its gesture state. Only the release crosses to the logic layer.
 var PAD = 4;
-var UNIT = 96;
-var LAST = 2;
+var UNIT = 104;
+var LAST = 1;
 
 function start(event, owner) {
   var state = owner.getState();

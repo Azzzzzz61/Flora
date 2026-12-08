@@ -14,7 +14,7 @@
     <!-- 未登录态提示卡（点按进 S04 合规登录页） -->
     <view wx:if="{{!isLoggedIn}}" class="guest-banner">
       <text class="guest-title">把喜欢的花，存在自己的小本子里</text>
-      <text class="guest-sub">未登录可自由逛花与看图鉴，登录后同步收藏花束与定制备注</text>
+      <text class="guest-sub">未登录可自由浏览花束与单花图鉴，登录后同步收藏花束与定制备注</text>
       <view class="flora-cta-primary" bindtap="onOpenLogin">前往登录</view>
     </view>
 
@@ -53,7 +53,7 @@
     </view>
 
     <!-- 吸顶柔圆三栏胶囊：收藏（默认首栏）｜作品｜喜欢 -->
-    <view class="soft-pill-tabs" role="tablist">
+    <view wx:if="{{enableGuanghua}}" class="soft-pill-tabs" role="tablist">
       <view
         class="soft-tab {{activeTab === 'saved' ? 'active' : ''}}"
         data-tab="saved"
@@ -77,6 +77,8 @@
       </view>
     </view>
 
+    <view wx:else class="saved-heading">收藏的花束 · <text class="tabular">{{savedCards.length}}</text> 款</view>
+
     <!-- Tab 1：收藏（挑花 2 列柔圆花束卡 + 快捷「配方卡」直出） -->
     <view wx:if="{{activeTab === 'saved'}}">
       <view wx:if="{{savedCards.length === 0}}" class="empty-card">
@@ -89,6 +91,7 @@
           wx:for="{{savedCards}}"
           wx:key="bouquetId"
           class="saved-card"
+          aria-role="button" aria-label="打开{{item.name}}配方卡"
           data-id="{{item.bouquetId}}"
           bindtap="onOpenRecipeCard"
         >
@@ -96,7 +99,7 @@
             <image class="saved-img" src="{{item.coverUrl}}" mode="aspectFill" />
           </view>
           <view class="saved-info">
-            <text class="saved-name">{{item.name}}</text>
+            <text class="saved-name">{{item.shortName}}</text>
             <view class="saved-foot">
               <view class="saved-left">
                 <mist-orb colors="{{item.orb}}" size="sm" />

@@ -1,4 +1,5 @@
 <wxs module="dock" src="./dock.wxs" />
+<view class="dock-bottom-fade flora-theme-root" aria-hidden="true"></view>
 <view class="dock-root flora-theme-root {{seasonClass}}" aria-label="底部导航">
   <view class="floating-dock selected-{{selected}} {{snap ? 'dock-snap' : ''}} {{arrival ? 'dock-arrival' : ''}}" aria-role="tablist"
     style="--arrival-offset: {{arrivalOffset}}px;"

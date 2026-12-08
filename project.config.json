@@ -2,7 +2,7 @@
   "description": "芙洛拉 Flora 原生微信小程序项目配置文件",
   "miniprogramRoot": "miniprogram/",
   "compileType": "miniprogram",
-  "appid": "touristappid",
+  "appid": "wx4b648e2f9b410591",
   "projectname": "flora-miniprogram",
   "libVersion": "3.7.0",
   "setting": {
@@ -31,7 +31,11 @@
       "ignore": [],
       "disablePlugins": [],
       "outputPath": ""
-    }
+    },
+    "compileWorklet": false,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "condition": false
   },
   "packOptions": {
     "ignore": [
@@ -43,10 +47,12 @@
         "value": ".DS_Store",
         "type": "file"
       }
-    ]
+    ],
+    "include": []
   },
   "editorSetting": {
     "tabIndent": "insertSpaces",
     "tabSize": 2
-  }
+  },
+  "simulatorPluginLibVersion": {}
 }

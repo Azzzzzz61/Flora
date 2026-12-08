@@ -62,6 +62,7 @@ export async function listBouquets(query: BouquetListQuery = {}): Promise<Bouque
     const kw = query.keyword.trim().toLowerCase();
     list = list.filter(
       (b) =>
+        b.shortName.toLowerCase().includes(kw) ||
         b.name.toLowerCase().includes(kw) ||
         b.stemsSummary.toLowerCase().includes(kw) ||
         b.toneLabel.toLowerCase().includes(kw) ||

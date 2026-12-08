@@ -16,9 +16,12 @@ export interface FloraFeatureFlags {
    */
   readonly USE_MOCK_DATA: boolean;
 
+  /** v1.0 个人主体仅上线「挑花｜我的」。升级企业/个体户后设为 true，并恢复三项导航配置。 */
+  readonly ENABLE_GUANGHUA: boolean;
+
   /**
    * 个人主体合规开关 — UGC 社区发帖与评论提交：
-   * - false（v1.0 默认）：「逛花」作为官方精选花植图鉴与养护只读流合规上线，
+   * - false（v1.0 默认）：启用「逛花」后仅展示官方精选只读内容，
    *   隐藏发布入口与评论提交框，并拦截 pkg-guanghua/pages/compose 路由；
    * - true（拿企业/个体户主体后）：一键开启 UGC，并强制接入微信内容安全审核
    *   （msgSecCheck / mediaCheckAsync）。
@@ -54,6 +57,7 @@ export interface FloraFeatureFlags {
 
 export const FEATURES: FloraFeatureFlags = {
   USE_MOCK_DATA: true,
+  ENABLE_GUANGHUA: false,
   ENABLE_UGC_POSTING: false,
   ENABLE_PHONE_AUTH: false,
   DEFAULT_SEASON: 'spring',

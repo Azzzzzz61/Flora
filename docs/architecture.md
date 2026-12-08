@@ -231,11 +231,12 @@ export const FEATURE_FLAGS = {
 
 ## 6. `custom-tab-bar` + WXS 跟手拖拽方案
 
-### 6.1 视觉与交互规格（对齐原型）
-- 容器尺寸：`296px × 64px`，居中悬浮于底部安全区上方 `18px`（`bottom: calc(18px + env(safe-area-inset-bottom))`）；
-- 三项入口等宽分布：`padding: 4px`，每格宽度 `unit = (296 - 8) / 3 = 96px`；
-- 液态内胶囊（`.dock-slider`）：宽 `96px`，高 `54px`，`top: 4px`，半透明高光柔光棱镜材质；
-- 图标规范：未选中态显示 `22px` 细线 PNG + `10.5px` 标签；选中态标签淡出收起，居中放大显示 `44px` 四季水晶立体 PNG（随 `app.globalData.season` 自动切换 `spring / summer / autumn / winter`）。
+### 6.1 视觉与交互规格（v1.0 双 Tab · 对齐 Apple iOS 26 / 支付宝 iOS 26）
+- 容器尺寸：`216px × 60px`，居中悬浮于距底部物理边缘约 `20px`（`bottom: max(14px, calc(env(safe-area-inset-bottom) - 14px))`：全面屏 iPhone 落 `20px`，距小黑条约 `7px`；安卓落 `14px`），并配一层轻白雾底部防穿帮渐隐遮罩；
+- 两项入口等宽分布（`挑花｜我的`）：`padding: 4px`，每格宽度 `unit = (216 - 8) / 2 = 104px`；
+- 液态内胶囊（`.dock-slider`）：宽 `104px`，高 `52px`，`top: 4px`，半透明高光柔光棱镜材质；
+- 图标规范：未选中态显示 `22px` 细线 PNG + `10.5px` 标签；选中态标签淡出收起，居中放大显示 `42px` 四季水晶立体 PNG（随 `app.globalData.season` 自动切换 `spring / summer / autumn / winter`）。
+- 升级企业/个体户主体开启 `ENABLE_GUANGHUA = true` 后，平滑恢复 `296px × 64px` 三项底栏（`逛花｜挑花｜我的`）。
 
 ### 6.2 页面状态同步机制
 微信小程序中每个 Tab 页各自持有一个 `custom-tab-bar` 组件实例，因此在 3 个主 Tab 页的 `onShow()` 中统一调用：

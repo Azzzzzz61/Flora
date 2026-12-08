@@ -25,6 +25,10 @@ Page({
   },
 
   async onLoad(options: Record<string, string | undefined>) {
+    if (!FEATURES.ENABLE_GUANGHUA) {
+      wx.switchTab({ url: '/pages/tiaohua/index' });
+      return;
+    }
     const id = options.id || 'post-lychee-bouquet';
     const post = await getPostById(id);
     if (!post) {

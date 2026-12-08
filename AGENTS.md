@@ -64,9 +64,11 @@
 - **微信小程序单位纪律**：字体、图标、顶部微信胶囊避让区、固定 `custom-tab-bar` 尺寸一律使用 **`px`**（避免大屏设备字号与导航栏失控）；流式卡片宽与内容网格留白可使用 `rpx` 或百分比。
 - **顶部安全区避让**：所有自定义顶栏页面必须通过 [miniprogram/utils/nav.ts](miniprogram/utils/nav.ts) 动态读取 `wx.getMenuButtonBoundingClientRect()` 与状态栏高度，严禁写死 `44px` / `88px`。
 - **液态玻璃底栏规范（`custom-tab-bar`）**：
-  - 居中悬浮 `296px × 64px` 全圆角胶囊（底部距安全区上方 `18px`，总避让预留 `calc(88px + env(safe-area-inset-bottom))`）；
-  - 固定三项入口：`逛花`（`pages/guanghua/index`）｜`挑花`（`pages/tiaohua/index`）｜`我的`（`pages/wode/index`）；
-  - 未激活项为 `22px` 细线图标 + `10.5px` 中文名；激活项由液态内胶囊包裹，标签柔和收起并居中绽放 `44px` 当季水晶立体图标。
+  - v1.0 个人主体仅开放二项核心入口：**`挑花`**（`pages/tiaohua/index`，默认首页）｜**`我的`**（`pages/wode/index`）；`逛花` 保留代码与分包作为企业主体 v1.1 能力（受 `ENABLE_GUANGHUA = false` 控制）；
+  - 居中悬浮 **`216px × 60px`** 全圆角液态玻璃胶囊（对齐 Apple iOS 26 / 支付宝 iOS 26 标准：底部 `bottom: max(14px, calc(env(safe-area-inset-bottom) - 14px))`，全面屏 iPhone 精准距底 `20px`，安卓距底 `14px`，并配底部轻白雾防穿帮渐隐，列表滚动预留 `calc(88px + env(safe-area-inset-bottom))`）；
+  - 未激活项为 `22px` 细线图标 + `10.5px` 中文名；激活项由 `104px × 52px` 液态内胶囊包裹，标签柔和收起并居中绽放 `42px` 当季水晶立体图标。
+- **双列花束货架卡片等高规范**：
+  - 挑花与我的双列卡片必须强制同行等高（`:host` 与 `.bouquet-card` 满高 + `.bouquet-foot` `margin-top: auto` 贴底对齐），货架卡片标题统一单行精炼展示（使用 `shortName`，避免长名折行产生孤字与高低错位，完整全称展示在详情页与配方卡）。
 - **动效纪律**：
   - 全局标准缓动统一 `cubic-bezier(0.22, 1, 0.36, 1)`（按压 `160ms` / 切换 `280ms` / 底部弹层 `340ms`）；
   - 弹性曲线 `cubic-bezier(0.32, 1.28, 0.52, 1)` **仅允许** 用于 `custom-tab-bar` 内胶囊滑行与四季水晶图标绽放；
@@ -81,6 +83,7 @@
 | 开关 | v1.0 个人主体默认值 | `false` 时的强制行为 | 升级企业/个体户主体改为 `true` 后 |
 | --- | --- | --- | --- |
 | `USE_MOCK_DATA` | `true` | 全部 `services/*` 返回本地结构化 Mock 数据；图片走 `/assets/mock/` | 切换真实 Node/TS 后端 REST API + 腾讯 COS CDN（同时移除 `assets/mock/`） |
+| `ENABLE_GUANGHUA` | `false` | 1. v1.0 仅上线「挑花｜我的」双 Tab，默认首页为「挑花」，彻底规避社区/资讯类目提审风险；<br>2. 单花百科隐藏页底「去逛花」跳转卡；<br>3. 搜索页仅检索标准化花束与单花百科；<br>4. 「我的」页聚焦收藏花束与微信配方卡，隐藏「作品/喜欢」社区空壳 | 将 `pages/guanghua/index` 恢复挂载至 `app.json` 三 Tab 首位，开启逛花双引擎与单花百科双向闭环 |
 | `ENABLE_UGC_POSTING` | `false` | 1. 逛花首屏隐藏发布 `+` 入口；<br>2. 笔记详情隐藏评论输入框与提交按钮（仅只读展示官方精选评论或精选标签）；<br>3. `pkg-guanghua/pages/compose` 路由级守卫拦截并提示只读模式；<br>4. 「我的」页弱化或隐藏发布草稿入口 | 一键开启 UGC 发帖与评论；**必须** 同时经后端接入微信内容安全审核 `msgSecCheck`（文本）与 `mediaCheckAsync`（图片/视频），未过审严禁入库或展示 |
 | `ENABLE_PHONE_AUTH` | `false` | 个人主体不可调用 `getPhoneNumber`；登录页走 `wx.login` 获取 OpenID + 微信头像昵称填写能力（`open-type="chooseAvatar"` + `<input type="nickname">`），且保留《用户协议》与《隐私政策》显式勾选框 | 切换为 `button open-type="getPhoneNumber"` 微信一键绑定手机号多端通用账号 |
 

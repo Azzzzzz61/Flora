@@ -67,7 +67,7 @@
     </scroll-view>
     <text wx:else class="care-text">暂无关联花束</text>
     <!-- 挑花 → 逛花 轻量双向闭环 -->
-    <view class="guanghua-bridge" bindtap="onGoGuanghuaNotes" aria-role="button">
+    <view wx:if="{{enableGuanghua}}" class="guanghua-bridge" bindtap="onGoGuanghuaNotes" aria-role="button">
       <text class="bridge-text">去「逛花」看花友们的真实晒花与养护笔记</text>
       <text class="bridge-chev">›</text>
     </view>

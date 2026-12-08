@@ -68,7 +68,7 @@ button::after {
 
 /* 滚动容器给 296x64 液态玻璃底栏预留安全区空间 */
 .dock-safe-pad {
-  padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
 }
 
 /* 通用 52px 深紫墨黑主按钮（浅色主 CTA 红线） */

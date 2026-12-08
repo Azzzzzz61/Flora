@@ -10,10 +10,9 @@ interface DockTabItem {
   readonly heroIcon: string;
 }
 
-const DOCK_UNIT = 96; // (296 - 4 * 2) / 3
+const DOCK_UNIT = 104; // (216 - 4 * 2) / 2
 
 const TAB_DEFS: readonly { readonly key: DockTabKey; readonly label: string; readonly pagePath: string }[] = [
-  { key: 'bloom', label: '逛花', pagePath: '/pages/guanghua/index' },
   { key: 'palette', label: '挑花', pagePath: '/pages/tiaohua/index' },
   { key: 'me', label: '我的', pagePath: '/pages/wode/index' },
 ];
