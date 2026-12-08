@@ -13,7 +13,7 @@ interface DockTabItem {
 const DOCK_UNIT = 104; // (216 - 4 * 2) / 2
 
 const TAB_DEFS: readonly { readonly key: DockTabKey; readonly label: string; readonly pagePath: string }[] = [
-  { key: 'palette', label: '挑花', pagePath: '/pages/tiaohua/index' },
+  { key: 'bloom', label: '挑花', pagePath: '/pages/tiaohua/index' },
   { key: 'me', label: '我的', pagePath: '/pages/wode/index' },
 ];
 

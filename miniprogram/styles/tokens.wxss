@@ -131,6 +131,9 @@ page,
   /* 四季顶部流雾槽位 —— 默认：春 · 樱雾粉紫 */
   --flora-wash-start: #CFC8EA;
   --flora-wash-mid: #F3C8DC;
+  /* 原型 sRGB 白底混色：起色占 34%，中色占 22%。 */
+  --flora-wash-start-tint: #EFECF8;
+  --flora-wash-mid-tint: #FCF3F7;
   --flora-wash-end: #FFFFFF;
 
   /* AI 帮挑水晶光球当季配色（仅装饰光球） */
@@ -146,6 +149,8 @@ page,
 .season-summer {
   --flora-wash-start: #C8E4EC;
   --flora-wash-mid: #D4ECDD;
+  --flora-wash-start-tint: #ECF6F9;
+  --flora-wash-mid-tint: #F6FBF8;
   --flora-wash-end: #FFFFFF;
   --flora-ai-c1: #16E59F;
   --flora-ai-c2: #2AA4FF;
@@ -157,6 +162,8 @@ page,
 .season-autumn {
   --flora-wash-start: #F3D5B8;
   --flora-wash-mid: #F2D0D6;
+  --flora-wash-start-tint: #FBF1E7;
+  --flora-wash-mid-tint: #FCF5F6;
   --flora-wash-end: #FFFFFF;
   --flora-ai-c1: #FF8238;
   --flora-ai-c2: #FF4D88;
@@ -168,6 +175,8 @@ page,
 .season-winter {
   --flora-wash-start: #D5DCEF;
   --flora-wash-mid: #E7D4E8;
+  --flora-wash-start-tint: #F1F3FA;
+  --flora-wash-mid-tint: #FAF6FA;
   --flora-wash-end: #FFFFFF;
   --flora-ai-c1: #54D6FF;
   --flora-ai-c2: #8A72FF;

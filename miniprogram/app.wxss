@@ -57,13 +57,58 @@ button::after {
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
-  background: linear-gradient(
-    180deg,
-    var(--flora-wash-start) 0%,
-    var(--flora-wash-mid) 42%,
-    var(--flora-wash-end) 100%
-  );
-  opacity: 0.42;
+  background:
+    linear-gradient(180deg,
+      var(--flora-wash-start-tint) 0%,
+      var(--flora-wash-mid-tint) 48%,
+      var(--flora-wash-end) 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+          mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  transition: background var(--motion-base) var(--ease-standard);
+}
+
+.flora-top-wash::before,
+.flora-top-wash::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform;
+  transition: background var(--motion-base) var(--ease-standard);
+}
+
+.flora-top-wash::before {
+  width: 265px;
+  height: 190px;
+  left: -45px;
+  top: -46px;
+  background: var(--flora-wash-start);
+  filter: blur(34px);
+  opacity: 0.94;
+  animation: floraMistA 7.2s ease-in-out infinite alternate;
+}
+
+.flora-top-wash::after {
+  width: 265px;
+  height: 185px;
+  right: -45px;
+  top: -22px;
+  background: var(--flora-wash-mid);
+  filter: blur(36px);
+  opacity: 0.92;
+  animation: floraMistB 5.8s ease-in-out infinite alternate;
+}
+
+@keyframes floraMistA {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(92px, 28px, 0) scale(1.14, 0.92); }
+  100% { transform: translate3d(175px, 6px, 0) scale(0.96, 1.12); }
+}
+
+@keyframes floraMistB {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(-96px, -22px, 0) scale(1.12, 1.06); }
+  100% { transform: translate3d(-182px, 16px, 0) scale(0.94, 1.1); }
 }
 
 /* 滚动容器给 296x64 液态玻璃底栏预留安全区空间 */
@@ -186,6 +231,11 @@ button::after {
 
 /* 减少动态效果无障碍兼容 */
 @media (prefers-reduced-motion: reduce) {
+  .flora-top-wash::before,
+  .flora-top-wash::after {
+    animation: none;
+  }
+
   .flora-cta-primary,
   .flora-cta-pink,
   .flora-cta-outline {

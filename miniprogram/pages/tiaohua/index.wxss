@@ -111,6 +111,8 @@
 }
 
 .species-filter-bar {
+  position: relative;
+  z-index: 1;
   margin: 4px 14px 8px;
   padding: 0 4px 0 12px;
   border-radius: var(--radius-sm);
@@ -161,5 +163,5 @@
   flex-direction: column;
   height: 100vh;
 }
-.shelf-scroll { flex: 1; min-height: 0; position: relative; }
+.shelf-scroll { flex: 1; min-height: 0; position: relative; z-index: 1; }
 .species-filter-actions { flex-shrink: 0; }
