@@ -1,6 +1,7 @@
 {
   "usingComponents": {
     "top-nav": "/components/top-nav/index",
+    "settings-sheet": "/components/settings-sheet/index",
     "mist-orb": "/components/mist-orb/index"
   }
 }

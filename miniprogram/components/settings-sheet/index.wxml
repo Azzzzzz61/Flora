@@ -1,0 +1,35 @@
+<view class="settings-layer {{visible ? 'open' : ''}}" aria-hidden="{{!visible}}">
+  <view class="scrim" bindtap="close" catchtouchmove="noop" aria-hidden="true"></view>
+  <view class="sheet" aria-role="dialog" aria-label="账号与设置" catchtouchmove="noop">
+    <view class="drag-bar" aria-hidden="true"></view>
+    <view class="sheet-header">
+      <text class="sheet-title">账号与设置</text>
+      <button class="close-hit" bindtap="close" aria-label="关闭设置">×</button>
+    </view>
+    <view class="sheet-list">
+      <button wx:if="{{!isLoggedIn}}" class="sheet-row" bindtap="login" aria-label="账号状态，当前为访客浏览模式，去登录">
+        <view class="row-main"><text>账号状态</text><text class="row-sub">当前为访客浏览模式</text></view>
+        <text class="row-value">去登录 ›</text>
+      </button>
+      <view wx:elif="{{enablePhoneAuth}}" class="sheet-row">
+        <view class="row-main"><text>账号与绑定手机</text><text class="row-sub">微信手机号 · 多端通用</text></view>
+        <text class="row-value tabular">{{maskedPhone || '138****6682'}}</text>
+      </view>
+      <view wx:else class="sheet-row">
+        <view class="row-main"><text>账号登录方式</text><text class="row-sub">微信 OpenID 账号 · 个人主体</text></view>
+        <text class="row-value">已登录</text>
+      </view>
+      <button class="sheet-row" bindtap="legal" aria-label="查看用户协议与隐私政策">
+        <text>《用户协议》与《隐私政策》</text><text class="row-value">查看 ›</text>
+      </button>
+      <button class="sheet-row" bindtap="clearCache" aria-label="清除本地缓存，{{cacheSize}}">
+        <text>清除本地缓存</text><text class="row-value tabular">{{cacheSize}} ›</text>
+      </button>
+      <button class="sheet-row" bindtap="feedback" aria-label="意见反馈与帮助">
+        <text>意见反馈与帮助</text><text class="row-value">›</text>
+      </button>
+    </view>
+    <button wx:if="{{isLoggedIn}}" class="logout" bindtap="confirmLogout" aria-label="退出登录">退出登录</button>
+    <button wx:else class="flora-cta-primary" bindtap="login" aria-label="前往登录">前往登录</button>
+  </view>
+</view>

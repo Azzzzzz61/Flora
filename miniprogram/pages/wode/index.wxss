@@ -17,12 +17,12 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.94);
+  background: var(--flora-surface-glass);
+  border: 1px solid var(--flora-border-glass);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: 22px;
   color: var(--fg);
 }
 
@@ -43,17 +43,34 @@
   gap: 14px;
 }
 
-.guest-banner,
-.profile-card {
-  padding: 16px;
-  border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.86);
-  border: 1px solid var(--flora-border-glass);
-  box-shadow: var(--elev-raised);
+.sticky-nav {
+  position: relative;
+  z-index: 20;
+}
+
+.guest-banner, .profile-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
+.profile-card { padding: 8px 0 0; }
+.guest-banner {
+  align-items: center;
+  text-align: center;
+  padding: 24px 20px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--flora-shadow-card);
+}
+.guest-icon { width: 56px; height: 56px; }
+.guest-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+}
+.guest-banner .flora-cta-primary { margin-top: 6px; }
 
 .guest-title {
   font-size: 18px;
@@ -81,11 +98,11 @@
 }
 
 .profile-avatar {
-  width: 56px;
-  height: 56px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
   background-color: var(--surface-warm);
-  border: 2px solid #FFFFFF;
+  border: 2px solid var(--surface);
   flex-shrink: 0;
 }
 
@@ -97,12 +114,19 @@
 }
 
 .profile-name {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
   font-size: 18px;
   font-weight: 700;
   color: var(--fg);
 }
 
 .profile-city {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--flora-surface-glass);
   font-size: 12px;
   color: var(--fg-2);
 }
@@ -115,7 +139,7 @@
 }
 
 .pill-btn {
-  height: 32px;
+  height: 44px;
   padding: 0 12px;
   border-radius: var(--radius-pill);
   background-color: var(--surface);
@@ -154,8 +178,8 @@
 }
 
 .season-pill {
-  width: 30px;
-  height: 26px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-pill);
   background-color: var(--surface-warm);
   color: var(--fg-2);
@@ -172,6 +196,9 @@
 }
 
 .soft-pill-tabs {
+  position: sticky;
+  top: 8px;
+  z-index: 12;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   padding: 4px;
@@ -181,7 +208,7 @@
 }
 
 .soft-tab {
-  height: 38px;
+  height: 44px;
   border-radius: var(--radius-pill);
   display: flex;
   align-items: center;
@@ -223,7 +250,7 @@
 
 .saved-media {
   width: 100%;
-  height: 176px;
+  aspect-ratio: 1;
   background-color: var(--surface-warm);
 }
 
@@ -269,17 +296,19 @@
 }
 
 .note-badge {
+  white-space: nowrap;
   font-size: 10px;
   font-weight: 600;
-  padding: 2px 6px;
+  padding: 2px 3px;
   border-radius: 6px;
   background-color: var(--flora-surface-blush);
   color: var(--fg);
 }
 
 .recipe-chip {
+  white-space: nowrap;
   height: 26px;
-  padding: 0 10px;
+  padding: 0 6px;
   border-radius: var(--radius-pill);
   background-color: var(--surface-warm);
   border: 1px solid var(--border);
@@ -299,7 +328,7 @@
 
 .note-tile {
   position: relative;
-  height: 146px;
+  aspect-ratio: 3 / 4;
   border-radius: 15px;
   overflow: hidden;
   background-color: var(--surface-warm);
@@ -317,8 +346,9 @@
   bottom: 6px;
   padding: 2px 7px;
   border-radius: var(--radius-pill);
-  background: rgba(11, 5, 29, 0.62);
-  color: #FFFFFF;
+  background: rgba(11, 5, 29, 0.72);
+  backdrop-filter: blur(8px);
+  color: var(--surface);
   font-size: 10.5px;
   font-weight: 600;
 }
@@ -347,11 +377,26 @@
 }
 
 .empty-action {
+  min-height: 52px;
   margin-top: 6px;
-  padding: 8px 18px;
+  padding: 0 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: var(--radius-pill);
   background-color: var(--flora-cta-bg);
   color: var(--flora-cta-fg);
   font-size: 13px;
   font-weight: 600;
+}
+
+
+@media (max-width: 350px) {
+  .saved-info { padding-inline: 6px; }
+  .saved-foot, .saved-left { gap: 2px; }
+  .profile-top { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flora-cta-primary:active { transform: none; }
 }

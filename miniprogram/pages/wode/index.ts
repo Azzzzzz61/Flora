@@ -1,9 +1,11 @@
 import type { FloraAppOption } from '../../app';
 import { FEATURES, type SeasonKey } from '../../config/features';
-import { resolveMediaUrl } from '../../config/media';
+import { BRAND_ASSETS, resolveMediaUrl } from '../../config/media';
 import { getSeasonMeta, SEASON_CONFIG, SEASON_ORDER } from '../../config/seasons';
 import { getBouquetById } from '../../services/bouquet';
 import {
+  clearLocalCache,
+  logout,
   getUserSession,
   listMyLikes,
   listMyWorks,
@@ -35,6 +37,9 @@ interface TabBarSyncTarget {
 }
 
 Page({
+  refreshVersion: 0,
+  clearingCache: false,
+
   data: {
     currentSeason: FEATURES.DEFAULT_SEASON as SeasonKey,
     seasonClass: '',
@@ -44,7 +49,12 @@ Page({
     })),
     enableGuanghua: FEATURES.ENABLE_GUANGHUA,
     enableUgcPosting: FEATURES.ENABLE_UGC_POSTING,
-    isLoggedIn: true,
+    isLoggedIn: false,
+    ready: false,
+    loadFailed: false,
+    settingsOpen: false,
+    cacheSize: '12.4 MB',
+    brandIcon: BRAND_ASSETS.icon,
     profile: null as UserProfile | null,
     profileAvatarUrl: '',
     activeTab: 'saved' as MeTabKey,
@@ -62,13 +72,40 @@ Page({
       seasonClass: meta.className,
     });
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
-    tabBar?.syncState?.(1, season);
-    this.loadProfileData();
+    tabBar?.syncState?.(FEATURES.ENABLE_GUANGHUA ? 2 : 1, season);
+    this.refresh();
   },
 
-  async loadProfileData() {
-    const [session, savedRecords, worksList, likesList] = await Promise.all([
-      getUserSession(),
+  onHide() {
+    this.refreshVersion++;
+    this.setData({ settingsOpen: false });
+  },
+
+  async refresh() {
+    const version = ++this.refreshVersion;
+    this.setData({ loadFailed: false });
+    try {
+      await this.loadProfileData(version);
+    } catch {
+      if (version === this.refreshVersion) this.setData({ ready: false, loadFailed: true });
+    }
+  },
+
+  showGuest() {
+    this.setData({
+      ready: true, isLoggedIn: false, profile: null, profileAvatarUrl: '',
+      activeTab: 'saved', savedCards: [], works: [], likes: [],
+    });
+  },
+
+  async loadProfileData(version: number) {
+    const session = await getUserSession();
+    if (version !== this.refreshVersion) return;
+    if (!session.isLoggedIn) {
+      this.showGuest();
+      return;
+    }
+    const [savedRecords, worksList, likesList] = await Promise.all([
       listSavedBouquets(),
       FEATURES.ENABLE_GUANGHUA ? listMyWorks() : [],
       FEATURES.ENABLE_GUANGHUA ? listMyLikes() : [],
@@ -93,7 +130,9 @@ Page({
 
     const savedCards = resolvedSaved.filter((x): x is SavedBouquetCardView => Boolean(x));
 
+    if (version !== this.refreshVersion) return;
     this.setData({
+      ready: true,
       isLoggedIn: session.isLoggedIn,
       profile: session.profile,
       profileAvatarUrl: session.profile ? resolveMediaUrl(session.profile.avatarKey) : '',
@@ -126,7 +165,7 @@ Page({
       seasonClass: meta.className,
     });
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
-    tabBar?.syncState?.(1, season);
+    tabBar?.syncState?.(FEATURES.ENABLE_GUANGHUA ? 2 : 1, season);
     wx.showToast({ title: `已切换：${meta.label}`, icon: 'none' });
   },
 
@@ -154,11 +193,57 @@ Page({
   },
 
   onOpenLogin() {
+    this.onCloseSettings();
     wx.navigateTo({ url: '/pkg-wode/pages/login/index' });
   },
 
-  onOpenLoginOrSettings() {
-    wx.navigateTo({ url: '/pkg-wode/pages/login/index' });
+  onOpenSettings() {
+    if (this.data.ready) this.setData({ settingsOpen: true });
+  },
+
+  onCloseSettings() {
+    this.setData({ settingsOpen: false });
+  },
+
+  onOpenLegal() {
+    this.onCloseSettings();
+    wx.navigateTo({ url: '/pkg-wode/pages/legal/index?doc=terms' });
+  },
+
+  async onClearCache() {
+    if (this.clearingCache) return;
+    if (this.data.cacheSize === '0.0 MB') {
+      wx.showToast({ title: '当前暂无可清理缓存', icon: 'none' });
+      return;
+    }
+    this.clearingCache = true;
+    try {
+      await clearLocalCache();
+      this.setData({ cacheSize: '0.0 MB' });
+      wx.showToast({ title: '本地缓存已清除', icon: 'none' });
+    } catch {
+      wx.showToast({ title: '清理失败，请重试', icon: 'none' });
+    } finally {
+      this.clearingCache = false;
+    }
+  },
+
+  async onLogout() {
+    try {
+      await logout();
+      this.refreshVersion++;
+      this.onCloseSettings();
+      this.showGuest();
+      wx.showToast({ title: '已退出登录', icon: 'none' });
+    } catch {
+      wx.showToast({ title: '退出失败，请重试', icon: 'none' });
+    }
+  },
+
+  onCompose() {
+    if (FEATURES.ENABLE_GUANGHUA && FEATURES.ENABLE_UGC_POSTING) {
+      wx.navigateTo({ url: '/pkg-guanghua/pages/compose/index' });
+    }
   },
 
   onOpenPost(e: WechatMiniprogram.BaseEvent) {
