@@ -1,60 +1,53 @@
-<view class="flora-page">
-  <top-nav title="账号与登录" showBack="{{true}}" bordered="{{true}}" />
-
+<view class="flora-page {{seasonClass}}">
+  <view class="flora-top-wash" aria-hidden="true" />
+  <top-nav title="账号与登录" showBack="{{true}}" bordered="{{false}}" />
   <view class="login-body">
-    <view class="brand-hero">
-      <view class="brand-squircle">
-        <image class="brand-ico" src="{{brandAssets.icon}}" mode="aspectFit" />
-      </view>
-      <view class="brand-words">
-        <image class="bw-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" />
-        <image class="bw-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
-      </view>
-      <text class="headline">把喜欢的花，存在自己的小本子里</text>
-      <text class="sub">未登录可自由逛花与看图鉴，登录后同步收藏与定制备注</text>
+    <button wx:if="{{loadFailed}}" class="flora-cta-outline" bindtap="refresh">加载失败，点击重试</button>
+    <text wx:elif="{{!ready}}">正在读取账号…</text>
+    <view wx:elif="{{profile}}" class="openid-card signed-in">
+      <image class="account-avatar" src="{{avatarUrl}}" mode="aspectFill" />
+      <text class="headline">{{profile.nickname}}</text>
+      <text class="mode-badge">已登录 · {{enablePhoneAuth && profile.authMode === 'phone' ? '微信手机号账号' : '微信账号'}}</text>
+      <navigator class="flora-cta-primary" url="/pages/wode/index" open-type="switchTab">返回「我的」</navigator>
+      <button class="logout-btn" disabled="{{busy}}" bindtap="onLogout">退出当前登录</button>
     </view>
-
-    <!-- v1.0 个人主体（ENABLE_PHONE_AUTH = false）：OpenID + 头像昵称填写 -->
-    <view wx:if="{{!enablePhoneAuth}}" class="openid-card">
-      <text class="mode-badge">个人主体合规登录 · 微信 OpenID</text>
-      <input
-        class="nick-input"
-        type="nickname"
-        value="{{nickname}}"
-        maxlength="16"
-        placeholder="填写你的微信昵称（1–16 字）"
-        bindinput="onNicknameInput"
-      />
-      <view class="flora-cta-primary" bindtap="onOpenIdLogin">微信 OpenID 一键登录</view>
-    </view>
-
-    <!-- 企业/个体户主体（ENABLE_PHONE_AUTH = true）：微信一键绑定手机号 -->
-    <view wx:else class="openid-card">
-      <text class="mode-badge">多端通用账号 · 微信手机号</text>
-      <button
-        class="flora-cta-primary"
-        open-type="{{policyAgreed ? 'getPhoneNumber' : ''}}"
-        bindgetphonenumber="onPhoneLogin"
-        bindtap="onPhoneButtonTap"
-      >
-        微信手机号一键登录
-      </button>
-    </view>
-
-    <text wx:if="{{policyError}}" class="policy-error">{{policyError}}</text>
-
-    <view class="policy-row">
-      <view class="check-hit" bindtap="onTogglePolicy" role="checkbox" aria-checked="{{policyAgreed}}">
-        <view class="checkbox {{policyAgreed ? 'checked' : ''}}">{{policyAgreed ? '✓' : ''}}</view>
+    <block wx:else>
+      <view class="brand-hero">
+        <view class="brand-squircle"><image class="brand-ico" src="{{brandAssets.icon}}" mode="aspectFit" /></view>
+        <view class="brand-words">
+          <image class="bw-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" />
+          <image class="bw-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
+        </view>
+        <text class="headline">把喜欢的花，存在自己的小本子里</text>
+        <text class="sub">{{enableGuanghua ? '自由浏览花艺笔记与图鉴' : '自由浏览花束图鉴和单花百科'}}，登录后留下你的选花偏好。</text>
       </view>
-      <view class="policy-text">
-        <text>已阅读并同意</text>
-        <text class="policy-link" data-doc="terms" bindtap="onOpenLegal">《用户协议》</text>
-        <text>与</text>
-        <text class="policy-link" data-doc="privacy" bindtap="onOpenLegal">《隐私政策》</text>
+      <view class="benefits">
+        <view><text>收藏心仪花束</text><text>把中意的款式收进个人花束清单。</text></view>
+        <view><text>记住定制偏好</text><text>每束花的忌口和给花店的备注，都能单独保存。</text></view>
+        <view><text>分享花艺名片</text><text>生成专属名片与微信配方卡，发给好友或花店。</text></view>
       </view>
-    </view>
-
-    <view wx:if="{{isLoggedIn}}" class="logout-btn" bindtap="onLogout">退出当前登录（切至访客态）</view>
+      <view class="openid-card">
+        <block wx:if="{{!enablePhoneAuth}}">
+          <view class="login-fields">
+            <button class="choose-avatar" aria-label="选择微信头像" disabled="{{busy}}" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+              <image src="{{previewUrl}}" mode="aspectFill" /><text>选头像</text>
+            </button>
+            <input class="nick-input" type="nickname" maxlength="16" aria-label="微信昵称" value="{{nickname}}" disabled="{{busy}}" focus="{{focusNickname}}"
+              placeholder="填写微信昵称" bindinput="onNicknameInput" bindblur="onBlurNickname" />
+          </view>
+          <text wx:if="{{nicknameError}}" class="policy-error">{{nicknameError}}</text>
+        </block>
+        <text wx:else class="sub">授权后可用绑定的手机号识别账号。</text>
+        <view class="policy-row">
+          <view class="check-hit" bindtap="onTogglePolicy" aria-label="同意用户协议与隐私政策" aria-role="checkbox" aria-checked="{{policyAgreed}}">
+            <view class="checkbox {{policyAgreed ? 'checked' : ''}}">{{policyAgreed ? '✓' : ''}}</view>
+          </view>
+          <view class="policy-text"><text>已阅读并同意</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=terms">《用户协议》</navigator><text>与</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=privacy">《隐私政策》</navigator></view>
+        </view>
+        <button wx:if="{{!enablePhoneAuth}}" class="flora-cta-primary" disabled="{{busy}}" bindtap="onOpenIdLogin">微信登录</button>
+        <button wx:else class="flora-cta-primary" disabled="{{busy}}" open-type="{{policyAgreed ? 'getPhoneNumber' : ''}}" bindgetphonenumber="onPhoneLogin" bindtap="onPhoneButtonTap">微信手机号一键登录</button>
+        <text wx:if="{{policyError}}" class="policy-error">{{policyError}}</text>
+      </view>
+    </block>
   </view>
 </view>

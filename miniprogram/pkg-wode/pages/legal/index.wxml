@@ -1,19 +1,16 @@
 <view class="flora-page">
-  <top-nav title="{{title}}" showBack="{{true}}" bordered="{{true}}" />
-
+  <top-nav title="{{doc === 'privacy' ? '隐私政策' : '用户协议'}}" showBack="{{true}}" bordered="{{true}}" />
   <view class="legal-body">
-    <text class="legal-head">{{title}}</text>
-    <text class="legal-p">
-      欢迎使用「芙洛拉 Flora」微信小程序。我们遵循最小必要原则保护您的个人信息与隐私安全。
-    </text>
-    <text class="legal-p">
-      1. 访客边界：您无需登录即可自由浏览「逛花」精选花植内容与「挑花」标准化花束图鉴及单花百科。
-    </text>
-    <text class="legal-p">
-      2. 信息收集：仅当您主动使用收藏花束、编辑个人资料或同步定制配方备注时，经您明示同意后收集头像、昵称等必要资料。
-    </text>
-    <text class="legal-p">
-      3. 配方免责说明：平台展示的花束配方与尺寸为标准化灵感参考，实际鲜切花材受季节与当日花市供给影响，可由花店按同色系自然微调。
-    </text>
+    <view class="switcher">
+      <button class="{{doc === 'terms' ? 'active' : ''}}" data-doc="terms" bindtap="onSwitch">用户协议</button>
+      <button class="{{doc === 'privacy' ? 'active' : ''}}" data-doc="privacy" bindtap="onSwitch">隐私政策</button>
+    </view>
+    <text class="legal-head">芙洛拉 Flora {{doc === 'privacy' ? '隐私政策' : '用户协议'}}</text>
+    <text class="date tabular">更新日期 · 2026 年 12 月 9 日</text>
+    <view wx:for="{{sections}}" wx:key="heading" class="section">
+      <text class="heading">{{item.heading}}</text>
+      <text class="legal-p" user-select="true">{{item.body}}</text>
+    </view>
+    <button class="flora-cta-outline" open-type="feedback">联系运营者 · 意见反馈</button>
   </view>
 </view>

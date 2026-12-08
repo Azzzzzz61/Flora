@@ -1,70 +1,71 @@
-<view class="flora-page">
-  <top-nav title="{{mode === 'share' ? '个人花艺名片' : '编辑资料'}}" showBack="{{true}}" bordered="{{true}}" />
-
-  <view class="seg-wrap">
-    <view class="seg-bar">
-      <view class="seg-btn {{mode === 'share' ? 'active' : ''}}" data-mode="share" bindtap="onSwitchMode">花艺名片</view>
-      <view class="seg-btn {{mode === 'edit' ? 'active' : ''}}" data-mode="edit" bindtap="onSwitchMode">编辑资料</view>
-    </view>
+<view class="flora-page {{seasonClass}}">
+  <view wx:if="{{mode === 'share'}}" class="flora-top-wash" aria-hidden="true" />
+  <top-nav title="{{mode === 'edit' ? '编辑资料' : '个人花艺名片'}}" showBack="{{true}}" bordered="{{mode === 'edit'}}" />
+  <view wx:if="{{loadFailed}}" class="pad"><button class="flora-cta-outline" bindtap="refresh">加载失败，点击重试</button></view>
+  <view wx:elif="{{!ready}}" class="pad">正在读取资料…</view>
+  <view wx:elif="{{!profile}}" class="pad form-col"><text>登录后即可编辑资料，制作自己的花艺名片。</text>
+    <navigator class="flora-cta-primary" url="/pkg-wode/pages/login/index">前往登录</navigator>
   </view>
+  <block wx:else>
+    <view class="seg-wrap"><view class="seg-bar">
+      <button class="seg-btn {{mode === 'share' ? 'active' : ''}}" data-mode="share" bindtap="onSwitchMode">花艺名片</button>
+      <button class="seg-btn {{mode === 'edit' ? 'active' : ''}}" data-mode="edit" bindtap="onSwitchMode">编辑资料<view wx:if="{{dirty}}" class="dot" aria-label="有未保存修改" /></button>
+    </view></view>
 
-  <view wx:if="{{mode === 'share' && profile}}" class="pad">
-    <view class="namecard">
-      <view class="namecard-head">
-        <image class="nc-ico" src="{{brandAssets.icon}}" mode="aspectFit" />
-        <image class="nc-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" />
-        <image class="nc-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
-      </view>
-      <view class="nc-user">
-        <image class="nc-avatar" src="{{avatarUrl}}" mode="aspectFill" />
-        <view class="nc-meta">
-          <text class="nc-name">{{profile.nickname}}</text>
-          <text class="nc-bio">{{profile.bio}}</text>
+    <view wx:if="{{mode === 'share'}}" class="pad">
+      <view class="namecard">
+        <view class="mist">
+          <view class="namecard-head">
+            <image class="nc-ico" src="{{brandAssets.icon}}" mode="aspectFit" />
+            <image class="nc-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" />
+            <image class="nc-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
+          </view>
+          <view class="nc-user"><image class="nc-avatar" src="{{avatarUrl}}" mode="aspectFill" />
+            <view class="nc-meta"><view class="name-row"><text class="nc-name">{{profile.nickname}}</text>
+              <text wx:if="{{profile.city && profile.city !== '不展示'}}" class="city-label">{{profile.city}}</text></view>
+              <text wx:if="{{profile.bio}}" class="nc-bio">{{profile.bio}}</text>
+            </view>
+          </view>
+        </view>
+        <view class="card-body">
+          <view wx:if="{{tiles.length}}" class="mosaic">
+            <view wx:for="{{tiles}}" wx:key="shortName" class="tile">
+              <view class="photo"><image src="{{item.coverUrl}}" mode="aspectFill" /></view>
+              <text>{{item.shortName}}</text>
+            </view>
+          </view>
+          <navigator wx:else class="empty" url="/pages/tiaohua/index" open-type="switchTab">去挑花收藏你喜欢的花束 ›</navigator>
+          <view class="imprint"><view><text>在微信打开 芙洛拉 Flora</text><text class="nc-bio tabular">已收藏 {{total}} 款花束配方</text></view>
+            <view class="seal"><image src="{{brandAssets.icon}}" mode="aspectFit" /></view>
+          </view>
         </view>
       </view>
-    </view>
-  </view>
-
-  <!-- 编辑态严格回归纯白画布，不加顶部光晕（DESIGN.md §7） -->
-  <view wx:if="{{mode === 'edit'}}" class="pad form-col">
-    <view class="field">
-      <text class="field-label">昵称（1–16 字）</text>
-      <input
-        class="field-input {{nameError ? 'is-error' : ''}}"
-        value="{{draftNickname}}"
-        maxlength="16"
-        placeholder="请输入昵称"
-        bindinput="onNicknameInput"
-      />
-      <text wx:if="{{nameError}}" class="field-error">{{nameError}}</text>
-    </view>
-
-    <view class="field">
-      <text class="field-label">一句话简介（{{draftBio.length}}/36）</text>
-      <textarea
-        class="field-textarea"
-        value="{{draftBio}}"
-        maxlength="36"
-        placeholder="写一句关于花的偏好（选填）"
-        bindinput="onBioInput"
-      />
-    </view>
-
-    <view class="field">
-      <text class="field-label">常驻城市</text>
-      <view class="city-row">
-        <view
-          wx:for="{{cityOptions}}"
-          wx:key="*this"
-          class="city-chip {{draftCity === item ? 'active' : ''}}"
-          data-city="{{item}}"
-          bindtap="onPickCity"
-        >
-          {{item}}
-        </view>
+      <canvas type="2d" id="namecardCanvas" class="export-canvas" aria-hidden="true" />
+      <view class="actions">
+        <button class="flora-cta-outline" disabled="{{exporting}}" data-action="save" bindtap="exportCard">存相册</button>
+        <button class="flora-cta-primary" disabled="{{exporting}}" data-action="share" bindtap="exportCard">{{exporting ? '正在处理名片…' : '转发名片给微信好友'}}</button>
       </view>
     </view>
 
-    <view class="flora-cta-primary" bindtap="onSaveProfile">保存资料</view>
-  </view>
+    <view wx:else class="pad form-col">
+      <view wx:if="{{dirty}}" class="notice"><text>有未保存修改 · 点击底部保存生效</text><button disabled="{{saving}}" bindtap="restore">还原</button></view>
+      <view class="field"><text class="field-label">头像</text>
+        <button class="avatar-picker" disabled="{{saving}}" aria-label="选择微信头像" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+          <image src="{{draftAvatarUrl}}" mode="aspectFill" /><view class="camera"><view class="camera-body">●</view></view>
+        </button>
+      </view>
+      <view class="field"><text class="field-label">昵称</text>
+        <input class="field-input {{nameError ? 'is-error' : ''}}" type="nickname" value="{{draftNickname}}" maxlength="16"
+          focus="{{focusNickname}}" disabled="{{saving}}" placeholder="请输入昵称" aria-label="昵称" bindblur="onBlurNickname" bindinput="onNicknameInput" />
+        <text wx:if="{{nameError}}" class="field-error">{{nameError}}</text>
+      </view>
+      <view class="field"><view class="field-heading"><text class="field-label">一句话简介</text><text class="counter tabular">{{draftBio.length}}/36</text></view>
+        <textarea class="field-textarea" value="{{draftBio}}" maxlength="36" disabled="{{saving}}" placeholder="写一句关于花的偏好（选填）" aria-label="一句话简介" bindinput="onBioInput" />
+      </view>
+      <view class="field"><text class="field-label">常驻城市</text>
+        <view class="city-row"><button wx:for="{{cityOptions}}" wx:key="*this" class="city-chip {{draftCity === item ? 'active' : ''}}" data-city="{{item}}" bindtap="onPickCity">{{item}}</button></view>
+      </view>
+      <view class="actions"><button class="flora-cta-primary" disabled="{{saving}}" bindtap="onSaveProfile">{{saving ? '正在保存…' : '保存资料'}}</button></view>
+    </view>
+  </block>
 </view>

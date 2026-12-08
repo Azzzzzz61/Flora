@@ -16,3 +16,12 @@
   line-height: 23px;
   color: var(--fg-2);
 }
+
+.legal-body { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+.switcher { display: flex; padding: 4px; margin-bottom: 10px; border-radius: var(--radius-pill); background: var(--surface-warm); }
+.switcher button { flex: 1; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); font-size: 14px; color: var(--fg-2); }
+.switcher .active { background: var(--bg); color: var(--fg); font-weight: 600; box-shadow: var(--flora-shadow-card); }
+.date { font-size: 12px; color: var(--fg-2); }
+.section { margin-top: 8px; }
+.heading { display: block; margin-bottom: 6px; font-size: 16px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .flora-cta-outline:active { transform: none; } }

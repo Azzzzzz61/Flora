@@ -11,7 +11,7 @@
 }
 
 .seg-btn {
-  height: 36px;
+  height: 44px;
   border-radius: var(--radius-pill);
   display: flex;
   align-items: center;
@@ -32,15 +32,15 @@
 }
 
 .namecard {
-  padding: 18px;
+  overflow: hidden;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
-  background: linear-gradient(180deg, rgba(207, 200, 234, 0.24) 0%, #FFFFFF 55%);
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  background: var(--surface);
 }
-
+.mist {
+  padding: 18px;
+  background: linear-gradient(165deg, var(--flora-wash-start-tint), var(--flora-wash-mid-tint) 53%, var(--surface));
+}
 .namecard-head {
   display: flex;
   align-items: center;
@@ -147,7 +147,7 @@
 }
 
 .city-chip {
-  height: 34px;
+  height: 44px;
   padding: 0 12px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
@@ -156,11 +156,43 @@
   font-size: 12.5px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
 }
 
 .city-chip.active {
-  background-color: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-on);
+  background-color: var(--flora-cta-bg);
+  border-color: var(--flora-cta-bg);
+  color: var(--flora-cta-fg);
   font-weight: 600;
 }
+
+.seg-wrap, .pad { position: relative; z-index: 5; }
+.pad { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.dot { width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--flora-accent-iris); }
+.nc-user { margin-top: 22px; }
+.nc-meta, .tile { min-width: 0; }
+.name-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; overflow-wrap: anywhere; }
+.city-label { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--surface); color: var(--fg-2); font-size: 12px; }
+.nc-avatar { flex-shrink: 0; }
+.nc-bio { display: block; overflow-wrap: anywhere; }
+.card-body { padding: 4px 16px 16px; }
+.mosaic { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.photo { position: relative; padding-top: 100%; background: var(--surface-warm); border-radius: var(--radius-sm); overflow: hidden; }
+.photo image { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tile text { display: block; margin-top: 5px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.empty { padding: 14px 0; font-size: 14px; color: var(--flora-accent-iris); }
+.imprint, .notice, .field-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.imprint { margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--border); font-size: 14px; }
+.seal { padding: 4px; border: 1px dashed var(--fg-2); border-radius: 50%; }
+.seal image { display: block; width: 42px; height: 42px; padding: 6px; border-radius: 50%; border: 1px dashed var(--fg-2); }
+.actions { position: fixed; z-index: 25; bottom: 0; left: 0; right: 0; display: flex; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border-soft); }
+.actions .flora-cta-outline { flex-shrink: 0; }
+.export-canvas { position: fixed; left: -1000px; top: 0; width: 375px; height: 500px; pointer-events: none; }
+.notice { background: var(--flora-accent-iris-soft); color: var(--flora-accent-iris); padding: 0 12px; border-radius: var(--radius-md); font-size: 13px; }
+.notice button { min-width: 44px; min-height: 44px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; color: inherit; font-size: 14px; font-weight: 600; }
+.avatar-picker { width: 72px; height: 72px; position: relative; overflow: visible; align-self: flex-start; }
+.avatar-picker image { width: 100%; height: 100%; border-radius: 50%; background: var(--surface-warm); }
+.camera { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--fg); color: var(--surface); display: grid; place-items: center; }
+.camera-body { border: 1px solid currentColor; border-radius: 2px; font-size: 8px; width: 14px; line-height: 10px; }
+.counter { color: var(--fg-2); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .actions button:active { transform: none; } }
