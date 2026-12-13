@@ -55,10 +55,10 @@
 
     <view class="related-head">
       <text class="card-title">{{wrapping ? '使用这款包材' : '含该花材'}}的热门花束</text>
-      <button class="more" bindtap="onSeeAll">看全部 ›</button>
+      <button wx:if="{{related.length}}" class="more tabular" bindtap="onSeeAll">{{expanded ? '收起' : '看全部 ' + related.length + ' 款 ›'}}</button>
     </view>
-    <scroll-view wx:if="{{related.length}}" class="wiki-scroll" scroll-x show-scrollbar="{{false}}">
-      <view class="related-row">
+    <scroll-view wx:if="{{related.length}}" class="wiki-scroll" scroll-x="{{!expanded}}" show-scrollbar="{{false}}">
+      <view class="related-row {{expanded ? 'expanded' : ''}}">
         <button wx:for="{{related}}" wx:key="id" class="related-card" bindtap="onOpenBouquet" data-id="{{item.id}}">
           <image class="related-img" mode="aspectFit" src="{{item.imageUrl}}" />
           <text>{{item.name}}</text>

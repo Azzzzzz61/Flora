@@ -33,6 +33,7 @@ Page({
     alternatives: [] as { name: string; hex: string; color: string }[],
     related: [] as BouquetTile[],
     wrapping: false,
+    expanded: false,
     message: '正在加载图鉴…',
   },
 
@@ -67,7 +68,7 @@ Page({
     const related = this.bouquets.filter(b => isStem
       ? entry.relatedBouquetIds.includes(b.id) : b.speciesIds.includes(entry.id));
     this.setData({
-      species: entry,
+      species: entry, expanded: false,
       wrapping: isStem && entry.role === 'wrapping',
       imageUrl: resolveMediaUrl(entry.imageKey),
       alternatives: entry.alternatives.map(alt => ({ ...alt, color: colorName(alt.hex) })),
@@ -85,7 +86,7 @@ Page({
   },
 
   onSeeAll() {
-    wx.switchTab({ url: '/pages/tiaohua/index' });
+    this.setData({ expanded: !this.data.expanded });
   },
 
   onGoGuanghuaNotes() {

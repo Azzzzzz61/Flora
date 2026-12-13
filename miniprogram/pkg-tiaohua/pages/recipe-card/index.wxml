@@ -1,5 +1,5 @@
 <view class="flora-page recipe-page">
-  <top-nav title="微信定制配方卡" showBack="{{true}}" bordered="{{true}}" />
+  <top-nav interceptBack="{{true}}" bind:back="onBack" title="微信定制配方卡" showBack="{{true}}" bordered="{{true}}" />
 
   <view wx:if="{{fromSaved && history.length}}" class="history-row">
     <scroll-view id="historySwitchBar" scroll-x scroll-into-view="saved-{{recipe.bouquetId}}" class="history-scroll" aria-label="切换已收藏花束">
@@ -22,11 +22,11 @@
 
       <view class="ticket-visuals {{explodedUrl ? 'dual' : 'single'}}">
         <view class="photo-box">
-          <image class="photo-img" src="{{coverUrl}}" mode="aspectFill" />
+          <image class="photo-img" src="{{coverUrl}}" mode="aspectFit" aria-label="{{recipe.name}}成品参考" />
           <text class="pic-tag">成品参考</text>
         </view>
         <view wx:if="{{explodedUrl}}" class="photo-box cutout">
-          <image class="photo-img" src="{{explodedUrl}}" mode="aspectFit" />
+          <image class="photo-img" src="{{explodedUrl}}" mode="aspectFit" aria-label="花材拆解图" />
           <text class="pic-tag light">花材拆解</text>
         </view>
       </view>
@@ -47,10 +47,10 @@
         <view class="ticket-prefs tabular">
           <text class="flora-tag flora-tag-success">{{recipe.vaseLife}}</text>
           <text wx:for="{{recipe.selectedPrefs}}" wx:key="*this" class="flora-tag {{item === '养宠安全优先' ? 'flora-tag-success' : 'flora-tag-soft'}}">✓ {{item}}</text>
-          <text wx:if="{{recipe.customNote}}" class="flora-tag flora-tag-warn">备注：{{recipe.customNote}}</text>
+          <text wx:for="{{notes}}" wx:key="*this" class="flora-tag flora-tag-warn">{{item}}</text>
         </view>
 
-        <view class="ticket-greeting">
+        <view wx:if="{{showGreeting}}" class="ticket-greeting">
           <text class="greeting-k">附手写贺卡语</text>
           <text class="greeting-v">「{{recipe.greeting}}」</text>
         </view>
@@ -69,7 +69,10 @@
 
     <!-- 一键勾选偏好与给花店备注 -->
     <view class="editor-card">
-      <text class="editor-title">一键勾选给花店的偏好</text>
+      <view class="edit-heading">
+        <text class="editor-title">给花店的要求</text>
+        <text class="edit-hint">以下内容都可以不填</text>
+      </view>
       <view class="pref-chips">
         <view
           wx:for="{{prefChips}}"
@@ -83,16 +86,34 @@
         </view>
       </view>
 
-      <text class="editor-title">补充备注（预算 / 取花时间等）</text>
-      <input
-        class="note-input"
-        value="{{recipe.customNote}}"
-        placeholder="例如：周六下午 3 点取，预算 260 左右"
-        disabled="{{changing || exporting}}"
-        maxlength="200"
-        bindinput="onNoteInput"
-      />
-      <button class="text-link" bindtap="onCopyRecipeText">复制文字清单</button>
+      <view class="order-fields">
+        <view class="order-field">
+          <text class="field-label">预算</text>
+          <input class="note-input tabular" cursor-spacing="96" value="{{recipe.budget}}" data-field="budget" aria-label="预算"
+            placeholder="如 260 元左右" maxlength="24" disabled="{{changing || exporting}}" bindinput="onFieldInput" />
+        </view>
+        <view class="order-field">
+          <text class="field-label">取花时间</text>
+          <input class="note-input tabular" cursor-spacing="96" value="{{recipe.pickupTime}}" data-field="pickupTime" aria-label="取花时间"
+            placeholder="如 周六下午 3 点" maxlength="40" disabled="{{changing || exporting}}" bindinput="onFieldInput" />
+        </view>
+      </view>
+      <text class="field-label">特殊要求</text>
+      <textarea class="note-input note-area" value="{{recipe.customNote}}" data-field="customNote" aria-label="特殊要求"
+        placeholder="想要的包装、需要避开的花材等" cursor-spacing="96" maxlength="200"
+        disabled="{{changing || exporting}}" bindinput="onFieldInput" />
+      <view class="edit-heading">
+        <text class="field-label">手写贺卡</text>
+        <button wx:if="{{recipe.greeting}}" class="text-link" bindtap="clearGreeting" aria-label="移除贺卡">不附贺卡</button>
+      </view>
+      <textarea class="note-input note-area" value="{{recipe.greeting}}" data-field="greeting" aria-label="手写贺卡"
+        placeholder="写下祝福，留空就不附贺卡" cursor-spacing="96" maxlength="120"
+        disabled="{{changing || exporting}}" bindinput="onFieldInput" />
+      <view class="edit-heading edit-tools">
+        <button class="text-link" bindtap="onCopyRecipeText">复制文字清单</button>
+        <button wx:if="{{!saved || writeFailed || suggested}}" class="save-draft" disabled="{{changing || exporting}}" bindtap="saveDraft">{{writeFailed ? '重试保存' : (saved ? '保存这句贺卡' : (loggedIn ? '收藏并保存' : '登录后保存'))}}</button>
+        <text wx:else class="edit-hint">修改自动保存到收藏</text>
+      </view>
     </view>
   </view>
   <view wx:elif="{{ready || loadError}}" class="empty-card">

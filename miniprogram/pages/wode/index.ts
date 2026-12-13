@@ -33,6 +33,7 @@ interface NoteTileView {
 }
 
 interface TabBarSyncTarget {
+  setCovered?: (covered: boolean) => void;
   syncState?: (selectedIndex: number, season?: SeasonKey) => void;
 }
 
@@ -53,7 +54,6 @@ Page({
     ready: false,
     loadFailed: false,
     settingsOpen: false,
-    cacheSize: '12.4 MB',
     brandIcon: BRAND_ASSETS.icon,
     profile: null as UserProfile | null,
     profileAvatarUrl: '',
@@ -78,7 +78,7 @@ Page({
 
   onHide() {
     this.refreshVersion++;
-    this.setData({ settingsOpen: false });
+    this.onCloseSettings();
   },
 
   async refresh() {
@@ -123,7 +123,7 @@ Page({
           name: bouquet.name,
           coverUrl: resolveMediaUrl(bouquet.coverImageKey),
           orb: bouquet.orb,
-          hasNote: Boolean(rec.customNote.trim()),
+          hasNote: Boolean(rec.customNote.trim() || rec.budget?.trim() || rec.pickupTime?.trim()),
         };
       })
     );
@@ -197,12 +197,18 @@ Page({
     wx.navigateTo({ url: '/pkg-wode/pages/login/index' });
   },
 
+  setSettingsOpen(open: boolean) {
+    const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
+    tabBar?.setCovered?.(open);
+    this.setData({ settingsOpen: open });
+  },
+
   onOpenSettings() {
-    if (this.data.ready) this.setData({ settingsOpen: true });
+    if (this.data.ready) this.setSettingsOpen(true);
   },
 
   onCloseSettings() {
-    this.setData({ settingsOpen: false });
+    if (this.data.settingsOpen) this.setSettingsOpen(false);
   },
 
   onOpenLegal() {
@@ -212,15 +218,10 @@ Page({
 
   async onClearCache() {
     if (this.clearingCache) return;
-    if (this.data.cacheSize === '0.0 MB') {
-      wx.showToast({ title: '当前暂无可清理缓存', icon: 'none' });
-      return;
-    }
     this.clearingCache = true;
     try {
-      await clearLocalCache();
-      this.setData({ cacheSize: '0.0 MB' });
-      wx.showToast({ title: '本地缓存已清除', icon: 'none' });
+      const removed = await clearLocalCache();
+      wx.showToast({ title: removed ? '本地缓存已清除' : '当前暂无可清理缓存', icon: 'none' });
     } catch {
       wx.showToast({ title: '清理失败，请重试', icon: 'none' });
     } finally {

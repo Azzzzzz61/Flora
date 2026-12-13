@@ -6,7 +6,7 @@ import {
   MOCK_MY_LIKES,
   MOCK_MY_WORKS,
 } from '../mock/user';
-import type { RecipePrefTag } from '../types/bouquet';
+import type { BouquetRecipeCard } from '../types/bouquet';
 import type {
   ProfileDraft,
   ProfileNoteTile,
@@ -16,11 +16,25 @@ import type {
   WeChatOpenIdLoginInput,
   WeChatPhoneLoginInput,
 } from '../types/user';
-import { readStorage, removeStorage, STORAGE_KEYS, writeStorage } from '../utils/storage';
+import { readStorage, readStorageStrict, removeStorage, STORAGE_KEYS, writeStorage } from '../utils/storage';
 import { apiRequest, FloraApiError, mockDelay } from './request';
 
 export function getCityOptions(): readonly string[] {
   return CITY_OPTIONS;
+}
+
+// 演示版只有一个本地账号。退出时把资料和访客状态一次写完，不保留登录凭据。
+type LocalSession = UserSession & { readonly lastProfile?: UserProfile };
+
+function saveSession(session: LocalSession): void {
+  if (!writeStorage(STORAGE_KEYS.SESSION, session)) {
+    throw new FloraApiError(50002, '本地保存失败，请检查存储空间后重试');
+  }
+}
+
+function lastMockProfile(): UserProfile {
+  const stored = readStorageStrict<LocalSession | null>(STORAGE_KEYS.SESSION, null);
+  return stored?.profile ?? stored?.lastProfile ?? MOCK_DEFAULT_PROFILE;
 }
 
 function getDefaultLoggedInSession(): UserSession {
@@ -47,12 +61,13 @@ export async function getUserSession(): Promise<UserSession> {
     return apiRequest<UserSession>({ path: '/v1/me' });
   }
 
-  const cached = readStorage<UserSession | null>(STORAGE_KEYS.SESSION, null);
+  const cached = readStorageStrict<LocalSession | null>(STORAGE_KEYS.SESSION, null);
   if (cached) {
-    return mockDelay(cached);
+    if (cached.isLoggedIn) return mockDelay(cached);
+    return mockDelay({ isLoggedIn: false, profile: null, policyAgreed: false, updatedAt: cached.updatedAt });
   }
   const initial = getDefaultLoggedInSession();
-  writeStorage(STORAGE_KEYS.SESSION, initial);
+  saveSession(initial);
   return mockDelay(initial);
 }
 
@@ -76,20 +91,21 @@ export async function loginWithWeChatOpenId(input: WeChatOpenIdLoginInput): Prom
     });
   }
 
+  const previous = lastMockProfile();
   const session: UserSession = {
     isLoggedIn: true,
     accessToken: `mock-openid-${Date.now()}`,
     policyAgreed: true,
     updatedAt: new Date().toISOString(),
     profile: {
-      ...MOCK_DEFAULT_PROFILE,
+      ...previous,
       nickname,
-      avatarKey: input.avatarKey || MOCK_DEFAULT_PROFILE.avatarKey,
+      avatarKey: input.avatarKey || previous.avatarKey,
       authMode: 'openid_profile',
       maskedPhone: undefined,
     },
   };
-  writeStorage(STORAGE_KEYS.SESSION, session);
+  saveSession(session);
   return mockDelay(session);
 }
 
@@ -112,18 +128,19 @@ export async function loginWithWeChatPhone(input: WeChatPhoneLoginInput): Promis
     });
   }
 
+  const previous = lastMockProfile();
   const session: UserSession = {
     isLoggedIn: true,
     accessToken: `mock-phone-${Date.now()}`,
     policyAgreed: true,
     updatedAt: new Date().toISOString(),
     profile: {
-      ...MOCK_DEFAULT_PROFILE,
+      ...previous,
       authMode: 'phone',
       maskedPhone: '138****6682',
     },
   };
-  writeStorage(STORAGE_KEYS.SESSION, session);
+  saveSession(session);
   return mockDelay(session);
 }
 
@@ -134,7 +151,7 @@ export async function logout(): Promise<UserSession> {
     policyAgreed: false,
     updatedAt: new Date().toISOString(),
   };
-  writeStorage(STORAGE_KEYS.SESSION, guest);
+  saveSession(FEATURES.USE_MOCK_DATA ? { ...guest, lastProfile: lastMockProfile() } : guest);
   return mockDelay(guest);
 }
 
@@ -158,7 +175,8 @@ export async function updateUserProfile(draft: ProfileDraft): Promise<UserProfil
   }
 
   const current = await getUserSession();
-  const base = current.profile || MOCK_DEFAULT_PROFILE;
+  if (!current.isLoggedIn || !current.profile) throw new FloraApiError(40101, '请先登录');
+  const base = current.profile;
   const updated: UserProfile = {
     ...base,
     nickname,
@@ -166,7 +184,7 @@ export async function updateUserProfile(draft: ProfileDraft): Promise<UserProfil
     city: draft.city,
     bio: draft.bio.trim().slice(0, 36),
   };
-  writeStorage<UserSession>(STORAGE_KEYS.SESSION, {
+  saveSession({
     ...current,
     isLoggedIn: true,
     profile: updated,
@@ -176,7 +194,7 @@ export async function updateUserProfile(draft: ProfileDraft): Promise<UserProfil
 }
 
 function readSavedBouquetsStore(): SavedBouquetRecord[] {
-  const cached = readStorage<SavedBouquetRecord[] | null>(STORAGE_KEYS.SAVED_BOUQUETS, null);
+  const cached = readStorageStrict<SavedBouquetRecord[] | null>(STORAGE_KEYS.SAVED_BOUQUETS, null);
   if (cached) {
     return cached;
   }
@@ -184,8 +202,12 @@ function readSavedBouquetsStore(): SavedBouquetRecord[] {
     ...item,
     selectedPrefs: [...item.selectedPrefs],
   }));
-  writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, initial);
+  saveBouquetsStore(initial);
   return initial;
+}
+
+function saveBouquetsStore(list: SavedBouquetRecord[]): void {
+  if (!writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, list)) throw new FloraApiError(50002, '本地存储失败');
 }
 
 export async function listSavedBouquets(): Promise<SavedBouquetRecord[]> {
@@ -212,7 +234,7 @@ export async function toggleSaveBouquet(bouquetId: string): Promise<{ readonly s
   const idx = list.findIndex((item) => item.bouquetId === bouquetId);
   if (idx >= 0) {
     list.splice(idx, 1);
-    writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, list);
+    saveBouquetsStore(list);
     return mockDelay({ saved: false });
   }
   list.unshift({
@@ -221,7 +243,7 @@ export async function toggleSaveBouquet(bouquetId: string): Promise<{ readonly s
     selectedPrefs: ['允许当日同色系微调'],
     customNote: '',
   });
-  writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, list);
+  saveBouquetsStore(list);
   return mockDelay({ saved: true });
 }
 
@@ -236,7 +258,7 @@ export async function removeSavedBouquet(bouquetId: string): Promise<RemovedSave
   if (index < 0) return null;
   const [record] = list.splice(index, 1);
   if (FEATURES.USE_MOCK_DATA) {
-    writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, list);
+    saveBouquetsStore(list);
   } else {
     await apiRequest({ path: `/v1/me/saved-bouquets/${encodeURIComponent(bouquetId)}`, method: 'DELETE' });
   }
@@ -253,37 +275,30 @@ export async function restoreSavedBouquet({ record, index }: RemovedSavedBouquet
   }
   const list = readSavedBouquetsStore().filter(item => item.bouquetId !== record.bouquetId);
   list.splice(index, 0, record);
-  writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, list);
+  saveBouquetsStore(list);
 }
 
+/** 编辑已有收藏和主动“收藏并保存”共用一次写入，不用反转收藏状态。 */
 export async function updateSavedBouquetRecipe(
-  bouquetId: string,
-  patch: {
-    readonly selectedPrefs: readonly RecipePrefTag[];
-    readonly customNote: string;
-  }
+  card: BouquetRecipeCard,
+  addIfMissing = false
 ): Promise<SavedBouquetRecord> {
+  const { bouquetId, selectedPrefs, customNote, budget, pickupTime, greeting } = card;
+  const patch = { selectedPrefs: [...selectedPrefs], customNote, budget, pickupTime, customGreeting: greeting };
   if (!FEATURES.USE_MOCK_DATA) {
     return apiRequest<SavedBouquetRecord>({
-      path: `/v1/me/saved-bouquets/${encodeURIComponent(bouquetId)}`,
-      method: 'PUT',
-      data: {
-        selectedPrefs: patch.selectedPrefs,
-        customNote: patch.customNote,
-      },
+      path: '/v1/me/saved-bouquets/' + encodeURIComponent(bouquetId),
+      method: 'PUT', data: patch,
     });
   }
 
   const list = readSavedBouquetsStore();
-  const idx = list.findIndex((item) => item.bouquetId === bouquetId);
-  if (idx < 0) throw new FloraApiError(40401, '这款花束已取消收藏');
-  const record: SavedBouquetRecord = {
-    ...list[idx],
-    selectedPrefs: [...patch.selectedPrefs],
-    customNote: patch.customNote,
-  };
-  list[idx] = record;
-  writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, list);
+  const idx = list.findIndex(item => item.bouquetId === bouquetId);
+  if (idx < 0 && !addIfMissing) throw new FloraApiError(40401, '这款花束已取消收藏');
+  const record = { bouquetId, savedAt: list[idx]?.savedAt ?? new Date().toISOString(), ...patch };
+  if (idx < 0) list.unshift(record);
+  else list[idx] = record;
+  saveBouquetsStore(list);
   return mockDelay(record);
 }
 
@@ -304,7 +319,11 @@ export async function listMyLikes(): Promise<ProfileNoteTile[]> {
   return mockDelay([...MOCK_MY_LIKES]);
 }
 
-export async function clearLocalCache(): Promise<void> {
-  removeStorage(STORAGE_KEYS.LIKED_POST_IDS);
-  return mockDelay(undefined);
+export async function clearLocalCache(): Promise<boolean> {
+  if (!FEATURES.ENABLE_GUANGHUA) return false;
+  const key = STORAGE_KEYS.LIKED_POST_IDS;
+  if (!readStorage<string[]>(key, []).length) return false;
+  removeStorage(key);
+  if (readStorage<string[]>(key, []).length) throw new Error('缓存清理失败');
+  return true;
 }

@@ -1,6 +1,12 @@
 @import "./styles/tokens.wxss";
 
 page {
+  box-sizing: border-box;
+}
+
+.flora-page {
+  position: relative;
+  min-height: 100vh;
   background-color: var(--bg);
   color: var(--fg);
   font-family: var(--font-body);
@@ -20,8 +26,13 @@ textarea {
   box-sizing: border-box;
 }
 
-button {
+/* 抵消微信默认按钮宽度与外边距，图标、标签和主按钮各自决定尺寸。 */
+.flora-page button {
+  width: auto;
   margin: 0;
+}
+
+button {
   padding: 0;
   background: transparent;
   color: inherit;
@@ -37,14 +48,6 @@ button::after {
 /* 等宽数字（金额、尺寸、数量强制启用） */
 .tabular {
   font-variant-numeric: tabular-nums;
-}
-
-/* 页面根容器：承载动态四季 class */
-.flora-page {
-  position: relative;
-  min-height: 100vh;
-  background-color: var(--bg);
-  color: var(--fg);
 }
 
 /* 顶部四季流雾光晕（仅探索类页使用，底部平滑融进纯白画布） */
@@ -111,13 +114,13 @@ button::after {
   100% { transform: translate3d(-182px, 16px, 0) scale(0.94, 1.1); }
 }
 
-/* 滚动容器给 296x64 液态玻璃底栏预留安全区空间 */
+/* 滚动容器给 216x60 液态玻璃底栏预留安全区空间 */
 .dock-safe-pad {
   padding-bottom: calc(88px + env(safe-area-inset-bottom));
 }
 
 /* 通用 52px 深紫墨黑主按钮（浅色主 CTA 红线） */
-.flora-cta-primary {
+.flora-page .flora-cta-primary {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -137,8 +140,14 @@ button::after {
   background-color: var(--flora-cta-pressed);
 }
 
+.flora-page button.flora-cta-primary[disabled] {
+  background-color: var(--flora-cta-bg);
+  color: var(--flora-cta-fg);
+  opacity: 0.55;
+}
+
 /* 通用 52px 芙洛拉柔粉强调按钮（红线：固定配 #0B051D 墨字，严禁白字） */
-.flora-cta-pink {
+.flora-page .flora-cta-pink {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -158,8 +167,14 @@ button::after {
   background-color: var(--accent-hover);
 }
 
+.flora-page button.flora-cta-pink[disabled] {
+  background-color: var(--accent);
+  color: var(--accent-on);
+  opacity: 0.55;
+}
+
 /* 通用 52px 描边次按钮 */
-.flora-cta-outline {
+.flora-page .flora-cta-outline {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -177,6 +192,12 @@ button::after {
 .flora-cta-outline:active {
   background-color: var(--flora-surface-blush);
   transform: scale(0.98);
+}
+
+.flora-page button.flora-cta-outline[disabled] {
+  background-color: transparent;
+  color: var(--fg);
+  opacity: 0.55;
 }
 
 /* 鸢尾紫轻链接 */

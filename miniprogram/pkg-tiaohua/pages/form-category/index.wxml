@@ -43,8 +43,7 @@
     </view>
     <block wx:if="{{extras.length}}">
       <view class="more-heading">
-        <text>更多相似氛围推荐 · 其他形态</text>
-        <text class="more-note">不混入当前分类</text>
+        <text>也看看其他款式</text>
       </view>
       <view class="grid">
         <bouquet-card wx:for="{{extras}}" wx:key="key" item="{{item}}" index="{{index}}" bind:tap="onOpenBouquet" />

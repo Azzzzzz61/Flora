@@ -5,7 +5,6 @@ Component({
     visible: Boolean,
     isLoggedIn: Boolean,
     maskedPhone: String,
-    cacheSize: { type: String, value: '12.4 MB' },
   },
   data: { enablePhoneAuth: FEATURES.ENABLE_PHONE_AUTH },
   methods: {

@@ -80,7 +80,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '荔枝玫瑰 · 卡布奇诺 · 白洋桔梗',
     coverImageKey: 'tiaohua/form-bucket.jpg',
     form: 'bucket',
-    speciesIds: ['rose', 'lisianthus'],
+    speciesIds: ['rose', 'lisianthus', 'ranunculus'],
     subFilters: ['gentle', 'gift', 'long'],
     orb: ['#F19BB6', '#B67D5E', '#EFE1CC'],
     toneLabel: '粉棕奶油',
@@ -96,7 +96,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '不用另外找花瓶，拆开放在窗边就很好看。',
     aiReason: '奶白礼桶自带仪式感，不用额外找花瓶，花期也比普通手捧更省心。',
-    stems: MOCK_LYCHEE_STEMS.slice(0, 4),
+    stems: [],
   },
   {
     id: 'cake-peach',
@@ -121,7 +121,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '岁岁常欢愉，今年的花也要开成最热闹的样子。',
     aiReason: '三层鲜花蛋糕仪式感拉满，拍生日照非常惊艳，闺蜜收到一定会发朋友圈。',
-    stems: MOCK_LYCHEE_STEMS.slice(0, 3),
+    stems: [],
   },
   {
     id: 'basket-daisy',
@@ -146,7 +146,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '把一整座春日小花园拎到你手里，愿你今天也有好心情。',
     aiReason: '奶黄配森绿轻盈松弛，自带油画感，探望或野餐拍照都极出片。',
-    stems: MOCK_LYCHEE_STEMS.slice(1, 4),
+    stems: [],
   },
   {
     id: 'peony-iris',
@@ -171,7 +171,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '趁着一年一季的芍药正好，把最温柔的晚霞送给你。',
     aiReason: '珊瑚橙配低饱和雾紫高级又不撞款，春季限定氛围感极强。',
-    stems: MOCK_LYCHEE_STEMS.slice(0, 4),
+    stems: [],
   },
   {
     id: 'tulip-cream',
@@ -196,7 +196,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '二十六岁的新一岁，愿你永远自在舒展，手边常有好天气和新鲜花。',
     aiReason: '奶黄配淡粉自带松弛春日感，不过分甜腻，养两天还会自然弯出弧度。',
-    stems: MOCK_LYCHEE_STEMS.slice(0, 4),
+    stems: [],
   },
   {
     id: 'cappuccino',
@@ -221,7 +221,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '像午后一杯温热拿铁，温柔又耐看。',
     aiReason: '复古焦糖拿铁色系极衬秋日与极简穿搭，克制又耐看。',
-    stems: MOCK_LYCHEE_STEMS.slice(0, 4),
+    stems: [],
   },
   {
     id: 'white-green',
@@ -230,7 +230,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '白马蹄莲 · 蝴蝶兰 · 吊钟叶',
     coverImageKey: 'guanghua/bouquet-white-green.jpg',
     form: 'bouquet',
-    speciesIds: ['calla', 'orchid'],
+    speciesIds: ['calla', 'orchid', 'lisianthus'],
     subFilters: ['long'],
     orb: ['#EAE6DA', '#6BA96B', '#B6D9A8'],
     toneLabel: '极简白绿',
@@ -246,7 +246,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '清透舒展，愿你的日常总有安静明亮的片刻。',
     aiReason: '零甜腻感的干净白绿色系，特别衬简约穿搭，拍照极显审美。',
-    stems: MOCK_LYCHEE_STEMS.slice(2, 5),
+    stems: [],
   },
   {
     id: 'hydrangea-table',
@@ -271,7 +271,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '把一片安静的晴空摆进客厅，祝家里常暖常晴。',
     aiReason: '雾蓝绣球端庄清透，马醉木水养花期长，送长辈或放客厅都很体面。',
-    stems: MOCK_LYCHEE_STEMS.slice(2, 5),
+    stems: [],
   },
   {
     id: 'daisy-mini',
@@ -296,7 +296,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '下班路过春天，顺手带一小束阳光回家。',
     aiReason: '轻巧无负担、配冰美式超治愈，适合下班悦己或随手送朋友打气。',
-    stems: MOCK_LYCHEE_STEMS.slice(2, 5),
+    stems: [],
   },
   {
     id: 'camellia-calla',
@@ -321,7 +321,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '清雅如初雪，愿这一年从容笃定、自在生辉。',
     aiReason: '东方山茶配雕塑感马蹄莲，极简高雅，适合送审美克制的朋友或长辈。',
-    stems: MOCK_LYCHEE_STEMS.slice(2, 5),
+    stems: [],
   },
   {
     id: 'camellia-carnation',
@@ -346,7 +346,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '愿您岁岁舒心安康，家里常有淡淡花香相伴。',
     aiReason: '低饱和暖杏康乃馨超耐放且绝不俗气，是送妈妈和长辈的稳妥首选。',
-    stems: MOCK_LYCHEE_STEMS.slice(0, 4),
+    stems: [],
   },
   {
     id: 'peony-hydrangea',
@@ -371,7 +371,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '随手一拎就是春天，愿你今天被柔粉与晴空包围。',
     aiReason: '粉蓝莫奈配色温柔浪漫，手提花袋通勤赴约携带零负担。',
-    stems: MOCK_LYCHEE_STEMS.slice(0, 4),
+    stems: [],
   },
   {
     id: 'sunflower-bag',
@@ -396,6 +396,6 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     },
     defaultGreeting: '前路灿烂明朗，祝你永远向阳而生。',
     aiReason: '明亮暖阳不挑受众，毕业、乔迁或给朋友打气都超合适。',
-    stems: MOCK_LYCHEE_STEMS.slice(2, 5),
+    stems: [],
   },
 ];

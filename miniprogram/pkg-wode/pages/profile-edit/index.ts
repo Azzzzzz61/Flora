@@ -48,7 +48,7 @@ Page({
     ready: false, loadFailed: false, profile: null as UserProfile | null,
     tiles: [] as NamecardTile[], total: 0, avatarUrl: '', draftAvatarUrl: '',
     cityOptions: getCityOptions(), ...fields(null), dirty: false, nameError: '',
-    focusNickname: false, saving: false, exporting: false, posterPath: '',
+    focusNickname: false, saving: false, exporting: false, posterPath: '', navSolid: false,
   },
 
   onLoad(options: Record<string, string | undefined>) {
@@ -60,6 +60,10 @@ Page({
     this.refresh();
   },
   onUnload() { this.version++; },
+  onPageScroll(e: WechatMiniprogram.Page.IPageScrollOption) {
+    const navSolid = e.scrollTop > 12;
+    if (navSolid !== this.data.navSolid) this.setData({ navSolid });
+  },
 
   async refresh() {
     const version = ++this.version;
@@ -131,10 +135,10 @@ Page({
     this.setData({ saving: true });
     try {
       const avatarKey = draftAvatarKey !== profile.avatarKey && /^(?:wxfile:\/\/|http:\/\/tmp\/)/.test(draftAvatarKey)
-        ? await new Promise<string>((resolve) => wx.getFileSystemManager().saveFile({
+        ? await new Promise<string>((resolve, reject) => wx.getFileSystemManager().saveFile({
           tempFilePath: draftAvatarKey,
           success: file => resolve(file.savedFilePath),
-          fail: () => resolve(draftAvatarKey),
+          fail: reject,
         }))
         : draftAvatarKey;
       const updated = await updateUserProfile({ avatarKey, nickname: draftNickname.trim(), city: draftCity, bio: draftBio });

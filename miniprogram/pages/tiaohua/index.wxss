@@ -4,12 +4,14 @@
   display: flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
 }
 
 .brand-ico {
   width: 24px;
   height: 24px;
   display: block;
+  flex-shrink: 0;
 }
 
 .brand-title {
@@ -17,11 +19,15 @@
   font-weight: 700;
   color: var(--fg);
   letter-spacing: -0.02em;
+  flex-shrink: 0;
 }
 
 .brand-sub {
   font-size: 11px;
   color: var(--fg-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .spotlight-wrap {
@@ -124,6 +130,9 @@
 }
 
 .species-filter-label {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--fg);
@@ -162,6 +171,22 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  overflow: hidden;
 }
 .shelf-scroll { flex: 1; min-height: 0; position: relative; z-index: 1; }
 .species-filter-actions { flex-shrink: 0; }
+
+.fold-search, .fold-flowers {
+  position: relative;
+  z-index: 10;
+  flex-shrink: 0;
+  overflow: hidden;
+  transition: max-height 200ms var(--ease-standard), opacity 160ms var(--ease-standard);
+}
+.fold-search { max-height: 58px; }
+.fold-flowers { max-height: 96px; }
+.compact .fold-search, .compact .fold-flowers { max-height: 0; opacity: 0; pointer-events: none; }
+.wiki-link { min-height: 44px; }
+@media (prefers-reduced-motion: reduce) {
+  .fold-search, .fold-flowers { transition: none; }
+}

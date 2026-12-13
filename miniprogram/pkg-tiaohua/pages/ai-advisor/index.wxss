@@ -1,4 +1,5 @@
 .advisor-page {
+  --flora-nav-surface: transparent;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -52,8 +53,8 @@
 .inline-cards, .prompt-scroll { width: 100%; }
 .cards-row, .prompt-row { display: inline-flex; gap: 9px; vertical-align: top; }
 .rec-card {
-  flex: 0 0 214px;
-  width: 214px;
+  flex: none;
+  width: min(72vw, 268px);
   box-sizing: border-box;
   overflow: hidden;
   border-radius: 16px;
@@ -69,7 +70,7 @@
 .flora-tag--soft { color: var(--fg-2); background: var(--surface-warm); }
 .rec-body { padding: 10px 10px 3px; flex: 1; gap: 6px; }
 .rec-heading, .rec-actions, .greeting-head { justify-content: space-between; }
-.rec-why { font-size: 12px; color: var(--fg-2); line-height: 1.5; }
+.rec-why { font-size: 13px; white-space: normal; overflow-wrap: anywhere; color: var(--fg-2); line-height: 1.5; }
 .rec-actions { margin-top: auto; border-top: 1px solid var(--border-soft); }
 .advisor-page button {
   display: inline-flex;
@@ -91,7 +92,7 @@
 .recipe-action text { color: var(--accent-on); background: var(--accent); font-weight: 700; }
 .greeting-box {
   box-sizing: border-box;
-  width: 94%;
+  width: 100%;
   padding: 0 12px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -136,7 +137,17 @@
   font-weight: 700;
   transition: transform var(--motion-fast) var(--ease-standard);
 }
-.send-btn[disabled], .prompt-hit[disabled] { opacity: .55; }
+.advisor-page button.send-btn[disabled] {
+  background: var(--surface-warm);
+  color: var(--fg-2);
+  border: 1px solid var(--border);
+  opacity: 1;
+}
+.advisor-page button.prompt-hit[disabled] {
+  background: transparent;
+  color: inherit;
+  opacity: .55;
+}
 .send-btn:active { transform: scale(.96); }
 .thinking, .dots { display: inline-flex; align-items: center; gap: 7px; }
 .thinking { font-size: 13px; color: var(--fg-2); }
@@ -152,3 +163,14 @@
   .send-btn:active { transform: none; }
   .advisor-page .send-btn { transition: none; }
 }
+.starters { display: flex; flex-direction: column; gap: 9px; align-items: flex-start; margin-top: 6px; }
+.advisor-page .starter {
+  max-width: 100%;
+  gap: 16px; padding: 0 16px;
+  font-size: 14px; font-weight: 500;
+  border-radius: var(--radius-pill);
+  background: var(--surface); border: 1px solid var(--border);
+}
+.starter text:last-child { color: var(--flora-accent-iris); }
+.advisor-page .reuse { display: flex; justify-content: flex-start; }
+.rec-actions .recipe-action { flex-shrink: 0; }

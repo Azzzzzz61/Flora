@@ -1,4 +1,4 @@
-<view class="flora-page {{seasonClass}}">
+<view class="flora-page login-page {{seasonClass}} {{navSolid ? 'nav-solid' : ''}}">
   <view class="flora-top-wash" aria-hidden="true" />
   <top-nav title="账号与登录" showBack="{{true}}" bordered="{{false}}" />
   <view class="login-body">

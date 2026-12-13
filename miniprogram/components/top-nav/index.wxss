@@ -6,6 +6,16 @@
   width: 100%;
 }
 
+.top-nav-shell.pinned {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  background-color: var(--flora-nav-surface, var(--bg));
+  transition: background-color 180ms var(--ease-standard);
+}
+
 .top-nav-shell.bordered {
   background-color: var(--bg);
   border-bottom: 1px solid var(--border-soft);
@@ -72,4 +82,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-nav-shell.pinned {
+    transition: none;
+  }
 }

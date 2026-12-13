@@ -19,9 +19,21 @@ interface TabBarSyncTarget {
 
 Page({
   catalog: [] as BouquetItem[],
+  shelfReady: false,
+  compactHeight: 0,
+  scrollPeak: 0,
+  scrollBase: 0,
+  lastScrollTop: 0,
+  scrollResetTick: false,
+  resettingScroll: false,
+  resetScrollTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+  loadedSeason: '',
   data: {
     brandIcon: resolveMediaUrl(BRAND_ASSETS.icon),
     seasonClass: '',
+    compact: false,
+    shelfScrollTop: 0,
+    loadFailed: false,
     formTabs: getFormTabs().slice(0, 5),
     activeForm: 'all' as BouquetFormFilter,
     activeSpeciesId: '',
@@ -31,8 +43,13 @@ Page({
   },
 
   async onLoad() {
-    this.catalog = await listBouquets();
-    this.refreshBouquets();
+    this.setData({ loadFailed: false });
+    try {
+      this.catalog = await listBouquets();
+      this.refreshBouquets();
+    } catch {
+      this.setData({ loadFailed: true });
+    }
   },
 
   onShow() {
@@ -45,12 +62,13 @@ Page({
     }
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
     tabBar?.syncState?.(0, season);
-    this.loadSeasonalSpotlight(season);
+    if (this.loadedSeason !== season) this.loadSeasonalSpotlight(season);
   },
 
   async loadSeasonalSpotlight(season: SeasonKey) {
-    const list = await getSeasonalSpecies(season);
+    const list = await getSeasonalSpecies(season).catch(() => []);
     if (this.data.seasonClass !== getSeasonMeta(season).className) return;
+    if (list.length) this.loadedSeason = season;
     this.setData({
       spotlightSpecies: list.map((sp) => ({
         id: sp.id,
@@ -60,15 +78,89 @@ Page({
     });
   },
 
+  onReady() {
+    this.shelfReady = true;
+    this.measureShelf();
+  },
+
+  onResize() { this.measureShelf(); },
+
+  onUnload() {
+    this.clearScrollReset();
+  },
+
+  clearScrollReset() {
+    this.resettingScroll = false;
+    if (this.resetScrollTimer !== undefined) {
+      clearTimeout(this.resetScrollTimer);
+      this.resetScrollTimer = undefined;
+    }
+  },
+
+  measureShelf() {
+    if (!this.shelfReady) return;
+    // 两个折叠区和列表的总高度不随收起动画变化，只在布局或筛选变化时测量。
+    this.createSelectorQuery().selectAll('.shelf-part').boundingClientRect(rects => {
+      if (Array.isArray(rects)) this.compactHeight = rects.reduce((sum, rect) => sum + rect.height, 0);
+    }).exec();
+  },
+
+  // 滚动距离只记在逻辑层，跨过阈值时才更新界面。
+  onShelfScroll(e: WechatMiniprogram.ScrollViewScroll) {
+    const top = Math.max(0, e.detail.scrollTop);
+    if (this.resettingScroll) {
+      if (top <= 4) {
+        this.lastScrollTop = top;
+        this.clearScrollReset();
+      }
+      return;
+    }
+    this.lastScrollTop = top;
+    // 直接滑到底时，列表变高会自动调小 scrollTop，不能当成用户回滑。
+    const lastTop = this.compactHeight && e.detail.scrollHeight
+      ? Math.max(0, e.detail.scrollHeight - this.compactHeight) : Infinity;
+    if (this.data.compact) {
+      this.scrollPeak = Math.min(lastTop, Math.max(top, this.scrollPeak));
+      if (top === 0 || this.scrollPeak - top >= 24) {
+        this.scrollBase = top;
+        this.setData({ compact: false });
+      }
+    } else {
+      this.scrollBase = Math.min(top, this.scrollBase);
+      if (lastTop >= 24 && top - this.scrollBase >= 64) {
+        this.scrollPeak = Math.min(top, lastTop);
+        this.setData({ compact: true });
+      }
+    }
+  },
+
   refreshBouquets() {
+    this.scrollBase = this.scrollPeak = 0;
+    const needReset = this.lastScrollTop > 4;
+    this.clearScrollReset();
+    if (needReset) {
+      this.resettingScroll = true;
+      this.scrollResetTick = !this.scrollResetTick;
+      this.resetScrollTimer = setTimeout(() => {
+        this.lastScrollTop = 0;
+        this.clearScrollReset();
+      }, 260);
+    }
     const { activeForm, activeSpeciesId } = this.data;
-    let visible = this.catalog.slice(0, 10);
+    let visible = this.catalog;
     if (activeForm !== 'all') {
       visible = this.catalog.filter((item) => item.form === activeForm);
     } else if (activeSpeciesId) {
       visible = this.catalog.filter((item) => item.speciesIds.includes(activeSpeciesId));
     }
-    this.setData({ bouquets: visible.map((item) => toCard(item, activeForm + activeSpeciesId)) });
+    const patch: Record<string, unknown> = {
+      compact: false,
+      bouquets: visible.map((item) => toCard(item, activeForm + activeSpeciesId)),
+    };
+    if (needReset) {
+      patch.shelfScrollTop = this.scrollResetTick ? 0.01 : 0;
+    }
+    this.setData(patch, () => this.measureShelf());
   },
 
   onSelectForm(e: WechatMiniprogram.BaseEvent) {

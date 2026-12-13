@@ -81,6 +81,8 @@ export interface BouquetRecipeCard {
   readonly selectedPrefs: readonly RecipePrefTag[];
   readonly customNote: string;
   readonly greeting: string;
+  readonly budget: string;
+  readonly pickupTime: string;
 }
 
 export interface BouquetListQuery {

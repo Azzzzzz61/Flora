@@ -18,10 +18,6 @@ export interface NavMetrics {
 let cachedMetrics: NavMetrics | null = null;
 
 export function getNavMetrics(): NavMetrics {
-  if (cachedMetrics) {
-    return cachedMetrics;
-  }
-
   let statusBarHeight = 44;
   let windowWidth = 390;
   let safeAreaBottom = 20;
@@ -35,6 +31,14 @@ export function getNavMetrics(): NavMetrics {
     }
   } catch {
     // 兼容极低基础库兜底
+  }
+
+  if (
+    cachedMetrics &&
+    cachedMetrics.windowWidth === windowWidth &&
+    cachedMetrics.statusBarHeight === statusBarHeight
+  ) {
+    return cachedMetrics;
   }
 
   let capsuleTop = statusBarHeight + 6;

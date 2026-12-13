@@ -37,6 +37,8 @@ export interface SavedBouquetRecord {
   readonly selectedPrefs: readonly RecipePrefTag[];
   readonly customNote: string;
   readonly customGreeting?: string;
+  readonly budget?: string;
+  readonly pickupTime?: string;
 }
 
 /** 「我的 · 作品 / 喜欢」3 列柔圆图格展示项 */

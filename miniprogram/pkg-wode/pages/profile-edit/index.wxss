@@ -1,3 +1,7 @@
+.profile-page.nav-mist {
+  --flora-nav-surface: transparent;
+}
+
 .seg-wrap {
   padding: 12px 16px 4px;
 }
@@ -10,7 +14,8 @@
   background-color: var(--surface-warm);
 }
 
-.seg-btn {
+.seg-bar .seg-btn {
+  width: 100%;
   height: 44px;
   border-radius: var(--radius-pill);
   display: flex;
@@ -141,14 +146,15 @@
 }
 
 .city-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
-.city-chip {
+.city-row .city-chip {
+  width: 100%;
   height: 44px;
-  padding: 0 12px;
+  padding: 0 3px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background-color: var(--surface);
@@ -187,12 +193,16 @@
 .seal image { display: block; width: 42px; height: 42px; padding: 6px; border-radius: 50%; border: 1px dashed var(--fg-2); }
 .actions { position: fixed; z-index: 25; bottom: 0; left: 0; right: 0; display: flex; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border-soft); }
 .actions .flora-cta-outline { flex-shrink: 0; }
+.actions .flora-cta-primary { flex: 1; min-width: 0; }
 .export-canvas { position: fixed; left: -1000px; top: 0; width: 375px; height: 500px; pointer-events: none; }
 .notice { background: var(--flora-accent-iris-soft); color: var(--flora-accent-iris); padding: 0 12px; border-radius: var(--radius-md); font-size: 13px; }
 .notice button { min-width: 44px; min-height: 44px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; color: inherit; font-size: 14px; font-weight: 600; }
-.avatar-picker { width: 72px; height: 72px; position: relative; overflow: visible; align-self: flex-start; }
-.avatar-picker image { width: 100%; height: 100%; border-radius: 50%; background: var(--surface-warm); }
+.field .avatar-picker { padding: 0; margin: 0; width: 72px; height: 72px; position: relative; overflow: visible; align-self: flex-start; }
+.avatar-picker image { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--surface-warm); }
 .camera { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--fg); color: var(--surface); display: grid; place-items: center; }
 .camera-body { border: 1px solid currentColor; border-radius: 2px; font-size: 8px; width: 14px; line-height: 10px; }
 .counter { color: var(--fg-2); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .actions button:active { transform: none; } }
+@media (max-width: 345px) {
+  .city-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

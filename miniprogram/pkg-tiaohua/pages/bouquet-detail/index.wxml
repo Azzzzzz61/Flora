@@ -1,5 +1,5 @@
 <view class="flora-page">
-  <top-nav title="花束与爆炸拆解" showBack="{{true}}" bordered="{{true}}" />
+  <top-nav title="花束详情" showBack="{{true}}" bordered="{{true}}" />
 
   <view wx:if="{{bouquet}}" class="detail-body">
     <swiper class="hero-media" current="{{current}}" duration="{{0}}" bindchange="onSlide">
@@ -10,7 +10,7 @@
     </swiper>
     <view wx:if="{{gallery.length > 1}}" class="gallery-tabs">
       <button wx:for="{{gallery}}" wx:key="*this" class="gallery-tab {{current === index ? 'selected' : ''}}"
-        data-index="{{index}}" bindtap="onSelectSlide">{{index === 0 ? '成品' : '爆炸拆解'}}</button>
+        data-index="{{index}}" bindtap="onSelectSlide">{{index === 0 ? '成品' : '花材拆解'}}</button>
     </view>
 
     <view class="detail-head">
@@ -25,34 +25,23 @@
       </view>
     </view>
 
-    <!-- 纯白无框花材爆炸拆解图 -->
-    <view wx:if="{{gallery[1]}}" class="explode-section">
-      <text class="sec-title">花束爆炸拆解</text>
-      <view class="explode-frame">
-        <image class="explode-img" src="{{gallery[1]}}" mode="aspectFit" />
-      </view>
-    </view>
-
     <!-- 独立单材分卡（点击直达单花百科 S06） -->
     <view class="stems-section">
       <text class="sec-title">花材与包材</text>
-      <view
-        wx:for="{{stems}}"
-        wx:key="id"
-        class="stem-card"
-        aria-role="button" data-id="{{item.id}}"
-        bindtap="onOpenStemSpecies"
-      >
+      <view wx:for="{{materials}}" wx:key="role" class="material-row">
+        <text class="stem-role">{{item.role}}</text>
+        <text class="material-text tabular">{{item.content}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{stems.length}}" class="stems-section wiki-section">
+      <text class="sec-title">了解花材与养护</text>
+      <view wx:for="{{stems}}" wx:key="id" class="stem-card" aria-role="button"
+        data-id="{{item.id}}" bindtap="onOpenStemSpecies">
         <image class="stem-thumb" src="{{item.imageUrl}}" mode="aspectFit" />
         <view class="stem-info">
-          <view class="stem-top">
-            <text class="stem-role">{{item.stepIndex}} {{item.roleLabel}}</text>
-            <text class="stem-name">{{item.name}}</text>
-          </view>
-          <text class="stem-sub tabular">参考用量：{{item.quantity}} · {{item.vaseLife}}</text>
-          <text class="stem-sub tabular">{{item.season}}</text>
-          <text class="stem-sub">寓意：{{item.meaning}}</text>
-          <text class="stem-alt">同色系平替：{{item.altText}}</text>
+          <text class="stem-name">{{item.name}}</text>
+          <text class="stem-sub">{{item.caption}}</text>
         </view>
         <text class="flora-iris-link">›</text>
       </view>
@@ -67,7 +56,7 @@
       <text class="fav-text">{{isSaved ? '已收藏' : '收藏'}}</text>
     </view>
     <view class="cta-wrap">
-      <button class="flora-cta-primary" bindtap="onOpenRecipeCard">生成微信定制配方卡</button>
+      <button class="flora-cta-primary" bindtap="onOpenRecipeCard">生成微信配方卡</button>
     </view>
   </view>
 </view>

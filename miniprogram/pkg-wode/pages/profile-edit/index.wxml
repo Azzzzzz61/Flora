@@ -1,4 +1,4 @@
-<view class="flora-page {{seasonClass}}">
+<view class="flora-page profile-page {{seasonClass}} {{mode === 'share' && !navSolid ? 'nav-mist' : ''}}">
   <view wx:if="{{mode === 'share'}}" class="flora-top-wash" aria-hidden="true" />
   <top-nav title="{{mode === 'edit' ? '编辑资料' : '个人花艺名片'}}" showBack="{{true}}" bordered="{{mode === 'edit'}}" />
   <view wx:if="{{loadFailed}}" class="pad"><button class="flora-cta-outline" bindtap="refresh">加载失败，点击重试</button></view>

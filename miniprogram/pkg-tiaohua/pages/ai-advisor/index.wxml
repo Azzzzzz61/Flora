@@ -11,19 +11,25 @@
     <view class="chat-list">
       <view wx:for="{{messages}}" wx:key="id" class="msg-block {{item.role === 'user' ? 'is-user' : ''}}">
         <view class="bubble {{item.role === 'user' ? 'bubble-user' : 'bubble-bot'}}">{{item.text}}</view>
+        <view wx:if="{{item.id === 'welcome' && messages.length === 1}}" class="starters">
+          <button wx:for="{{quickPrompts}}" wx:key="id" wx:for-item="prompt" class="starter"
+            data-msg="{{prompt.userMessage}}" bindtap="onTapQuickPrompt">
+            <text>{{prompt.label}}</text><text aria-hidden="true">›</text>
+          </button>
+        </view>
         <scroll-view wx:if="{{item.cards && item.cards.length}}" class="inline-cards" scroll-x enable-flex show-scrollbar="{{false}}">
           <view class="cards-row">
             <view wx:for="{{item.cards}}" wx:for-item="card" wx:key="id" class="rec-card">
               <view class="rec-media">
-                <image class="rec-img" src="{{card.coverUrl}}" mode="aspectFill" aria-label="{{card.shortName}}" />
+                <image class="rec-img" src="{{card.coverUrl}}" mode="aspectFit" aria-label="{{card.shortName}}" />
                 <text class="rec-badge flora-tag--{{card.badgeTone}}">{{card.badgeText}}</text>
               </view>
               <view class="rec-body">
                 <view class="rec-heading"><text class="rec-name">{{card.shortName}}</text><mist-orb colors="{{card.orb}}" size="sm" /></view>
                 <text class="rec-why">{{card.reason}}</text>
                 <view class="rec-actions">
-                  <button class="text-action" data-id="{{card.id}}" bindtap="onOpenDetail" aria-label="看{{card.shortName}}爆炸拆解">看爆炸拆解 ›</button>
-                  <button class="recipe-action" data-id="{{card.id}}" bindtap="onOpenRecipe" aria-label="打开发花店配方卡"><text>发花店</text></button>
+                  <button class="text-action" data-id="{{card.id}}" data-action="detail" data-message="{{item.id}}" bindtap="onPickCard" aria-label="看{{card.shortName}}详情">看详情 ›</button>
+                  <button class="recipe-action" data-id="{{card.id}}" data-action="recipe" data-message="{{item.id}}" bindtap="onPickCard" aria-label="打开{{card.shortName}}配方卡"><text>做配方卡</text></button>
                 </view>
               </view>
             </view>
@@ -31,15 +37,17 @@
         </scroll-view>
         <view wx:if="{{item.greetingCard}}" class="greeting-box">
           <view class="greeting-head">
-            <text class="greeting-title">顺手替你拟的手写贺卡</text>
+            <text class="greeting-title">手写贺卡</text>
             <button class="text-action" data-id="{{item.id}}" bindtap="onCopyGreeting" aria-label="复制手写贺卡">{{copied[item.id] ? '已复制 ✓' : '复制'}}</button>
           </view>
           <text class="greeting-paper">{{item.greetingCard}}</text>
+          <button wx:for="{{item.reuseCards}}" wx:for-item="card" wx:key="id" class="text-action reuse"
+            data-id="{{card.id}}" data-action="recipe" data-message="{{item.id}}" bindtap="onPickCard">用于{{card.shortName}} ›</button>
         </view>
       </view>
       <view wx:if="{{sending && ready}}" class="bubble bubble-bot thinking"><view class="dots" aria-hidden="true"><view class="dot"></view><view class="dot"></view><view class="dot"></view></view>正在为你搭配花材…</view>
       <view wx:if="{{failedId || loadFailed}}" class="bubble bubble-bot">
-        <text>{{loadFailed ? '开场花束暂时没能加载。' : '刚才的搭配没能送达，你的话还在。'}}</text>
+        <text>{{loadFailed ? '花艺顾问暂时没能加载。' : '刚才的搭配没能送达，你的话还在。'}}</text>
         <button wx:if="{{loadFailed}}" class="text-action" bindtap="loadConversation">重新加载</button>
         <button wx:else class="text-action" bindtap="onRetry">重新搭配</button>
       </view>
@@ -48,8 +56,9 @@
   </scroll-view>
 
   <view class="composer-bar">
-    <scroll-view class="prompt-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
+    <scroll-view wx:if="{{messages.length > 1}}" class="prompt-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
       <view class="prompt-row">
+        <button class="prompt-hit" data-msg="{{rewrite}}" disabled="{{sending}}" bindtap="onTapQuickPrompt"><text>换一句贺卡</text></button>
         <button wx:for="{{quickPrompts}}" wx:key="id" class="prompt-hit" data-msg="{{item.userMessage}}" disabled="{{sending || !ready}}" bindtap="onTapQuickPrompt"><text>{{item.label}}</text></button>
       </view>
     </scroll-view>

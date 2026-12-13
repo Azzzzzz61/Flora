@@ -1,27 +1,10 @@
 import type { AiConversationItem, AiQuickPrompt } from '../types/ai';
 
-/** AI 花艺顾问开场与示例多轮对话（对照 prototypes/tiaohua.html S03） */
 export const MOCK_AI_SEED_CONVERSATION: readonly AiConversationItem[] = [
   {
-    id: 'seed-1',
+    id: 'welcome',
     role: 'bot',
-    text: 'Hi～直接告诉我你要送谁、大概预算，或者随口形容一下 TA 的气质，我帮你挑最对味的花束，顺手写张不尴尬的贺卡。',
-  },
-  {
-    id: 'seed-2',
-    role: 'user',
-    text: '闺蜜下周 26 岁生日，她平时穿衣很简约干净，不太喜欢太甜腻的大红大粉',
-  },
-  {
-    id: 'seed-3',
-    role: 'bot',
-    text: '懂了！她会更吃低饱和、有呼吸感的配色。给你挑了 2 束不容易撞款、拿在手里很显审美的：',
-    bouquetIds: ['tulip-cream', 'white-green'],
-    bouquetReasons: {
-      'tulip-cream': '奶黄配淡粉自带松弛春日感，不过分甜腻，养两天还会自然弯出弧度。',
-      'white-green': '零甜腻感的干净白绿色系，特别衬简约穿搭，拍照极显审美。',
-    },
-    greetingCard: '二十六岁的新一岁，愿你永远自在舒展，手边常有好天气和新鲜花。',
+    text: '今天想给谁挑花？说说场合、预算或喜欢的花，我帮你挑花、写贺卡。',
   },
 ];
 
@@ -35,6 +18,11 @@ export const MOCK_AI_QUICK_PROMPTS: readonly AiQuickPrompt[] = [
     id: 'cake',
     label: '想要特别一点的生日蛋糕花',
     userMessage: '想要特别一点的生日蛋糕花',
+  },
+  {
+    id: 'home',
+    label: '自己摆，喜欢白绿色',
+    userMessage: '自己摆，喜欢白绿色',
   },
   {
     id: 'card',

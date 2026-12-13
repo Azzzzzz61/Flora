@@ -14,7 +14,7 @@ Page({
   data: {
     directory, formTabs, subTabs,
     seasonClass: '',
-    activeForm: 'bucket' as BouquetFormFilter,
+    activeForm: 'all' as BouquetFormFilter,
     activeSub: 'all' as BouquetSubFilter,
     formName: '',
     subName: '',
@@ -26,7 +26,7 @@ Page({
   },
 
   async onLoad(options: Record<string, string | undefined>) {
-    const form = formTabs.find((tab) => tab.id === options.form)?.id || 'bucket';
+    const form = formTabs.find((tab) => tab.id === options.form)?.id || 'all';
     this.setData({
       activeForm: form,
       dirOpen: options.openDir === '1',
@@ -41,7 +41,7 @@ Page({
   updateResults() {
     const { activeForm, activeSub } = this.data;
     const form = directory.find((item) => item.id === activeForm);
-    const primary = activeForm === 'all' ? this.catalog.slice(0, 10) : this.catalog.filter((item) => item.form === activeForm);
+    const primary = activeForm === 'all' ? this.catalog : this.catalog.filter((item) => item.form === activeForm);
     const matches = (item: BouquetItem) => activeSub === 'all' || item.subFilters.includes(activeSub);
     const results = primary.filter(matches);
     const selection = activeForm + '/' + activeSub;

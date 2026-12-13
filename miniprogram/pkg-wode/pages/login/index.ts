@@ -11,12 +11,16 @@ Page({
   data: {
     brandAssets: BRAND_ASSETS, seasonClass: '', enablePhoneAuth: FEATURES.ENABLE_PHONE_AUTH,
     enableGuanghua: FEATURES.ENABLE_GUANGHUA, profile: null as UserProfile | null, avatarUrl: '',
-    ready: false, loadFailed: false, busy: false, nickname: '', selectedAvatar: '', previewUrl: BRAND_ASSETS.icon as string,
+    ready: false, loadFailed: false, busy: false, navSolid: false, nickname: '', selectedAvatar: '', previewUrl: BRAND_ASSETS.icon as string,
     policyAgreed: false, policyError: '', nicknameError: '', focusNickname: false,
   },
   onLoad() { this.refresh(); },
   onShow() {
     this.setData({ seasonClass: getSeasonMeta(getApp<FloraAppOption>().globalData.season).className });
+  },
+  onPageScroll(e: WechatMiniprogram.Page.IPageScrollOption) {
+    const navSolid = e.scrollTop > 12;
+    if (navSolid !== this.data.navSolid) this.setData({ navSolid });
   },
   async refresh() {
     try {
@@ -58,12 +62,12 @@ Page({
     await this.login(async () => {
       const tempFilePath = this.data.selectedAvatar;
       const avatarKey = tempFilePath && /^(?:wxfile:\/\/|http:\/\/tmp\/)/.test(tempFilePath)
-        ? await new Promise<string>((resolve) => wx.getFileSystemManager().saveFile({
+        ? await new Promise<string>((resolve, reject) => wx.getFileSystemManager().saveFile({
           tempFilePath,
           success: file => resolve(file.savedFilePath),
-          fail: () => resolve(tempFilePath),
+          fail: () => reject(new Error('头像保存失败，请重新选择头像')),
         }))
-        : (tempFilePath || BRAND_ASSETS.icon);
+        : tempFilePath;
       return loginWithWeChatOpenId({ nickname, avatarKey, policyAgreed: this.data.policyAgreed });
     });
   },

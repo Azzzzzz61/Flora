@@ -34,6 +34,7 @@ Component({
     selected: 0,
     revision: 0,
     switching: false,
+    covered: false,
     snap: false,
     arrival: false,
     arrivalOffset: 0,
@@ -54,6 +55,10 @@ Component({
   },
 
   methods: {
+    setCovered(covered: boolean) {
+      this.setData({ covered, arrival: false });
+    },
+
     syncState(selectedIndex: number, season?: SeasonKey) {
       const nextSeason = season || this.data.season;
       const selected = Math.max(0, Math.min(TAB_DEFS.length - 1, selectedIndex));
@@ -83,7 +88,7 @@ Component({
     navigate(index: number, animateClick: boolean) {
       const tab = TAB_DEFS[index];
       const previous = this.data.selected;
-      if (!tab || this.data.switching) return;
+      if (!tab || this.data.switching || this.data.covered) return;
       this.setData({ selected: index, revision: this.data.revision + 1, arrival: false, snap: true });
       if (index === previous) return;
       arrival = animateClick ? { from: previous, to: index } : undefined;

@@ -9,7 +9,7 @@
  * - 微信小程序单位纪律：字号、图标与固定壳体使用 px，避免大屏缩放失控。
  * ───────────────────────────────────────────────────────────────────────── */
 
-page,
+.flora-page,
 .flora-theme-root {
   /* ─── OpenDesign Shared Schema: Surface (A1 / B-slot) ─────────── */
   --bg: #FFFFFF;

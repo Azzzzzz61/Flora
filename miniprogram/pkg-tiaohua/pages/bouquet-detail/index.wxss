@@ -4,7 +4,7 @@
 
 .hero-media {
   width: 100%;
-  height: 78vw;
+  height: 88vw;
   max-height: 360px;
   background-color: var(--surface-warm);
 }
@@ -42,7 +42,6 @@
   gap: 8px;
 }
 
-.explode-section,
 .stems-section {
   padding: 16px;
   display: flex;
@@ -56,20 +55,9 @@
   color: var(--fg);
 }
 
-.explode-frame {
-  width: 100%;
-  height: 62vw;
-  max-height: 360px;
-  border-radius: var(--radius-lg);
-  background-color: var(--surface);
-
-  overflow: hidden;
-}
-
-.explode-img {
-  width: 100%;
-  height: 100%;
-}
+.material-row { display: flex; align-items: flex-start; gap: 10px; }
+.material-text { flex: 1; font-size: 14px; line-height: 22px; }
+.wiki-section { border-top: 1px solid var(--border-soft); }
 
 .stem-card {
   display: flex;
@@ -98,12 +86,6 @@
   gap: 3px;
 }
 
-.stem-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .stem-role {
   font-size: 11px;
   font-weight: 700;
@@ -119,8 +101,7 @@
   color: var(--fg);
 }
 
-.stem-sub,
-.stem-alt {
+.stem-sub {
   font-size: 12px;
   color: var(--fg-2);
 }

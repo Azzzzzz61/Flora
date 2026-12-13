@@ -9,23 +9,26 @@ export const STORAGE_KEYS = {
   LIKED_POST_IDS: 'flora_liked_post_ids_v1',
 } as const;
 
+// 需要在读取后继续写入的业务必须区分“不存在”和“读取失败”，防止用默认值覆盖原记录。
+export function readStorageStrict<T>(key: string, fallback: T): T {
+  const raw = wx.getStorageSync(key);
+  return raw === '' || raw == null ? fallback : raw as T;
+}
+
 export function readStorage<T>(key: string, fallback: T): T {
   try {
-    const raw = wx.getStorageSync(key);
-    if (raw === '' || raw === undefined || raw === null) {
-      return fallback;
-    }
-    return raw as T;
+    return readStorageStrict(key, fallback);
   } catch {
     return fallback;
   }
 }
 
-export function writeStorage<T>(key: string, value: T): void {
+export function writeStorage<T>(key: string, value: T): boolean {
   try {
     wx.setStorageSync(key, value);
+    return true;
   } catch {
-    // 静默兜底，防止超出本地存储配额阻断主流程
+    return false;
   }
 }
 

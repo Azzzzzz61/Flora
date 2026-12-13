@@ -24,6 +24,9 @@
 .sheet {
   position: absolute;
   inset: auto 0 0;
+  max-height: 88vh;
+  overflow-y: auto;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -49,7 +52,9 @@
   gap: 10px;
 }
 .sheet-title { font-size: 16px; font-weight: 700; }
-.close-hit {
+.sheet-header .close-hit {
+  margin: 0;
+  padding: 0;
   width: 44px;
   height: 44px;
   display: inline-flex;
@@ -62,12 +67,15 @@
   background: var(--surface-warm);
 }
 .sheet-list {
+  flex-shrink: 0;
   overflow: hidden;
   border-radius: var(--radius-md);
   background: var(--surface-warm);
   border: 1px solid var(--border-soft);
 }
-.sheet-row {
+.sheet-list .sheet-row {
+  box-sizing: border-box;
+  margin: 0;
   width: 100%;
   min-height: 52px;
   padding: 11px 14px;
@@ -81,6 +89,11 @@
 .row-sub, .row-value { color: var(--fg-2); font-size: 12px; }
 .row-sub { font-weight: 400; }
 .row-value { flex-shrink: 0; }
+.sheet .logout, .sheet .flora-cta-primary {
+  flex-shrink: 0;
+  width: 100%;
+  margin: 0;
+}
 .logout {
   width: 100%;
   height: 50px;
@@ -93,7 +106,7 @@
   font-size: 14px;
   font-weight: 600;
 }
-button.sheet-row:active, .close-hit:active { background: var(--border-soft); }
+.sheet-row:active, .close-hit:active { background: var(--border-soft); }
 .logout:active { box-shadow: inset 0 0 0 1px var(--danger); }
 
 @media (prefers-reduced-motion: reduce) {

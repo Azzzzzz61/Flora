@@ -1,5 +1,6 @@
+<view wx:if="{{showBack}}" style="height: {{statusBarHeight + navBarHeight + (bordered ? 1 : 0)}}px;" aria-hidden="true"></view>
 <view
-  class="top-nav-shell {{bordered ? 'bordered' : ''}}"
+  class="top-nav-shell {{showBack ? 'pinned' : ''}} {{bordered ? 'bordered' : ''}}"
   style="padding-top: {{statusBarHeight}}px;"
 >
   <view
@@ -11,7 +12,7 @@
         wx:if="{{showBack}}"
         class="back-hit"
         bindtap="onBackTap"
-        role="button"
+        aria-role="button"
         aria-label="返回上一页"
       >
         <view class="back-circle">

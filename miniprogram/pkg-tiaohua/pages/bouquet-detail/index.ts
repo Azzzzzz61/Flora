@@ -2,14 +2,16 @@ import { resolveMediaUrl } from '../../../config/media';
 import { getBouquetById } from '../../../services/bouquet';
 import { getUserSession, isBouquetSaved, toggleSaveBouquet } from '../../../services/user';
 import type { BouquetItem } from '../../../types/bouquet';
-import type { StemSpec } from '../../../types/species';
+import { listSpecies } from '../../../services/species';
 
 Page({
+  advisorGreeting: '',
   data: {
     bouquet: null as BouquetItem | null,
     gallery: [] as string[],
     current: 0,
-    stems: [] as (StemSpec & { imageUrl: string })[],
+    materials: [] as { role: string; content: string }[],
+    stems: [] as { id: string; name: string; caption: string; imageUrl: string }[],
     isSaved: false,
     saving: false,
     message: '正在加载花束…',
@@ -17,6 +19,7 @@ Page({
 
   async onLoad(options: Record<string, string | undefined>) {
     try {
+      this.advisorGreeting = options.greeting || '';
       const bouquet = await getBouquetById(options.id || 'lychee');
       if (!bouquet) {
         this.setData({ message: '未找到这款花束' });
@@ -24,12 +27,26 @@ Page({
       }
       const gallery = [resolveMediaUrl(bouquet.coverImageKey)];
       if (bouquet.explodedImageKey) gallery.push(resolveMediaUrl(bouquet.explodedImageKey));
+      const { main, secondary, foliage, wrapping } = bouquet.recipeSummary;
       this.setData({
         bouquet,
+        materials: [
+          { role: '主花', content: main }, { role: '配花', content: secondary },
+          { role: '叶材', content: foliage }, { role: '包装', content: wrapping },
+        ],
         gallery,
-        stems: bouquet.stems.map(stem => ({ ...stem, imageUrl: resolveMediaUrl(stem.imageKey) })),
       });
-      await this.refreshSaved();
+      this.refreshSaved();
+      // 仅有专属单材资料的款式展示拆解细节，其余从关联花材进入百科。
+      const entries = bouquet.stems.length
+        ? bouquet.stems
+        : (await listSpecies().catch(() => [])).filter(s => bouquet.speciesIds.includes(s.id));
+      this.setData({
+        stems: entries.map(stem => ({
+          id: stem.id, name: stem.name, imageUrl: resolveMediaUrl(stem.imageKey),
+          caption: 'roleLabel' in stem ? stem.roleLabel + ' · ' + stem.quantity : stem.vibe,
+        })),
+      });
     } catch {
       this.setData({ message: '花束加载失败，请返回重试' });
     }
@@ -91,6 +108,13 @@ Page({
 
   onOpenStemSpecies(e: WechatMiniprogram.BaseEvent) {
     const bouquet = this.data.bouquet;
+    if (bouquet && !bouquet.stems.length) {
+      const id = e.currentTarget.dataset.id;
+      if (bouquet.speciesIds.includes(id)) {
+        wx.navigateTo({ url: '/pkg-tiaohua/pages/species-detail/index?id=' + encodeURIComponent(id) });
+      }
+      return;
+    }
     const stem = bouquet?.stems.find(item => item.id === e.currentTarget.dataset.id);
     if (!bouquet || !stem) return;
     const species = stem.speciesId ? '&speciesId=' + encodeURIComponent(stem.speciesId) : '';
@@ -103,7 +127,8 @@ Page({
   onOpenRecipeCard() {
     if (!this.data.bouquet) return;
     wx.navigateTo({
-      url: '/pkg-tiaohua/pages/recipe-card/index?bouquetId=' + encodeURIComponent(this.data.bouquet.id),
+      url: '/pkg-tiaohua/pages/recipe-card/index?bouquetId=' + encodeURIComponent(this.data.bouquet.id)
+        + (this.advisorGreeting ? '&greeting=' + this.advisorGreeting : ''),
     });
   },
 });

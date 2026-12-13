@@ -56,6 +56,15 @@ export function getRecipeCardImageUrls(recipe: BouquetRecipeCard): {
   };
 }
 
+/** 预览、文字清单和导出图片使用同一组定制信息。 */
+export function getRecipeNotes(recipe: BouquetRecipeCard): string[] {
+  return [
+    recipe.budget.trim() && '预算：' + recipe.budget.trim(),
+    recipe.pickupTime.trim() && '取花时间：' + recipe.pickupTime.trim(),
+    recipe.customNote.trim() && '备注：' + recipe.customNote.trim(),
+  ].filter(Boolean);
+}
+
 /**
  * 将配方卡转为可读纯文本（用于剪贴板快捷复制或极端低端机降级发送给花店）
  */
@@ -72,9 +81,7 @@ export function formatRecipePlainText(recipe: BouquetRecipeCard): string {
   if (recipe.selectedPrefs.length > 0) {
     lines.push(`偏好：${recipe.selectedPrefs.join(' / ')}`);
   }
-  if (recipe.customNote.trim()) {
-    lines.push(`备注：${recipe.customNote.trim()}`);
-  }
+  lines.push(...getRecipeNotes(recipe));
   if (recipe.greeting.trim()) {
     lines.push(`贺卡语：「${recipe.greeting.trim()}」`);
   }
@@ -144,8 +151,8 @@ function wrap(ctx: Context, text: string, width: number): string[] {
   });
 }
 
-function fitImage(ctx: Context, image: Photo, x: number, y: number, w: number, h: number, fill = false) {
-  const scale = (fill ? Math.max : Math.min)(w / image.width, h / image.height);
+function fitImage(ctx: Context, image: Photo, x: number, y: number, w: number, h: number) {
+  const scale = Math.min(w / image.width, h / image.height);
   const dw = image.width * scale;
   const dh = image.height * scale;
   ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
@@ -155,7 +162,7 @@ function photoBox(ctx: Context, image: Photo | null, x: number, y: number, w: nu
   ctx.save();
   box(ctx, x, y, w, h, 10, cover ? colors.surfaceSubtle : colors.canvas);
   ctx.clip();
-  if (image) fitImage(ctx, image, x, y, w, h, cover);
+  if (image) fitImage(ctx, image, x, y, w, h - 30);
   box(ctx, x + 8, y + h - 28, 60, 20, 10, cover ? colors.inkPrimary : colors.surfaceSubtle);
   ctx.font = '11px sans-serif';
   ctx.fillStyle = cover ? colors.canvas : colors.inkPrimary;
@@ -176,7 +183,7 @@ export async function renderRecipeCardToTempFile(
   const [cover, exploded, icon, cn, en] = await Promise.all([
     urls.coverUrl, urls.explodedUrl, urls.brandIconUrl, urls.wordmarkCnUrl, urls.wordmarkEnUrl,
   ].map(url => loadImage(canvas, url)));
-  if (!cover) throw new Error('成品参考图加载失败');
+  if (!cover || (urls.explodedUrl && !exploded)) throw new Error('配方图片加载失败');
 
   const ctx = canvas.getContext('2d');
   const width = RECIPE_CANVAS_SPEC.logicalWidth;
@@ -207,7 +214,7 @@ export async function renderRecipeCardToTempFile(
   const sizeHeight = paragraph(recipe.sizeSpec, right, 17, inner - 190, '12px sans-serif', 16, colors.inkSecondary, 'right');
   const photoY = 17 + Math.max(20, sizeHeight) + 12;
   const photoW = exploded ? (inner - 8) / 2 : inner;
-  const photoH = exploded ? photoW : 170;
+  const photoH = (exploded ? photoW : 218) + 30;
   paint.push(() => {
     photoBox(ctx, cover, left, photoY, photoW, photoH, true);
     if (exploded) photoBox(ctx, exploded, left + photoW + 8, photoY, photoW, photoH, false);
@@ -245,7 +252,9 @@ export async function renderRecipeCardToTempFile(
       fg: pref === '养宠安全优先' ? colors.successFg : colors.inkPrimary,
     })),
   ];
-  if (recipe.customNote.trim()) tags.push({ text: '备注：' + recipe.customNote, bg: colors.warningBg, fg: colors.warningFg });
+  for (const text of getRecipeNotes(recipe)) {
+    tags.push({ text, bg: colors.warningBg, fg: colors.warningFg });
+  }
   let x = left;
   let rowH = 0;
   for (const tag of tags) {
@@ -264,12 +273,14 @@ export async function renderRecipeCardToTempFile(
     x += w + 6;
   }
   y += rowH + 12;
-  const greetingTop = y;
-  const greetingIndex = paint.length;
-  paragraph('附手写贺卡语', left + 12, y + 10, inner - 24, 'bold 11px sans-serif', 16, colors.inkSecondary);
-  y += 30 + paragraph('「' + recipe.greeting + '」', left + 12, y + 30, inner - 24, '14px serif', 21) + 10;
-  const greetingHeight = y - greetingTop;
-  paint.splice(greetingIndex, 0, () => box(ctx, left, greetingTop, inner, greetingHeight, 10, colors.surfaceBlush));
+  if (recipe.greeting.trim()) {
+    const greetingTop = y;
+    const greetingIndex = paint.length;
+    paragraph('附手写贺卡语', left + 12, y + 10, inner - 24, 'bold 11px sans-serif', 16, colors.inkSecondary);
+    y += 30 + paragraph('「' + recipe.greeting + '」', left + 12, y + 30, inner - 24, '14px serif', 21) + 10;
+    const greetingHeight = y - greetingTop;
+    paint.splice(greetingIndex, 0, () => box(ctx, left, greetingTop, inner, greetingHeight, 10, colors.surfaceBlush));
+  }
 
   const height = Math.max(RECIPE_CANVAS_SPEC.logicalHeight, y + 56);
   const footer = height - 31;

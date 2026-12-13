@@ -199,7 +199,7 @@
   color: var(--flora-accent-iris);
 }
 
-.related-card {
+.related-row .related-card {
   width: 136px;
   white-space: normal;
   text-align: left;
@@ -208,6 +208,7 @@
   font-weight: 600;
 }
 
+.related-card text { display: block; }
 .related-img {
   display: block;
   width: 100%;
@@ -216,3 +217,11 @@
   border-radius: var(--radius-md);
   background: var(--surface-warm);
 }
+.related-row.expanded {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 10px;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.related-row.expanded .related-card { width: 100%; min-width: 0; }
+.expanded .related-img { height: 38vw; }

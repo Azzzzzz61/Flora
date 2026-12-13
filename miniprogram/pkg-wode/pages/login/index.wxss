@@ -1,3 +1,11 @@
+.login-page {
+  --flora-nav-surface: transparent;
+}
+
+.login-page.nav-solid {
+  --flora-nav-surface: var(--bg);
+}
+
 .login-body {
   padding: 24px 20px 40px;
   display: flex;

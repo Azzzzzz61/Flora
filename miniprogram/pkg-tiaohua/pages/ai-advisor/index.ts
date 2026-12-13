@@ -23,6 +23,7 @@ interface ChatMessageView {
   readonly text: string;
   readonly cards?: readonly InlineBouquetCard[];
   readonly greetingCard?: string;
+  readonly reuseCards?: readonly InlineBouquetCard[];
 }
 
 async function hydrateConversationItem(item: AiConversationItem): Promise<ChatMessageView> {
@@ -63,7 +64,8 @@ async function hydrateConversationItem(item: AiConversationItem): Promise<ChatMe
 Page({
   data: {
     messages: [] as ChatMessageView[],
-    quickPrompts: getAiQuickPrompts(),
+    quickPrompts: getAiQuickPrompts().filter(prompt => prompt.id !== 'card'),
+    rewrite: getAiQuickPrompts().find(prompt => prompt.id === 'card')?.userMessage || '',
     inputValue: '',
     sending: false,
     ready: false,
@@ -75,7 +77,8 @@ Page({
   },
 
   disposed: false,
-  copyTimers: new Map<string, ReturnType<typeof setTimeout>>(),
+  messageIndex: 0,
+  copyTimers: undefined as Map<string, ReturnType<typeof setTimeout>> | undefined,
 
   onLoad() {
     this.copyTimers = new Map();
@@ -105,8 +108,8 @@ Page({
 
   onUnload() {
     this.disposed = true;
-    this.copyTimers.forEach(timer => clearTimeout(timer));
-    this.copyTimers.clear();
+    this.copyTimers?.forEach(timer => clearTimeout(timer));
+    this.copyTimers?.clear();
   },
 
   scrollToLatest() {
@@ -140,7 +143,7 @@ Page({
       return;
     }
     const userMsg: ChatMessageView = {
-      id: `u-${Date.now()}`,
+      id: `u-${++this.messageIndex}`,
       role: 'user',
       text: userText,
     };
@@ -169,7 +172,7 @@ Page({
         maxRecommendations: 2,
       });
       const botView = await hydrateConversationItem({
-        id: `b-${Date.now()}`,
+        id: `b-${++this.messageIndex}`,
         role: 'bot',
         text: reply.replyText,
         bouquetIds: reply.recommendedBouquetIds,
@@ -177,8 +180,12 @@ Page({
         greetingCard: reply.greetingCard,
       });
       if (this.disposed) return;
+      // 单独改写贺卡时仍可带着新文案打开上一轮的推荐。
+      const lastPicks = nextList.slice().reverse().find(turn => turn.cards?.length);
+      const response = botView.greetingCard && !botView.cards?.length && lastPicks
+        ? { ...botView, reuseCards: lastPicks.cards } : botView;
       this.setData({
-        messages: [...this.data.messages, botView],
+        messages: [...this.data.messages, response],
         sending: false,
       }, () => this.scrollToLatest());
     } catch {
@@ -186,20 +193,13 @@ Page({
     }
   },
 
-  onOpenDetail(e: WechatMiniprogram.BaseEvent) {
-    const id = (e.currentTarget.dataset as { id?: string }).id;
-    if (!id) {
-      return;
-    }
-    wx.navigateTo({ url: `/pkg-tiaohua/pages/bouquet-detail/index?id=${encodeURIComponent(id)}` });
-  },
-
-  onOpenRecipe(e: WechatMiniprogram.BaseEvent) {
-    const id = (e.currentTarget.dataset as { id?: string }).id;
-    if (!id) {
-      return;
-    }
-    wx.navigateTo({ url: `/pkg-tiaohua/pages/recipe-card/index?bouquetId=${encodeURIComponent(id)}` });
+  onPickCard(e: WechatMiniprogram.BaseEvent) {
+    const { id, message, action } = e.currentTarget.dataset;
+    const turn = this.data.messages.find(item => item.id === message);
+    if (!id || !turn) return;
+    const target = action === 'recipe' ? 'recipe-card/index?bouquetId=' : 'bouquet-detail/index?id=';
+    const greeting = turn.greetingCard ? '&greeting=' + encodeURIComponent(turn.greetingCard) : '';
+    wx.navigateTo({ url: '/pkg-tiaohua/pages/' + target + encodeURIComponent(id) + greeting });
   },
 
   onCopyGreeting(e: WechatMiniprogram.BaseEvent) {
@@ -210,11 +210,11 @@ Page({
       data: text,
       success: () => {
         if (this.disposed) return;
-        const previous = this.copyTimers.get(id);
+        const previous = this.copyTimers?.get(id);
         if (previous !== undefined) clearTimeout(previous);
         this.setData({ copied: { ...this.data.copied, [id]: true } });
-        this.copyTimers.set(id, setTimeout(() => {
-          this.copyTimers.delete(id);
+        this.copyTimers?.set(id, setTimeout(() => {
+          this.copyTimers?.delete(id);
           if (this.disposed) return;
           this.setData({ copied: { ...this.data.copied, [id]: false } });
         }, 2400));

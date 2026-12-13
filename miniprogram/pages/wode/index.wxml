@@ -1,3 +1,4 @@
+<page-meta page-style="{{settingsOpen ? 'overflow: hidden;' : ''}}" />
 <view class="flora-page {{seasonClass}}">
   <view class="flora-top-wash"></view>
 
@@ -171,7 +172,7 @@
       </view>
     </block>
   </view>
-  <settings-sheet visible="{{settingsOpen}}" is-logged-in="{{isLoggedIn}}" masked-phone="{{profile ? profile.maskedPhone : ''}}"
-    cache-size="{{cacheSize}}" bind:close="onCloseSettings" bind:login="onOpenLogin" bind:legal="onOpenLegal"
+  <settings-sheet visible="{{settingsOpen}}" is-logged-in="{{isLoggedIn}}" masked-phone="{{profile && profile.maskedPhone ? profile.maskedPhone : ''}}"
+    bind:close="onCloseSettings" bind:login="onOpenLogin" bind:legal="onOpenLegal"
     bind:clearcache="onClearCache" bind:logout="onLogout" />
 </view>

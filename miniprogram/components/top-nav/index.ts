@@ -6,6 +6,7 @@ Component({
   },
 
   properties: {
+    interceptBack: Boolean,
     title: {
       type: String,
       value: '',
@@ -39,6 +40,10 @@ Component({
 
   methods: {
     onBackTap() {
+      if (this.data.interceptBack) {
+        this.triggerEvent('back');
+        return;
+      }
       const pages = getCurrentPages();
       if (pages.length > 1) {
         wx.navigateBack();
