@@ -7,7 +7,7 @@
     <view wx:elif="{{profile}}" class="openid-card signed-in">
       <image class="account-avatar" src="{{avatarUrl}}" mode="aspectFill" />
       <text class="headline">{{profile.nickname}}</text>
-      <text class="mode-badge">已登录 · {{enablePhoneAuth && profile.authMode === 'phone' ? '微信手机号账号' : '微信账号'}}</text>
+      <text class="mode-badge">已登录 · 微信账号</text>
       <navigator class="flora-cta-primary" url="/pages/wode/index" open-type="switchTab">返回「我的」</navigator>
       <button class="logout-btn" disabled="{{busy}}" bindtap="onLogout">退出当前登录</button>
     </view>
@@ -27,25 +27,21 @@
         <view><text>分享花艺名片</text><text>生成专属名片与微信配方卡，发给好友或花店。</text></view>
       </view>
       <view class="openid-card">
-        <block wx:if="{{!enablePhoneAuth}}">
-          <view class="login-fields">
-            <button class="choose-avatar" aria-label="选择微信头像" disabled="{{busy}}" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
-              <image src="{{previewUrl}}" mode="aspectFill" /><text>选头像</text>
-            </button>
-            <input class="nick-input" type="nickname" maxlength="16" aria-label="微信昵称" value="{{nickname}}" disabled="{{busy}}" focus="{{focusNickname}}"
-              placeholder="填写微信昵称" bindinput="onNicknameInput" bindblur="onBlurNickname" />
-          </view>
-          <text wx:if="{{nicknameError}}" class="policy-error">{{nicknameError}}</text>
-        </block>
-        <text wx:else class="sub">授权后可用绑定的手机号识别账号。</text>
+        <view class="login-fields">
+          <button class="choose-avatar" aria-label="选择微信头像" disabled="{{busy}}" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+            <image src="{{previewUrl}}" mode="aspectFill" /><text>选头像</text>
+          </button>
+          <input class="nick-input" type="nickname" maxlength="16" aria-label="微信昵称" value="{{nickname}}" disabled="{{busy}}" focus="{{focusNickname}}"
+            placeholder="填写微信昵称" bindinput="onNicknameInput" bindblur="onBlurNickname" />
+        </view>
+        <text wx:if="{{nicknameError}}" class="policy-error">{{nicknameError}}</text>
         <view class="policy-row">
           <view class="check-hit" bindtap="onTogglePolicy" aria-label="同意用户协议与隐私政策" aria-role="checkbox" aria-checked="{{policyAgreed}}">
             <view class="checkbox {{policyAgreed ? 'checked' : ''}}">{{policyAgreed ? '✓' : ''}}</view>
           </view>
           <view class="policy-text"><text>已阅读并同意</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=terms">《用户协议》</navigator><text>与</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=privacy">《隐私政策》</navigator></view>
         </view>
-        <button wx:if="{{!enablePhoneAuth}}" class="flora-cta-primary" disabled="{{busy}}" bindtap="onOpenIdLogin">微信登录</button>
-        <button wx:else class="flora-cta-primary" disabled="{{busy}}" open-type="{{policyAgreed ? 'getPhoneNumber' : ''}}" bindgetphonenumber="onPhoneLogin" bindtap="onPhoneButtonTap">微信手机号一键登录</button>
+        <button class="flora-cta-primary" disabled="{{busy}}" bindtap="onOpenIdLogin">微信登录</button>
         <text wx:if="{{policyError}}" class="policy-error">{{policyError}}</text>
       </view>
     </block>

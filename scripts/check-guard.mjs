@@ -4,10 +4,11 @@
  * 检查项：
  * 1. 页面/组件不得直接 import miniprogram/mock/*（必须经由 services/*）
  * 2. 客户端代码不得硬编码大模型 API Key 或敏感密钥
- * 3. 个人主体默认合规检查提示
+ * 3. 手机号授权关闭时，禁止在模板和脚本中保留手机号授权接口
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 
 const ROOT = process.cwd();
 const MINIPROGRAM_DIR = path.join(ROOT, 'miniprogram');
@@ -19,6 +20,21 @@ const SECRET_PATTERNS = [
 ];
 
 const errors = [];
+
+// 仅在 FEATURES 明确开启时放行，忽略注释、接口类型和其他同名字段。
+function isPhoneAuthEnabled() {
+  const file = path.join(MINIPROGRAM_DIR, 'config/features.ts');
+  const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const { name, initializer } of statement.declarationList.declarations) {
+      if (name.getText(source) !== 'FEATURES' || !initializer || !ts.isObjectLiteralExpression(initializer)) continue;
+      const flag = initializer.properties.find(p => p.name?.getText(source) === 'ENABLE_PHONE_AUTH');
+      return !!flag && ts.isPropertyAssignment(flag) && flag.initializer.kind === ts.SyntaxKind.TrueKeyword;
+    }
+  }
+  return false;
+}
 
 function walk(dir) {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -54,6 +70,10 @@ function inspectFile(filePath) {
       errors.push(`[安全红线] ${rel} 检测到 ${rule.name}，严禁将密钥打包进小程序前端`);
     }
   }
+
+  if (!phoneAuthEnabled && /\.(wxml|ts|js|wxs)$/.test(rel) && /getPhoneNumber/i.test(content)) {
+    errors.push(`[个人主体] ${rel} 含 getPhoneNumber，ENABLE_PHONE_AUTH 关闭时请移除手机号授权入口及事件绑定`);
+  }
 }
 
 if (!fs.existsSync(MINIPROGRAM_DIR)) {
@@ -61,6 +81,7 @@ if (!fs.existsSync(MINIPROGRAM_DIR)) {
   process.exit(1);
 }
 
+const phoneAuthEnabled = isPhoneAuthEnabled();
 walk(MINIPROGRAM_DIR);
 
 if (errors.length > 0) {
@@ -71,4 +92,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log('✓ Flora 工程守卫检查通过（分层规范 + 零前端 API Key）');
+console.log('✓ Flora 工程守卫检查通过（分层规范 + 零前端 API Key + 手机号授权开关检查）');

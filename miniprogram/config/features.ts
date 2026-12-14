@@ -30,9 +30,9 @@ export interface FloraFeatureFlags {
 
   /**
    * 个人主体合规开关 — 微信授权绑定手机号登录：
-   * - false（v1.0 默认）：个人主体无法调用 getPhoneNumber，走微信 OpenID +
+   * - false（v1.0 默认）：个人主体仅使用微信 OpenID +
    *   头像昵称填写（chooseAvatar + nickname）登录；
-   * - true（拿企业/个体户主体后）：一键切回微信绑定手机号多端通用账号。
+   * - true（取得相应资质后）：需另行接入手机号授权界面并验收服务端流程。
    */
   readonly ENABLE_PHONE_AUTH: boolean;
 
