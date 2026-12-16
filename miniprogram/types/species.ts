@@ -14,19 +14,51 @@ export type SpeciesFilterKey =
   | 'romantic'
   | 'elder'
   | 'minimal'
+  | 'longLasting'
   | 'petSafe';
+
+export type SpeciesCategory = 'cut-flower' | 'foliage';
+export type SpeciesCategoryFilter = 'all' | SpeciesCategory;
+
+/** 花鉴首页「时令花历」横滑分类（hot 为固定经典热门，不随四季流雾主题变化） */
+export type SpeciesSeasonFilter =
+  | 'all'
+  | 'hot'
+  | 'spring'
+  | 'summer'
+  | 'autumn'
+  | 'winter'
+  | 'evergreen';
+
+export interface HuajianCollection {
+  readonly id: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly badge: string;
+  readonly category: SpeciesCategoryFilter;
+  readonly filter: SpeciesFilterKey;
+  readonly tone: 'mint' | 'sage' | 'blush';
+  readonly previewSpeciesIds: readonly string[];
+}
 
 export interface SpeciesAlternative {
   readonly name: string;
   readonly hex: string;
 }
 
-/** 单花纯白标本百科（首批 12 种核心切花） */
+/** 鲜切花与瓶插叶材 */
 export interface FlowerSpecies {
+  readonly category: SpeciesCategory;
+  readonly longLasting?: boolean;
+  readonly peakMonths: readonly number[];
+  readonly buyingTips: readonly string[];
+  readonly rescueTips: readonly string[];
+  readonly vaseStyling: string;
   readonly id: string;
   readonly name: string;
   readonly latin: string;
   readonly vibe: string;
+  readonly shortMeta?: string;
   /** 相对媒体键，经 resolveMediaUrl() 解析 */
   readonly imageKey: string;
   readonly orb: OrbPalette;
@@ -37,6 +69,16 @@ export interface FlowerSpecies {
   readonly petLabel: string;
   readonly tags: readonly SpeciesMoodTag[];
   readonly meaning: string;
+  /** 4–6 字极简花语/气质，用于花鉴列表卡副标题 */
+  readonly meaningShort: string;
+  /** 35–65 字走心克制的花语故事/文化寓意 */
+  readonly story: string;
+  /** 对应星座，如「金牛座 · 天秤座」 */
+  readonly zodiac: string;
+  /** 诞生月或代表季，如「六月诞生花」/「常青水养枝」 */
+  readonly birthMonth: string;
+  /** 2–3 个适合赠送对象/场景短标签 */
+  readonly giftFor: readonly string[];
   /** 醒花与养护 3 步要点 */
   readonly careSteps: readonly string[];
   /** 花店缺货同色系平替 */
@@ -50,7 +92,7 @@ export type StemRole = 'main' | 'secondary' | 'foliage' | 'wrapping';
 /** 花束爆炸拆解中的单材独立分卡（S04 联动 S06） */
 export interface StemSpec {
   readonly id: string;
-  /** 若可归入 12 种核心单花百科，填对应 speciesId */
+  /** 若可归入花鉴，填对应 speciesId */
   readonly speciesId?: string;
   readonly stepIndex: '①' | '②' | '③' | '④';
   readonly role: StemRole;

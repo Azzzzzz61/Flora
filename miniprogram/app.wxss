@@ -88,7 +88,10 @@ button::after {
   background: var(--flora-wash-start);
   filter: blur(34px);
   opacity: 0.94;
-  animation: floraMistA 7.2s ease-in-out infinite alternate;
+  --mist-half: translate3d(92px, 28px, 0) scale(1.14, 0.92);
+  --mist-end: translate3d(175px, 6px, 0) scale(0.96, 1.12);
+  animation: floraMist var(--mist-a-duration, 7.2s) ease-in-out infinite alternate;
+  animation-delay: var(--mist-a-delay, 0ms);
 }
 
 .flora-top-wash::after {
@@ -99,19 +102,28 @@ button::after {
   background: var(--flora-wash-mid);
   filter: blur(36px);
   opacity: 0.92;
-  animation: floraMistB 5.8s ease-in-out infinite alternate;
+  --mist-half: translate3d(-96px, -22px, 0) scale(1.12, 1.06);
+  --mist-end: translate3d(-182px, 16px, 0) scale(0.94, 1.1);
+  animation: floraMist var(--mist-b-duration, 5.8s) ease-in-out infinite alternate;
+  animation-delay: var(--mist-b-delay, 0ms);
 }
 
-@keyframes floraMistA {
-  0%   { transform: translate3d(0, 0, 0) scale(1); }
-  50%  { transform: translate3d(92px, 28px, 0) scale(1.14, 0.92); }
-  100% { transform: translate3d(175px, 6px, 0) scale(0.96, 1.12); }
+/* 每次回到 Tab 时切换动画名，背景与滚动顶栏一起从共享时钟指定的位置开始。 */
+.mist-alternate .flora-top-wash::before,
+.mist-alternate .flora-top-wash::after {
+  animation-name: floraMistAlternate;
 }
 
-@keyframes floraMistB {
+@keyframes floraMist {
   0%   { transform: translate3d(0, 0, 0) scale(1); }
-  50%  { transform: translate3d(-96px, -22px, 0) scale(1.12, 1.06); }
-  100% { transform: translate3d(-182px, 16px, 0) scale(0.94, 1.1); }
+  50%  { transform: var(--mist-half); }
+  100% { transform: var(--mist-end); }
+}
+
+@keyframes floraMistAlternate {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: var(--mist-half); }
+  100% { transform: var(--mist-end); }
 }
 
 /* 滚动容器给 216x60 液态玻璃底栏预留安全区空间 */
@@ -254,7 +266,7 @@ button::after {
 @media (prefers-reduced-motion: reduce) {
   .flora-top-wash::before,
   .flora-top-wash::after {
-    animation: none;
+    animation: none !important;
   }
 
   .flora-cta-primary,

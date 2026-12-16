@@ -10,9 +10,10 @@ interface DockTabItem {
   readonly heroIcon: string;
 }
 
-const DOCK_UNIT = 104; // (216 - 4 * 2) / 2
+const DOCK_UNIT = 92; // (284 - 4 * 2) / 3
 
 const TAB_DEFS: readonly { readonly key: DockTabKey; readonly label: string; readonly pagePath: string }[] = [
+  { key: 'botany', label: '花鉴', pagePath: '/pages/huajian/index' },
   { key: 'bloom', label: '挑花', pagePath: '/pages/tiaohua/index' },
   { key: 'me', label: '我的', pagePath: '/pages/wode/index' },
 ];
@@ -31,7 +32,7 @@ let arrival: { from: number; to: number } | undefined;
 
 Component({
   data: {
-    selected: 0,
+    selected: 1,
     revision: 0,
     switching: false,
     covered: false,

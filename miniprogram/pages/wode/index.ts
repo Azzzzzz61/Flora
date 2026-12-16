@@ -11,7 +11,8 @@ import {
   listMyWorks,
   listSavedBouquets,
 } from '../../services/user';
-import type { OrbPalette } from '../../types/species';
+import { getNavMetrics } from '../../utils/nav';
+import { getTabMist } from '../../utils/tab-mist';
 import type { UserProfile } from '../../types/user';
 
 type MeTabKey = 'saved' | 'works' | 'likes';
@@ -21,7 +22,6 @@ interface SavedBouquetCardView {
   readonly shortName: string;
   readonly name: string;
   readonly coverUrl: string;
-  readonly orb: OrbPalette;
   readonly hasNote: boolean;
 }
 
@@ -42,7 +42,11 @@ Page({
   clearingCache: false,
 
   data: {
+    ...getTabMist(),
+    nav: getNavMetrics(),
+    navSolid: false,
     currentSeason: FEATURES.DEFAULT_SEASON as SeasonKey,
+    currentSeasonLabel: '',
     seasonClass: '',
     seasons: SEASON_ORDER.map((k) => ({
       key: k,
@@ -54,7 +58,7 @@ Page({
     ready: false,
     loadFailed: false,
     settingsOpen: false,
-    brandIcon: BRAND_ASSETS.icon,
+    brandIcon: resolveMediaUrl(BRAND_ASSETS.icon),
     profile: null as UserProfile | null,
     profileAvatarUrl: '',
     activeTab: 'saved' as MeTabKey,
@@ -63,16 +67,27 @@ Page({
     likes: [] as NoteTileView[],
   },
 
+  onResize() {
+    this.setData({ nav: getNavMetrics() });
+  },
+
+  onPageScroll({ scrollTop }: WechatMiniprogram.Page.IPageScrollOption) {
+    const navSolid = scrollTop > 10;
+    if (navSolid !== this.data.navSolid) this.setData({ navSolid });
+  },
+
   onShow() {
     const app = getApp<FloraAppOption>();
     const season = app.globalData.season || FEATURES.DEFAULT_SEASON;
     const meta = getSeasonMeta(season);
     this.setData({
+      ...getTabMist(this.data.mistAlternate),
       currentSeason: season,
+      currentSeasonLabel: meta.label,
       seasonClass: meta.className,
     });
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
-    tabBar?.syncState?.(FEATURES.ENABLE_GUANGHUA ? 2 : 1, season);
+    tabBar?.syncState?.(FEATURES.ENABLE_GUANGHUA ? 3 : 2, season);
     this.refresh();
   },
 
@@ -122,7 +137,6 @@ Page({
           shortName: bouquet.shortName,
           name: bouquet.name,
           coverUrl: resolveMediaUrl(bouquet.coverImageKey),
-          orb: bouquet.orb,
           hasNote: Boolean(rec.customNote.trim() || rec.budget?.trim() || rec.pickupTime?.trim()),
         };
       })
@@ -153,7 +167,9 @@ Page({
   },
 
   onSwitchSeason(e: WechatMiniprogram.BaseEvent) {
-    const season = (e.currentTarget.dataset as { season?: SeasonKey }).season;
+    const detail = (e as WechatMiniprogram.BaseEvent & { detail?: { season?: SeasonKey } }).detail;
+    const dataset = e.currentTarget?.dataset as { season?: SeasonKey } | undefined;
+    const season = dataset?.season || detail?.season;
     if (!season || season === this.data.currentSeason) {
       return;
     }
@@ -162,10 +178,11 @@ Page({
     const meta = getSeasonMeta(season);
     this.setData({
       currentSeason: season,
+      currentSeasonLabel: meta.label,
       seasonClass: meta.className,
     });
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
-    tabBar?.syncState?.(FEATURES.ENABLE_GUANGHUA ? 2 : 1, season);
+    tabBar?.syncState?.(FEATURES.ENABLE_GUANGHUA ? 3 : 2, season);
     wx.showToast({ title: `已切换：${meta.label}`, icon: 'none' });
   },
 

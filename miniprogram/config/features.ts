@@ -16,7 +16,7 @@ export interface FloraFeatureFlags {
    */
   readonly USE_MOCK_DATA: boolean;
 
-  /** v1.0 个人主体仅上线「挑花｜我的」。升级企业/个体户后设为 true，并恢复三项导航配置。 */
+  /** v1.0 个人主体仅上线「花鉴｜挑花｜我的」。升级企业/个体户后设为 true，并更新导航配置。 */
   readonly ENABLE_GUANGHUA: boolean;
 
   /**

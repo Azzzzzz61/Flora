@@ -1,0 +1,55 @@
+<view class="flora-page catalog-page {{seasonClass}} {{mistAlternate ? 'mist-alternate' : ''}}"
+  style="padding-top: {{headerHeight}}px; {{mistStyle}}">
+  <view class="flora-top-wash" aria-hidden="true"></view>
+  <view class="catalog-header" style="height: {{headerHeight}}px;">
+    <!-- 与页面流雾同时启动，滚动只切换遮罩可见性。 -->
+    <view class="header-mist-veil {{navSolid ? 'is-visible' : ''}}" aria-hidden="true">
+      <view class="flora-top-wash"></view>
+    </view>
+    <view class="catalog-nav" style="height: {{searchRowHeight}}px; padding-top: {{statusBarHeight}}px; padding-right: {{searchRight}}px;">
+      <view class="unified-search-bar">
+        <view class="search-trigger" bindtap="onOpenSearch" aria-role="button" aria-label="搜索花材图鉴">
+          <view class="search-icon" aria-hidden="true"></view>
+          <text class="search-placeholder">搜花名、花语、星座、养宠...</text>
+        </view>
+      </view>
+    </view>
+    <view class="form-tabs-row huajian-season-row">
+      <scroll-view class="form-tabs-scroll" style="height: {{tabsHeight}}px;" scroll-x enable-flex
+        show-scrollbar="{{false}}" scroll-into-view="{{scrollIntoTabId}}" scroll-with-animation>
+        <view class="form-tabs-inner" id="season-tab-all" aria-role="tablist" aria-label="时令花历">
+          <view
+            wx:for="{{seasonTabs}}"
+            wx:key="key"
+            class="form-tab {{category === item.key ? 'active' : ''}}"
+            data-key="{{item.key}}"
+            bindtap="onCategory"
+            aria-role="tab"
+            aria-selected="{{category === item.key}}"
+            aria-label="{{item.label}}"
+          >
+            <view wx:if="{{item.key !== 'all'}}" class="tab-center-anchor" id="season-tab-{{item.key}}" aria-hidden="true"></view>
+            <text class="form-tab-text">{{item.label}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+
+  <view class="gallery">
+    <view class="wall">
+      <view wx:for="{{tiles}}" wx:key="id" class="tile" bindtap="onOpenSpecies" data-id="{{item.id}}"
+        aria-role="button" aria-label="{{item.name}}，{{item.meaningShort}}">
+        <view class="sample">
+          <image src="{{item.imageUrl}}" mode="aspectFit" />
+        </view>
+        <text class="tile-name">{{item.name}}</text>
+        <text class="tile-meaning">{{item.meaningShort}}</text>
+      </view>
+    </view>
+    <view wx:if="{{!loading && !tiles.length}}" class="empty">
+      <text>{{failed ? '图鉴加载失败' : '没有符合条件的花材'}}</text>
+      <button class="flora-cta-primary" bindtap="onReset">{{failed ? '重新加载' : '重置筛选'}}</button>
+    </view>
+  </view>
+</view>

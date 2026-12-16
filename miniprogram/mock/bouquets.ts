@@ -5,7 +5,8 @@ import type {
   BouquetSubFilter,
   RecipePrefTag,
 } from '../types/bouquet';
-import { MOCK_LYCHEE_STEMS } from './species';
+import type { StemSpec } from '../types/species';
+import { MOCK_LYCHEE_STEMS, MOCK_SPECIES } from './species';
 
 /** 微信定制配方卡一键可勾选偏好（S07 与我的 S02 统一） */
 export const RECIPE_PREF_OPTIONS: readonly RecipePrefTag[] = [
@@ -45,6 +46,133 @@ export const BOUQUET_FORM_DIRECTORY: readonly BouquetFormDirectoryItem[] = [
   { id: 'mini', name: '迷你小束', subtitle: '悦己轻礼无负担', imageKey: 'guanghua/customer-daisy-cafe.jpg' },
 ];
 
+/**
+ * 从已登记花材生成爆炸拆解单材卡，保证 stems 与 mock/species.ts 的安全标记、
+ * 学名、花色与 relatedBouquetIds 同源一致。
+ */
+function buildSpeciesStem(
+  speciesId: string,
+  config: {
+    readonly id: string;
+    readonly stepIndex: StemSpec['stepIndex'];
+    readonly role: Exclude<StemSpec['role'], 'wrapping'>;
+    readonly roleLabel: string;
+    readonly quantity: string;
+  }
+): StemSpec {
+  const sp = MOCK_SPECIES.find((item) => item.id === speciesId);
+  if (!sp) {
+    throw new Error('未在 mock/species.ts 登记的花材：' + speciesId);
+  }
+  return {
+    id: config.id,
+    speciesId: sp.id,
+    stepIndex: config.stepIndex,
+    role: config.role,
+    roleLabel: config.roleLabel,
+    isMain: config.role === 'main',
+    name: sp.name,
+    latin: sp.latin,
+    quantity: config.quantity,
+    imageKey: sp.imageKey,
+    orb: sp.orb,
+    season: sp.season,
+    vaseLife: sp.vaseLife,
+    scent: sp.scent,
+    petSafe: sp.petSafe,
+    petLabel: sp.petLabel,
+    meaning: sp.meaning,
+    altText: sp.alternatives.map((alt) => alt.name).join(' / '),
+    alternatives: sp.alternatives,
+    careSteps: sp.careSteps,
+    relatedBouquetIds: sp.relatedBouquetIds,
+  };
+}
+
+function buildWrappingStem(
+  id: string,
+  name: string,
+  quantity: string,
+  meaning: string,
+  altText: string,
+  relatedBouquetIds: readonly string[]
+): StemSpec {
+  return {
+    id,
+    stepIndex: '④',
+    role: 'wrapping',
+    roleLabel: '包装丝带',
+    isMain: false,
+    name,
+    latin: 'Matte Floral Wrapping & Ribbon',
+    quantity,
+    imageKey: 'tiaohua/stem-wrapping.jpg',
+    orb: ['#FAF4E8', '#E9DCC8', '#D7C4A8'],
+    season: '花店常备基础包材',
+    vaseLife: '防水雾面 · 可拆插',
+    scent: '无味环保雾面质感',
+    meaning,
+    altText,
+    alternatives: [
+      { name: '米白雪梨纸', hex: '#F8F5EE' },
+      { name: '浅燕麦棉纸', hex: '#EDE5D8' },
+    ],
+    careSteps: [
+      '选哑光雾面包装，避免反光亮面玻璃纸显得廉价。',
+      '留出空气感自然抓褶，轮廓蓬松舒展而不僵硬。',
+      '底端配同色系丝带，长尾自然垂落更有松弛感。',
+    ],
+    relatedBouquetIds,
+  };
+}
+
+// 100% 猫狗友好花束的完整拆解：非包装花材逐一对应安全登记花材。
+const BUCKET_ROSE_STEMS: readonly StemSpec[] = [
+  buildSpeciesStem('rose', {
+    id: 'bucket-rose-main', stepIndex: '①', role: 'main', roleLabel: '主花',
+    quantity: '11 枝（荔枝玫瑰 6 · 卡布奇诺 5）',
+  }),
+  buildSpeciesStem('lisianthus', {
+    id: 'bucket-rose-lisianthus', stepIndex: '②', role: 'secondary', roleLabel: '配花',
+    quantity: '7 枝（白洋桔梗 4 · 浅粉洋桔梗 3）',
+  }),
+  buildSpeciesStem('olive', {
+    id: 'bucket-rose-olive', stepIndex: '③', role: 'foliage', roleLabel: '叶材',
+    quantity: '3 枝',
+  }),
+  buildWrappingStem(
+    'bucket-rose-wrapping',
+    '奶白哑光礼桶与香槟丝带',
+    '礼桶免插瓶',
+    '奶白礼桶自带仪式感，把花束稳稳托成圆润造型。',
+    '米白雪梨纸 / 浅燕麦棉纸',
+    ['bucket-rose']
+  ),
+];
+
+const SUNFLOWER_BAG_STEMS: readonly StemSpec[] = [
+  buildSpeciesStem('sunflower', {
+    id: 'sunflower-bag-main', stepIndex: '①', role: 'main', roleLabel: '主花',
+    quantity: '5 枝',
+  }),
+  buildSpeciesStem('lisianthus', {
+    id: 'sunflower-bag-lisianthus', stepIndex: '②', role: 'secondary', roleLabel: '配花',
+    quantity: '4 枝',
+  }),
+  buildSpeciesStem('olive', {
+    id: 'sunflower-bag-olive', stepIndex: '③', role: 'foliage', roleLabel: '叶材',
+    quantity: '2 枝',
+  }),
+  buildWrappingStem(
+    'sunflower-bag-wrapping',
+    '奶白硬挺手提袋与浅绿罗纹带',
+    '手提袋免插瓶',
+    '硬挺手提袋随手一拎，把明亮暖阳稳稳带到约定地点。',
+    '奶白雪梨纸 / 浅燕麦棉纸',
+    ['sunflower-bag']
+  ),
+];
+
 /** 14 款 100% 平台 PGC 标准化花束图鉴（1:1 整理自 tiaohua.html CATALOG & wode.html） */
 export const MOCK_BOUQUETS: readonly BouquetItem[] = [
   {
@@ -55,7 +183,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     coverImageKey: 'guanghua/bouquet-lychee-rose.jpg',
     explodedImageKey: 'tiaohua/exploded-lychee-rose-cutout.jpg',
     form: 'bouquet',
-    speciesIds: ['rose', 'ranunculus'],
+    speciesIds: ['rose', 'ranunculus', 'spiraea', 'eucalyptus'],
     subFilters: ['gentle', 'gift'],
     orb: ['#F298B8', '#F2E3CA', '#77B678'],
     toneLabel: '柔粉奶白',
@@ -63,6 +191,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'lime',
     sizeSpec: '中号 · 约 30×38cm',
     vaseLife: '瓶插花期 5–7 天',
+    priceMax: 328,
+    petSafe: false,
     recipeSummary: {
       main: '荔枝玫瑰 5枝 · 浅粉洋牡丹 3枝',
       secondary: '喷泉雪柳 3–4枝',
@@ -80,7 +210,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '荔枝玫瑰 · 卡布奇诺 · 白洋桔梗',
     coverImageKey: 'tiaohua/form-bucket.jpg',
     form: 'bucket',
-    speciesIds: ['rose', 'lisianthus', 'ranunculus'],
+    speciesIds: ['rose', 'lisianthus', 'olive'],
     subFilters: ['gentle', 'gift', 'long'],
     orb: ['#F19BB6', '#B67D5E', '#EFE1CC'],
     toneLabel: '粉棕奶油',
@@ -88,15 +218,17 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'blush',
     sizeSpec: '礼桶 · 免插瓶',
     vaseLife: '插泥观赏 5–7 天',
+    priceMax: 368,
+    petSafe: true,
     recipeSummary: {
       main: '荔枝玫瑰 6枝 · 卡布奇诺玫瑰 5枝',
-      secondary: '白洋桔梗 4枝 · 奶油洋牡丹 3枝',
-      foliage: '尤加利叶围边',
+      secondary: '白洋桔梗 4枝 · 浅粉洋桔梗 3枝',
+      foliage: '橄榄枝围边',
       wrapping: '奶白哑光礼桶 + 浅香槟宽丝带',
     },
     defaultGreeting: '不用另外找花瓶，拆开放在窗边就很好看。',
     aiReason: '奶白礼桶自带仪式感，不用额外找花瓶，花期也比普通手捧更省心。',
-    stems: [],
+    stems: BUCKET_ROSE_STEMS,
   },
   {
     id: 'cake-peach',
@@ -113,6 +245,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'lime',
     sizeSpec: '8 寸礼盒 · 含花泥',
     vaseLife: '插泥观赏 5–7 天',
+    priceMax: 398,
+    petSafe: false,
     recipeSummary: {
       main: '蜜桃奥斯汀玫瑰 11朵',
       secondary: '浅粉迷你康乃馨 · 白色满天星',
@@ -130,7 +264,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '奶油洋牡丹 · 洋甘菊 · 淡黄郁金香',
     coverImageKey: 'tiaohua/form-basket.jpg',
     form: 'basket',
-    speciesIds: ['ranunculus', 'chamomile', 'tulip'],
+    speciesIds: ['ranunculus', 'chamomile', 'tulip', 'eucalyptus', 'olive', 'enkianthus'],
     subFilters: ['gentle', 'long'],
     orb: ['#F2CA52', '#EFE3CA', '#73AA79'],
     toneLabel: '奶黄森绿',
@@ -138,10 +272,12 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'iris',
     sizeSpec: '中号藤篮 · 约 28×32cm',
     vaseLife: '插泥观赏 6–8 天',
+    priceMax: 298,
+    petSafe: false,
     recipeSummary: {
       main: '奶油洋牡丹 5枝 · 淡黄郁金香 5枝',
       secondary: '洋甘菊 4枝 · 白色小飞燕',
-      foliage: '吊钟叶与小叶尤加利',
+      foliage: '吊钟叶、小叶尤加利与橄榄枝',
       wrapping: '原木细藤编花篮 + 奶白棉麻缎带',
     },
     defaultGreeting: '把一整座春日小花园拎到你手里，愿你今天也有好心情。',
@@ -163,6 +299,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'lime',
     sizeSpec: '中大号 · 约 32×42cm',
     vaseLife: '瓶插花期 5–7 天',
+    priceMax: 428,
+    petSafe: false,
     recipeSummary: {
       main: '落日珊瑚芍药 5枝',
       secondary: '浅紫香豌豆 4枝 · 淡粉落新妇 3枝',
@@ -188,6 +326,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'blush',
     sizeSpec: '中小号 · 约 26×36cm',
     vaseLife: '瓶插花期 5–7 天',
+    priceMax: 238,
+    petSafe: false,
     recipeSummary: {
       main: '奶黄法国郁金香 7枝 · 浅粉郁金香 5枝',
       secondary: '奶油洋桔梗 3枝',
@@ -205,7 +345,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '卡布奇诺玫瑰 · 焦糖洋牡丹 · 芦苇',
     coverImageKey: 'guanghua/bouquet-cappuccino-rose.jpg',
     form: 'bouquet',
-    speciesIds: ['rose', 'ranunculus'],
+    speciesIds: ['rose', 'ranunculus', 'olive'],
     subFilters: ['gentle', 'gift'],
     orb: ['#A97253', '#DFBA96', '#F1E2CE'],
     toneLabel: '焦糖奶杏',
@@ -213,6 +353,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'soft',
     sizeSpec: '中号 · 约 28×36cm',
     vaseLife: '瓶插花期 6–8 天',
+    priceMax: 288,
+    petSafe: false,
     recipeSummary: {
       main: '卡布奇诺玫瑰 7枝 · 焦糖洋牡丹 4枝',
       secondary: '浅杏小雏菊 3枝 · 芦苇穗',
@@ -230,7 +372,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '白马蹄莲 · 蝴蝶兰 · 吊钟叶',
     coverImageKey: 'guanghua/bouquet-white-green.jpg',
     form: 'bouquet',
-    speciesIds: ['calla', 'orchid', 'lisianthus'],
+    speciesIds: ['calla', 'orchid', 'lisianthus', 'enkianthus', 'olive'],
     subFilters: ['long'],
     orb: ['#EAE6DA', '#6BA96B', '#B6D9A8'],
     toneLabel: '极简白绿',
@@ -238,10 +380,12 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'soft',
     sizeSpec: '中号架构 · 约 28×44cm',
     vaseLife: '瓶插花期 7–10 天',
+    priceMax: 358,
+    petSafe: false,
     recipeSummary: {
       main: '白马蹄莲 5枝 · 白蝴蝶兰 2枝',
       secondary: '绿毛球 / 浅绿洋桔梗 3枝',
-      foliage: '吊钟叶 2枝',
+      foliage: '吊钟叶 2枝 · 橄榄枝 1枝',
       wrapping: '极简雾白硫酸纸 + 橄榄绿细丝带',
     },
     defaultGreeting: '清透舒展，愿你的日常总有安静明亮的片刻。',
@@ -255,7 +399,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '浅蓝绣球 · 奶白桔梗 · 马醉木',
     coverImageKey: 'guanghua/vase-hydrangea-branch.jpg',
     form: 'table',
-    speciesIds: ['hydrangea', 'lisianthus'],
+    speciesIds: ['hydrangea', 'lisianthus', 'pieris'],
     subFilters: ['long'],
     orb: ['#6EA8E2', '#EEE8DA', '#71AE7D'],
     toneLabel: '雾蓝清绿',
@@ -263,6 +407,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'iris',
     sizeSpec: '居家瓶插 · 含水养枝',
     vaseLife: '瓶插花期 7–12 天',
+    priceMax: 258,
+    petSafe: false,
     recipeSummary: {
       main: '浅雾蓝绣球 2大朵',
       secondary: '奶白重瓣洋桔梗 4枝',
@@ -280,7 +426,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '洋甘菊 · 小向日葵 · 蕾丝花',
     coverImageKey: 'guanghua/customer-daisy-cafe.jpg',
     form: 'mini',
-    speciesIds: ['chamomile', 'sunflower'],
+    speciesIds: ['chamomile', 'sunflower', 'eucalyptus'],
     subFilters: ['gentle', 'long'],
     orb: ['#F2BC2C', '#EFE4CE', '#73AD63'],
     toneLabel: '元气奶黄',
@@ -288,6 +434,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'soft',
     sizeSpec: '轻盈小束 · 约 20×30cm',
     vaseLife: '瓶插花期 7–10 天',
+    priceMax: 128,
+    petSafe: false,
     recipeSummary: {
       main: '迷你向日葵 3枝',
       secondary: '洋甘菊 5枝 · 白蕾丝花 2枝',
@@ -305,7 +453,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '奶白山茶花 · 白马蹄莲 · 蝴蝶兰',
     coverImageKey: 'guanghua/vase-hydrangea-branch.jpg',
     form: 'box',
-    speciesIds: ['camellia', 'calla', 'orchid'],
+    speciesIds: ['camellia', 'calla', 'orchid', 'nandina'],
     subFilters: ['gentle', 'long'],
     orb: ['#F3F0E8', '#C8DFCE', '#6CA872'],
     toneLabel: '初雪白绿',
@@ -313,10 +461,12 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'soft',
     sizeSpec: '长方礼盒 · 约 35×18cm',
     vaseLife: '瓶插花期 6–8 天',
+    priceMax: 328,
+    petSafe: false,
     recipeSummary: {
       main: '奶白山茶花 5枝 · 白马蹄莲 4枝',
       secondary: '白蝴蝶兰 2枝',
-      foliage: '自带深绿油亮山茶叶',
+      foliage: '山茶叶与南天竹绿叶',
       wrapping: '象牙白磁吸礼盒 + 素雅丝绒带',
     },
     defaultGreeting: '清雅如初雪，愿这一年从容笃定、自在生辉。',
@@ -330,7 +480,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '杏粉康乃馨 · 奶油山茶 · 荔枝玫瑰',
     coverImageKey: 'tiaohua/form-bucket.jpg',
     form: 'box',
-    speciesIds: ['carnation', 'camellia', 'rose'],
+    speciesIds: ['carnation', 'camellia', 'rose', 'nandina', 'eucalyptus'],
     subFilters: ['gentle', 'gift', 'long'],
     orb: ['#F3C3B8', '#F6ECE0', '#8EB38D'],
     toneLabel: '杏粉奶白',
@@ -338,10 +488,12 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'blush',
     sizeSpec: '圆形花盒 · 含保水花泥',
     vaseLife: '插泥观赏 8–12 天',
+    priceMax: 298,
+    petSafe: false,
     recipeSummary: {
       main: '暖杏莫兰迪康乃馨 9枝 · 奶油山茶 3枝',
       secondary: '浅粉荔枝玫瑰 4枝',
-      foliage: '银叶尤加利点缀',
+      foliage: '银叶尤加利与南天竹红果点缀',
       wrapping: '奶杏圆礼盒 + 香槟缎带',
     },
     defaultGreeting: '愿您岁岁舒心安康，家里常有淡淡花香相伴。',
@@ -355,7 +507,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '粉莎拉芍药 · 雾蓝绣球 · 洋桔梗',
     coverImageKey: 'guanghua/bouquet-lychee-rose.jpg',
     form: 'bag',
-    speciesIds: ['peony', 'hydrangea', 'lisianthus'],
+    speciesIds: ['peony', 'hydrangea', 'lisianthus', 'spiraea'],
     subFilters: ['gentle', 'gift'],
     orb: ['#F3A5BA', '#8AB4E2', '#F4E9DC'],
     toneLabel: '粉蓝莫奈',
@@ -363,6 +515,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'lime',
     sizeSpec: '透明手提花袋 · 含花泥',
     vaseLife: '观赏花期 5–8 天',
+    priceMax: 248,
+    petSafe: false,
     recipeSummary: {
       main: '粉莎拉芍药 3枝 · 雾蓝绣球 1朵',
       secondary: '浅粉洋桔梗 4枝',
@@ -376,11 +530,11 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
   {
     id: 'sunflower-bag',
     shortName: '晴日向日葵花袋',
-    name: '晴日向日葵 × 洋甘菊手提袋',
-    stemsSummary: '暖金向日葵 · 洋甘菊 · 康乃馨',
+    name: '晴日向日葵 × 白洋桔梗手提袋',
+    stemsSummary: '暖金向日葵 · 白洋桔梗 · 橄榄枝',
     coverImageKey: 'tiaohua/form-basket.jpg',
     form: 'bag',
-    speciesIds: ['sunflower', 'chamomile', 'carnation'],
+    speciesIds: ['sunflower', 'lisianthus', 'olive'],
     subFilters: ['gift', 'long'],
     orb: ['#F2BE32', '#F4E8CE', '#70A86A'],
     toneLabel: '暖阳森绿',
@@ -388,14 +542,16 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'iris',
     sizeSpec: '手提花袋 · 免插瓶',
     vaseLife: '观赏花期 7–10 天',
+    priceMax: 218,
+    petSafe: true,
     recipeSummary: {
       main: '暖金向日葵 5枝',
-      secondary: '洋甘菊 4枝 · 奶黄康乃馨 3枝',
-      foliage: '小叶尤加利',
+      secondary: '白洋桔梗 4枝',
+      foliage: '橄榄枝 2 枝',
       wrapping: '奶白硬挺手提袋 + 浅绿罗纹带',
     },
     defaultGreeting: '前路灿烂明朗，祝你永远向阳而生。',
     aiReason: '明亮暖阳不挑受众，毕业、乔迁或给朋友打气都超合适。',
-    stems: [],
+    stems: SUNFLOWER_BAG_STEMS,
   },
 ];

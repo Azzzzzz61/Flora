@@ -1,7 +1,4 @@
 {
   "component": true,
-  "styleIsolation": "apply-shared",
-  "usingComponents": {
-    "mist-orb": "/components/mist-orb/index"
-  }
+  "styleIsolation": "apply-shared"
 }

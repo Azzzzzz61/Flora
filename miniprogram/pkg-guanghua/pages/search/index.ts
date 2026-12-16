@@ -38,12 +38,12 @@ Page({
     suggestions: [] as BouquetResultView[],
     keyword: '',
     enableGuanghua: FEATURES.ENABLE_GUANGHUA,
-    title: FEATURES.ENABLE_GUANGHUA ? '搜索花植与养护' : '搜索花束与单花',
+    title: FEATURES.ENABLE_GUANGHUA ? '搜索花植与养护' : '搜索花束与花材',
     placeholder: FEATURES.ENABLE_GUANGHUA ? '搜多肉徒长、郁金香醒花、荔枝玫瑰…' : '搜花材、荔枝玫瑰、抱抱桶、送长辈…',
     speciesResults: [] as (Pick<FlowerSpecies, 'id' | 'name' | 'latin'> & { coverUrl: string })[],
     hotQueries: FEATURES.ENABLE_GUANGHUA
       ? ['郁金香醒花', '多肉徒长', '荔枝玫瑰', '龟背竹', '抱抱桶']
-      : ['荔枝玫瑰', '抱抱桶', '郁金香', '蛋糕花', '马蹄莲', '向日葵'],
+      : ['荔枝玫瑰', '抱抱桶', '郁金香', '马醉木', '水养绿枝', '猫狗友好', '养宠安全', '吊钟'],
     bouquetResults: [] as BouquetResultView[],
     postResults: [] as PostResultView[],
   },
@@ -106,10 +106,20 @@ Page({
       ]);
       if (version !== this.version) return;
       const query = kw.toLowerCase();
-      const speciesResults = species.filter(sp =>
-        sp.name.includes(query) || query.includes(sp.name) || sp.latin.toLowerCase().includes(query) ||
-        (sp.tags.includes('elder') && ['送长辈', '送妈妈', '母亲节'].includes(query))
-      ).map(sp => ({
+      const pets = /养宠|猫|狗|宠物/.test(query);
+      const foliage = /绿枝|叶材|水养/.test(query);
+      const term = pets || foliage ? query.replace(/养宠|猫|狗|宠物|友好|安全|绿枝|叶材|水养|\s/g, '') : query;
+      const speciesResults = species.filter(sp => {
+        if (pets && !sp.petSafe) return false;
+        if (foliage && sp.category !== 'foliage') return false;
+        return !term || sp.vibe.includes(term) || sp.shortMeta?.includes(term) ||
+          sp.latin.toLowerCase().includes(query) ||
+          sp.name.includes(term) || term.includes(sp.name) ||
+          sp.meaning.includes(term) || sp.meaningShort.includes(term) || sp.story.includes(term) ||
+          sp.zodiac.includes(term) || sp.birthMonth.includes(term) ||
+          sp.giftFor.some(gift => gift.includes(term) || term.includes(gift)) ||
+          (sp.tags.includes('elder') && ['送长辈', '送妈妈', '母亲节'].includes(term));
+      }).map(sp => ({
         id: sp.id, name: sp.name, latin: sp.latin, coverUrl: resolveMediaUrl(sp.imageKey),
       }));
       const empty = !bouquets.length && !speciesResults.length && !posts.length;

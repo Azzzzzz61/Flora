@@ -1,16 +1,14 @@
 <page-meta page-style="{{settingsOpen ? 'overflow: hidden;' : ''}}" />
-<view class="flora-page {{seasonClass}}">
-  <view class="flora-top-wash"></view>
-
-  <view class="sticky-nav">
-    <top-nav>
-      <view slot="left" class="me-nav-left">
-        <view class="settings-hit" bindtap="onOpenSettings" aria-role="button" aria-disabled="{{!ready}}" aria-label="账号与设置">
-          <view class="settings-pill">⚙︎</view>
-        </view>
-        <text class="me-nav-title">我的</text>
-      </view>
-    </top-nav>
+<view class="flora-page me-page {{seasonClass}} {{mistAlternate ? 'mist-alternate' : ''}}"
+  style="padding-top: {{nav.totalHeaderHeight}}px; {{mistStyle}}">
+  <view class="flora-top-wash" aria-hidden="true"></view>
+  <view class="me-nav" style="height: {{nav.totalHeaderHeight}}px; padding-top: {{nav.statusBarHeight}}px; padding-right: {{nav.rightSafePadding}}px;">
+    <view class="me-veil {{navSolid ? 'visible' : ''}}" aria-hidden="true">
+      <view class="flora-top-wash"></view>
+    </view>
+    <view class="settings-hit" bindtap="onOpenSettings" aria-role="button" aria-disabled="{{!ready}}" aria-label="账号与设置">
+      <view class="settings-pill"><view class="line-icon gear" aria-hidden="true"></view></view>
+    </view>
   </view>
 
   <view class="me-body dock-safe-pad">
@@ -30,43 +28,31 @@
 
       <!-- 已登录态个人资料头 -->
       <view wx:else class="profile-card">
-        <view class="profile-top">
-          <view class="profile-user">
-            <image class="profile-avatar" src="{{profileAvatarUrl}}" mode="aspectFill" />
-            <view class="profile-meta">
-              <text class="profile-name">{{profile.nickname}}</text>
-              <text wx:if="{{profile.city && profile.city !== '不展示'}}" class="profile-city">{{profile.city}}</text>
+        <view class="profile-user">
+          <image class="profile-avatar" src="{{profileAvatarUrl}}" mode="aspectFill" />
+          <view class="profile-meta">
+            <text class="profile-name">{{profile.nickname}}</text>
+            <view wx:if="{{profile.city && profile.city !== '不展示'}}" class="profile-city">
+              <view class="line-icon pin" aria-hidden="true"></view>
+              <text>{{profile.city}}</text>
             </view>
-          </view>
-          <view class="profile-actions">
-            <view class="pill-btn" aria-role="button" aria-label="名片" data-mode="share" bindtap="onOpenProfileEdit">名片</view>
-            <view class="pill-btn" aria-role="button" aria-label="编辑资料" data-mode="edit" bindtap="onOpenProfileEdit">编辑资料</view>
           </view>
         </view>
         <text wx:if="{{profile.bio}}" class="profile-bio">{{profile.bio}}</text>
+        <view class="profile-actions">
+          <view class="pill-btn" aria-role="button" aria-label="花艺名片" data-mode="share" bindtap="onOpenProfileEdit">
+            <view class="line-icon contact" aria-hidden="true"></view>花艺名片
+          </view>
+          <view class="pill-btn" aria-role="button" aria-label="编辑资料" data-mode="edit" bindtap="onOpenProfileEdit">
+            <view class="line-icon edit" aria-hidden="true"></view>编辑资料
+          </view>
+        </view>
       </view>
     </block>
 
-    <!-- 四季流雾切肤联调条（仅替换 2 个顶部流雾 Token + 底栏水晶图标） -->
-    <view class="season-switcher">
-      <text class="season-switcher-label">四季流雾</text>
-      <view class="season-pills">
-        <view
-          wx:for="{{seasons}}"
-          wx:key="key"
-          class="season-pill {{currentSeason === item.key ? 'active' : ''}}"
-          data-season="{{item.key}}"
-          aria-role="button" aria-label="切换到{{item.shortLabel}}季" aria-pressed="{{currentSeason === item.key}}"
-          bindtap="onSwitchSeason"
-        >
-          {{item.shortLabel}}
-        </view>
-      </view>
-    </view>
-
     <block wx:if="{{ready && isLoggedIn}}">
       <!-- 吸顶柔圆三栏胶囊：收藏（默认首栏）｜作品｜喜欢 -->
-      <view wx:if="{{enableGuanghua}}" class="soft-pill-tabs" aria-role="tablist">
+      <view wx:if="{{enableGuanghua}}" class="soft-pill-tabs" style="top: {{nav.totalHeaderHeight}}px;" aria-role="tablist">
         <view
           class="soft-tab {{activeTab === 'saved' ? 'active' : ''}}"
           aria-role="tab" aria-label="收藏" aria-selected="{{activeTab === 'saved'}}" data-tab="saved"
@@ -90,7 +76,7 @@
         </view>
       </view>
 
-      <view wx:else class="saved-heading">收藏的花束 · <text class="tabular">{{savedCards.length}}</text> 款</view>
+      <view wx:else class="saved-heading">收藏的花束<text class="saved-count tabular">{{savedCards.length}} 款</text></view>
 
       <!-- Tab 1：收藏（挑花 2 列柔圆花束卡 + 快捷「配方卡」直出） -->
       <view wx:if="{{activeTab === 'saved'}}">
@@ -114,10 +100,7 @@
             <view class="saved-info">
               <text class="saved-name">{{item.shortName}}</text>
               <view class="saved-foot">
-                <view class="saved-left">
-                  <mist-orb colors="{{item.orb}}" size="sm" />
-                  <text wx:if="{{item.hasNote}}" class="note-badge">已写备注</text>
-                </view>
+                <text wx:if="{{item.hasNote}}" class="note-badge">已写备注</text>
                 <view class="recipe-chip">配方卡</view>
               </view>
             </view>
@@ -173,6 +156,7 @@
     </block>
   </view>
   <settings-sheet visible="{{settingsOpen}}" is-logged-in="{{isLoggedIn}}" masked-phone="{{profile && profile.maskedPhone ? profile.maskedPhone : ''}}"
+    seasons="{{seasons}}" current-season="{{currentSeason}}" current-season-label="{{currentSeasonLabel}}"
     bind:close="onCloseSettings" bind:login="onOpenLogin" bind:legal="onOpenLegal"
-    bind:clearcache="onClearCache" bind:logout="onLogout" />
+    bind:clearcache="onClearCache" bind:logout="onLogout" bind:seasonchange="onSwitchSeason" />
 </view>

@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/tiaohua/index",
+    "pages/huajian/index",
     "pages/wode/index"
   ],
   "subpackages": [
@@ -11,7 +12,6 @@
         "pages/form-category/index",
         "pages/ai-advisor/index",
         "pages/bouquet-detail/index",
-        "pages/species-directory/index",
         "pages/species-detail/index",
         "pages/recipe-card/index"
       ]
@@ -52,6 +52,10 @@
     "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [
+      {
+        "pagePath": "pages/huajian/index",
+        "text": "花鉴"
+      },
       {
         "pagePath": "pages/tiaohua/index",
         "text": "挑花"

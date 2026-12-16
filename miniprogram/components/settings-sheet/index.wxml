@@ -6,6 +6,26 @@
       <text class="sheet-title">账号与设置</text>
       <button class="close-hit" bindtap="close" aria-label="关闭设置">×</button>
     </view>
+    <view wx:if="{{seasons.length}}" class="season-group" aria-role="group" aria-label="四季流雾主题切换">
+      <view class="season-head">
+        <text class="season-title">四季流雾</text>
+        <text class="season-current">当前：{{currentSeasonLabel}}</text>
+      </view>
+      <view class="season-pills">
+        <view
+          wx:for="{{seasons}}"
+          wx:key="key"
+          class="season-pill {{currentSeason === item.key ? 'active' : ''}}"
+          data-season="{{item.key}}"
+          aria-role="button"
+          aria-label="切换到{{item.shortLabel}}季"
+          aria-pressed="{{currentSeason === item.key}}"
+          bindtap="seasonChange"
+        >
+          {{item.shortLabel}}
+        </view>
+      </view>
+    </view>
     <view class="sheet-list">
       <button wx:if="{{!isLoggedIn}}" class="sheet-row" bindtap="login" aria-label="账号状态，当前为访客浏览模式，去登录">
         <view class="row-main"><text>账号状态</text><text class="row-sub">当前为访客浏览模式</text></view>

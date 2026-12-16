@@ -1,0 +1,82 @@
+@import "../tiaohua/catalog-header.wxss";
+
+.gallery {
+  position: relative;
+  padding-top: 12px;
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+
+/* 与挑花形态分类条复用 catalog-header.wxss 的流雾横滑样式；
+   胶囊视觉高 32px，上下伪元素扩展后触控热区达到 44px。 */
+
+.wall {
+  padding: 0 14px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 9px;
+}
+
+.tile {
+  min-width: 0;
+  text-align: center;
+}
+
+.sample {
+  position: relative;
+  padding-top: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-warm);
+}
+
+.sample image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: multiply;
+}
+
+.tile-name {
+  display: block;
+  margin-top: 5px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tile-meaning {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--fg-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.empty {
+  text-align: center;
+  padding: 28px;
+  color: var(--fg-2);
+}
+
+.empty .flora-cta-primary {
+  margin: 16px auto;
+  width: 200px;
+}
+
+@media (max-width: 359px) {
+  .catalog-page .form-tab { padding: 0 8px; font-size: 14px; }
+  .wall { padding: 0 8px; column-gap: 5px; }
+  .tile-meaning { font-size: 10.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-mist-veil, .form-tab { transition: none; }
+}

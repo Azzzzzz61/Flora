@@ -5,58 +5,79 @@ import { listSpecies } from '../../../services/species';
 import type { FlowerSpecies, StemSpec } from '../../../types/species';
 
 type Entry = FlowerSpecies | StemSpec;
-type BouquetTile = { id: string; name: string; imageUrl: string };
+type DetailTab = 'story' | 'care';
+type BouquetTile = { id: string; name: string; shortName: string; imageUrl: string };
+interface ArchiveView {
+  readonly zodiac: string;
+  readonly birthMonth: string;
+  readonly giftFor: readonly string[];
+}
+interface AttrView {
+  readonly scent: string;
+  readonly vaseLife: string;
+  readonly careLevel: string;
+}
 
-// 服务提供平替色值；为读屏提供最接近的中文色名。
-const swatches: readonly [string, number, number, number][] = [
-  ['浅粉色', 244, 194, 207], ['蜜桃色', 246, 193, 170], ['米白色', 246, 241, 230],
-  ['浅绿色', 219, 231, 206], ['灰绿色', 152, 178, 151], ['浅蓝色', 157, 192, 230],
-  ['浅紫色', 216, 203, 232], ['浅黄色', 246, 227, 166], ['金黄色', 242, 196, 58],
-  ['浅棕色', 184, 132, 104],
-];
-
-function colorName(hex: string): string {
-  const rgb = parseInt(hex.slice(1), 16);
-  const distance = ([, r, g, b]: typeof swatches[number]) =>
-    ((rgb >> 16) - r) ** 2 + (((rgb >> 8) & 255) - g) ** 2 + ((rgb & 255) - b) ** 2;
-  return swatches.reduce((best, next) => distance(next) < distance(best) ? next : best)[0];
+function careLevelOf(entry: Entry): string {
+  if ('role' in entry) {
+    return entry.role === 'wrapping' ? '无需养护' : '省心好养';
+  }
+  if (entry.category === 'foliage' || entry.longLasting) {
+    return '省心好养';
+  }
+  return entry.petSafe ? '日常照料' : '适中 · 需勤换水';
 }
 
 Page({
-  entries: [] as readonly Entry[],
+  speciesMap: new Map<string, FlowerSpecies>(),
   bouquets: [] as (BouquetTile & { speciesIds: readonly string[] })[],
   data: {
     enableGuanghua: FEATURES.ENABLE_GUANGHUA,
     species: null as Entry | null,
+    activeTab: 'story' as DetailTab,
     imageUrl: '',
-    chips: [] as { id: string; label: string }[],
-    alternatives: [] as { name: string; hex: string; color: string }[],
     related: [] as BouquetTile[],
     wrapping: false,
+    foliage: false,
+    months: [] as { month: number; peak: boolean; current: boolean }[],
     expanded: false,
     message: '正在加载图鉴…',
+    storyQuote: '',
+    storyBody: '',
+    archive: null as ArchiveView | null,
+    attrs: { scent: '', vaseLife: '', careLevel: '' } as AttrView,
+    seasonLabel: '',
+    petSafe: false,
+    petLabel: '',
+    buyingTips: [] as readonly string[],
+    rescueTips: [] as readonly string[],
+    careSteps: [] as readonly string[],
   },
 
   async onLoad(options: Record<string, string | undefined>) {
     try {
       const stemMode = options.mode === 'stem';
-      const [entries, bouquets] = await Promise.all([
-        stemMode ? getBouquetById(options.bouquetId || '').then(b => b?.stems || []) : listSpecies(),
+      const entries: readonly Entry[] = stemMode
+        ? (await getBouquetById(options.bouquetId || ''))?.stems || []
+        : await listSpecies();
+      const [bouquets, speciesList] = await Promise.all([
         listBouquets(),
+        stemMode ? listSpecies() : Promise.resolve<readonly FlowerSpecies[]>([]),
       ]);
-      this.entries = entries;
-      this.bouquets = bouquets.map(b => ({
-        id: b.id, name: b.name, speciesIds: b.speciesIds, imageUrl: resolveMediaUrl(b.coverImageKey),
+      this.speciesMap = new Map(speciesList.map((sp) => [sp.id, sp]));
+      this.bouquets = bouquets.map((b) => ({
+        id: b.id, name: b.name, shortName: b.shortName, speciesIds: b.speciesIds,
+        imageUrl: resolveMediaUrl(b.coverImageKey),
       }));
       const id = stemMode ? options.stemId : options.id || options.speciesId;
-      const selected = id ? entries.find(item => item.id === id)
-        : stemMode && options.speciesId ? entries.find(item => 'speciesId' in item && item.speciesId === options.speciesId)
-        : entries[0];
+      const selected = id ? entries.find((item) => item.id === id)
+        : stemMode && options.speciesId
+          ? entries.find((item) => 'speciesId' in item && item.speciesId === options.speciesId)
+          : entries[0];
       if (!selected) {
         this.setData({ message: '未找到这份花材图鉴' });
         return;
       }
-      this.setData({ chips: entries.map(item => ({ id: item.id, label: item.name })) });
       this.showEntry(selected);
     } catch {
       this.setData({ message: '图鉴加载失败，请返回重试' });
@@ -64,21 +85,57 @@ Page({
   },
 
   showEntry(entry: Entry) {
-    const isStem = 'role' in entry;
-    const related = this.bouquets.filter(b => isStem
-      ? entry.relatedBouquetIds.includes(b.id) : b.speciesIds.includes(entry.id));
+    let flower: FlowerSpecies | null = null;
+    let stem: StemSpec | null = null;
+    if ('role' in entry) {
+      stem = entry;
+    } else {
+      flower = entry;
+    }
+    const isStem = Boolean(stem);
+    const baseSpecies = stem?.speciesId ? this.speciesMap.get(stem.speciesId) : undefined;
+    const source = flower || baseSpecies || null;
+    const currentMonth = new Date().getMonth() + 1;
+    const related = this.bouquets.filter((b) => isStem
+      ? Boolean(stem && stem.relatedBouquetIds.includes(b.id))
+      : Boolean(flower && b.speciesIds.includes(flower.id)));
     this.setData({
-      species: entry, expanded: false,
-      wrapping: isStem && entry.role === 'wrapping',
+      species: entry,
+      expanded: false,
+      foliage: flower ? flower.category === 'foliage' : Boolean(stem && stem.role === 'foliage'),
+      months: flower ? Array.from({ length: 12 }, (_, index) => ({
+        month: index + 1,
+        peak: flower ? flower.peakMonths.includes(index + 1) : false,
+        current: currentMonth === index + 1,
+      })) : [],
+      wrapping: Boolean(stem && stem.role === 'wrapping'),
       imageUrl: resolveMediaUrl(entry.imageKey),
-      alternatives: entry.alternatives.map(alt => ({ ...alt, color: colorName(alt.hex) })),
       related,
+      storyQuote: flower ? flower.meaningShort : stem ? stem.meaning : '',
+      storyBody: flower ? flower.story : baseSpecies ? baseSpecies.story : '',
+      archive: source ? {
+        zodiac: source.zodiac,
+        birthMonth: source.birthMonth,
+        giftFor: source.giftFor,
+      } : null,
+      attrs: {
+        scent: entry.scent,
+        vaseLife: entry.vaseLife,
+        careLevel: careLevelOf(entry),
+      },
+      seasonLabel: entry.season,
+      petSafe: Boolean(entry.petSafe),
+      petLabel: entry.petLabel || '',
+      buyingTips: flower ? flower.buyingTips : [],
+      rescueTips: flower ? flower.rescueTips : [],
+      careSteps: entry.careSteps,
     });
   },
 
-  onSelect(e: WechatMiniprogram.BaseEvent) {
-    const entry = this.entries.find(item => item.id === e.currentTarget.dataset.id);
-    if (entry) this.showEntry(entry);
+  onSwitchTab(e: WechatMiniprogram.BaseEvent) {
+    const tab = (e.currentTarget.dataset as { tab?: DetailTab }).tab;
+    if (!tab || tab === this.data.activeTab) return;
+    this.setData({ activeTab: tab });
   },
 
   onOpenBouquet(e: WechatMiniprogram.BaseEvent) {

@@ -1,51 +1,79 @@
 import type { FloraAppOption } from '../../app';
 import { FEATURES, type SeasonKey } from '../../config/features';
-import { BRAND_ASSETS, resolveMediaUrl } from '../../config/media';
+import { TIAOHUA_KING_ICONS, resolveMediaUrl, type TiaohuaKingKey } from '../../config/media';
+import { getHeaderLayout } from '../../utils/catalog-header';
+import { getTabMist } from '../../utils/tab-mist';
 import { getSeasonMeta } from '../../config/seasons';
 import { getFormTabs, listBouquets } from '../../services/bouquet';
-import { getSeasonalSpecies } from '../../services/species';
+import { listSpecies } from '../../services/species';
 import type { BouquetItem, BouquetFormFilter } from '../../types/bouquet';
+import type { FlowerSpecies } from '../../types/species';
 import { toCard, type BouquetCard } from '../../components/bouquet-card/model';
 
-interface SpotlightView {
-  readonly id: string;
-  readonly name: string;
-  readonly imageUrl: string;
+interface KingTabView {
+  readonly key: TiaohuaKingKey;
+  readonly label: string;
+  readonly icon: string;
 }
 
 interface TabBarSyncTarget {
   syncState?: (selectedIndex: number, season?: SeasonKey) => void;
 }
 
+const KING_TABS: readonly { readonly key: TiaohuaKingKey; readonly label: string }[] = [
+  { key: 'hot', label: '热门款式' },
+  { key: 'season', label: '当季主花' },
+  { key: 'gift', label: '送礼精选' },
+  { key: 'budget', label: '百元小束' },
+  { key: 'pet', label: '养宠友好' },
+];
+
+const KING_TAB_VIEWS: readonly KingTabView[] = KING_TABS.map((tab) => ({
+  ...tab,
+  icon: resolveMediaUrl(TIAOHUA_KING_ICONS[tab.key]),
+}));
+
+const SEASON_MONTHS: Record<SeasonKey, readonly number[]> = {
+  spring: [3, 4, 5],
+  summer: [6, 7, 8],
+  autumn: [9, 10, 11],
+  winter: [12, 1, 2],
+};
+
+const HOT_BADGE_PATTERN = /爆款|人气|热推|热选/;
+const GIFT_BADGE_PATTERN = /礼|生日|送|闺蜜/;
+const BUDGET_PRICE_CAP = 260;
+
+const RESET_DURATION = 180;
+
 Page({
   catalog: [] as BouquetItem[],
-  shelfReady: false,
-  compactHeight: 0,
-  scrollPeak: 0,
-  scrollBase: 0,
+  speciesMap: new Map<string, FlowerSpecies>(),
+  currentSeason: FEATURES.DEFAULT_SEASON as SeasonKey,
   lastScrollTop: 0,
-  scrollResetTick: false,
-  resettingScroll: false,
-  resetScrollTimer: undefined as ReturnType<typeof setTimeout> | undefined,
-  loadedSeason: '',
+  resetTimer: undefined as ReturnType<typeof setTimeout> | undefined,
   data: {
-    brandIcon: resolveMediaUrl(BRAND_ASSETS.icon),
+    ...getHeaderLayout(),
+    ...getTabMist(),
+    navSolid: false,
     seasonClass: '',
-    compact: false,
-    shelfScrollTop: 0,
     loadFailed: false,
-    formTabs: getFormTabs().slice(0, 5),
+    catalogReady: false,
+    formTabs: getFormTabs(),
+    kingTabs: KING_TAB_VIEWS,
+    scrollIntoTabId: '',
     activeForm: 'all' as BouquetFormFilter,
-    activeSpeciesId: '',
-    activeSpeciesName: '',
-    spotlightSpecies: [] as SpotlightView[],
+    activeKing: '' as TiaohuaKingKey | '',
     bouquets: [] as BouquetCard[],
   },
 
   async onLoad() {
-    this.setData({ loadFailed: false });
+    this.setData({ loadFailed: false, catalogReady: false });
     try {
-      this.catalog = await listBouquets();
+      const [catalog, species] = await Promise.all([listBouquets(), listSpecies()]);
+      this.catalog = catalog;
+      this.speciesMap = new Map(species.map((sp) => [sp.id, sp]));
+      this.setData({ catalogReady: true });
       this.refreshBouquets();
     } catch {
       this.setData({ loadFailed: true });
@@ -53,114 +81,96 @@ Page({
   },
 
   onShow() {
+    this.syncViewport();
     const app = getApp<FloraAppOption>();
     const season = app.globalData.season || FEATURES.DEFAULT_SEASON;
     const meta = getSeasonMeta(season);
-    if (meta.className !== this.data.seasonClass) {
-      this.setData({ seasonClass: meta.className, spotlightSpecies: [], activeSpeciesId: '', activeSpeciesName: '' });
-      this.refreshBouquets();
-    }
-    const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
-    tabBar?.syncState?.(0, season);
-    if (this.loadedSeason !== season) this.loadSeasonalSpotlight(season);
-  },
-
-  async loadSeasonalSpotlight(season: SeasonKey) {
-    const list = await getSeasonalSpecies(season).catch(() => []);
-    if (this.data.seasonClass !== getSeasonMeta(season).className) return;
-    if (list.length) this.loadedSeason = season;
+    const seasonChanged = season !== this.currentSeason;
+    this.currentSeason = season;
     this.setData({
-      spotlightSpecies: list.map((sp) => ({
-        id: sp.id,
-        name: sp.name,
-        imageUrl: resolveMediaUrl(sp.imageKey),
-      })),
+      ...getTabMist(this.data.mistAlternate),
+      seasonClass: meta.className,
     });
+    if (seasonChanged) this.refreshBouquets();
+    const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
+    tabBar?.syncState?.(1, season);
   },
 
-  onReady() {
-    this.shelfReady = true;
-    this.measureShelf();
+  onResize() {
+    this.setData(getHeaderLayout());
   },
 
-  onResize() { this.measureShelf(); },
-
-  onUnload() {
-    this.clearScrollReset();
+  onPageScroll({ scrollTop }: WechatMiniprogram.Page.IPageScrollOption) {
+    // 回顶动画的中间帧不能重新打开遮罩。
+    if (this.resetTimer !== undefined && scrollTop > 0) return;
+    this.cancelReset();
+    this.lastScrollTop = scrollTop;
+    const navSolid = scrollTop > 10;
+    if (navSolid !== this.data.navSolid) this.setData({ navSolid });
   },
 
-  clearScrollReset() {
-    this.resettingScroll = false;
-    if (this.resetScrollTimer !== undefined) {
-      clearTimeout(this.resetScrollTimer);
-      this.resetScrollTimer = undefined;
-    }
-  },
-
-  measureShelf() {
-    if (!this.shelfReady) return;
-    // 两个折叠区和列表的总高度不随收起动画变化，只在布局或筛选变化时测量。
-    this.createSelectorQuery().selectAll('.shelf-part').boundingClientRect(rects => {
-      if (Array.isArray(rects)) this.compactHeight = rects.reduce((sum, rect) => sum + rect.height, 0);
+  syncViewport() {
+    const previous = this.lastScrollTop;
+    this.createSelectorQuery().selectViewport().scrollOffset(({ scrollTop }) => {
+      if (this.lastScrollTop === previous) this.onPageScroll({ scrollTop });
     }).exec();
   },
 
-  // 滚动距离只记在逻辑层，跨过阈值时才更新界面。
-  onShelfScroll(e: WechatMiniprogram.ScrollViewScroll) {
-    const top = Math.max(0, e.detail.scrollTop);
-    if (this.resettingScroll) {
-      if (top <= 4) {
-        this.lastScrollTop = top;
-        this.clearScrollReset();
-      }
-      return;
+  cancelReset() {
+    if (this.resetTimer === undefined) return;
+    clearTimeout(this.resetTimer);
+    this.resetTimer = undefined;
+  },
+
+  onUnload() {
+    this.cancelReset();
+  },
+
+  resetScroll() {
+    const shouldScroll = this.lastScrollTop > 0;
+    this.lastScrollTop = 0;
+    if (this.data.navSolid) this.setData({ navSolid: false });
+    if (!shouldScroll) return;
+    // 列表变短时可能没有最后一帧滚动通知，按实际位置校正。
+    this.resetTimer = setTimeout(() => {
+      this.resetTimer = undefined;
+      this.syncViewport();
+    }, RESET_DURATION + 40);
+    wx.pageScrollTo({ scrollTop: 0, duration: RESET_DURATION });
+  },
+
+  matchesKing(item: BouquetItem, king: TiaohuaKingKey): boolean {
+    if (king === 'hot') {
+      return HOT_BADGE_PATTERN.test(item.badgeText);
     }
-    this.lastScrollTop = top;
-    // 直接滑到底时，列表变高会自动调小 scrollTop，不能当成用户回滑。
-    const lastTop = this.compactHeight && e.detail.scrollHeight
-      ? Math.max(0, e.detail.scrollHeight - this.compactHeight) : Infinity;
-    if (this.data.compact) {
-      this.scrollPeak = Math.min(lastTop, Math.max(top, this.scrollPeak));
-      if (top === 0 || this.scrollPeak - top >= 24) {
-        this.scrollBase = top;
-        this.setData({ compact: false });
-      }
-    } else {
-      this.scrollBase = Math.min(top, this.scrollBase);
-      if (lastTop >= 24 && top - this.scrollBase >= 64) {
-        this.scrollPeak = Math.min(top, lastTop);
-        this.setData({ compact: true });
-      }
+    if (king === 'season') {
+      const months = SEASON_MONTHS[this.currentSeason];
+      return item.speciesIds.some((id) => {
+        const species = this.speciesMap.get(id);
+        return !!species && species.peakMonths.some((month) => months.includes(month));
+      });
     }
+    if (king === 'gift') {
+      return item.subFilters.includes('gift') || GIFT_BADGE_PATTERN.test(item.badgeText);
+    }
+    if (king === 'budget') {
+      return item.priceMax <= BUDGET_PRICE_CAP;
+    }
+    return item.petSafe;
   },
 
   refreshBouquets() {
-    this.scrollBase = this.scrollPeak = 0;
-    const needReset = this.lastScrollTop > 4;
-    this.clearScrollReset();
-    if (needReset) {
-      this.resettingScroll = true;
-      this.scrollResetTick = !this.scrollResetTick;
-      this.resetScrollTimer = setTimeout(() => {
-        this.lastScrollTop = 0;
-        this.clearScrollReset();
-      }, 260);
-    }
-    const { activeForm, activeSpeciesId } = this.data;
+    const { activeForm, activeKing } = this.data;
     let visible = this.catalog;
     if (activeForm !== 'all') {
-      visible = this.catalog.filter((item) => item.form === activeForm);
-    } else if (activeSpeciesId) {
-      visible = this.catalog.filter((item) => item.speciesIds.includes(activeSpeciesId));
+      visible = visible.filter((item) => item.form === activeForm);
     }
-    const patch: Record<string, unknown> = {
-      compact: false,
-      bouquets: visible.map((item) => toCard(item, activeForm + activeSpeciesId)),
-    };
-    if (needReset) {
-      patch.shelfScrollTop = this.scrollResetTick ? 0.01 : 0;
+    if (activeKing) {
+      visible = visible.filter((item) => this.matchesKing(item, activeKing));
     }
-    this.setData(patch, () => this.measureShelf());
+    this.setData({
+      bouquets: visible.map((item) => toCard(item, activeForm + activeKing)),
+    });
   },
 
   onSelectForm(e: WechatMiniprogram.BaseEvent) {
@@ -168,45 +178,31 @@ Page({
     if (!form || form === this.data.activeForm) {
       return;
     }
-    this.setData({ activeForm: form, activeSpeciesId: '', activeSpeciesName: '' });
-    this.refreshBouquets();
-  },
-
-  onTapSpotlightSpecies(e: WechatMiniprogram.BaseEvent) {
-    const id = (e.currentTarget.dataset as { speciesId?: string }).speciesId;
-    if (!id) {
-      return;
-    }
-    if (this.data.activeSpeciesId === id) {
-      this.onClearSpeciesFilter();
-      return;
-    }
-    const found = this.data.spotlightSpecies.find((item) => item.id === id);
-    if (!found) return;
-    this.setData({ activeSpeciesId: found.id, activeSpeciesName: found.name });
-    this.refreshBouquets();
-  },
-
-  onClearSpeciesFilter() {
-    this.setData({ activeSpeciesId: '', activeSpeciesName: '' });
-    this.refreshBouquets();
-  },
-
-  onOpenActiveSpeciesWiki() {
-    if (!this.data.activeSpeciesId) {
-      return;
-    }
-    wx.navigateTo({
-      url: `/pkg-tiaohua/pages/species-detail/index?id=${encodeURIComponent(this.data.activeSpeciesId)}`,
+    const foundTab = this.data.formTabs.find((tab) => tab.id === form);
+    if (!foundTab) return;
+    this.setData({
+      activeForm: form,
+      scrollIntoTabId: `form-tab-${form}`,
     });
+    this.resetScroll();
+    this.refreshBouquets();
   },
 
-  onOpenSpeciesDirectory() {
-    wx.navigateTo({ url: '/pkg-tiaohua/pages/species-directory/index' });
+  onSelectKing(e: WechatMiniprogram.BaseEvent) {
+    const key = (e.currentTarget.dataset as { key?: TiaohuaKingKey }).key;
+    if (!key || !(key in TIAOHUA_KING_ICONS)) {
+      return;
+    }
+    const activeKing = this.data.activeKing === key ? '' : key;
+    this.setData({ activeKing });
+    this.resetScroll();
+    this.refreshBouquets();
   },
 
-  onOpenFormCategory() {
-    wx.navigateTo({ url: `/pkg-tiaohua/pages/form-category/index?form=${this.data.activeForm}&openDir=1` });
+  onResetFilters() {
+    this.setData({ activeForm: 'all', activeKing: '', scrollIntoTabId: 'form-tab-all' });
+    this.resetScroll();
+    this.refreshBouquets();
   },
 
   onOpenAiAdvisor() {

@@ -1,96 +1,69 @@
-<view class="flora-page catalog-page {{seasonClass}} {{compact ? 'compact' : ''}}">
-  <view class="flora-top-wash"></view>
-
-  <top-nav>
-    <view slot="left" class="brand-lockup">
-      <image class="brand-ico" src="{{brandIcon}}" mode="aspectFit" />
-      <text class="brand-title">挑花</text>
-      <text class="brand-sub">标准化花束图鉴</text>
+<view class="flora-page catalog-page {{seasonClass}} {{mistAlternate ? 'mist-alternate' : ''}}"
+  style="padding-top: {{headerHeight}}px; {{mistStyle}}">
+  <view class="flora-top-wash" aria-hidden="true"></view>
+  <view class="catalog-header" style="height: {{headerHeight}}px;">
+    <!-- 与页面流雾同时启动，滚动只切换遮罩可见性。 -->
+    <view class="header-mist-veil {{navSolid ? 'is-visible' : ''}}" aria-hidden="true">
+      <view class="flora-top-wash"></view>
     </view>
-  </top-nav>
-
-  <!-- 方案 1B：44px 搜索胶囊 + 显性「AI 帮挑」入口 -->
-  <view class="fold-search shelf-part" aria-hidden="{{compact}}">
-    <view class="search-ai-row">
-      <view class="search-pill" bindtap="onOpenSearch" aria-role="button" aria-label="搜索花材与花束图鉴">
-        <text class="search-icon">⌕</text>
-        <text class="search-placeholder">搜花材、荔枝玫瑰、抱抱桶…</text>
-      </view>
-      <view class="ai-help-pill" bindtap="onOpenAiAdvisor" aria-role="button" aria-label="打开智能挑花 AI 花艺顾问">
-        <view class="ai-orb-dot" aria-hidden="true"></view>
-        <text class="ai-help-label">AI 帮挑</text>
-      </view>
-    </view>
-  </view>
-
-  <!-- 固定花束形态分类 + 尾端「更多」进 S02 形态目录 -->
-  <view class="form-tabs-row">
-    <scroll-view class="form-tabs-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
-      <view class="form-tabs-inner">
-        <view
-          wx:for="{{formTabs}}"
-          wx:key="id"
-          class="form-tab {{activeForm === item.id ? 'active' : ''}}"
-          data-form="{{item.id}}"
-          bindtap="onSelectForm" aria-role="button" aria-pressed="{{activeForm === item.id}}"
-        >
-          <text>{{item.label}}</text>
-          <view wx:if="{{activeForm === item.id}}" class="form-tab-line"></view>
+    <view class="catalog-nav" style="height: {{searchRowHeight}}px; padding-top: {{statusBarHeight}}px; padding-right: {{searchRight}}px;">
+      <view class="unified-search-bar">
+        <view class="search-trigger" bindtap="onOpenSearch" aria-role="button" aria-label="搜索花材与花束图鉴">
+          <view class="search-icon" aria-hidden="true"></view>
+          <text class="search-placeholder">搜花束、花材…</text>
+        </view>
+        <view class="ai-inline-pill" catchtap="onOpenAiAdvisor" aria-role="button" aria-label="打开智能挑花 AI 花艺顾问">
+          <text class="ai-spark" aria-hidden="true">✦</text>
+          <text class="ai-help-label">AI 帮挑</text>
         </view>
       </view>
-    </scroll-view>
-    <view class="form-more-btn" bindtap="onOpenFormCategory" aria-role="button" aria-label="查看全部花束形态">
-      <text>更多 ›</text>
     </view>
-  </view>
 
-  <!-- 四季动态热门花材快选条 + 尾端「全部花材 ›」 -->
-  <view wx:if="{{activeForm === 'all'}}" class="fold-flowers shelf-part" aria-hidden="{{compact}}">
-    <view class="spotlight-wrap">
-      <scroll-view class="spotlight-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
-        <view class="spotlight-row">
+    <view class="form-tabs-row">
+      <scroll-view class="form-tabs-scroll" style="height: {{tabsHeight}}px;" scroll-x enable-flex show-scrollbar="{{false}}"
+        scroll-into-view="{{scrollIntoTabId}}" scroll-with-animation>
+        <view class="form-tabs-inner" id="form-tab-all">
           <view
-            wx:for="{{spotlightSpecies}}"
+            wx:for="{{formTabs}}"
             wx:key="id"
-            class="spot-item {{activeSpeciesId === item.id ? 'active' : ''}}"
-            data-species-id="{{item.id}}"
-            bindtap="onTapSpotlightSpecies" aria-role="button" aria-pressed="{{activeSpeciesId === item.id}}"
+            class="form-tab {{activeForm === item.id ? 'active' : ''}}"
+            data-form="{{item.id}}"
+            bindtap="onSelectForm" aria-role="button" aria-pressed="{{activeForm === item.id}}"
           >
-            <view class="spot-thumb">
-              <image class="spot-img" src="{{item.imageUrl}}" mode="aspectFit" />
-            </view>
-            <text class="spot-name">{{item.name}}</text>
+            <view wx:if="{{item.id !== 'all'}}" class="tab-center-anchor" id="form-tab-{{item.id}}" aria-hidden="true"></view>
+            <text class="form-tab-text">{{item.label}}</text>
           </view>
         </view>
       </scroll-view>
-      <view
-        class="all-species-btn"
-        bindtap="onOpenSpeciesDirectory"
-        aria-role="button"
-        aria-label="查看全部 12 种单花图鉴"
-      >
-        <view class="all-species-box">⊞</view>
-        <text class="spot-name">全部花材 ›</text>
-      </view>
     </view>
   </view>
 
-  <!-- 花材快选联动条 -->
-  <view wx:if="{{activeSpeciesName}}" class="species-filter-bar">
-    <text class="species-filter-label">
-      已筛选「{{activeSpeciesName}}」花束 · <text class="tabular">{{bouquets.length}}</text> 款
-    </text>
-    <view class="species-filter-actions">
-      <text class="flora-iris-link wiki-link" aria-role="button" bindtap="onOpenActiveSpeciesWiki">看单花百科 ›</text>
-      <view class="clear-chip" aria-role="button" bindtap="onClearSpeciesFilter" aria-label="清除花材筛选">✕</view>
+  <!-- 得物式 5 列无框金刚区：透明直立图标 + 12px 标题，不套灰方块底框 -->
+  <view class="king-zone" aria-role="group" aria-label="挑花主题精选">
+    <view
+      wx:for="{{kingTabs}}"
+      wx:key="key"
+      class="king-item {{activeKing === item.key ? 'active' : ''}}"
+      data-key="{{item.key}}"
+      bindtap="onSelectKing"
+      aria-role="button"
+      aria-label="{{item.label}}"
+      aria-pressed="{{activeKing === item.key}}"
+    >
+      <image class="king-icon" src="{{item.icon}}" mode="aspectFit" />
+      <text class="king-label">{{item.label}}</text>
+      <view class="king-bar" aria-hidden="true"></view>
     </view>
   </view>
 
   <!-- 纯白画廊 × 中性 #F6F6F8 棚拍双列花束货架 -->
-  <button wx:if="{{loadFailed}}" class="flora-iris-link" bindtap="onLoad">加载失败，点此重试</button>
-  <scroll-view class="shelf-scroll shelf-part" bindscroll="onShelfScroll" scroll-y scroll-top="{{shelfScrollTop}}">
-    <view class="catalog-wrap catalog-grid">
-      <bouquet-card wx:for="{{bouquets}}" wx:key="key" item="{{item}}" index="{{index}}" bind:tap="onOpenBouquet" />
+  <button wx:if="{{loadFailed}}" class="flora-iris-link retry-link" bindtap="onLoad">加载失败，点此重试</button>
+  <view class="catalog-wrap catalog-grid">
+    <view wx:if="{{catalogReady && bouquets.length === 0}}" class="empty-card">
+      <text class="empty-title">{{activeForm === 'all' && !activeKing ? '花束正在上新中' : '暂时没有符合条件的花束'}}</text>
+      <text wx:if="{{activeForm !== 'all' || activeKing}}" class="empty-sub">换个形态分类或主题试试</text>
+      <button wx:if="{{activeForm !== 'all' || activeKing}}" class="empty-action" bindtap="onResetFilters" aria-label="清空筛选">清空筛选</button>
     </view>
-  </scroll-view>
+    <bouquet-card wx:for="{{bouquets}}" wx:key="key" item="{{item}}" index="{{index}}" bind:tap="onOpenBouquet" />
+  </view>
 </view>

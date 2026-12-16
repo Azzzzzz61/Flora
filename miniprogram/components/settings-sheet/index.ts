@@ -5,6 +5,12 @@ Component({
     visible: Boolean,
     isLoggedIn: Boolean,
     maskedPhone: String,
+    seasons: {
+      type: Array,
+      value: [] as { key: string; shortLabel: string }[],
+    },
+    currentSeason: String,
+    currentSeasonLabel: String,
   },
   data: { enablePhoneAuth: FEATURES.ENABLE_PHONE_AUTH },
   methods: {
@@ -13,6 +19,11 @@ Component({
     login() { this.triggerEvent('login'); },
     legal() { this.triggerEvent('legal'); },
     clearCache() { this.triggerEvent('clearcache'); },
+    seasonChange(e: WechatMiniprogram.BaseEvent) {
+      const season = (e.currentTarget.dataset as { season?: string }).season;
+      if (!season || season === this.properties.currentSeason) return;
+      this.triggerEvent('seasonchange', { season });
+    },
     feedback() {
       wx.showModal({
         title: '意见反馈与帮助',

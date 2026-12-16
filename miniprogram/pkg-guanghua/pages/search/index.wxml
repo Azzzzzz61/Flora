@@ -57,7 +57,7 @@
     </view>
 
     <view wx:if="{{speciesResults.length}}" class="res-section">
-      <text class="res-title">单花百科（<text class="tabular">{{speciesResults.length}}</text>）</text>
+      <text class="res-title">花鉴（<text class="tabular">{{speciesResults.length}}</text>）</text>
       <view wx:for="{{speciesResults}}" wx:key="id" class="res-row" aria-role="button" data-id="{{item.id}}" bindtap="onOpenSpecies">
         <image class="res-thumb" src="{{item.coverUrl}}" mode="aspectFit" />
         <view class="res-info">

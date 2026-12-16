@@ -14,7 +14,18 @@ export const BRAND_ASSETS = {
   wordmarkEn: '/assets/brand/flora-wordmark-en.png',
 } as const;
 
-export type DockTabKey = 'bloom' | 'palette' | 'me';
+/** 「挑花」首页得物式无框金刚区 5 枚主题图标（透明 PNG，业务层仍经 resolveMediaUrl 解析） */
+export const TIAOHUA_KING_ICONS = {
+  hot: '/assets/tiaohua/king-hot.png',
+  season: '/assets/tiaohua/king-season.png',
+  gift: '/assets/tiaohua/king-gift.png',
+  budget: '/assets/tiaohua/king-budget.png',
+  pet: '/assets/tiaohua/king-pet.png',
+} as const;
+
+export type TiaohuaKingKey = keyof typeof TIAOHUA_KING_ICONS;
+
+export type DockTabKey = 'botany' | 'bloom' | 'me';
 
 export function getDockOutlineIcon(tab: DockTabKey): string {
   return `/assets/dock/outline-${tab}.png`;

@@ -60,6 +60,10 @@ export interface BouquetItem {
   readonly badgeTone: BouquetBadgeTone;
   readonly sizeSpec: string;
   readonly vaseLife: string;
+  /** 参考预算上限（元），用于「百元小束」等预算友好筛选 */
+  readonly priceMax: number;
+  /** 整束花材（含叶材）均对猫狗友好，无高风险花材 */
+  readonly petSafe: boolean;
   readonly recipeSummary: BouquetRecipeSummary;
   readonly defaultGreeting: string;
   readonly aiReason: string;

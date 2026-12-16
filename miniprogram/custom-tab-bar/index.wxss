@@ -24,7 +24,7 @@
 .floating-dock {
   position: relative;
   box-sizing: border-box;
-  width: 216px;
+  width: 284px;
   height: 60px;
   padding: 0 4px;
   border-radius: 9999px;
@@ -54,7 +54,7 @@
   position: absolute;
   top: 4px;
   left: 0;
-  width: 104px;
+  width: 92px;
   height: 52px;
   pointer-events: none;
   z-index: 0;
@@ -62,7 +62,8 @@
 }
 
 .selected-0 .dock-slider { transform: translateX(4px); }
-.selected-1 .dock-slider { transform: translateX(108px); }
+.selected-1 .dock-slider { transform: translateX(96px); }
+.selected-2 .dock-slider { transform: translateX(188px); }
 .dock-snap .dock-slider, .settling .dock-slider { transition: transform 420ms var(--ease-dock-spring); }
 .dragging .dock-slider { transition: none; }
 
@@ -127,8 +128,10 @@
 
 .selected-0:not(.previewing) .tab-0 .dock-rest,
 .selected-1:not(.previewing) .tab-1 .dock-rest,
+.selected-2:not(.previewing) .tab-2 .dock-rest,
 .preview-0 .tab-0 .dock-rest,
-.preview-1 .tab-1 .dock-rest {
+.preview-1 .tab-1 .dock-rest,
+.preview-2 .tab-2 .dock-rest {
   opacity: 0;
   transform: scale(0.74);
   pointer-events: none;
@@ -162,14 +165,17 @@
 
 .selected-0:not(.previewing) .tab-0 .dock-hero-ico,
 .selected-1:not(.previewing) .tab-1 .dock-hero-ico,
+.selected-2:not(.previewing) .tab-2 .dock-hero-ico,
 .preview-0 .tab-0 .dock-hero-ico,
-.preview-1 .tab-1 .dock-hero-ico {
+.preview-1 .tab-1 .dock-hero-ico,
+.preview-2 .tab-2 .dock-hero-ico {
   opacity: 1;
   transform: scale(1) translateY(0);
 }
 
 .dock-arrival.selected-0 .tab-0 .dock-hero-ico,
-.dock-arrival.selected-1 .tab-1 .dock-hero-ico {
+.dock-arrival.selected-1 .tab-1 .dock-hero-ico,
+.dock-arrival.selected-2 .tab-2 .dock-hero-ico {
   animation: dock-bloom 460ms var(--ease-dock-spring);
 }
 
@@ -181,5 +187,6 @@
   }
   /* Step directly between slots, including when the finger travels past an edge. */
   .preview-0 .dock-slider { transform: translateX(4px) !important; }
-  .preview-1 .dock-slider { transform: translateX(108px) !important; }
+  .preview-1 .dock-slider { transform: translateX(96px) !important; }
+  .preview-2 .dock-slider { transform: translateX(188px) !important; }
 }
