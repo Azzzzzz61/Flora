@@ -12,7 +12,7 @@ import type { AiConversationItem, OpenAIChatMessage } from '../../../types/ai';
 import { getSeasonMeta } from '../../../config/seasons';
 import type { BouquetItem } from '../../../types/bouquet';
 
-interface InlineBouquetCard extends Pick<BouquetItem, 'id' | 'shortName' | 'orb' | 'badgeText' | 'badgeTone'> {
+interface InlineBouquetCard extends Pick<BouquetItem, 'id' | 'shortName' | 'badgeText' | 'badgeTone'> {
   readonly coverUrl: string;
   readonly reason: string;
 }
@@ -24,6 +24,18 @@ interface ChatMessageView {
   readonly cards?: readonly InlineBouquetCard[];
   readonly greetingCard?: string;
   readonly reuseCards?: readonly InlineBouquetCard[];
+}
+
+const WRITE_GREETING_MESSAGE = '帮我写一句温柔克制的手写贺卡语';
+const allQuickPrompts = getAiQuickPrompts();
+const greetingPrompt = allQuickPrompts.find(prompt => prompt.id === 'card');
+const quickPrompts = allQuickPrompts.filter(prompt => prompt.id !== 'card'
+  && prompt.label !== '写一句贺卡'
+  && prompt.label !== '换一句贺卡'
+  && prompt.userMessage !== WRITE_GREETING_MESSAGE);
+
+function hasGreetingIn(messages: readonly ChatMessageView[]): boolean {
+  return messages.some(m => Boolean(m.greetingCard));
 }
 
 async function hydrateConversationItem(item: AiConversationItem): Promise<ChatMessageView> {
@@ -46,7 +58,6 @@ async function hydrateConversationItem(item: AiConversationItem): Promise<ChatMe
         shortName: b.shortName,
         badgeText: b.badgeText,
         badgeTone: b.badgeTone,
-        orb: b.orb,
         coverUrl: resolveMediaUrl(b.coverImageKey),
         reason: item.bouquetReasons?.[id] || b.aiReason,
       };
@@ -64,8 +75,10 @@ async function hydrateConversationItem(item: AiConversationItem): Promise<ChatMe
 Page({
   data: {
     messages: [] as ChatMessageView[],
-    quickPrompts: getAiQuickPrompts().filter(prompt => prompt.id !== 'card'),
-    rewrite: getAiQuickPrompts().find(prompt => prompt.id === 'card')?.userMessage || '',
+    quickPrompts,
+    rewrite: greetingPrompt?.userMessage || '',
+    writeGreetingMessage: WRITE_GREETING_MESSAGE,
+    hasGreeting: false,
     inputValue: '',
     sending: false,
     ready: false,
@@ -74,6 +87,7 @@ Page({
     anchor: '',
     failedId: '',
     copied: {} as Record<string, boolean>,
+    chatScrolled: false,
   },
 
   disposed: false,
@@ -95,12 +109,17 @@ Page({
     this.setData({ seasonClass: getSeasonMeta(season).className });
   },
 
+  onChatScroll(e: WechatMiniprogram.ScrollViewScroll) {
+    const chatScrolled = e.detail.scrollTop > 8;
+    if (chatScrolled !== this.data.chatScrolled) this.setData({ chatScrolled });
+  },
+
   async loadConversation() {
     if (this.data.sending) return;
     this.setData({ sending: true, loadFailed: false });
     try {
       const messages = await Promise.all(getInitialAiConversation().map(hydrateConversationItem));
-      if (!this.disposed) this.setData({ messages, ready: true, sending: false });
+      if (!this.disposed) this.setData({ messages, hasGreeting: hasGreetingIn(messages), ready: true, sending: false });
     } catch {
       if (!this.disposed) this.setData({ loadFailed: true, sending: false });
     }
@@ -157,7 +176,7 @@ Page({
   },
 
   async requestReply(nextList: ChatMessageView[]) {
-    this.setData({ messages: nextList, sending: true, failedId: '' }, () => this.scrollToLatest());
+    this.setData({ messages: nextList, hasGreeting: hasGreetingIn(nextList), sending: true, failedId: '' }, () => this.scrollToLatest());
 
     try {
       const app = getApp<FloraAppOption>();
@@ -184,8 +203,10 @@ Page({
       const lastPicks = nextList.slice().reverse().find(turn => turn.cards?.length);
       const response = botView.greetingCard && !botView.cards?.length && lastPicks
         ? { ...botView, reuseCards: lastPicks.cards } : botView;
+      const nextMessages = [...this.data.messages, response];
       this.setData({
-        messages: [...this.data.messages, response],
+        messages: nextMessages,
+        hasGreeting: hasGreetingIn(nextMessages),
         sending: false,
       }, () => this.scrollToLatest());
     } catch {

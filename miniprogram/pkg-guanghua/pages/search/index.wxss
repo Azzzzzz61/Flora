@@ -10,7 +10,6 @@
   padding: 0 2px 0 14px;
   border-radius: var(--radius-pill);
   background-color: var(--surface-warm);
-  border: 1px solid var(--flora-border-control);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -19,6 +18,7 @@
 .search-input {
   min-width: 0;
   flex: 1;
+  height: 44px;
   font-size: 14px;
   color: var(--fg);
 }
@@ -45,6 +45,18 @@
   align-items: center;
 }
 
+.hot-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hot-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
 .hot-tags {
   display: flex;
   flex-wrap: wrap;
@@ -53,20 +65,37 @@
 
 .hot-chip {
   height: 44px;
-  padding: 0 12px;
+  padding: 0 14px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background-color: var(--surface);
+  border: none;
+  background-color: var(--surface-warm);
   color: var(--fg-2);
   font-size: 12.5px;
   display: inline-flex;
   align-items: center;
 }
 
+.search-hint {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-warm);
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
 .res-section {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.res-list {
+  display: flex;
+  flex-direction: column;
 }
 
 .res-title {
@@ -76,21 +105,43 @@
 }
 
 .res-row {
-  padding: 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background-color: var(--surface);
+  position: relative;
+  min-height: 68px;
+  padding: 6px 0;
+  border: none;
+  background: transparent;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+}
+
+.res-row + .res-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 68px;
+  right: 0;
+  height: 1px;
+  background-color: var(--border-soft);
 }
 
 .res-thumb {
-  width: 54px;
-  height: 54px;
-  border-radius: var(--radius-sm);
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
   background-color: var(--surface-warm);
+  overflow: hidden;
   flex-shrink: 0;
+}
+
+.res-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.res-thumb-img.species-img {
+  mix-blend-mode: multiply;
 }
 
 .res-info {

@@ -11,7 +11,7 @@ Page({
   data: {
     brandAssets: BRAND_ASSETS, seasonClass: '',
     enableGuanghua: FEATURES.ENABLE_GUANGHUA, profile: null as UserProfile | null, avatarUrl: '',
-    ready: false, loadFailed: false, busy: false, navSolid: false, nickname: '', selectedAvatar: '', previewUrl: BRAND_ASSETS.icon as string,
+    ready: false, loadFailed: false, busy: false, scrolled: false, nickname: '', selectedAvatar: '', previewUrl: BRAND_ASSETS.icon as string,
     policyAgreed: false, policyError: '', nicknameError: '', focusNickname: false,
   },
   onLoad() { this.refresh(); },
@@ -19,8 +19,8 @@ Page({
     this.setData({ seasonClass: getSeasonMeta(getApp<FloraAppOption>().globalData.season).className });
   },
   onPageScroll(e: WechatMiniprogram.Page.IPageScrollOption) {
-    const navSolid = e.scrollTop > 12;
-    if (navSolid !== this.data.navSolid) this.setData({ navSolid });
+    const scrolled = e.scrollTop > 8;
+    if (scrolled !== this.data.scrolled) this.setData({ scrolled });
   },
   async refresh() {
     try {

@@ -1,9 +1,5 @@
 .login-page {
-  --flora-nav-surface: transparent;
-}
-
-.login-page.nav-solid {
-  --flora-nav-surface: var(--bg);
+  background-color: var(--bg);
 }
 
 .login-body {
@@ -64,10 +60,10 @@
 }
 
 .openid-card {
-  padding: 16px;
+  padding: 18px 16px;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background-color: var(--surface);
+  border: none;
+  background-color: var(--surface-warm);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -83,8 +79,8 @@
   height: 48px;
   padding: 0 14px;
   border-radius: var(--radius-md);
-  background-color: var(--surface-warm);
-  border: 1px solid var(--flora-border-control);
+  background-color: var(--surface);
+  border: 1px solid var(--meta);
   font-size: 15px;
   color: var(--fg);
 }
@@ -115,7 +111,8 @@
   width: 18px;
   height: 18px;
   border-radius: 5px;
-  border: 1.5px solid var(--flora-border-control);
+  border: 1.5px solid var(--meta);
+  background-color: var(--surface);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -151,11 +148,10 @@
 }
 
 .login-body { position: relative; z-index: 5; padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
-.benefits { padding: 0 16px; background: var(--surface-warm); border: 1px solid var(--border-soft); border-radius: var(--radius-md); }
-.benefits view { padding: 11px 0; }
-.benefits view + view { border-top: 1px solid var(--border); }
+.benefits { padding: 0 4px; display: flex; flex-direction: column; gap: 14px; }
+.benefits view { padding: 0; }
 .benefits text { display: block; font-size: 14px; font-weight: 600; }
-.benefits text + text { margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--fg-2); }
+.benefits text + text { margin-top: 2px; font-size: 13px; font-weight: 400; line-height: 20px; color: var(--fg-2); }
 .login-fields { display: flex; gap: 12px; align-items: center; }
 .choose-avatar { min-width: 52px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; color: var(--fg-2); }
 .choose-avatar image, .account-avatar { display: block; width: 48px; height: 48px; margin: 0 auto 4px; border-radius: 50%; background: var(--surface-warm); }
@@ -164,5 +160,5 @@
 .policy-link { display: inline; }
 .policy-error { padding: 10px; background: var(--flora-error-bg); border-radius: var(--radius-sm); }
 .signed-in { align-items: center; }
-.mode-badge { border-radius: var(--radius-pill); padding: 4px 10px; background: var(--surface-warm); }
+.mode-badge { border-radius: var(--radius-pill); padding: 4px 10px; background: var(--surface); }
 @media (prefers-reduced-motion: reduce) { .flora-cta-primary:active { transform: none; } }

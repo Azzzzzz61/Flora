@@ -1,5 +1,4 @@
 <view class="flora-page {{seasonClass}} advisor-page">
-  <view class="flora-top-wash" aria-hidden="true"></view>
   <top-nav showBack="{{true}}" bordered="{{false}}">
     <view slot="left" class="advisor-brand">
       <view class="advisor-orb" aria-hidden="true"></view>
@@ -7,8 +6,10 @@
     </view>
   </top-nav>
 
-  <scroll-view class="chat-scroll" scroll-y scroll-into-view="{{anchor}}" scroll-with-animation>
-    <view class="chat-list">
+  <view class="chat-stage">
+    <view class="chat-top-fade {{chatScrolled ? 'visible' : ''}}" aria-hidden="true"></view>
+    <scroll-view class="chat-scroll" scroll-y scroll-into-view="{{anchor}}" scroll-with-animation bindscroll="onChatScroll">
+      <view class="chat-list">
       <view wx:for="{{messages}}" wx:key="id" class="msg-block {{item.role === 'user' ? 'is-user' : ''}}">
         <view class="bubble {{item.role === 'user' ? 'bubble-user' : 'bubble-bot'}}">{{item.text}}</view>
         <view wx:if="{{item.id === 'welcome' && messages.length === 1}}" class="starters">
@@ -21,15 +22,15 @@
           <view class="cards-row">
             <view wx:for="{{item.cards}}" wx:for-item="card" wx:key="id" class="rec-card">
               <view class="rec-media">
-                <image class="rec-img" src="{{card.coverUrl}}" mode="aspectFit" aria-label="{{card.shortName}}" />
+                <image class="rec-img" src="{{card.coverUrl}}" mode="aspectFill" aria-label="{{card.shortName}}" />
                 <text class="rec-badge flora-tag--{{card.badgeTone}}">{{card.badgeText}}</text>
               </view>
               <view class="rec-body">
-                <view class="rec-heading"><text class="rec-name">{{card.shortName}}</text><mist-orb colors="{{card.orb}}" size="sm" /></view>
+                <view class="rec-heading"><text class="rec-name">{{card.shortName}}</text></view>
                 <text class="rec-why">{{card.reason}}</text>
                 <view class="rec-actions">
                   <button class="text-action" data-id="{{card.id}}" data-action="detail" data-message="{{item.id}}" bindtap="onPickCard" aria-label="看{{card.shortName}}详情">看详情 ›</button>
-                  <button class="recipe-action" data-id="{{card.id}}" data-action="recipe" data-message="{{item.id}}" bindtap="onPickCard" aria-label="打开{{card.shortName}}配方卡"><text>做配方卡</text></button>
+                  <button class="recipe-action" data-id="{{card.id}}" data-action="recipe" data-message="{{item.id}}" bindtap="onPickCard" aria-label="打开{{card.shortName}}花束卡"><text>看花束卡</text></button>
                 </view>
               </view>
             </view>
@@ -52,13 +53,15 @@
         <button wx:else class="text-action" bindtap="onRetry">重新搭配</button>
       </view>
       <view class="anchors"><view id="chat-end-a"></view><view id="chat-end-b"></view></view>
-    </view>
-  </scroll-view>
+      </view>
+    </scroll-view>
+  </view>
 
   <view class="composer-bar">
     <scroll-view wx:if="{{messages.length > 1}}" class="prompt-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
       <view class="prompt-row">
-        <button class="prompt-hit" data-msg="{{rewrite}}" disabled="{{sending}}" bindtap="onTapQuickPrompt"><text>换一句贺卡</text></button>
+        <button wx:if="{{!hasGreeting}}" class="prompt-hit" data-msg="{{writeGreetingMessage}}" disabled="{{sending}}" bindtap="onTapQuickPrompt"><text>写一句贺卡</text></button>
+        <button wx:else class="prompt-hit" data-msg="{{rewrite}}" disabled="{{sending}}" bindtap="onTapQuickPrompt"><text>换一句贺卡</text></button>
         <button wx:for="{{quickPrompts}}" wx:key="id" class="prompt-hit" data-msg="{{item.userMessage}}" disabled="{{sending || !ready}}" bindtap="onTapQuickPrompt"><text>{{item.label}}</text></button>
       </view>
     </scroll-view>

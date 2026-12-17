@@ -35,6 +35,8 @@ Page({
     empty: false,
     failed: false,
     focus: false,
+    scrolled: false,
+    searched: false,
     suggestions: [] as BouquetResultView[],
     keyword: '',
     enableGuanghua: FEATURES.ENABLE_GUANGHUA,
@@ -52,23 +54,27 @@ Page({
     let initial = options.keyword || '';
     try { initial = decodeURIComponent(initial); } catch { /* 保留未编码的搜索词 */ }
     if (initial) {
-      this.setData({ keyword: initial }, () => {
-        this.runSearch();
-      });
+      this.setData({ keyword: initial });
+      this.runSearch(initial);
     }
   },
 
   onUnload() { this.version++; },
 
+  onPageScroll(e: WechatMiniprogram.Page.IPageScrollOption) {
+    const scrolled = e.scrollTop > 8;
+    if (scrolled !== this.data.scrolled) this.setData({ scrolled });
+  },
+
   onInput(e: WechatMiniprogram.Input) {
     this.version++;
-    this.setData({ keyword: e.detail.value, loading: false, empty: false, failed: false,
+    this.setData({ keyword: e.detail.value, searched: false, loading: false, empty: false, failed: false,
       bouquetResults: [], speciesResults: [], postResults: [] });
   },
 
   onClear() {
     this.version++;
-    this.setData({ keyword: '', loading: false, empty: false, failed: false, focus: true,
+    this.setData({ keyword: '', searched: false, loading: false, empty: false, failed: false, focus: true,
       bouquetResults: [], speciesResults: [], postResults: [] });
   },
 
@@ -81,23 +87,22 @@ Page({
     if (!q) {
       return;
     }
-    this.setData({ keyword: q }, () => {
-      this.runSearch();
-    });
+    this.setData({ keyword: q });
+    this.runSearch(q);
   },
 
   onSearch() {
     this.runSearch();
   },
 
-  async runSearch() {
-    const kw = this.data.keyword.trim();
+  async runSearch(overrideKeyword?: string) {
+    const kw = (overrideKeyword ?? this.data.keyword).trim();
     if (!kw) {
       this.onClear();
       return;
     }
     const version = ++this.version;
-    this.setData({ loading: true, empty: false, failed: false, bouquetResults: [], speciesResults: [], postResults: [] });
+    this.setData({ loading: true, searched: true, empty: false, failed: false, bouquetResults: [], speciesResults: [], postResults: [] });
     try {
       const [bouquets, posts, species] = await Promise.all([
         listBouquets({ keyword: kw }),

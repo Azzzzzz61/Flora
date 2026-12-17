@@ -360,8 +360,81 @@ async function huajian() {
     && !recipeCanvasTs.includes('ctx.strokeStyle')
     && !recipeCanvasTs.includes('ctx.stroke()'),
   'Canvas 花束卡导出与页面预览 1:1 一致：新标题、满幅成品图、去彩球与旧标签');
+  const aiAdvisorWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/ai-advisor/index.wxml'), 'utf8');
+  const aiAdvisorTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/ai-advisor/index.ts'), 'utf8');
+  const aiAdvisorWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/ai-advisor/index.wxss'), 'utf8');
+  const aiAdvisorJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/ai-advisor/index.json'), 'utf8');
+  assert.ok(!aiAdvisorWxml.includes('flora-top-wash') && !aiAdvisorTs.includes('flora-top-wash')
+    && !aiAdvisorWxss.includes('flora-top-wash') && !aiAdvisorWxss.includes('--flora-wash'),
+  'AI 帮挑已收回流雾回归纯白画布');
+  assert.ok(!aiAdvisorWxml.includes('mist-orb') && !aiAdvisorJson.includes('mist-orb')
+    && !aiAdvisorTs.includes('mist-orb') && !aiAdvisorWxml.includes('做配方卡')
+    && aiAdvisorWxml.includes('看花束卡') && aiAdvisorWxml.includes('aria-label="打开{{card.shortName}}花束卡"')
+    && aiAdvisorWxml.includes('mode="aspectFill"') && !aiAdvisorWxml.includes('mode="aspectFit"'),
+  'AI 帮挑推荐卡去彩球、满幅 aspectFill 并统一花束卡口径');
+  assert.ok(aiAdvisorWxml.includes('hasGreeting') && aiAdvisorWxml.includes('写一句贺卡')
+    && aiAdvisorWxml.includes('换一句贺卡') && aiAdvisorWxml.includes('writeGreetingMessage')
+    && aiAdvisorTs.includes('hasGreeting') && aiAdvisorTs.includes('messages.some(m => Boolean(m.greetingCard))')
+    && aiAdvisorTs.includes('WRITE_GREETING_MESSAGE') && aiAdvisorWxml.includes('bindscroll="onChatScroll"')
+    && aiAdvisorTs.includes('onChatScroll') && aiAdvisorWxss.includes('.chat-top-fade'),
+  'AI 帮挑贺卡快捷词按 hasGreeting 切换并与 quickPrompts 去重');
+  assert.ok(!/\.rec-card\s*\{[^}]*border:\s*1px/s.test(aiAdvisorWxss)
+    && !/\.advisor-page\s+\.starter\s*\{[^}]*border:\s*1px/s.test(aiAdvisorWxss)
+    && /\.greeting-box\s*\{[^}]*background:\s*var\(--flora-surface-blush\)/s.test(aiAdvisorWxss)
+    && !/\.greeting-box\s*\{[^}]*border:\s*1px/s.test(aiAdvisorWxss)
+    && aiAdvisorWxss.includes('.composer-bar::before')
+    && aiAdvisorWxss.includes('rgba(255, 255, 255, 0.96)')
+    && !/\.composer-bar\s*\{[^}]*border-top/s.test(aiAdvisorWxss),
+  'AI 帮挑无框浅底卡片、柔粉贺卡块与底栏白雾过渡生效');
+
+  const searchWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-guanghua/pages/search/index.wxml'), 'utf8');
   const searchTs = fs.readFileSync(require.resolve('../miniprogram/pkg-guanghua/pages/search/index.ts'), 'utf8');
+  const searchWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-guanghua/pages/search/index.wxss'), 'utf8');
   assert.ok(searchTs.includes('养宠|猫|狗|宠物'), '搜索页仍支持搜养宠/猫狗');
+  assert.ok(searchTs.includes('onPageScroll') && searchTs.includes('searched: false') && searchTs.includes('searched: true')
+    && searchWxml.includes('bordered="{{scrolled}}"') && !searchWxml.includes('bordered="{{true}}"'),
+  '搜索页顶栏滚动浮线与 searched 状态就绪');
+  assert.ok(searchWxml.includes('wx:if="{{!searched && !loading && !keyword}}"')
+    && searchWxml.includes('大家都在搜')
+    && searchWxml.includes('wx:if="{{!searched && !loading && keyword}}"')
+    && searchWxml.includes('搜索「{{keyword}}」 ›') && searchWxml.includes('bindtap="onSearch"'),
+  '搜索页热词随 searched 收放并提供输入中轻提示行');
+  assert.ok(searchWxml.includes('mode="aspectFill"') && searchWxml.includes('mode="aspectFit"')
+    && searchWxml.includes('species-img') && searchWxss.includes('mix-blend-mode: multiply')
+    && !/\.res-row\s*\{[^}]*border:\s*1px/s.test(searchWxss)
+    && /\.res-row\s*\{[^}]*min-height:\s*68px/s.test(searchWxss)
+    && /\.res-thumb\s*\{[^}]*width:\s*56px[^}]*height:\s*56px/s.test(searchWxss)
+    && searchWxss.includes('.res-row + .res-row::before')
+    && !/\.hot-chip\s*\{[^}]*border:\s*1px/s.test(searchWxss)
+    && !/\.search-box\s*\{[^}]*border:\s*1px/s.test(searchWxss),
+  '搜索页无框胶囊、无框画廊结果行与满幅花束图/融合花鉴图完备');
+
+  const loginWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-wode/pages/login/index.wxml'), 'utf8');
+  const loginTs = fs.readFileSync(require.resolve('../miniprogram/pkg-wode/pages/login/index.ts'), 'utf8');
+  const loginWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-wode/pages/login/index.wxss'), 'utf8');
+  assert.ok(!loginWxml.includes('flora-top-wash') && !loginTs.includes('flora-top-wash')
+    && !loginWxss.includes('flora-top-wash') && !loginWxss.includes('--flora-nav-surface')
+    && loginWxml.includes('bordered="{{scrolled}}"') && loginTs.includes('onPageScroll')
+    && loginTs.includes('e.scrollTop > 8'),
+  '登录页收回流雾回归纯白画布并接入顶栏滚动态');
+  assert.ok(!loginWxml.includes('getPhoneNumber') && !loginTs.includes('getPhoneNumber')
+    && loginWxml.includes('open-type="chooseAvatar"') && loginWxml.includes('type="nickname"')
+    && loginWxml.includes('policyAgreed') && loginWxml.includes('policyError')
+    && loginWxml.includes('nicknameError') && loginWxml.includes('onTogglePolicy')
+    && loginTs.includes('policyError') && loginTs.includes('nicknameError') && loginTs.includes('onLogout'),
+  '登录页保留头像昵称能力、协议勾选拦截与退出流程且零手机号授权');
+  assert.ok(loginWxml.includes('收藏心仪花束') && loginWxml.includes('把中意的款式收进个人收藏夹。')
+    && loginWxml.includes('一键保存花束卡') && loginWxml.includes('随时查看完整花材配比，保存相册或分享好友。')
+    && loginWxml.includes('专属花艺名片') && loginWxml.includes('定制你的头像、城市与花艺签名。')
+    && !loginWxml.includes('记住定制偏好') && !loginWxml.includes('微信配方卡')
+    && !/\.benefits\s*\{[^}]*border:\s*1px/s.test(loginWxss)
+    && !/\.openid-card\s*\{[^}]*border:\s*1px/s.test(loginWxss)
+    && /\.nick-input\s*\{[^}]*border:\s*1px solid var\(--meta\)/s.test(loginWxss),
+  '登录页无框排印、新说明文案与昵称清晰边界生效');
+  assert.ok(/\.checkbox\s*\{[^}]*border:\s*1\.5px solid var\(--meta\)/s.test(loginWxss)
+    && /\.checkbox\s*\{[^}]*background-color:\s*var\(--surface\)/s.test(loginWxss)
+    && /\.nick-input\s*\{[^}]*background-color:\s*var\(--surface\)[^}]*border:\s*1px solid var\(--meta\)/s.test(loginWxss),
+  '登录页未选复选框与昵称输入框边界对比度满足 >= 3:1');
   for (const tile of wall.data.tiles) {
     assert.ok(tile.meaningShort && tile.meaningShort.length >= 4 && tile.meaningShort.length <= 6, tile.id);
     assert.ok(tile.name && tile.imageUrl);
@@ -857,11 +930,19 @@ async function browse() {
 
 async function search() {
   const s = page('pkg-guanghua/pages/search');
+  assert.equal(s.data.searched, false);
+  s.onPageScroll({ scrollTop: 8 });
+  assert.equal(s.data.scrolled, false);
+  s.onPageScroll({ scrollTop: 9 });
+  assert.equal(s.data.scrolled, true);
+  s.onPageScroll({ scrollTop: 0 });
+  assert.equal(s.data.scrolled, false);
   const query = keyword => { s.onInput(field('keyword', keyword)); return s.runSearch(); };
   for (const [term, count] of [['手捧花', 5], ['花盒', 2], ['桌花', 1], ['郁金香 手捧花', 1]]) {
     await query(term);
     assert.equal(s.data.bouquetResults.length, count, term);
   }
+  assert.equal(s.data.searched, true);
   for (const keyword of ['莫奈', '生日', '送妈妈', '尤加利']) {
     await query(keyword);
     assert.ok(s.data.bouquetResults.length, keyword);
@@ -876,15 +957,53 @@ async function search() {
   await pending;
   assert.equal(s.data.bouquetResults.length, 0);
   assert.ok(s.data.focus);
+  assert.equal(s.data.searched, false, '清除后恢复热词区');
+  s.onInput(field('keyword', '玫'));
+  assert.equal(s.data.searched, false, '输入新词未提交时收起旧结果');
+  assert.equal(s.data.bouquetResults.length, 0);
+  assert.equal(s.data.keyword, '玫');
+
+  // 竞态回归：模拟异步 setData 回调，onPickHot 后立刻输入未确认新词，不得提交新词
+  const race = page('pkg-guanghua/pages/search');
+  const deferredCallbacks = [];
+  race.setData = function setData(changes, done) {
+    Object.assign(this.data, changes);
+    if (typeof done === 'function') deferredCallbacks.push(done);
+  };
+  const searchCalls = [];
+  const runSearch = race.runSearch;
+  race.runSearch = function trackedRunSearch(overrideKeyword) {
+    searchCalls.push(overrideKeyword === undefined ? this.data.keyword : overrideKeyword);
+    return runSearch.call(this, overrideKeyword);
+  };
+  race.onPickHot(tap({ q: '郁金香' }));
+  race.onInput(field('keyword', '未确认'));
+  for (const callback of deferredCallbacks.splice(0)) callback();
+  await tick();
+  await tick();
+  assert.deepEqual(searchCalls, ['郁金香'], 'onPickHot 同步提交点击热词，不因延迟回调提交未确认输入');
+  assert.equal(race.data.keyword, '未确认');
+  assert.equal(race.data.searched, false, '竞态后维持未提交态');
+  assert.equal(race.data.loading, false);
+  assert.equal(race.data.bouquetResults.length, 0);
 }
 
 async function advisor() {
   const ai = page('ai-advisor');
   ai.onLoad();
   await tick();
+  assert.equal(ai.data.hasGreeting, false, '首轮无贺卡');
+  assert.ok(ai.data.quickPrompts.every(item => item.label !== '写一句贺卡' && item.label !== '换一句贺卡'));
+  ai.onChatScroll({ detail: { scrollTop: 8 } });
+  assert.equal(ai.data.chatScrolled, false);
+  ai.onChatScroll({ detail: { scrollTop: 9 } });
+  assert.equal(ai.data.chatScrolled, true);
+  ai.onChatScroll({ detail: { scrollTop: 0 } });
+  assert.equal(ai.data.chatScrolled, false);
   assert.deepEqual(ai.data.messages.map(m => m.role), ['bot']);
   const send = text => ai.requestReply([...ai.data.messages, { id: text, role: 'user', text }]);
   await send(ai.data.quickPrompts[0].userMessage);
+  assert.equal(ai.data.hasGreeting, true, '生成贺卡后 hasGreeting 为真');
   const first = ai.data.messages.at(-1);
   const id = first.cards[0].id;
   assert.ok(first.greetingCard);
@@ -901,6 +1020,15 @@ async function advisor() {
   detail.onOpenRecipeCard();
   assert.equal((await openRecipe(params())).data.recipe.greeting, first.greetingCard);
   ai.onUnload();
+  const fresh = page('ai-advisor');
+  fresh.onLoad();
+  await tick();
+  assert.equal(fresh.data.hasGreeting, false);
+  assert.equal(fresh.data.writeGreetingMessage, '帮我写一句温柔克制的手写贺卡语');
+  await fresh.requestReply([...fresh.data.messages, { id: 'u-write-greeting', role: 'user', text: fresh.data.writeGreetingMessage }]);
+  assert.equal(fresh.data.hasGreeting, true);
+  assert.ok(fresh.data.messages.at(-1).greetingCard);
+  fresh.onUnload();
 }
 
 // 同时记录文字和图片绘制范围，检查长备注的高度与图片比例。
@@ -1076,6 +1204,13 @@ async function profileAndLogin() {
     assert.equal(guest.profile, null);
     assert.ok(!guest.accessToken && !guest.lastProfile);
     const login = page('pkg-wode/pages/login');
+    assert.equal(login.data.scrolled, false);
+    login.onPageScroll({ scrollTop: 8 });
+    assert.equal(login.data.scrolled, false);
+    login.onPageScroll({ scrollTop: 9 });
+    assert.equal(login.data.scrolled, true);
+    login.onPageScroll({ scrollTop: 0 });
+    assert.equal(login.data.scrolled, false);
     login.onNicknameInput(field('nickname', before.nickname));
     await login.onOpenIdLogin();
     assert.ok(login.data.policyError);

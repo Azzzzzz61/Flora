@@ -1,5 +1,5 @@
 <view class="flora-page">
-  <top-nav title="{{title}}" showBack="{{true}}" bordered="{{true}}" />
+  <top-nav title="{{title}}" showBack="{{true}}" bordered="{{scrolled}}" />
 
   <view class="search-pad">
     <view class="search-box">
@@ -16,16 +16,24 @@
       <view class="go-btn" aria-role="button" bindtap="onSearch">搜索</view>
     </view>
 
-    <view class="hot-tags">
-      <view
-        wx:for="{{hotQueries}}"
-        wx:key="*this"
-        class="hot-chip" aria-role="button"
-        data-q="{{item}}"
-        bindtap="onPickHot"
-      >
-        {{item}}
+    <view wx:if="{{!searched && !loading && !keyword}}" class="hot-section">
+      <text class="hot-title">大家都在搜</text>
+      <view class="hot-tags">
+        <view
+          wx:for="{{hotQueries}}"
+          wx:key="*this"
+          class="hot-chip" aria-role="button"
+          data-q="{{item}}"
+          bindtap="onPickHot"
+        >
+          {{item}}
+        </view>
       </view>
+    </view>
+
+    <view wx:if="{{!searched && !loading && keyword}}" class="search-hint" bindtap="onSearch"
+      aria-role="button" aria-label="搜索{{keyword}}">
+      <text>搜索「{{keyword}}」 ›</text>
     </view>
 
     <view wx:if="{{loading}}" class="search-status">正在找花…</view>
@@ -40,47 +48,59 @@
     <view wx:if="{{bouquetResults.length || (empty && suggestions.length)}}" class="res-section">
       <text wx:if="{{empty}}" class="res-title">也可以看看这些花束</text>
       <text wx:else class="res-title">花束（<text class="tabular">{{bouquetResults.length}}</text>）</text>
-      <view
-        wx:for="{{empty ? suggestions : bouquetResults}}"
-        wx:key="id"
-        class="res-row" aria-role="button"
-        data-id="{{item.id}}"
-        bindtap="onOpenBouquet"
-      >
-        <image class="res-thumb" src="{{item.coverUrl}}" mode="aspectFit" />
-        <view class="res-info">
-          <text class="res-name">{{item.name}}</text>
-          <text class="res-sub">{{item.stemsSummary}}</text>
+      <view class="res-list">
+        <view
+          wx:for="{{empty ? suggestions : bouquetResults}}"
+          wx:key="id"
+          class="res-row" aria-role="button"
+          data-id="{{item.id}}"
+          bindtap="onOpenBouquet"
+        >
+          <view class="res-thumb">
+            <image class="res-thumb-img" src="{{item.coverUrl}}" mode="aspectFill" />
+          </view>
+          <view class="res-info">
+            <text class="res-name">{{item.name}}</text>
+            <text class="res-sub">{{item.stemsSummary}}</text>
+          </view>
+          <text class="flora-iris-link">详情 ›</text>
         </view>
-        <text class="flora-iris-link">详情 ›</text>
       </view>
     </view>
 
     <view wx:if="{{speciesResults.length}}" class="res-section">
       <text class="res-title">花鉴（<text class="tabular">{{speciesResults.length}}</text>）</text>
-      <view wx:for="{{speciesResults}}" wx:key="id" class="res-row" aria-role="button" data-id="{{item.id}}" bindtap="onOpenSpecies">
-        <image class="res-thumb" src="{{item.coverUrl}}" mode="aspectFit" />
-        <view class="res-info">
-          <text class="res-name">{{item.name}}</text>
-          <text class="res-sub">{{item.latin}}</text>
+      <view class="res-list">
+        <view wx:for="{{speciesResults}}" wx:key="id" class="res-row" aria-role="button" data-id="{{item.id}}" bindtap="onOpenSpecies">
+          <view class="res-thumb">
+            <image class="res-thumb-img species-img" src="{{item.coverUrl}}" mode="aspectFit" />
+          </view>
+          <view class="res-info">
+            <text class="res-name">{{item.name}}</text>
+            <text class="res-sub">{{item.latin}}</text>
+          </view>
+          <text class="flora-iris-link">百科 ›</text>
         </view>
-        <text class="flora-iris-link">百科 ›</text>
       </view>
     </view>
 
     <view wx:if="{{enableGuanghua && postResults.length > 0}}" class="res-section">
       <text class="res-title">逛花美学与养护攻略（<text class="tabular">{{postResults.length}}</text>）</text>
-      <view
-        wx:for="{{postResults}}"
-        wx:key="id"
-        class="res-row" aria-role="button"
-        data-id="{{item.id}}"
-        bindtap="onOpenPost"
-      >
-        <image class="res-thumb" src="{{item.coverUrl}}" mode="aspectFit" />
-        <view class="res-info">
-          <text class="res-name">{{item.title}}</text>
-          <text class="res-sub">{{item.authorName}} · ♡ {{item.likeCount}}</text>
+      <view class="res-list">
+        <view
+          wx:for="{{postResults}}"
+          wx:key="id"
+          class="res-row" aria-role="button"
+          data-id="{{item.id}}"
+          bindtap="onOpenPost"
+        >
+          <view class="res-thumb">
+            <image class="res-thumb-img" src="{{item.coverUrl}}" mode="aspectFill" />
+          </view>
+          <view class="res-info">
+            <text class="res-name">{{item.title}}</text>
+            <text class="res-sub">{{item.authorName}} · ♡ {{item.likeCount}}</text>
+          </view>
         </view>
       </view>
     </view>

@@ -1,6 +1,5 @@
-<view class="flora-page login-page {{seasonClass}} {{navSolid ? 'nav-solid' : ''}}">
-  <view class="flora-top-wash" aria-hidden="true" />
-  <top-nav title="账号与登录" showBack="{{true}}" bordered="{{false}}" />
+<view class="flora-page login-page {{seasonClass}}">
+  <top-nav title="账号与登录" showBack="{{true}}" bordered="{{scrolled}}" />
   <view class="login-body">
     <button wx:if="{{loadFailed}}" class="flora-cta-outline" bindtap="refresh">加载失败，点击重试</button>
     <text wx:elif="{{!ready}}">正在读取账号…</text>
@@ -22,9 +21,9 @@
         <text class="sub">{{enableGuanghua ? '自由浏览花艺笔记与图鉴' : '自由浏览花束图鉴和单花百科'}}，登录后留下你的选花偏好。</text>
       </view>
       <view class="benefits">
-        <view><text>收藏心仪花束</text><text>把中意的款式收进个人花束清单。</text></view>
-        <view><text>记住定制偏好</text><text>每束花的忌口和给花店的备注，都能单独保存。</text></view>
-        <view><text>分享花艺名片</text><text>生成专属名片与微信配方卡，发给好友或花店。</text></view>
+        <view><text>收藏心仪花束</text><text>把中意的款式收进个人收藏夹。</text></view>
+        <view><text>一键保存花束卡</text><text>随时查看完整花材配比，保存相册或分享好友。</text></view>
+        <view><text>专属花艺名片</text><text>定制你的头像、城市与花艺签名。</text></view>
       </view>
       <view class="openid-card">
         <view class="login-fields">
