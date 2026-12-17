@@ -1,8 +1,9 @@
 <view class="flora-page">
-  <top-nav title="{{wrapping ? '包材图鉴' : (foliage ? '绿枝图鉴百科' : '单花图鉴百科')}}" showBack="{{true}}" bordered="{{true}}" />
+  <top-nav title="{{wrapping ? '包材图鉴' : (foliage ? '绿枝图鉴百科' : '单花图鉴百科')}}" showBack="{{true}}" bordered="{{scrolled}}" />
 
   <view wx:if="{{species}}" class="wiki-body">
-    <view class="specimen-box">
+    <view class="specimen-box" bindtap="onPreviewSpecimen" aria-role="button"
+      aria-label="预览{{species.name}}标本大图">
       <image class="specimen-img" src="{{imageUrl}}" mode="aspectFit" />
     </view>
 
@@ -18,114 +19,126 @@
       <text wx:if="{{petLabel}}" class="flora-tag {{petSafe ? 'flora-tag-success' : 'flora-tag-warn'}}">{{petLabel}}</text>
     </view>
 
-    <view class="attr-grid">
-      <view class="attr-cell">
+    <!-- 无框三列属性带：包材隐藏，缺失项不渲染该列 -->
+    <view wx:if="{{showAttrStrip}}" class="attr-strip">
+      <view wx:if="{{attrs.scent}}" class="attr-item">
         <text class="attr-label">花香</text>
         <text class="attr-value">{{attrs.scent}}</text>
       </view>
-      <view class="attr-cell">
-        <text class="attr-label">瓶插天数</text>
-        <text class="attr-value tabular">{{attrs.vaseLife}}</text>
+      <view wx:if="{{vaseLifeValue}}" class="attr-item">
+        <text class="attr-label">{{vaseLifeLabel}}</text>
+        <text class="attr-value tabular">{{vaseLifeValue}}</text>
       </view>
-      <view class="attr-cell">
+      <view wx:if="{{attrs.careLevel}}" class="attr-item">
         <text class="attr-label">养护难度</text>
         <text class="attr-value">{{attrs.careLevel}}</text>
       </view>
     </view>
 
-    <!-- 双分段切换：花语故事（默认）｜买养百科 -->
-    <view class="face-tabs" aria-role="tablist" aria-label="花材百科内容切换">
-      <view class="face-tab {{activeTab === 'story' ? 'active' : ''}}" aria-role="tab"
+    <!-- 极简双栏文字下划线切换：花语故事（默认）｜买养百科 -->
+    <view class="underline-tabs" aria-role="tablist" aria-label="花材百科内容切换">
+      <view class="underline-tab {{activeTab === 'story' ? 'active' : ''}}" aria-role="tab"
         aria-label="花语故事" aria-selected="{{activeTab === 'story'}}" data-tab="story" bindtap="onSwitchTab">
         花语故事
       </view>
-      <view class="face-tab {{activeTab === 'care' ? 'active' : ''}}" aria-role="tab"
+      <view class="underline-tab {{activeTab === 'care' ? 'active' : ''}}" aria-role="tab"
         aria-label="买养百科" aria-selected="{{activeTab === 'care'}}" data-tab="care" bindtap="onSwitchTab">
         买养百科
       </view>
     </view>
 
     <!-- 面一：花语故事 -->
-    <block wx:if="{{activeTab === 'story'}}">
-      <view class="info-card story-card">
-        <text class="card-label">花语</text>
+    <view wx:if="{{activeTab === 'story'}}" class="face-panel">
+      <view class="story-blush">
         <text class="story-quote">{{storyQuote}}</text>
         <text wx:if="{{storyBody}}" class="story-body">{{storyBody}}</text>
       </view>
 
-      <view wx:if="{{archive}}" class="info-card archive-card">
-        <text class="card-title">花之档案</text>
-        <view class="archive-row">
-          <text class="archive-label">对应星座</text>
-          <text class="archive-value">{{archive.zodiac}}</text>
-        </view>
-        <view class="archive-row">
-          <text class="archive-label">诞生月 / 代表季</text>
-          <text class="archive-value">{{archive.birthMonth}}</text>
-        </view>
-        <view class="archive-row gift-row">
-          <text class="archive-label">适合送谁</text>
-          <view class="gift-tags">
-            <text wx:for="{{archive.giftFor}}" wx:key="*this" class="flora-tag flora-tag-iris">{{item}}</text>
+      <view wx:if="{{archive}}" class="editorial-section archive-section">
+        <text class="section-title">花之档案</text>
+        <view class="archive-list">
+          <view class="archive-row gift-row">
+            <text class="archive-label">适合送谁</text>
+            <view class="gift-tags">
+              <text wx:for="{{archive.giftFor}}" wx:key="*this" class="flora-tag flora-tag-iris">{{item}}</text>
+            </view>
+          </view>
+          <view class="archive-row">
+            <text class="archive-label">对应星座</text>
+            <text class="archive-value">{{archive.zodiac}}</text>
+          </view>
+          <view class="archive-row">
+            <text class="archive-label">诞生月 / 代表季</text>
+            <text class="archive-value">{{archive.birthMonth}}</text>
           </view>
         </view>
       </view>
 
-      <view class="related-head">
-        <text class="card-title">{{wrapping ? '使用这款包材的花束' : '相关花束'}}</text>
-        <button wx:if="{{related.length}}" class="more tabular" bindtap="onSeeAll">{{expanded ? '收起' : '看全部 ' + related.length + ' 款 ›'}}</button>
-      </view>
-      <scroll-view wx:if="{{related.length}}" class="wiki-scroll" scroll-x="{{!expanded}}" show-scrollbar="{{false}}">
-        <view class="related-row {{expanded ? 'expanded' : ''}}">
-          <button wx:for="{{related}}" wx:key="id" class="related-card" bindtap="onOpenBouquet" data-id="{{item.id}}"
-            aria-label="{{item.name}}">
-            <view class="related-thumb">
-              <image class="related-img" mode="aspectFill" src="{{item.imageUrl}}" />
-            </view>
-            <text class="related-name">{{item.shortName}}</text>
-          </button>
+      <view class="editorial-section related-section">
+        <view class="related-head">
+          <text class="section-title">{{wrapping ? '使用这款包材的花束' : '相关花束'}}</text>
+          <button wx:if="{{related.length}}" class="more tabular" bindtap="onSeeAll">{{expanded ? '收起' : '看全部 ' + related.length + ' 款 ›'}}</button>
         </view>
-      </scroll-view>
-      <text wx:else class="care-text tabular">暂无关联花束</text>
+        <scroll-view wx:if="{{related.length}}" class="wiki-scroll" scroll-x="{{!expanded}}" show-scrollbar="{{false}}">
+          <view class="related-row {{expanded ? 'expanded' : ''}}">
+            <button wx:for="{{related}}" wx:key="id" class="related-card" bindtap="onOpenBouquet" data-id="{{item.id}}"
+              aria-label="{{item.name}}">
+              <view class="related-thumb">
+                <image class="related-img" mode="aspectFill" src="{{item.imageUrl}}" />
+              </view>
+              <text class="related-name">{{item.shortName}}</text>
+            </button>
+          </view>
+        </scroll-view>
+        <text wx:else class="care-text tabular">暂无关联花束</text>
+      </view>
+
       <!-- 挑花 → 逛花 轻量双向闭环 -->
       <view wx:if="{{enableGuanghua}}" class="guanghua-bridge" bindtap="onGoGuanghuaNotes" aria-role="button">
         <text class="bridge-text">去「逛花」看花友们的真实晒花与养护笔记</text>
         <text class="bridge-chev">›</text>
       </view>
-    </block>
+    </view>
 
     <!-- 面二：买养百科 -->
-    <block wx:else>
+    <view wx:else class="face-panel">
       <block wx:if="{{months.length}}">
-        <view class="info-card">
-          <text class="card-title">{{foliage ? '全年观赏期' : '全年花期'}}</text>
+        <view class="editorial-section">
+          <text class="section-title">{{foliage ? '全年观赏期' : '全年花期'}}</text>
           <view class="months tabular">
             <view wx:for="{{months}}" wx:key="month" class="month {{item.peak ? 'peak' : ''}} {{item.current ? 'current' : ''}}"
               aria-label="{{item.month}}月{{item.peak ? '，应季' : ''}}{{item.current ? '，本月' : ''}}">{{item.month}}</view>
           </view>
-          <text class="card-label">绿色为应季月份，描边为本月。各地产季略有不同。</text>
+          <text class="section-note">绿色为应季月份，描边为本月。各地产季略有不同。</text>
         </view>
-        <view wx:if="{{buyingTips.length}}" class="info-card">
-          <text class="card-title">挑花避坑 · 怎么挑新鲜</text>
-          <text class="care-text tabular" wx:for="{{buyingTips}}" wx:key="*this">{{item}}</text>
+        <view wx:if="{{buyingTips.length}}" class="editorial-section">
+          <text class="section-title">挑花避坑 · 怎么挑新鲜</text>
+          <view class="tip-list">
+            <view wx:for="{{buyingTips}}" wx:key="*this" class="tip-row">
+              <view class="tip-dot" aria-hidden="true"></view>
+              <text class="care-text tabular">{{item}}</text>
+            </view>
+          </view>
         </view>
       </block>
 
-      <view class="info-card">
-        <text class="card-title tabular">{{wrapping ? '包材搭配' : (foliage ? '水养与保鲜' : '醒花与养护')}} 3 步</text>
-        <view wx:for="{{careSteps}}" wx:key="*this" class="care-row">
-          <text class="care-num tabular">{{index + 1}}</text>
-          <text class="care-text tabular">{{item}}</text>
+      <view class="editorial-section">
+        <text class="section-title tabular">{{wrapping ? '包材搭配' : (foliage ? '水养与保鲜' : '醒花与养护')}} 3 步</text>
+        <view class="care-list">
+          <view wx:for="{{careSteps}}" wx:key="*this" class="care-row">
+            <text class="care-num tabular">{{index + 1}}</text>
+            <text class="care-text tabular">{{item}}</text>
+          </view>
         </view>
       </view>
 
-      <block wx:if="{{months.length}}">
-        <view wx:if="{{rescueTips.length}}" class="info-card">
-          <text class="card-title">蔫了怎么救 · 急救招</text>
+      <view wx:if="{{rescueTips.length}}" class="editorial-section">
+        <text class="section-title">蔫了怎么救 · 急救招</text>
+        <view class="rescue-box">
           <text class="care-text tabular" wx:for="{{rescueTips}}" wx:key="*this">{{item}}</text>
         </view>
-      </block>
-    </block>
+      </view>
+    </view>
   </view>
   <view wx:else class="wiki-body">{{message}}</view>
 </view>

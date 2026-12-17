@@ -2,7 +2,7 @@ import { BRAND_ASSETS, resolveMediaUrl } from '../config/media';
 import type { BouquetRecipeCard } from '../types/bouquet';
 
 /**
- * Canvas 2D 高清微信定制配方卡导出规格与绘制工具
+ * Canvas 2D 高清花束卡导出规格与绘制工具
  *
  * 设计红线对齐（DESIGN.md & tiaohua.html S07 / wode.html S02）：
  * - 纯白卡片底 #FFFFFF，中性图底 #F6F6F8（绝不刷粉）
@@ -66,11 +66,11 @@ export function getRecipeNotes(recipe: BouquetRecipeCard): string[] {
 }
 
 /**
- * 将配方卡转为可读纯文本（用于剪贴板快捷复制或极端低端机降级发送给花店）
+ * 将花束卡转为可读纯文本（保留导出签名，供极端低端机降级发送给花店）
  */
 export function formatRecipePlainText(recipe: BouquetRecipeCard): string {
   const lines: string[] = [
-    `【芙洛拉 Flora · 花束定制参考单】`,
+    `【芙洛拉 Flora · 花束卡】`,
     `款式：${recipe.name}（${recipe.sizeSpec}）`,
     `主花：${recipe.recipeSummary.main}`,
     `配花：${recipe.recipeSummary.secondary}`,
@@ -78,10 +78,6 @@ export function formatRecipePlainText(recipe: BouquetRecipeCard): string {
     `包装：${recipe.recipeSummary.wrapping}`,
     `花期：${recipe.vaseLife}`,
   ];
-  if (recipe.selectedPrefs.length > 0) {
-    lines.push(`偏好：${recipe.selectedPrefs.join(' / ')}`);
-  }
-  lines.push(...getRecipeNotes(recipe));
   if (recipe.greeting.trim()) {
     lines.push(`贺卡语：「${recipe.greeting.trim()}」`);
   }
@@ -158,22 +154,26 @@ function fitImage(ctx: Context, image: Photo, x: number, y: number, w: number, h
   ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 
+function coverImage(ctx: Context, image: Photo, x: number, y: number, w: number, h: number) {
+  const scale = Math.max(w / image.width, h / image.height);
+  const dw = image.width * scale;
+  const dh = image.height * scale;
+  ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+
 function photoBox(ctx: Context, image: Photo | null, x: number, y: number, w: number, h: number, cover: boolean) {
   ctx.save();
   box(ctx, x, y, w, h, 10, cover ? colors.surfaceSubtle : colors.canvas);
   ctx.clip();
-  if (image) fitImage(ctx, image, x, y, w, h - 30);
+  if (image) {
+    if (cover) coverImage(ctx, image, x, y, w, h);
+    else fitImage(ctx, image, x, y, w, h - 30);
+  }
   box(ctx, x + 8, y + h - 28, 60, 20, 10, cover ? colors.inkPrimary : colors.surfaceSubtle);
   ctx.font = '11px sans-serif';
   ctx.fillStyle = cover ? colors.canvas : colors.inkPrimary;
   ctx.fillText(cover ? '成品参考' : '花材拆解', x + 16, y + h - 24);
   ctx.restore();
-  if (!cover) {
-    roundedPath(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 10);
-    ctx.strokeStyle = colors.borderHairline;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
 }
 
 export async function renderRecipeCardToTempFile(
@@ -183,7 +183,7 @@ export async function renderRecipeCardToTempFile(
   const [cover, exploded, icon, cn, en] = await Promise.all([
     urls.coverUrl, urls.explodedUrl, urls.brandIconUrl, urls.wordmarkCnUrl, urls.wordmarkEnUrl,
   ].map(url => loadImage(canvas, url)));
-  if (!cover || (urls.explodedUrl && !exploded)) throw new Error('配方图片加载失败');
+  if (!cover || (urls.explodedUrl && !exploded)) throw new Error('花束卡图片加载失败');
 
   const ctx = canvas.getContext('2d');
   const width = RECIPE_CANVAS_SPEC.logicalWidth;
@@ -210,7 +210,7 @@ export async function renderRecipeCardToTempFile(
   }
 
   if (icon) paint.push(() => fitImage(ctx, icon, left, 14, 20, 20));
-  paragraph('芙洛拉 · 花束定制参考单', left + 26, 17, 158, 'bold 13px sans-serif', 18);
+  paragraph('芙洛拉 · 花束卡', left + 26, 17, 158, 'bold 13px sans-serif', 18);
   const sizeHeight = paragraph(recipe.sizeSpec, right, 17, inner - 190, '12px sans-serif', 16, colors.inkSecondary, 'right');
   const photoY = 17 + Math.max(20, sizeHeight) + 12;
   const photoW = exploded ? (inner - 8) / 2 : inner;
@@ -221,17 +221,7 @@ export async function renderRecipeCardToTempFile(
   });
 
   const titleY = photoY + photoH + 14;
-  let y = titleY + Math.max(24, paragraph(recipe.name, left, titleY, inner - 34, 'bold 17px sans-serif', 24)) + 12;
-  paint.push(() => {
-    const x = right - 12;
-    const cy = titleY + 12;
-    const gradient = ctx.createRadialGradient(x - 5, cy - 5, 1, x, cy, 13);
-    recipe.orb.forEach((color, i) => gradient.addColorStop(i / 2, color));
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.arc(x, cy, 12, 0, Math.PI * 2);
-    ctx.fill();
-  });
+  let y = titleY + Math.max(24, paragraph(recipe.name, left, titleY, inner, 'bold 17px sans-serif', 24)) + 12;
 
   const rowsTop = y;
   const backgroundIndex = paint.length;
@@ -247,14 +237,7 @@ export async function renderRecipeCardToTempFile(
 
   const tags: Array<{ text: string; bg: string; fg: string }> = [
     { text: recipe.vaseLife, bg: colors.successBg, fg: colors.successFg },
-    ...recipe.selectedPrefs.map(pref => ({
-      text: '✓ ' + pref, bg: pref === '养宠安全优先' ? colors.successBg : colors.surfaceSubtle,
-      fg: pref === '养宠安全优先' ? colors.successFg : colors.inkPrimary,
-    })),
   ];
-  for (const text of getRecipeNotes(recipe)) {
-    tags.push({ text, bg: colors.warningBg, fg: colors.warningFg });
-  }
   let x = left;
   let rowH = 0;
   for (const tag of tags) {

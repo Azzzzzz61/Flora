@@ -1,14 +1,16 @@
 .wiki-body {
-  padding: 16px 16px 36px;
+  padding: 8px 16px 36px;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
+/* 居中画廊标本展台：272×244，内图 228×228，multiply 融入纯中性图底 */
 .specimen-box {
-  width: 100%;
-  height: 220px;
-  border-radius: var(--radius-lg);
+  width: 272px;
+  height: 244px;
+  margin: 0 auto;
+  border-radius: 24px;
   background-color: var(--surface-warm);
   display: flex;
   align-items: center;
@@ -16,9 +18,9 @@
 }
 
 .specimen-img {
+  width: 228px;
+  height: 228px;
   mix-blend-mode: multiply;
-  width: 196px;
-  height: 196px;
 }
 
 .wiki-head {
@@ -47,99 +49,88 @@
   gap: 8px;
 }
 
-.attr-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+/* 无框三列属性带：纯靠字重、字色与对齐呈现，长值自然换行不截断 */
+.attr-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
 }
 
-.attr-cell {
+.attr-item {
+  flex: 1;
   min-width: 0;
-  padding: 10px 8px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background-color: var(--surface);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  text-align: center;
+  gap: 3px;
 }
 
 .attr-label {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 500;
   color: var(--fg-2);
 }
 
 .attr-value {
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
   color: var(--fg);
   overflow-wrap: anywhere;
 }
 
-/* 双分段切换胶囊：热区 44px，选中态深紫墨黑胶囊配白字 */
-.face-tabs {
+/* 极简双栏文字下划线切换器：44px 热区 + 24×2.5px 短墨线 + 极淡发丝底线 */
+.underline-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-pill);
-  background-color: var(--surface-warm);
-  border: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
 }
 
-.face-tab {
+.underline-tab {
+  position: relative;
   min-height: 44px;
-  border-radius: var(--radius-pill);
+  padding: 0 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14.5px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 500;
   color: var(--fg-2);
-  transition: background-color var(--motion-base) var(--ease-standard), color var(--motion-base) var(--ease-standard);
+  transition: color var(--motion-base) var(--ease-standard);
 }
 
-.face-tab.active {
-  background-color: var(--flora-cta-bg);
-  color: var(--flora-cta-fg);
+.underline-tab.active {
+  color: var(--fg);
   font-weight: 700;
 }
 
-.info-card {
-  padding: 14px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background-color: var(--surface);
+.underline-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 24px;
+  height: 2.5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--fg);
+  transform: translateX(-50%);
+}
+
+.face-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* 唯一柔和点睛色块：花语故事无框柔粉块 */
+.story-blush {
+  background-color: var(--flora-surface-blush);
+  border-radius: 20px;
+  padding: 18px 18px 20px;
+  border: none;
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.story-card {
-  background-color: var(--surface-warm);
-  border-color: transparent;
-}
-
-.card-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fg-2);
-}
-
-.card-title {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--fg);
-}
-
-.card-body {
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--fg);
 }
 
 .story-quote {
@@ -156,6 +147,34 @@
   color: var(--fg);
 }
 
+/* 无框杂志章节：无边框、无背景盒，章节间距由 .face-panel 的 24px gap 提供 */
+.editorial-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: none;
+  background: transparent;
+}
+
+.section-title {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.section-note {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--fg-2);
+}
+
+.archive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .archive-row {
   display: flex;
   align-items: baseline;
@@ -163,9 +182,10 @@
 }
 
 .archive-label {
-  width: 94px;
+  width: 96px;
   flex-shrink: 0;
   font-size: 12.5px;
+  line-height: 20px;
   color: var(--fg-2);
 }
 
@@ -173,6 +193,7 @@
   flex: 1;
   min-width: 0;
   font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
   color: var(--fg);
   overflow-wrap: anywhere;
@@ -196,10 +217,16 @@
   line-height: 16px;
 }
 
+.care-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .care-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
 }
 
 .care-num {
@@ -214,14 +241,47 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .care-text {
   flex: 1;
-  font-size: 13.5px;
-  line-height: 21px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 22px;
   color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.tip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tip-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.tip-dot {
+  width: 4px;
+  height: 4px;
+  margin-top: 9px;
+  border-radius: 50%;
+  background-color: var(--fg-2);
+  flex-shrink: 0;
+}
+
+/* 急救招：无边框浅柔底轻托收尾 */
+.rescue-box {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background-color: var(--surface-warm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .guanghua-bridge {
@@ -344,5 +404,5 @@
 .month.current { box-shadow: inset 0 0 0 2px var(--fg); }
 
 @media (prefers-reduced-motion: reduce) {
-  .face-tab { transition: none; }
+  .underline-tab { transition: none; }
 }

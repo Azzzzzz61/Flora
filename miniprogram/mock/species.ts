@@ -19,6 +19,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'rose',
     category: 'cut-flower',
+    careDifficulty: '日常照料',
     longLasting: false,
     peakMonths: [3, 4, 5, 6, 9, 10],
     buyingTips: ['轻捏花托，选紧实有弹性的，避开花颈发软的枝条。'],
@@ -56,6 +57,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'pieris',
     category: 'foliage',
+    careDifficulty: '省心好养',
     name: '马醉木',
     latin: 'Pieris japonica',
     vibe: '水养2–3月',
@@ -92,6 +94,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'peony',
     category: 'cut-flower',
+    careDifficulty: '需多留意',
     longLasting: false,
     peakMonths: [4, 5, 6],
     buyingTips: ['轻按花苞，像棉花糖一样有弹性、萼片略松的更容易开。'],
@@ -129,6 +132,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'eucalyptus',
     category: 'foliage',
+    careDifficulty: '省心好养',
     name: '尤加利',
     latin: 'Eucalyptus cinerea',
     vibe: '自然风干',
@@ -165,6 +169,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'tulip',
     category: 'cut-flower',
+    careDifficulty: '需多留意',
     longLasting: false,
     peakMonths: [12, 1, 2, 3, 4],
     buyingTips: ['花苞已透色但仍闭合，叶片挺立，茎身没有折痕。'],
@@ -202,6 +207,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'spiraea',
     category: 'foliage',
+    careDifficulty: '日常照料',
     name: '雪柳',
     latin: 'Spiraea thunbergii',
     vibe: '春末爆花',
@@ -238,6 +244,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'camellia',
     category: 'cut-flower',
+    careDifficulty: '日常照料',
     longLasting: false,
     peakMonths: [11, 12, 1, 2, 3, 4],
     buyingTips: ['挑花苞已显色、叶片有光泽的枝，检查花瓣有无压痕。'],
@@ -275,6 +282,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'enkianthus',
     category: 'foliage',
+    careDifficulty: '省心好养',
     name: '吊钟',
     latin: 'Enkianthus campanulatus',
     vibe: '侘寂绿枝',
@@ -311,6 +319,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'olive',
     category: 'foliage',
+    careDifficulty: '省心好养',
     name: '橄榄枝',
     latin: 'Olea europaea',
     vibe: '银绿耐养',
@@ -347,6 +356,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'carnation',
     category: 'cut-flower',
+    careDifficulty: '省心好养',
     longLasting: true,
     peakMonths: [12, 1, 2, 4, 5, 6],
     buyingTips: ['选花萼完整、花瓣边缘平展的，避开裂萼和褐边。'],
@@ -385,6 +395,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'hydrangea',
     category: 'cut-flower',
+    careDifficulty: '需多留意',
     longLasting: false,
     peakMonths: [4, 5, 6, 7, 8, 9],
     buyingTips: ['轻托花球，选小花挺实、边缘无焦斑的，避开软塌的花头。'],
@@ -422,6 +433,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'nandina',
     category: 'foliage',
+    careDifficulty: '省心好养',
     name: '南天竹',
     latin: 'Nandina domestica',
     vibe: '东方红果',
@@ -458,6 +470,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'ranunculus',
     category: 'cut-flower',
+    careDifficulty: '日常照料',
     longLasting: false,
     peakMonths: [1, 2, 3, 4, 5],
     buyingTips: ['选花心紧实、空心茎没有压扁或渗水的枝条。'],
@@ -495,6 +508,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'calla',
     category: 'cut-flower',
+    careDifficulty: '日常照料',
     longLasting: false,
     peakMonths: [10, 11, 12, 1, 2, 3, 4, 5],
     buyingTips: ['挑佛焰苞刚卷开、边缘洁净的，检查茎底是否黏滑。'],
@@ -532,6 +546,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'sunflower',
     category: 'cut-flower',
+    careDifficulty: '省心好养',
     longLasting: false,
     peakMonths: [5, 6, 7, 8, 9, 10],
     buyingTips: ['选花盘紧实、舌状花瓣刚舒展的，花颈应能稳稳托住花盘。'],
@@ -569,6 +584,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'lisianthus',
     category: 'cut-flower',
+    careDifficulty: '省心好养',
     longLasting: true,
     peakMonths: [6, 7, 8, 9, 10],
     buyingTips: ['选一枝上既有初开花也有显色花苞的，避开花瓣透水的枝。'],
@@ -606,6 +622,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'orchid',
     category: 'cut-flower',
+    careDifficulty: '省心好养',
     longLasting: true,
     peakMonths: [10, 11, 12, 1, 2, 3],
     buyingTips: ['看最下方的花瓣是否厚实有光泽，避开基部发黄的花梗。'],
@@ -643,6 +660,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {
     id: 'chamomile',
     category: 'cut-flower',
+    careDifficulty: '日常照料',
     longLasting: false,
     peakMonths: [3, 4, 5, 6, 7, 8],
     buyingTips: ['挑花心鲜黄、白瓣平展的枝，花梗基部不应发黑。'],
@@ -699,6 +717,7 @@ export const MOCK_LYCHEE_STEMS: readonly StemSpec[] = [
   {
     id: 'lychee-rose',
     speciesId: 'rose',
+    careDifficulty: '日常照料',
     stepIndex: '①',
     role: 'main',
     roleLabel: '主花',
@@ -730,6 +749,7 @@ export const MOCK_LYCHEE_STEMS: readonly StemSpec[] = [
   {
     id: 'ranunculus-stem',
     speciesId: 'ranunculus',
+    careDifficulty: '日常照料',
     stepIndex: '①',
     role: 'main',
     roleLabel: '主花',
@@ -760,6 +780,7 @@ export const MOCK_LYCHEE_STEMS: readonly StemSpec[] = [
   {
     id: 'spiraea',
     speciesId: 'spiraea',
+    careDifficulty: '日常照料',
     stepIndex: '②',
     role: 'secondary',
     roleLabel: '配花',
@@ -791,6 +812,7 @@ export const MOCK_LYCHEE_STEMS: readonly StemSpec[] = [
   {
     id: 'eucalyptus',
     speciesId: 'eucalyptus',
+    careDifficulty: '省心好养',
     stepIndex: '③',
     role: 'foliage',
     roleLabel: '叶材',

@@ -3,13 +3,22 @@ import { getBouquetById } from '../../../services/bouquet';
 import { getUserSession, isBouquetSaved, toggleSaveBouquet } from '../../../services/user';
 import type { BouquetItem } from '../../../types/bouquet';
 import { listSpecies } from '../../../services/species';
+import { getNavMetrics } from '../../../utils/nav';
+
+interface GallerySlide {
+  readonly url: string;
+  readonly label: string;
+  readonly isExploded: boolean;
+}
 
 Page({
   advisorGreeting: '',
   data: {
     bouquet: null as BouquetItem | null,
-    gallery: [] as string[],
+    gallery: [] as GallerySlide[],
     current: 0,
+    scrolled: false,
+    nav: getNavMetrics(),
     materials: [] as { role: string; content: string }[],
     stems: [] as { id: string; name: string; caption: string; imageUrl: string }[],
     isSaved: false,
@@ -25,8 +34,18 @@ Page({
         this.setData({ message: '未找到这款花束' });
         return;
       }
-      const gallery = [resolveMediaUrl(bouquet.coverImageKey)];
-      if (bouquet.explodedImageKey) gallery.push(resolveMediaUrl(bouquet.explodedImageKey));
+      const gallery: GallerySlide[] = [{
+        url: resolveMediaUrl(bouquet.coverImageKey),
+        label: '成品',
+        isExploded: false,
+      }];
+      if (bouquet.explodedImageKey) {
+        gallery.push({
+          url: resolveMediaUrl(bouquet.explodedImageKey),
+          label: '花材拆解',
+          isExploded: true,
+        });
+      }
       const { main, secondary, foliage, wrapping } = bouquet.recipeSummary;
       this.setData({
         bouquet,
@@ -54,6 +73,19 @@ Page({
 
   onShow() {
     if (this.data.bouquet) this.refreshSaved();
+  },
+
+  onPageScroll(e: WechatMiniprogram.Page.IPageScrollOption) {
+    const scrolled = e.scrollTop > 200;
+    if (scrolled !== this.data.scrolled) this.setData({ scrolled });
+  },
+
+  onBack() {
+    if (getCurrentPages().length > 1) {
+      wx.navigateBack();
+    } else {
+      wx.switchTab({ url: '/pages/tiaohua/index' });
+    }
   },
 
   async refreshSaved() {
@@ -103,7 +135,8 @@ Page({
   },
 
   onPreview(e: WechatMiniprogram.BaseEvent) {
-    wx.previewImage({ urls: this.data.gallery, current: e.currentTarget.dataset.url });
+    const url = String(e.currentTarget.dataset.url || '');
+    wx.previewImage({ urls: this.data.gallery.map((item) => item.url), current: url });
   },
 
   onOpenStemSpecies(e: WechatMiniprogram.BaseEvent) {

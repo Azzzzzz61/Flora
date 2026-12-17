@@ -21,7 +21,7 @@
       <view wx:if="{{!isLoggedIn}}" class="guest-banner">
         <image class="guest-icon" src="{{brandIcon}}" mode="aspectFit" />
         <text class="guest-title">把喜欢的花，存在自己的小本子里</text>
-        <text class="guest-sub">{{enableGuanghua ? '登录后可以收藏花束、保存配方备注，也能找回喜欢的花艺笔记。' : '花束与单花图鉴都可以自由浏览。登录后，就能收藏花束、保存配方备注。'}}</text>
+        <text class="guest-sub">{{enableGuanghua ? '登录后可以收藏花束、随时查看和分享花束卡，也能找回喜欢的花艺笔记。' : '花束与单花图鉴都可以自由浏览。登录后，就能收藏花束、随时查看和分享花束卡。'}}</text>
         <button class="flora-cta-primary" bindtap="onOpenLogin" aria-label="前往登录">前往登录</button>
         <button class="guest-link flora-iris-link" bindtap="onGoTiaohua" aria-label="先去挑花逛逛">先去挑花逛逛</button>
       </view>
@@ -78,11 +78,11 @@
 
       <view wx:else class="saved-heading">收藏的花束<text class="saved-count tabular">{{savedCards.length}} 款</text></view>
 
-      <!-- Tab 1：收藏（挑花 2 列柔圆花束卡 + 快捷「配方卡」直出） -->
+      <!-- Tab 1：收藏（挑花 2 列柔圆花束卡 + 快捷「花束卡」入口） -->
       <view wx:if="{{activeTab === 'saved'}}">
         <view wx:if="{{savedCards.length === 0}}" class="empty-card">
           <text class="empty-title">还没有收藏的花束</text>
-          <text class="empty-sub">在「挑花」挑一束喜欢的花，随时改备注直出微信定制配方卡</text>
+          <text class="empty-sub">在「挑花」挑一束喜欢的花，收藏后随时查看和分享花束卡</text>
           <button class="empty-action" bindtap="onGoTiaohua" aria-label="去「挑花」看看">去「挑花」看看</button>
         </view>
         <view wx:else class="saved-grid">
@@ -90,7 +90,7 @@
             wx:for="{{savedCards}}"
             wx:key="bouquetId"
             class="saved-card"
-            aria-role="button" aria-label="打开{{item.name}}配方卡"
+            aria-role="button" aria-label="打开{{item.name}}花束卡"
             data-id="{{item.bouquetId}}"
             bindtap="onOpenRecipeCard"
           >
@@ -100,8 +100,7 @@
             <view class="saved-info">
               <text class="saved-name">{{item.shortName}}</text>
               <view class="saved-foot">
-                <text wx:if="{{item.hasNote}}" class="note-badge">已写备注</text>
-                <view class="recipe-chip">配方卡</view>
+                <view class="recipe-chip">花束卡</view>
               </view>
             </view>
           </view>

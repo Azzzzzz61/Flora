@@ -1,62 +1,93 @@
 <view class="flora-page">
-  <top-nav title="花束详情" showBack="{{true}}" bordered="{{true}}" />
+  <!-- 页内自适应沉浸导航层：未滚过头图透明，滚过后纯白底 + 极淡底线 -->
+  <view class="detail-nav {{scrolled ? 'scrolled' : ''}}"
+    style="height: {{nav.totalHeaderHeight}}px; padding-top: {{nav.statusBarHeight}}px; padding-right: {{nav.rightSafePadding}}px;">
+    <view class="detail-back-hit" bindtap="onBack" aria-role="button" aria-label="返回">
+      <view class="detail-back-circle">
+        <text class="detail-back-chev">‹</text>
+      </view>
+    </view>
+    <text class="detail-nav-title {{scrolled ? 'visible' : ''}}" aria-hidden="{{!scrolled}}">花束详情</text>
+  </view>
 
   <view wx:if="{{bouquet}}" class="detail-body">
-    <swiper class="hero-media" current="{{current}}" duration="{{0}}" bindchange="onSlide">
-      <swiper-item wx:for="{{gallery}}" wx:key="*this">
-        <image class="hero-img" src="{{item}}" mode="aspectFit" data-url="{{item}}" bindtap="onPreview"
-          aria-role="button" aria-label="预览{{bouquet.name}}{{index === 0 ? '成品图' : '爆炸拆解图'}}" />
-      </swiper-item>
-    </swiper>
-    <view wx:if="{{gallery.length > 1}}" class="gallery-tabs">
-      <button wx:for="{{gallery}}" wx:key="*this" class="gallery-tab {{current === index ? 'selected' : ''}}"
-        data-index="{{index}}" bindtap="onSelectSlide">{{index === 0 ? '成品' : '花材拆解'}}</button>
+    <view class="hero-media">
+      <swiper class="hero-swiper" current="{{current}}" duration="{{0}}" bindchange="onSlide">
+        <swiper-item wx:for="{{gallery}}" wx:key="url" data-index="{{index}}">
+          <view class="hero-slide">
+            <view wx:if="{{!item.isExploded}}" class="hero-frame hero-frame-cover" bindtap="onPreview" data-url="{{item.url}}"
+              aria-role="button" aria-label="预览{{bouquet.name}}{{item.label}}大图">
+              <image class="hero-img" src="{{item.url}}" mode="aspectFill" />
+            </view>
+            <view wx:else class="hero-frame hero-frame-exploded" bindtap="onPreview" data-url="{{item.url}}"
+              style="padding-top: {{nav.totalHeaderHeight + 12}}px;"
+              aria-role="button" aria-label="预览{{bouquet.name}}{{item.label}}大图">
+              <image class="hero-img" src="{{item.url}}" mode="aspectFit" />
+            </view>
+          </view>
+        </swiper-item>
+      </swiper>
     </view>
 
-    <view class="detail-head">
-      <view class="head-top">
-        <text class="detail-name">{{bouquet.name}}</text>
-        <mist-orb colors="{{bouquet.orb}}" size="lg" />
-      </view>
-      <view class="meta-pills">
-        <text class="flora-tag flora-tag-{{bouquet.badgeTone}}">{{bouquet.badgeText}}</text>
-        <text class="flora-tag flora-tag-soft tabular">{{bouquet.sizeSpec}}</text>
-        <text class="flora-tag flora-tag-soft tabular">{{bouquet.vaseLife}}</text>
-      </view>
-    </view>
-
-    <!-- 独立单材分卡（点击直达单花百科 S06） -->
-    <view class="stems-section">
-      <text class="sec-title">花材与包材</text>
-      <view wx:for="{{materials}}" wx:key="role" class="material-row">
-        <text class="stem-role">{{item.role}}</text>
-        <text class="material-text tabular">{{item.content}}</text>
-      </view>
-    </view>
-
-    <view wx:if="{{stems.length}}" class="stems-section wiki-section">
-      <text class="sec-title">了解花材与养护</text>
-      <view wx:for="{{stems}}" wx:key="id" class="stem-card" aria-role="button"
-        data-id="{{item.id}}" bindtap="onOpenStemSpecies">
-        <image class="stem-thumb" src="{{item.imageUrl}}" mode="aspectFit" />
-        <view class="stem-info">
-          <text class="stem-name">{{item.name}}</text>
-          <text class="stem-sub">{{item.caption}}</text>
+    <!-- 白色圆角正文区轻轻上浮，消除头图底部直角 -->
+    <view class="detail-sheet">
+      <!-- 统一极简文字下划线切换器 -->
+      <view wx:if="{{gallery.length > 1}}" class="underline-tabs" aria-role="tablist" aria-label="花束图片切换">
+        <view wx:for="{{gallery}}" wx:key="url" class="underline-tab {{current === index ? 'active' : ''}}"
+          aria-role="tab" aria-selected="{{current === index}}" aria-label="{{item.label}}"
+          data-index="{{index}}" bindtap="onSelectSlide">
+          {{item.label}}
         </view>
-        <text class="flora-iris-link">›</text>
+      </view>
+
+      <view class="detail-head">
+        <text class="detail-name">{{bouquet.name}}</text>
+        <view class="meta-badge">
+          <text class="flora-tag flora-tag-{{bouquet.badgeTone}}">{{bouquet.badgeText}}</text>
+        </view>
+        <text class="meta-line tabular">{{bouquet.sizeSpec}} · {{bouquet.vaseLife}}</text>
+      </view>
+
+      <!-- 无框「花材与包材」清单 -->
+      <view class="stems-section">
+        <text class="sec-title">花材与包材</text>
+        <view class="material-list">
+          <view wx:for="{{materials}}" wx:key="role" class="material-row">
+            <text class="material-role">{{item.role}}</text>
+            <text class="material-text tabular">{{item.content}}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 紧凑无框「花材百科」入口 -->
+      <view wx:if="{{stems.length}}" class="stems-section wiki-section">
+        <text class="sec-title">花材百科</text>
+        <view class="stem-list">
+          <view wx:for="{{stems}}" wx:key="id" class="stem-card" aria-role="button"
+            aria-label="查看{{item.name}}花材百科" data-id="{{item.id}}" bindtap="onOpenStemSpecies">
+            <view class="stem-thumb">
+              <image class="stem-thumb-img" src="{{item.imageUrl}}" mode="aspectFit" />
+            </view>
+            <view class="stem-info">
+              <text class="stem-name">{{item.name}}</text>
+              <text class="stem-sub">{{item.caption}}</text>
+            </view>
+            <text class="stem-chev" aria-hidden="true">›</text>
+          </view>
+        </view>
       </view>
     </view>
   </view>
 
   <!-- 底部操作栏：收藏 + 52px 墨黑主 CTA -->
-  <view wx:if="{{!bouquet}}" class="detail-head">{{message}}</view>
+  <view wx:if="{{!bouquet}}" class="detail-head" style="padding-top: {{nav.totalHeaderHeight + 16}}px;">{{message}}</view>
   <view wx:if="{{bouquet}}" class="bottom-bar">
     <view class="fav-btn" bindtap="onToggleSave" aria-role="button" aria-label="{{isSaved ? '取消收藏' : '收藏花束'}}">
       <text class="fav-ico">{{isSaved ? '★' : '☆'}}</text>
       <text class="fav-text">{{isSaved ? '已收藏' : '收藏'}}</text>
     </view>
     <view class="cta-wrap">
-      <button class="flora-cta-primary" bindtap="onOpenRecipeCard">生成微信配方卡</button>
+      <button class="flora-cta-primary" bindtap="onOpenRecipeCard">查看花束卡</button>
     </view>
   </view>
 </view>

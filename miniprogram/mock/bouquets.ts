@@ -78,6 +78,7 @@ function buildSpeciesStem(
     orb: sp.orb,
     season: sp.season,
     vaseLife: sp.vaseLife,
+    careDifficulty: sp.careDifficulty,
     scent: sp.scent,
     petSafe: sp.petSafe,
     petLabel: sp.petLabel,

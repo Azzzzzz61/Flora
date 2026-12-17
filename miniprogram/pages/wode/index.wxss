@@ -312,7 +312,7 @@
   gap: 4px;
 }
 
-.note-badge, .recipe-chip {
+.recipe-chip {
   white-space: nowrap;
   padding: 0 8px;
   border-radius: var(--radius-pill);
@@ -403,7 +403,7 @@
 
 @media (max-width: 350px) {
   .saved-info { padding-inline: 6px; }
-  .note-badge, .recipe-chip { padding: 0 5px; }
+  .recipe-chip { padding: 0 5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

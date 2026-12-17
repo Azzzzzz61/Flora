@@ -22,7 +22,6 @@ interface SavedBouquetCardView {
   readonly shortName: string;
   readonly name: string;
   readonly coverUrl: string;
-  readonly hasNote: boolean;
 }
 
 interface NoteTileView {
@@ -137,7 +136,6 @@ Page({
           shortName: bouquet.shortName,
           name: bouquet.name,
           coverUrl: resolveMediaUrl(bouquet.coverImageKey),
-          hasNote: Boolean(rec.customNote.trim() || rec.budget?.trim() || rec.pickupTime?.trim()),
         };
       })
     );

@@ -17,15 +17,17 @@ interface AttrView {
   readonly vaseLife: string;
   readonly careLevel: string;
 }
+interface VaseLifeView {
+  readonly label: string;
+  readonly value: string;
+}
 
-function careLevelOf(entry: Entry): string {
-  if ('role' in entry) {
-    return entry.role === 'wrapping' ? '无需养护' : '省心好养';
-  }
-  if (entry.category === 'foliage' || entry.longLasting) {
-    return '省心好养';
-  }
-  return entry.petSafe ? '日常照料' : '适中 · 需勤换水';
+/** 养护期展示格式化：按绿枝/鲜切花切换标签，并去掉数值开头重复的「瓶插 / 水养」前缀 */
+function formatVaseLife(raw: string, foliage: boolean): VaseLifeView {
+  return {
+    label: foliage ? '水养期' : '瓶插期',
+    value: raw.trim().replace(/^(瓶插|水养)\s*/, ''),
+  };
 }
 
 Page({
@@ -35,6 +37,7 @@ Page({
     enableGuanghua: FEATURES.ENABLE_GUANGHUA,
     species: null as Entry | null,
     activeTab: 'story' as DetailTab,
+    scrolled: false,
     imageUrl: '',
     related: [] as BouquetTile[],
     wrapping: false,
@@ -46,6 +49,9 @@ Page({
     storyBody: '',
     archive: null as ArchiveView | null,
     attrs: { scent: '', vaseLife: '', careLevel: '' } as AttrView,
+    vaseLifeLabel: '',
+    vaseLifeValue: '',
+    showAttrStrip: false,
     seasonLabel: '',
     petSafe: false,
     petLabel: '',
@@ -93,22 +99,27 @@ Page({
       flower = entry;
     }
     const isStem = Boolean(stem);
+    const wrapping = Boolean(stem && stem.role === 'wrapping');
+    const foliage = flower ? flower.category === 'foliage' : Boolean(stem && stem.role === 'foliage');
     const baseSpecies = stem?.speciesId ? this.speciesMap.get(stem.speciesId) : undefined;
     const source = flower || baseSpecies || null;
+    const careSource = !wrapping ? source : null;
     const currentMonth = new Date().getMonth() + 1;
     const related = this.bouquets.filter((b) => isStem
       ? Boolean(stem && stem.relatedBouquetIds.includes(b.id))
       : Boolean(flower && b.speciesIds.includes(flower.id)));
+    const vaseLife = formatVaseLife(entry.vaseLife, foliage);
+    const careLevel = flower?.careDifficulty || stem?.careDifficulty || baseSpecies?.careDifficulty || '';
     this.setData({
       species: entry,
       expanded: false,
-      foliage: flower ? flower.category === 'foliage' : Boolean(stem && stem.role === 'foliage'),
-      months: flower ? Array.from({ length: 12 }, (_, index) => ({
+      foliage,
+      months: careSource ? Array.from({ length: 12 }, (_, index) => ({
         month: index + 1,
-        peak: flower ? flower.peakMonths.includes(index + 1) : false,
+        peak: careSource.peakMonths.includes(index + 1),
         current: currentMonth === index + 1,
       })) : [],
-      wrapping: Boolean(stem && stem.role === 'wrapping'),
+      wrapping,
       imageUrl: resolveMediaUrl(entry.imageKey),
       related,
       storyQuote: flower ? flower.meaningShort : stem ? stem.meaning : '',
@@ -120,16 +131,30 @@ Page({
       } : null,
       attrs: {
         scent: entry.scent,
-        vaseLife: entry.vaseLife,
-        careLevel: careLevelOf(entry),
+        vaseLife: vaseLife.value,
+        careLevel,
       },
+      vaseLifeLabel: vaseLife.label,
+      vaseLifeValue: vaseLife.value,
+      showAttrStrip: !wrapping && Boolean(entry.scent || vaseLife.value || careLevel),
       seasonLabel: entry.season,
       petSafe: Boolean(entry.petSafe),
       petLabel: entry.petLabel || '',
-      buyingTips: flower ? flower.buyingTips : [],
-      rescueTips: flower ? flower.rescueTips : [],
+      buyingTips: careSource ? careSource.buyingTips : [],
+      rescueTips: careSource ? careSource.rescueTips : [],
       careSteps: entry.careSteps,
     });
+  },
+
+  onPageScroll(e: WechatMiniprogram.Page.IPageScrollOption) {
+    const scrolled = e.scrollTop > 8;
+    if (scrolled !== this.data.scrolled) this.setData({ scrolled });
+  },
+
+  onPreviewSpecimen() {
+    const url = this.data.imageUrl;
+    if (!url) return;
+    wx.previewImage({ urls: [url], current: url });
   },
 
   onSwitchTab(e: WechatMiniprogram.BaseEvent) {

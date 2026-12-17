@@ -64,6 +64,8 @@ export interface FlowerSpecies {
   readonly orb: OrbPalette;
   readonly season: string;
   readonly vaseLife: string;
+  /** 真实植物养护难度（独立于 petSafe），如「省心好养 / 日常照料 / 需多留意」 */
+  readonly careDifficulty: string;
   readonly scent: string;
   readonly petSafe: boolean;
   readonly petLabel: string;
@@ -105,6 +107,8 @@ export interface StemSpec {
   readonly orb: OrbPalette;
   readonly season: string;
   readonly vaseLife: string;
+  /** 拆解单材的养护难度；包材不设此字段 */
+  readonly careDifficulty?: string;
   readonly scent: string;
   readonly petSafe?: boolean;
   readonly petLabel?: string;
