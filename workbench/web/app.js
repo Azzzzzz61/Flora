@@ -1,0 +1,5134 @@
+/**
+ * Flora Studio 本地审核工作台 · 应用逻辑（纯原生 ES Module）
+ *
+ * 双工作台三栏结构：
+ * - 左：花束任务队列 / 花材母库（18 种预加载 + 新花材），顶部「花束 ｜ 花材」切换
+ * - 中：
+ *   - 花束模式：成品（成品 + 爆炸图同排并列）/ 对比原图 + 机器预审 + 花束信息与配方精修 + 新花材自动建档 + 签核动作条
+ *   - 花材模式：单花标本 / 对比原图 + 单花预审 + 无框花鉴百科精修 + 入库导出动作条
+ * - 右：实时预览（花束模式：挑花 / 详情 / 花束卡 / 单花；花材模式：花鉴百科实时预览）
+ *
+ * 零外部依赖、零 CDN；所有服务端错误来自本地 /api/* 契约。
+ */
+
+import {
+  escapeHtml,
+  escapeAttr,
+  formatBytes,
+  buildPreviewModel,
+  renderPhoneHTML,
+  syncPhoneLive as syncPhoneLiveDom,
+  FORM_LABELS,
+  ROLE_ORDER,
+  ROLE_LABELS,
+} from './preview.js';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+let dragOverlayDepth = 0;
+
+const MAX_BOUQUET_IMAGES = 5;
+const MAX_SPECIES_IMAGES = 3;
+const AUTOSAVE_DEBOUNCE_MS = 650;
+
+const STAGE_TABS_BOUQUET = [
+  ['cover', '成品'],
+  ['compare', '对比原图'],
+];
+const STAGE_TABS_SPECIES = [
+  ['specimen', '单花标本'],
+  ['compare', '对比原图'],
+];
+const PREVIEW_TAB_DEFS = [
+  ['scan', '挑花'],
+  ['detail', '详情'],
+  ['card', '花束卡'],
+  ['species', '单花'],
+];
+
+const PUBLISHED_STATUSES = Object.freeze(['published', 'exported', 'approved']);
+
+const BOUQUET_GALLERY_FILTERS = Object.freeze([
+  ['all', '全部'],
+  ['bouquet', '手捧花'],
+  ['bucket', '抱抱桶'],
+  ['basket', '花篮'],
+  ['cake', '蛋糕花'],
+  ['box', '花盒'],
+  ['bag', '手提袋'],
+  ['table', '桌花'],
+  ['mini', '迷你束'],
+  ['dailyLight', '日常轻束'],
+  ['petSafe', '养宠友好'],
+]);
+
+const SPECIES_GALLERY_FILTERS = Object.freeze([
+  ['all', '全部'],
+  ['cut-flower', '鲜切花'],
+  ['foliage', '绿枝叶材'],
+  ['petSafe', '养宠友好'],
+]);
+
+const BOUQUET_QUICK_TAGS = Object.freeze([
+  '保留原始花材品种与配色',
+  '去掉手部与杂乱背景',
+  '纯白无影影棚背景',
+  '不要添加未出现的花材',
+  '保留真实包装质感',
+]);
+const SPECIES_QUICK_TAGS = Object.freeze([
+  '完整单枝入镜',
+  '保留 2–3 片自然绿叶',
+  '保留真实花瓣褶皱',
+  '纯白无影影棚底',
+]);
+
+const QA_PILL_ORDER = [
+  'media.cover',
+  'pet-safety.aspca',
+  'catalog.references',
+  'schema.newSpecies',
+  'newSpecies.review',
+  'media.exploded',
+  'media.specimen',
+  'schema.bouquet',
+  'compliance.content',
+  'media.audit',
+];
+
+const QA_PILL_BASE = Object.freeze({
+  'media.cover': '影棚白底',
+  'media.exploded': '拆解图规格',
+  'media.specimen': '白底纯净度',
+  'schema.bouquet': '花束 Schema',
+  'schema.newSpecies': '新花建档',
+  'newSpecies.review': '新花审定',
+  'catalog.references': '花鉴词表对齐',
+  'pet-safety.aspca': 'ASPCA 养宠安全',
+  'compliance.content': '内容合规',
+  'media.audit': '媒体体检',
+  'schema.species': '花鉴字段完整',
+});
+
+const QA_PILL_BASE_SPECIES = Object.freeze({
+  'schema.species': '花鉴字段完整',
+  'media.specimen': '白底纯净度',
+  'pet-safety.aspca': 'ASPCA 养宠安全',
+  'compliance.content': '内容合规',
+});
+
+const BOUQUET_JOB_STEPS = [
+  {
+    title: '上传素材',
+    pending: '待上传花束参考图',
+    active: (p) => `正在上传素材 ${Number(p?.uploadPercent) || 0}%`,
+    done: (nj) => `已上传 ${nj.images.length} 张花束参考图`,
+  },
+  {
+    title: '视觉识花与新花建档',
+    pending: '等待上传完成',
+    active: '正在识花并整理花材档案（含新花自动建档）…',
+    done: '已完成视觉识花与花鉴词表映射',
+  },
+  {
+    title: '影棚标准化',
+    pending: '等待识花完成',
+    active: '正在生成 1200×1200 影棚主图…',
+    done: '已生成 1200×1200 影棚主图与 600 缩略图',
+  },
+  {
+    title: '爆炸图拼版',
+    pending: '等待主图完成',
+    active: '正在拼版 4:3 纯白爆炸拆解图…',
+    done: '已拼版 1200×900 4:3 纯白爆炸拆解图',
+  },
+  {
+    title: '机器预审',
+    pending: '等待拼版完成',
+    active: '正在执行机器预审（画质 / Schema / ASPCA / 内容合规）…',
+    done: '机器预审完成',
+  },
+];
+
+const SPECIES_JOB_STEPS = [
+  {
+    title: '上传参考图',
+    pending: '待上传单花 / 叶材参考图',
+    active: (p) => `正在上传参考图 ${Number(p?.uploadPercent) || 0}%`,
+    done: (nj) => `已上传 ${nj.images.length} 张单花 / 叶材参考图`,
+  },
+  {
+    title: '识花与花鉴建档',
+    pending: '等待上传完成',
+    active: '正在识花并整理花鉴百科档案…',
+    done: '已完成识花与花鉴字段整理',
+  },
+  {
+    title: '生成单花标本图',
+    pending: '等待识花完成',
+    active: '正在生成 960×960 纯白底标本图…',
+    done: '已生成 960×960 纯白底标准标本图',
+  },
+  {
+    title: '机器预审',
+    pending: '等待标本图完成',
+    active: '正在执行单花预审（Schema / 白底 / ASPCA / 内容合规）…',
+    done: '单花机器预审完成',
+  },
+];
+
+const CHECK_SVG =
+  '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.4 11.4 12.8 4.8"/></svg>';
+
+const UPLOAD_SVG =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5"/><path d="M7.5 9.5 12 5l4.5 4.5"/><path d="M4.5 15.5v2.3c0 .7.5 1.2 1.2 1.2h12.6c.7 0 1.2-.5 1.2-1.2v-2.3"/></svg>';
+
+const LEAF_SVG =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V6"/><path d="M12 12c-3.2 0-5.4-1.9-5.8-5.2 3.4-.2 5.6 1.6 5.8 5.2Z"/><path d="M12 15.5c3 0 5.2-1.8 5.6-5-3.2-.2-5.4 1.6-5.6 5Z"/><circle cx="12" cy="4.4" r="1.6"/></svg>';
+
+const SPECIES_CATEGORY_LABELS = Object.freeze({ 'cut-flower': '鲜切花', foliage: '绿枝' });
+const CARE_DIFFICULTIES = Object.freeze(['省心好养', '日常照料', '需多留意']);
+const SPECIES_EDIT_KEYS = Object.freeze([
+  'category',
+  'name',
+  'latin',
+  'season',
+  'peakMonths',
+  'vaseLife',
+  'careDifficulty',
+  'scent',
+  'petSafe',
+  'petLabel',
+  'meaningShort',
+  'story',
+  'zodiac',
+  'birthMonth',
+  'giftFor',
+  'buyingTips',
+  'careSteps',
+  'userPrompt',
+]);
+
+function createEmptyNewJob(mode) {
+  return {
+    mode: mode === 'species' ? 'species' : 'bouquet',
+    images: [],
+    referenceName: '',
+    sourceNote: '',
+    userPrompt: '',
+    phase: 'form',
+    submitting: false,
+    error: '',
+    notice: '',
+    progress: null,
+    timer: null,
+  };
+}
+
+const state = {
+  status: null,
+  jobs: [],
+  species: [],
+  activeJobId: null,
+  activeSpeciesId: null,
+  mode: 'bouquet',
+  modeTabs: { bouquet: 'pending', species: 'pending' },
+  leftTab: 'pending',
+  publishedView: 'grid',
+  bouquetGallery: { filter: 'all', query: '' },
+  speciesGallery: { filter: 'all', query: '' },
+  speciesSearch: '',
+  stageTab: 'cover',
+  previewTab: 'detail',
+  previewDetailTab: 'cover',
+  previewSpeciesTab: 'story',
+  previewSaved: true,
+  qaExpanded: false,
+  qaSpeciesExpanded: false,
+  compareRefIndex: 0,
+  compareSpeciesRefIndex: 0,
+  assetVersions: new Map(),
+  speciesAssetVersions: new Map(),
+  editRevisions: new Map(),
+  savedRevisions: new Map(),
+  saveTimers: new Map(),
+  saveChains: new Map(),
+  speciesEditRevisions: new Map(),
+  speciesSavedRevisions: new Map(),
+  speciesSaveTimers: new Map(),
+  speciesSaveChains: new Map(),
+  saveState: { id: null, status: 'idle', at: null, message: '' },
+  speciesSaveState: { id: null, status: 'idle', at: null, message: '' },
+  busy: {},
+  modal: null,
+  newJob: createEmptyNewJob('bouquet'),
+};
+
+/* ───────────────────────── 通用工具 ───────────────────────── */
+
+function activeJob() {
+  return state.jobs.find((job) => job && job.id === state.activeJobId) || null;
+}
+
+function findJob(jobId) {
+  return state.jobs.find((job) => job && job.id === jobId) || null;
+}
+
+function activeSpecies() {
+  return state.species.find((sp) => sp && sp.id === state.activeSpeciesId) || null;
+}
+
+function findSpecies(speciesId) {
+  return state.species.find((sp) => sp && sp.id === speciesId) || null;
+}
+
+function isPublishedStatus(status) {
+  return PUBLISHED_STATUSES.includes(status);
+}
+
+function isPublishedJob(job) {
+  return Boolean(job && isPublishedStatus(job.status));
+}
+
+function isPendingJob(job) {
+  return Boolean(job && !isPublishedStatus(job.status));
+}
+
+function isPublishedSpecies(sp) {
+  return Boolean(sp && isPublishedStatus(sp.status));
+}
+
+function isPendingSpecies(sp) {
+  return Boolean(sp && !isPublishedStatus(sp.status));
+}
+
+function pendingJobs() {
+  return state.jobs.filter(isPendingJob);
+}
+
+function publishedJobs() {
+  return state.jobs.filter(isPublishedJob);
+}
+
+function pendingSpeciesList() {
+  return state.species.filter(isPendingSpecies);
+}
+
+function publishedSpeciesList() {
+  return state.species.filter(isPublishedSpecies);
+}
+
+function publishedVersionOf(record) {
+  if (!record) return 0;
+  const latest = Number(record.latestExport?.version);
+  if (Number.isFinite(latest) && latest > 0) return latest;
+  const exportsList = Array.isArray(record.exports) ? record.exports : [];
+  for (let i = exportsList.length - 1; i >= 0; i -= 1) {
+    const version = Number(exportsList[i]?.version);
+    if (Number.isFinite(version) && version > 0) return version;
+  }
+  return 0;
+}
+
+function hasExportRecord(record) {
+  if (!record) return false;
+  if (record.latestExport && Number(record.latestExport.version) > 0) return true;
+  const exportsList = Array.isArray(record.exports) ? record.exports : [];
+  return exportsList.length > 0;
+}
+
+function galleryBadgeLabel(record) {
+  const version = publishedVersionOf(record);
+  if (record?.origin === 'flora-base' && !version) return 'Flora 基准';
+  if (version > 0) return `v${version}`;
+  return '已发布';
+}
+
+function detailPublishInfo(record) {
+  const version = publishedVersionOf(record);
+  if (record?.origin === 'flora-base' && !version) {
+    return { label: 'Flora 线上基准', kind: 'base', version: 0 };
+  }
+  if (version > 0) return { label: `已发布 v${version}`, kind: 'version', version };
+  return { label: '已发布', kind: 'published', version: 0 };
+}
+
+function isGalleryView() {
+  return state.leftTab === 'published' && state.publishedView === 'grid';
+}
+
+function currentGalleryState() {
+  return state.mode === 'species' ? state.speciesGallery : state.bouquetGallery;
+}
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function revisionOf(jobId) {
+  return Number(state.editRevisions.get(jobId) || 0);
+}
+
+function savedRevisionOf(jobId) {
+  return Number(state.savedRevisions.get(jobId) || 0);
+}
+
+function speciesRevisionOf(speciesId) {
+  return Number(state.speciesEditRevisions.get(speciesId) || 0);
+}
+
+function speciesSavedRevisionOf(speciesId) {
+  return Number(state.speciesSavedRevisions.get(speciesId) || 0);
+}
+
+function jobFileUrl(jobId, rel) {
+  if (!jobId || typeof rel !== 'string') return '';
+  const cleaned = rel.trim().replace(/^\/+/, '');
+  if (!cleaned || cleaned.includes('..') || cleaned.includes('\\') || cleaned.includes('\0')) return '';
+  return `/files/${encodeURIComponent(jobId)}/${cleaned.split('/').map((segment) => encodeURIComponent(segment)).join('/')}`;
+}
+
+function jobVersions(job) {
+  if (!state.assetVersions.has(job.id)) {
+    state.assetVersions.set(job.id, {
+      token: Date.now(),
+      cover: 0,
+      exploded: 0,
+      stem: 0,
+      specimen: {},
+    });
+  }
+  return state.assetVersions.get(job.id);
+}
+
+function ensureVersions(job) {
+  if (job && job.id) jobVersions(job);
+}
+
+function versionSuffix(job, key, id) {
+  const versions = jobVersions(job);
+  const value = key === 'specimen' ? Number(versions.specimen?.[id] || 0) : Number(versions[key] || 0);
+  return `${versions.token}-${key === 'specimen' ? `specimen-${id || 'x'}-` : ''}${value}`;
+}
+
+function bust(job, key, url, id) {
+  if (!job || !job.id || !url) return '';
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}v=${encodeURIComponent(versionSuffix(job, key, id))}`;
+}
+
+function bumpVersion(jobId, key, id) {
+  const job = findJob(jobId);
+  if (!job) return;
+  const versions = jobVersions(job);
+  if (key === 'specimen') {
+    versions.specimen = versions.specimen || {};
+    versions.specimen[id] = Number(versions.specimen[id] || 0) + 1;
+  } else {
+    versions[key] = Number(versions[key] || 0) + 1;
+  }
+}
+
+function speciesSpecimenUrl(sp) {
+  if (!sp) return '';
+  const url = sp.specimenUrl || sp.imageUrl || '';
+  if (!url) return '';
+  const version = state.speciesAssetVersions.get(sp.id);
+  if (!version) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}v=${encodeURIComponent(version)}`;
+}
+
+function bumpSpeciesVersion(speciesId) {
+  if (!speciesId) return;
+  state.speciesAssetVersions.set(speciesId, Number(state.speciesAssetVersions.get(speciesId) || 0) + 1);
+}
+
+function buildAssets(job) {
+  const mediaUrls = job?.mediaUrls || {};
+  const species = {};
+  for (const sp of job?.newSpecies || []) {
+    if (!sp || !sp.id) continue;
+    const url = mediaUrls.species?.[sp.id] || jobFileUrl(job.id, sp.imageKey);
+    if (url) species[sp.id] = bust(job, 'specimen', url, sp.id);
+  }
+  const stemImages = {};
+  for (const ingredient of job?.ingredients || []) {
+    if (!ingredient || !ingredient.imageUrl) continue;
+    const key = ingredient.speciesId || ingredient.name || '';
+    if (!key) continue;
+    const url = ingredient.isNewSpecies && ingredient.speciesId
+      ? bust(job, 'specimen', ingredient.imageUrl, ingredient.speciesId)
+      : bust(job, 'stem', ingredient.imageUrl, key);
+    stemImages[key] = url;
+    if (ingredient.name) stemImages[ingredient.name] = url;
+  }
+  return {
+    cover: bust(job, 'cover', job.coverUrl || mediaUrls.cover || ''),
+    coverThumb: bust(job, 'cover', job.coverThumbUrl || job.coverUrl || mediaUrls.cover || ''),
+    exploded: bust(job, 'exploded', job.explodedUrl || mediaUrls.exploded || ''),
+    references: (job?.referenceImages || []).map((rel) => jobFileUrl(job.id, rel)).filter(Boolean),
+    species,
+    stemImages,
+  };
+}
+
+function latestExportVersion(record) {
+  const list = Array.isArray(record?.exports) ? record.exports : [];
+  if (!list.length) return 0;
+  const last = list[list.length - 1];
+  return Number(last?.version) || list.length;
+}
+
+function exportPathLabel(packageDir, id, version) {
+  const raw = String(packageDir || '').trim().replace(/\\/g, '/');
+  if (raw.includes('dist-packages')) return raw.slice(raw.indexOf('dist-packages'));
+  if (raw.startsWith('/')) return raw;
+  if (raw) return `dist-packages/${raw.replace(/^\/+/, '')}`;
+  return `dist-packages/${id || ''}/v${version || 1}`;
+}
+
+function exportPathFull(packageDir, id, version) {
+  const distRoot = String(state.status?.workspace?.distDir || state.status?.distDir || '').replace(/\/+$/, '');
+  const raw = String(packageDir || '').trim().replace(/\\/g, '/');
+  if (raw.startsWith('/')) return raw;
+  const relative = (raw || `${id || ''}/v${version || 1}`).replace(/^\/+/, '');
+  if (distRoot) return `${distRoot}/${relative}`;
+  return `workbench/dist-packages/${relative}`;
+}
+
+function formatTimeLabel(input) {
+  if (!input) return '';
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+function formatDateTime(input) {
+  if (!input) return '';
+  const date = new Date(input);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function toast(message, kind = 'info', options = {}) {
+  const root = $('#toastRoot');
+  if (!root) return;
+  const el = document.createElement('div');
+  el.className = `toast${kind === 'error' ? ' is-error' : kind === 'success' ? ' is-success' : ''}`;
+  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  const text = document.createElement('span');
+  text.className = 'toast-text';
+  text.textContent = String(message || '');
+  el.appendChild(text);
+  const action = options && options.action;
+  if (action && action.label) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action';
+    btn.dataset.action = action.action || 'toast-dismiss';
+    btn.textContent = action.label;
+    el.appendChild(btn);
+  }
+  root.appendChild(el);
+  while (root.children.length > 4) root.removeChild(root.firstElementChild);
+  const lifetime = action && action.label ? 6500 : 3200;
+  window.setTimeout(() => el.classList.add('is-leaving'), lifetime);
+  window.setTimeout(() => {
+    if (el.parentNode) el.parentNode.removeChild(el);
+  }, lifetime + 300);
+}
+
+async function apiFetch(path, options = {}) {
+  const response = await fetch(path, options);
+  const text = await response.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+  if (!response.ok) {
+    const error = new Error((data && (data.error || data.message)) || `请求失败（HTTP ${response.status}）`);
+    error.status = response.status;
+    error.data = data;
+    throw error;
+  }
+  return data;
+}
+
+async function apiGet(path) {
+  return apiFetch(path, { method: 'GET', headers: { Accept: 'application/json' } });
+}
+
+/* ───────────────────────── 资产与预览模型 ─────────────────── */
+
+function pickNeighborJob(job) {
+  const others = state.jobs.filter((item) => item && item.id !== job.id);
+  return (
+    others.find((item) => isPublishedJob(item) && (item.coverThumbUrl || item.coverUrl)) ||
+    others.find((item) => item.coverThumbUrl || item.coverUrl) ||
+    others[0] ||
+    null
+  );
+}
+
+function previewModelForJob(job) {
+  const neighborJob = pickNeighborJob(job);
+  const neighborAssets = neighborJob
+    ? {
+        coverThumb: bust(
+          neighborJob,
+          'cover',
+          neighborJob.coverThumbUrl || neighborJob.coverUrl || neighborJob.mediaUrls?.cover || '',
+        ),
+      }
+    : null;
+  return buildPreviewModel({
+    job,
+    status: state.status,
+    assets: buildAssets(job),
+    neighborJob,
+    neighborAssets,
+    speciesLibrary: state.species,
+  });
+}
+
+function previewModelForSpecies(sp) {
+  if (!sp) return null;
+  const record = { ...sp, specimenUrl: speciesSpecimenUrl(sp), imageUrl: speciesSpecimenUrl(sp) };
+  return buildPreviewModel({
+    status: state.status,
+    librarySpecies: record,
+    speciesLibrary: state.species,
+  });
+}
+
+function currentPreviewModel() {
+  if (state.mode === 'species') return previewModelForSpecies(activeSpecies());
+  const job = activeJob();
+  return job ? previewModelForJob(job) : null;
+}
+
+function syncPhoneLive() {
+  const zoom = $('#phoneZoom');
+  if (!zoom) return;
+  const model = currentPreviewModel();
+  if (!model) return;
+  syncPhoneLiveDom(zoom, model);
+}
+
+/* ───────────────────────── 顶栏 ───────────────────────────── */
+
+function renderTopbar() {
+  const status = state.status;
+  const pill = $('#statusPill');
+  if (pill) {
+    const live = status?.mode === 'live';
+    const provider = live ? [status.visionProvider, status.imageProvider].filter(Boolean).join(' · ') : '';
+    pill.classList.toggle('is-live', Boolean(live));
+    pill.innerHTML = `<span class="status-dot" aria-hidden="true"></span><span class="status-text">${live ? '模型已连' : '演示模式'}</span>${
+      live && provider ? `<span class="status-provider">${escapeHtml(provider)}</span>` : ''
+    }`;
+    pill.setAttribute(
+      'aria-label',
+      live ? `模型已连：${provider || '已配置驱动'}，点击查看驱动状态` : '演示模式，点击查看驱动状态与配置指引',
+    );
+  }
+  const newBtn = $('#newTaskBtn');
+  if (newBtn) {
+    newBtn.textContent = state.mode === 'species' ? '+ 新增花材' : '+ 创建新花束';
+  }
+}
+
+/* ───────────────────────── 左栏：花束队列 / 花材母库 ─────── */
+
+function jobStatusPill(job) {
+  if (!job) return { label: '待处理', cls: 'is-neutral' };
+  if (isPublishedJob(job)) {
+    const info = detailPublishInfo(job);
+    return { label: info.kind === 'base' ? 'Flora 基准' : info.label, cls: 'is-exported' };
+  }
+  if (job.status === 'processing') return { label: '生成中', cls: 'is-neutral' };
+  if (job.status === 'failed') return { label: '生成失败', cls: 'is-danger' };
+  const summary = job.qa?.summary;
+  if (summary && Number(summary.blocked) > 0) return { label: '需修正拦截', cls: 'is-danger' };
+  if (job.status === 'ready_for_review' && summary && Number(summary.warned) === 0) {
+    return { label: '预审通过', cls: 'is-lime' };
+  }
+  if (summary && Number(summary.warned) > 0) return { label: '待确认新花材', cls: 'is-warn' };
+  if (job.lastRejection) return { label: '已驳回退修', cls: 'is-warn' };
+  return { label: '待确认', cls: 'is-warn' };
+}
+
+function renderJobCard(job) {
+  const pill = jobStatusPill(job);
+  const thumb = job.coverThumbUrl || job.coverUrl || '';
+  const selected = job.id === state.activeJobId;
+  return `
+    <button type="button" class="job-card ${selected ? 'is-selected' : ''}" data-action="select-job" data-job-id="${escapeAttr(job.id)}" aria-pressed="${selected}">
+      <span class="job-thumb">${
+        thumb
+          ? `<img src="${escapeAttr(bust(job, 'cover', thumb))}" alt="" draggable="false">`
+          : LEAF_SVG
+      }</span>
+      <span class="job-main">
+        <span class="job-name">${escapeHtml(job.bouquet?.shortName || '未命名花束')}</span>
+        <span class="job-meta">
+          <span class="job-pill ${pill.cls}">${escapeHtml(pill.label)}</span>
+        </span>
+      </span>
+    </button>`;
+}
+
+function speciesStatusPill(sp) {
+  if (!sp) return { label: '待终审', cls: 'is-pending' };
+  if (isPublishedSpecies(sp)) {
+    const info = detailPublishInfo(sp);
+    return { label: info.kind === 'base' ? 'Flora 基准' : info.label, cls: 'is-approved' };
+  }
+  if (sp.status === 'draft' || sp.status === 'ready_for_review') return { label: '待终审', cls: 'is-pending' };
+  return { label: '需修正', cls: 'is-danger' };
+}
+
+function filteredSpecies() {
+  const list = state.species || [];
+  const query = String(state.speciesSearch || '').trim().toLowerCase();
+  return list.filter((sp) => {
+    if (!sp) return false;
+    if (state.leftTab === 'published' ? !isPublishedSpecies(sp) : !isPendingSpecies(sp)) return false;
+    if (query) {
+      const name = String(sp.name || '').toLowerCase();
+      const latin = String(sp.latin || '').toLowerCase();
+      const meaning = String(sp.meaningShort || '').toLowerCase();
+      if (!name.includes(query) && !latin.includes(query) && !meaning.includes(query)) return false;
+    }
+    return true;
+  });
+}
+
+function renderSpeciesCard(sp) {
+  const pill = speciesStatusPill(sp);
+  const imageUrl = speciesSpecimenUrl(sp);
+  const selected = sp.id === state.activeSpeciesId;
+  const categoryLabel = SPECIES_CATEGORY_LABELS[sp.category === 'foliage' ? 'foliage' : 'cut-flower'];
+  return `
+    <button type="button" class="species-card ${selected ? 'is-selected' : ''}" data-action="select-species" data-species-id="${escapeAttr(sp.id)}" aria-pressed="${selected}">
+      <span class="species-thumb">${
+        imageUrl
+          ? `<img src="${escapeAttr(imageUrl)}" alt="${escapeAttr(sp.name || '花材')}" draggable="false">`
+          : LEAF_SVG
+      }</span>
+      <span class="species-main">
+        <span class="species-name">${escapeHtml(sp.name || '未命名花材')}</span>
+        <span class="species-meta">
+          <span class="species-pill ${pill.cls}">${escapeHtml(pill.label)}</span>
+          <span class="species-cat">${escapeHtml(categoryLabel)}</span>
+        </span>
+      </span>
+    </button>`;
+}
+
+function renderQueueTabs() {
+  const tabsEl = $('#queueTabs');
+  if (!tabsEl) return;
+  const pending = state.mode === 'species' ? pendingSpeciesList() : pendingJobs();
+  const published = state.mode === 'species' ? publishedSpeciesList() : publishedJobs();
+  const tabs = [
+    ['pending', '待终审', pending.length],
+    ['published', '已发布', published.length],
+  ];
+  tabsEl.innerHTML = tabs
+    .map(
+      ([key, label, count]) => `
+      <button type="button" class="underline-tab ${state.leftTab === key ? 'active' : ''}" role="tab" aria-selected="${state.leftTab === key}" data-action="left-tab" data-tab="${key}">
+        <span>${label}</span><span class="count-badge tabular">${count}</span>
+      </button>`,
+    )
+    .join('');
+}
+
+function renderQueueList() {
+  const listEl = $('#queueList');
+  if (!listEl) return;
+  if (state.mode === 'species') {
+    const list = filteredSpecies();
+    if (!list.length) {
+      const hasQuery = String(state.speciesSearch || '').trim();
+      listEl.innerHTML = `<div class="queue-empty">${
+        hasQuery
+          ? '没有匹配的花材。<br>试试花名或学名关键词。'
+          : state.leftTab === 'published'
+            ? '还没有已发布的花材。<br>发布后会自动出现在这里。'
+            : '待终审队列为空。<br>点击右上角「+ 新增花材」或把单花参考图拖入窗口任意位置开始。'
+      }</div>`;
+      return;
+    }
+    listEl.innerHTML = list.map((sp) => renderSpeciesCard(sp)).join('');
+    return;
+  }
+  const list = state.leftTab === 'published' ? publishedJobs() : pendingJobs();
+  if (!list.length) {
+    listEl.innerHTML = `<div class="queue-empty">${
+      state.leftTab === 'published'
+        ? '还没有已发布的花束。<br>发布后会出现在已发布画廊。'
+        : '待终审队列为空。<br>点击右上角「+ 创建新花束」或把花束参考图拖入窗口任意位置开始。'
+    }</div>`;
+    return;
+  }
+  listEl.innerHTML = list.map((job) => renderJobCard(job)).join('');
+}
+
+function renderModeSwitch() {
+  const switchEl = $('#workbenchSwitch');
+  if (switchEl) {
+    $$('.mode-switch-btn', switchEl).forEach((btn) => {
+      const active = btn.dataset.mode === state.mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+  }
+  const bouquetCount = $('#bouquetCount');
+  if (bouquetCount) bouquetCount.textContent = String(state.jobs.length);
+  const speciesCount = $('#speciesCount');
+  if (speciesCount) speciesCount.textContent = String(state.species.length);
+
+  const titleEl = $('#leftTitle');
+  if (titleEl) titleEl.textContent = state.mode === 'species' ? '花材母库' : '任务队列';
+
+  const searchWrap = $('#speciesSearchWrap');
+  if (searchWrap) searchWrap.hidden = state.mode !== 'species';
+  const searchInput = $('#speciesSearchInput');
+  if (searchInput && state.mode === 'species' && searchInput.value !== state.speciesSearch) {
+    searchInput.value = state.speciesSearch;
+  }
+  if (searchInput) {
+    searchInput.placeholder = '搜花名 / 学名…';
+  }
+}
+
+function renderLeft() {
+  renderModeSwitch();
+  renderQueueTabs();
+  renderQueueList();
+}
+
+/* ───────────────────────── 中栏：审片舞台 ─────────────────── */
+
+function renderStageTabs() {
+  const tabsEl = $('#stageTabs');
+  if (!tabsEl) return;
+  const defs = state.mode === 'species' ? STAGE_TABS_SPECIES : STAGE_TABS_BOUQUET;
+  tabsEl.innerHTML = defs
+    .map(
+      ([key, label]) =>
+        `<button type="button" class="underline-tab ${state.stageTab === key ? 'active' : ''}" role="tab" aria-selected="${state.stageTab === key}" data-action="stage-tab" data-stage="${key}">${escapeHtml(label)}</button>`,
+    )
+    .join('');
+}
+
+function renderStage() {
+  const mount = $('#stageMount');
+  if (!mount) return;
+  renderStageTabs();
+  if (state.mode === 'species') {
+    renderSpeciesStage(mount);
+    return;
+  }
+  const job = activeJob();
+  if (!job) {
+    mount.innerHTML = `
+      <div class="empty-workbench">
+        <h2>还没有花束审片任务</h2>
+        <p>点击右上角「+ 创建新花束」，或把花束参考图拖入窗口任意位置，自动完成影棚标准化、爆炸拆解拼版、新花建档与机器预审。</p>
+        <button type="button" class="btn-primary" data-action="new-task">+ 创建新花束</button>
+      </div>`;
+    return;
+  }
+  const assets = buildAssets(job);
+  mount.innerHTML = state.stageTab === 'compare' ? stageCompareHTML(job, assets) : stagePairHTML(job, assets);
+}
+
+function stagePairHTML(job, assets) {
+  const busyRegen = Boolean(state.busy['regen-cover']);
+  const busyReplace = Boolean(state.busy['replace-cover']);
+  const busyCompose = Boolean(state.busy['regen-exploded-compose']);
+  const busyAi = Boolean(state.busy['regen-exploded-ai']);
+  const busyExplodedReplace = Boolean(state.busy['replace-exploded']);
+  const isAi = job.media?.explodedMode === 'ai' || job.media?.explodedSource === 'ai';
+  const explodedLabel = isAi ? '爆炸拆解 · AI 摆拍' : '爆炸拆解 · 复用花材库';
+  return `
+    <section class="stage-pair" aria-label="花束成品与花材爆炸图并排审片">
+      <div class="pair-card pair-cover">
+        <span class="pair-pill">花束成品</span>
+        <div class="pair-media">
+          ${
+            assets.cover
+              ? `<img class="pair-img cover" src="${escapeAttr(assets.cover)}" alt="${escapeAttr(job.bouquet?.name || '花束成品')}" draggable="false">`
+              : '<div class="pair-empty">暂未生成花束成品图</div>'
+          }
+        </div>
+        <div class="pair-tools">
+          <button type="button" class="pair-tool" data-action="regen-cover" ${busyRegen ? 'disabled' : ''}>${busyRegen ? '重抽中…' : '重抽'}</button>
+          <input type="file" id="coverReplaceInput" class="sr-only" accept="image/*" data-upload="cover" ${busyReplace ? 'disabled' : ''}>
+          <label for="coverReplaceInput" class="pair-tool ${busyReplace ? 'is-disabled' : ''}">${busyReplace ? '替换中…' : '本地替换'}</label>
+        </div>
+      </div>
+      <div class="pair-card pair-exploded">
+        <span class="pair-pill">${escapeHtml(explodedLabel)}</span>
+        <div class="pair-media">
+          ${
+            assets.exploded
+              ? `<img class="pair-img contain" src="${escapeAttr(assets.exploded)}" alt="花材爆炸拆解图" draggable="false">`
+              : `<div class="pair-empty-card">
+                  <span class="pair-empty-kicker">${job.origin === 'flora-base' ? 'Flora 线上基准' : '待生成'}</span>
+                  <div class="pair-empty-title">暂无花材爆炸拆解图</div>
+                  <p class="pair-empty-desc">从花材库一键拼一张 4:3 纯白爆炸拆解图，右侧手机预览与发布包会同步更新。</p>
+                  <button type="button" class="btn-primary pair-compose-btn" data-action="regen-exploded-compose" ${busyCompose || busyAi ? 'disabled' : ''}>${busyCompose ? '拼版中…' : '从花材库拼一张爆炸图'}</button>
+                </div>`
+          }
+        </div>
+        <div class="pair-tools">
+          ${assets.exploded ? `<button type="button" class="pair-tool" data-action="regen-exploded-compose" ${busyCompose ? 'disabled' : ''}>${busyCompose ? '拼版中…' : '重新拼版'}</button>` : ''}
+          <button type="button" class="pair-tool" data-action="regen-exploded-ai" ${busyAi ? 'disabled' : ''}>${busyAi ? '生成中…' : 'AI 摆拍'}</button>
+          <input type="file" id="explodedReplaceInput" class="sr-only" accept="image/*" data-upload="exploded" ${busyExplodedReplace ? 'disabled' : ''}>
+          <label for="explodedReplaceInput" class="pair-tool ${busyExplodedReplace ? 'is-disabled' : ''}">${busyExplodedReplace ? '替换中…' : '本地替换'}</label>
+        </div>
+      </div>
+    </section>`;
+}
+
+function stageCompareHTML(job, assets) {
+  const refs = assets.references || [];
+  let index = Number.isInteger(state.compareRefIndex) ? state.compareRefIndex : 0;
+  if (refs.length > 0) index = Math.min(Math.max(0, index), refs.length - 1);
+  else index = 0;
+  state.compareRefIndex = index;
+  const referenceUrl = refs[index] || '';
+  const thumbs =
+    refs.length > 1
+      ? `<div class="compare-ref-switch" role="group" aria-label="选择参考原图">${refs
+          .map(
+            (url, i) =>
+              `<button type="button" class="compare-ref-thumb ${i === index ? 'active' : ''}" data-action="compare-ref" data-index="${i}" aria-label="查看第 ${i + 1} 张参考原图" aria-pressed="${i === index}"><img src="${escapeAttr(url)}" alt="" draggable="false"></button>`,
+          )
+          .join('')}</div>`
+      : '';
+  return `
+    <section class="stage-card stage-compare" aria-label="原始参考图与影棚标准化成品对比">
+      <div class="compare-grid">
+        <figure class="compare-panel">
+          <span class="compare-label">原始参考图${refs.length > 1 ? ` ${index + 1}/${refs.length}` : ''}</span>
+          ${
+            referenceUrl
+              ? `<img class="compare-img" src="${escapeAttr(referenceUrl)}" alt="原始参考图" draggable="false">`
+              : '<div class="compare-empty">暂无参考原图</div>'
+          }
+        </figure>
+        <figure class="compare-panel">
+          <span class="compare-label">影棚标准化成品图</span>
+          ${
+            assets.cover
+              ? `<img class="compare-img" src="${escapeAttr(assets.cover)}" alt="影棚标准化成品图" draggable="false">`
+              : '<div class="compare-empty">暂无成品图</div>'
+          }
+        </figure>
+      </div>
+      ${thumbs}
+    </section>`;
+}
+
+function renderSpeciesStage(mount) {
+  const sp = activeSpecies();
+  if (!sp) {
+    mount.innerHTML = `
+      <div class="empty-workbench">
+        <h2>还没有可审核的花材</h2>
+        <p>点击右上角「+ 新增花材」，或把单花 / 叶材参考图拖入窗口任意位置，自动完成识花建档、960×960 纯白标本图与单花预审。</p>
+        <button type="button" class="btn-primary" data-action="new-task">+ 新增花材</button>
+      </div>`;
+    return;
+  }
+  const imageUrl = speciesSpecimenUrl(sp);
+  if (state.stageTab === 'compare') {
+    mount.innerHTML = speciesCompareHTML(sp);
+    return;
+  }
+  const busyRegen = Boolean(state.busy[`species-regen:${sp.id}`]);
+  const busyReplace = Boolean(state.busy[`species-replace:${sp.id}`]);
+  mount.innerHTML = `
+    <section class="stage-specimen" aria-label="单花标本审片舞台">
+      <div class="specimen-stage">
+        <div class="specimen-frame">
+          ${
+            imageUrl
+              ? `<img class="specimen-img" src="${escapeAttr(imageUrl)}" alt="${escapeAttr(sp.name || '单花')} 白底标本图" draggable="false">`
+              : '<div class="specimen-empty">暂无单花标本图</div>'
+          }
+        </div>
+        <div class="specimen-tools">
+          <button type="button" class="stage-tool" data-action="species-regenerate" data-species-id="${escapeAttr(sp.id)}" ${busyRegen ? 'disabled' : ''}>${busyRegen ? '重抽中…' : '重抽单花图'}</button>
+          <input type="file" id="speciesReplaceInput" class="sr-only" accept="image/*" data-upload="species-specimen" data-species-id="${escapeAttr(sp.id)}" ${busyReplace ? 'disabled' : ''}>
+          <label for="speciesReplaceInput" class="stage-tool ${busyReplace ? 'is-disabled' : ''}">${busyReplace ? '替换中…' : '本地替换'}</label>
+        </div>
+      </div>
+    </section>`;
+}
+
+function speciesCompareHTML(sp) {
+  const refs = Array.isArray(sp.referenceUrls)
+    ? sp.referenceUrls.filter(Boolean)
+    : (Array.isArray(sp.referenceImages) ? sp.referenceImages.map((item) => item?.url).filter(Boolean) : []);
+  let index = Number.isInteger(state.compareSpeciesRefIndex) ? state.compareSpeciesRefIndex : 0;
+  if (refs.length > 0) index = Math.min(Math.max(0, index), refs.length - 1);
+  else index = 0;
+  state.compareSpeciesRefIndex = index;
+  const referenceUrl = refs[index] || '';
+  const specimenUrl = speciesSpecimenUrl(sp);
+  const busyRemake = Boolean(state.busy[`species-remake:${sp.id}`]);
+  const busyReplace = Boolean(state.busy[`species-replace:${sp.id}`]);
+  const thumbs =
+    refs.length > 1
+      ? `<div class="compare-ref-switch" role="group" aria-label="选择参考原图">${refs
+          .map(
+            (url, i) =>
+              `<button type="button" class="compare-ref-thumb ${i === index ? 'active' : ''}" data-action="species-compare-ref" data-index="${i}" aria-label="查看第 ${i + 1} 张参考原图" aria-pressed="${i === index}"><img src="${escapeAttr(url)}" alt="" draggable="false"></button>`,
+          )
+          .join('')}</div>`
+      : '';
+  const leftPanel =
+    refs.length > 0
+      ? `<figure class="compare-panel">
+          <span class="compare-label">原始参考图${refs.length > 1 ? ` ${index + 1}/${refs.length}` : ''}</span>
+          <img class="compare-img" src="${escapeAttr(referenceUrl)}" alt="原始参考图" draggable="false">
+        </figure>`
+      : `<figure class="compare-panel compare-panel-empty">
+          <span class="compare-label">原始参考图</span>
+          <div class="compare-empty-hint">
+            <div class="compare-empty-title">Flora 预加载基础款暂无上传参考图</div>
+            <p class="compare-empty-desc">可上传参考图直接标准化重制为 960×960 纯白标本图，或本地替换 / 重抽单花图。</p>
+            <div class="compare-empty-actions">
+              <input type="file" id="speciesRemakeInput" class="sr-only" accept="image/*" data-upload="species-remake" data-species-id="${escapeAttr(sp.id)}" ${busyRemake ? 'disabled' : ''}>
+              <label for="speciesRemakeInput" class="pair-tool ${busyRemake ? 'is-disabled' : ''}">${busyRemake ? '重制中…' : '上传参考图重制'}</label>
+              <input type="file" id="speciesCompareReplaceInput" class="sr-only" accept="image/*" data-upload="species-specimen" data-species-id="${escapeAttr(sp.id)}" ${busyReplace ? 'disabled' : ''}>
+              <label for="speciesCompareReplaceInput" class="pair-tool ${busyReplace ? 'is-disabled' : ''}">${busyReplace ? '替换中…' : '本地替换'}</label>
+              <button type="button" class="pair-tool" data-action="species-regenerate" data-species-id="${escapeAttr(sp.id)}">重抽单花图</button>
+            </div>
+          </div>
+        </figure>`;
+  return `
+    <section class="stage-card stage-compare" aria-label="原始参考图与标准白底单花对比">
+      <div class="compare-grid">
+        ${leftPanel}
+        <figure class="compare-panel">
+          <span class="compare-label">标准白底标本图</span>
+          ${
+            specimenUrl
+              ? `<img class="compare-img compare-img-specimen" src="${escapeAttr(specimenUrl)}" alt="标准白底标本图" draggable="false">`
+              : '<div class="compare-empty">暂无标本图</div>'
+          }
+        </figure>
+      </div>
+      ${thumbs}
+    </section>`;
+}
+
+/* ───────────────────────── 机器预审条 ─────────────────────── */
+
+function qaPillLabel(check, kind) {
+  if (check.id === 'newSpecies.review' && check.level === 'warn') return '新花待确认';
+  if (kind === 'species' && QA_PILL_BASE_SPECIES[check.id]) return QA_PILL_BASE_SPECIES[check.id];
+  return QA_PILL_BASE[check.id] || check.title || check.id || '体检项';
+}
+
+function orderChecksForPills(checks, kind) {
+  const remaining = [...checks];
+  const ordered = [];
+  if (kind === 'species') {
+    for (const id of ['schema.species', 'media.specimen', 'pet-safety.aspca', 'compliance.content']) {
+      const idx = remaining.findIndex((check) => check && check.id === id);
+      if (idx >= 0) {
+        ordered.push(remaining[idx]);
+        remaining.splice(idx, 1);
+      }
+    }
+    return ordered.concat(remaining);
+  }
+  for (const id of QA_PILL_ORDER) {
+    const idx = remaining.findIndex((check) => check && check.id === id);
+    if (idx >= 0) {
+      ordered.push(remaining[idx]);
+      remaining.splice(idx, 1);
+    }
+  }
+  return ordered.concat(remaining);
+}
+
+function prioritizeChecksForSummary(checks, kind) {
+  const ordered = orderChecksForPills(checks, kind);
+  if (kind === 'species') return ordered;
+  const urgent = ordered.filter(
+    (check) => check && (check.level === 'block' || check.level === 'warn'),
+  );
+  const normal = ordered.filter(
+    (check) => !check || (check.level !== 'block' && check.level !== 'warn'),
+  );
+  return urgent.concat(normal);
+}
+
+function collectQaDetailBullets(check) {
+  if (!check) return [];
+  if (check.id === 'compliance.content' && Array.isArray(check.issues)) {
+    return check.issues.map((issue) => {
+      if (typeof issue === 'string') return issue;
+      if (!issue || typeof issue !== 'object') return '';
+      return `${issue.label || issue.type || '问题'}${issue.term ? `「${issue.term}」` : ''}${
+        issue.field ? ` @ ${issue.field}` : ''
+      }${issue.message ? `：${issue.message}` : ''}`;
+    }).filter(Boolean);
+  }
+  if (check.id === 'pet-safety.aspca' && Array.isArray(check.riskySpecies)) {
+    return check.riskySpecies.map((item) => {
+      const risk =
+        item.riskLevel === 'unknown'
+          ? '未知毒理'
+          : item.riskLevel === 'conflict'
+            ? '物种字段冲突'
+            : 'ASPCA 有毒';
+      return `${item.name || item.speciesId || '花材'}（${risk}${item.riskNote ? `：${item.riskNote}` : ''}）`;
+    });
+  }
+  if (Array.isArray(check.issues)) {
+    return check.issues
+      .map((issue) => {
+        if (typeof issue === 'string') return issue;
+        if (!issue || typeof issue !== 'object') return '';
+        return String(issue.message || issue.label || issue.type || issue.term || '');
+      })
+      .filter(Boolean);
+  }
+  if (Array.isArray(check.errors)) {
+    return check.errors.map((item) => String(item || '')).filter(Boolean);
+  }
+  return [];
+}
+
+function renderQaCheckRow(check) {
+  const level = check.level === 'block' ? 'block' : check.level === 'warn' ? 'warn' : 'pass';
+  const icon = level === 'pass' ? '✓' : level === 'warn' ? '!' : '✕';
+  const stateLabel = level === 'pass' ? '通过' : level === 'warn' ? '提醒' : '拦截';
+  const allBullets = collectQaDetailBullets(check);
+  const bullets = allBullets.slice(0, 6);
+  const moreCount = allBullets.length - bullets.length;
+  return `
+    <div class="qa-check-row is-${level}">
+      <span class="qa-check-ico" aria-hidden="true">${icon}</span>
+      <div class="qa-check-body">
+        <div class="qa-check-title">${escapeHtml(check.title || check.id || '体检项')}<span class="qa-check-state">${stateLabel}</span></div>
+        <div class="qa-check-msg">${escapeHtml(check.message || '')}</div>
+        ${
+          bullets.length
+            ? `<ul class="qa-check-issues">${bullets.map((text) => `<li>${escapeHtml(text)}</li>`).join('')}${
+                moreCount > 0 ? `<li>…另有 ${moreCount} 项，详见提示文案</li>` : ''
+              }</ul>`
+            : ''
+        }
+      </div>
+    </div>`;
+}
+
+function renderQA() {
+  const mount = $('#qaMount');
+  if (!mount) return;
+  const kind = state.mode === 'species' ? 'species' : 'bouquet';
+  const source = kind === 'species' ? activeSpecies() : activeJob();
+  const qa = kind === 'species' ? source?.qaReport : source?.qa;
+  if (!source || !qa) {
+    mount.innerHTML = '';
+    return;
+  }
+  const summary = qa.summary || {};
+  const checks = Array.isArray(qa.checks) ? qa.checks : [];
+  const passed = Number(summary.passed) || 0;
+  const warned = Number(summary.warned) || 0;
+  const blocked = Number(summary.blocked) || 0;
+  const total = Number(summary.total) || checks.length;
+  const isBlocked = blocked > 0;
+  const blockCheck = checks.find((check) => check && check.level === 'block');
+  const inlineReason = isBlocked && blockCheck ? `拦截：${blockCheck.message || blockCheck.title || '存在红灯项'}` : '';
+  const warnReason = !isBlocked && warned > 0 ? `${warned} 项待确认` : '';
+  const prioritized = prioritizeChecksForSummary(checks, kind);
+  const visibleChecks = prioritized.slice(0, 4);
+  const expanded = kind === 'species' ? state.qaSpeciesExpanded : state.qaExpanded;
+  const pills = visibleChecks
+    .map((check) => {
+      const level = check.level === 'block' ? 'block' : check.level === 'warn' ? 'warn' : 'pass';
+      const icon = level === 'pass' ? '✓' : level === 'warn' ? '!' : '✕';
+      return `<button type="button" class="qa-pill is-${level}" data-action="qa-pill" title="${escapeAttr(check.message || check.title || '')}"><span class="qa-pill-icon" aria-hidden="true">${icon}</span><span>${escapeHtml(qaPillLabel(check, kind))}</span></button>`;
+    })
+    .join('');
+  const detail = expanded
+    ? `<div class="qa-detail" id="qaDetail">
+        <div class="qa-detail-head">
+          <div class="qa-detail-title">完整体检明细 <span class="qa-counts tabular">通过 ${passed} · 提醒 ${warned} · 拦截 ${blocked} · 共 ${total} 项</span></div>
+          <button type="button" class="qa-rerun" data-action="qa-rerun" ${state.busy['qa'] || state.busy['species-qa'] ? 'disabled' : ''}>${state.busy['qa'] || state.busy['species-qa'] ? '重跑中…' : '重跑预审'}</button>
+        </div>
+        <div class="qa-check-list">${checks.map((check) => renderQaCheckRow(check)).join('')}</div>
+      </div>`
+    : '';
+  mount.innerHTML = `
+    <div class="qa-strip ${isBlocked ? 'is-block' : ''}">
+      <div class="qa-summary">
+        <span class="qa-dot ${isBlocked ? 'is-block' : warned > 0 ? 'is-warn' : ''}" aria-hidden="true"></span>
+        <span class="tabular">机器预审 ${passed}/${total} 通过</span>
+      </div>
+      ${inlineReason ? `<div class="qa-block-reason" title="${escapeAttr(inlineReason)}">${escapeHtml(inlineReason)}</div>` : ''}
+      ${warnReason ? `<div class="qa-warn-reason">${escapeHtml(warnReason)}</div>` : ''}
+      <div class="qa-pills" aria-label="机器预审项目">${pills}</div>
+      <button type="button" class="qa-expand" data-action="qa-toggle" aria-expanded="${expanded}" aria-controls="qaDetail">
+        <span>全部 ${total} 项明细</span><span class="qa-chevron" aria-hidden="true">▾</span>
+      </button>
+    </div>
+    ${detail}`;
+}
+
+function scrollQaDetailIntoView() {
+  const detail = $('#qaDetail');
+  if (!detail || typeof detail.scrollIntoView !== 'function') return;
+  detail.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+
+function renderRejectionNote() {
+  const mount = $('#rejectionMount');
+  if (!mount) return;
+  const source = state.mode === 'species' ? activeSpecies() : activeJob();
+  const rejections = Array.isArray(source?.rejections) ? source.rejections : [];
+  const last = source?.lastRejection || rejections[rejections.length - 1] || null;
+  if (!source || !last) {
+    mount.innerHTML = '';
+    return;
+  }
+  mount.innerHTML = `
+    <div class="rejection-note" role="note">
+      <span class="rejection-k">最近驳回退修</span>
+      <span class="rejection-reason">${escapeHtml(last.reason || '')}</span>
+      <span class="rejection-meta">${escapeHtml(last.rejectedBy || '')}${last.rejectedAt ? ` · ${escapeHtml(formatDateTime(last.rejectedAt))}` : ''}</span>
+    </div>`;
+}
+
+/* ───────────────────────── 新花材自动建档卡 ───────────────── */
+
+function ingredientThumbUrl(job, ingredient, assets) {
+  if (!ingredient) return '';
+  if (ingredient.isNewSpecies && ingredient.speciesId && assets.species?.[ingredient.speciesId]) {
+    return assets.species[ingredient.speciesId];
+  }
+  if (ingredient.imageUrl) {
+    const key = ingredient.speciesId || ingredient.name || '';
+    return ingredient.isNewSpecies && ingredient.speciesId
+      ? bust(job, 'specimen', ingredient.imageUrl, ingredient.speciesId)
+      : bust(job, 'stem', ingredient.imageUrl, key);
+  }
+  if (ingredient.speciesId && assets.stemImages?.[ingredient.speciesId]) {
+    return assets.stemImages[ingredient.speciesId];
+  }
+  return '';
+}
+
+function renderNewSpecies() {
+  const mount = $('#newSpeciesMount');
+  if (!mount) return;
+  if (state.mode === 'species') {
+    mount.innerHTML = '';
+    return;
+  }
+  const job = activeJob();
+  const list = Array.isArray(job?.newSpecies) ? job.newSpecies : [];
+  if (!job || list.length === 0) {
+    mount.innerHTML = '';
+    return;
+  }
+  const assets = buildAssets(job);
+  mount.innerHTML = `
+    <section class="ns-section" aria-label="新花材自动建档">
+      <div class="ns-section-head">
+        <span class="section-kicker">新花材自动建档</span>
+        <span class="section-hint">自动收录进本任务词条，花束终审通过后自动沉淀进花材库可供爆炸图复用</span>
+      </div>
+      ${list.map((sp, index) => renderNewSpeciesCard(job, sp, index, assets)).join('')}
+    </section>`;
+}
+
+function renderNewSpeciesCard(job, sp, index, assets) {
+  const id = sp.id || `species-${index}`;
+  const pending = sp.reviewStatus === 'pending' || sp.needsReview === true;
+  const imageUrl = assets.species?.[id] || '';
+  const careStepsText = Array.isArray(sp.careSteps) ? sp.careSteps.join('\n') : '';
+  const busyRegen = Boolean(state.busy[`specimen-regen:${id}`]);
+  const busyReplace = Boolean(state.busy[`specimen-replace:${id}`]);
+  const busyConfirm = Boolean(state.busy[`species-confirm:${id}`]);
+  const meaningLen = Array.from(String(sp.meaningShort || '')).length;
+  const petSafe = sp.petSafe === true;
+  return `
+    <article class="ns-card" data-species-id="${escapeAttr(id)}">
+      <div class="ns-media">
+        <div class="ns-thumb">${
+          imageUrl
+            ? `<img src="${escapeAttr(imageUrl)}" alt="${escapeAttr(sp.name || '新花材')} 白底标本图" draggable="false">`
+            : '<span class="ns-thumb-empty">暂无标本图</span>'
+        }</div>
+        <div class="ns-media-actions">
+          <button type="button" class="mini-btn" data-action="new-species-regenerate" data-species-id="${escapeAttr(id)}" ${busyRegen ? 'disabled' : ''}>${busyRegen ? '重抽中…' : '重抽单花图'}</button>
+          <input type="file" id="speciesReplace-${escapeAttr(id)}" class="sr-only" accept="image/*" data-upload="specimen" data-species-id="${escapeAttr(id)}" ${busyReplace ? 'disabled' : ''}>
+          <label for="speciesReplace-${escapeAttr(id)}" class="mini-btn ${busyReplace ? 'is-disabled' : ''}">${busyReplace ? '替换中…' : '替换'}</label>
+        </div>
+      </div>
+      <div class="ns-body">
+        <div class="ns-head">
+          <div class="ns-title-group">
+            <span class="ns-kicker">新花材</span>
+            <span class="ns-name-preview">${escapeHtml(sp.name || '未命名')}</span>
+            <span class="ns-status ${pending ? 'is-pending' : 'is-confirmed'}">${pending ? '待人工确认' : '已审定'}</span>
+            <span class="ns-id tabular">${escapeHtml(id)}</span>
+          </div>
+          <div class="ns-head-actions">
+            ${
+              pending
+                ? `<button type="button" class="mini-btn is-primary" data-action="species-confirm" data-species-id="${escapeAttr(id)}" ${busyConfirm ? 'disabled' : ''}>${busyConfirm ? '确认中…' : '确认词条无误'}</button>`
+                : ''
+            }
+          </div>
+        </div>
+        <div class="ns-fields">
+          <label class="field">
+            <span class="field-label">花名</span>
+            <input type="text" class="field-input" data-edit="species.${index}.name" value="${escapeAttr(sp.name || '')}" placeholder="如 飞燕草">
+          </label>
+          <label class="field">
+            <span class="field-label">学名</span>
+            <input type="text" class="field-input" data-edit="species.${index}.latin" value="${escapeAttr(sp.latin || '')}" placeholder="拉丁学名">
+          </label>
+          <label class="field">
+            <span class="field-label">短花语 <em>4–6 字</em></span>
+            <div class="input-counter-wrap">
+              <input type="text" class="field-input" maxlength="6" data-edit="species.${index}.meaningShort" value="${escapeAttr(sp.meaningShort || '')}" placeholder="极简花语">
+              <span class="counter">${meaningLen}/6</span>
+            </div>
+          </label>
+          <div class="field field-switch">
+            <span class="field-label">猫狗安全 <em>ASPCA</em></span>
+            <label class="switch-label">
+              <input type="checkbox" class="switch-input" data-edit="species.${index}.petSafe" ${petSafe ? 'checked' : ''} aria-label="该新花材是否对猫狗安全">
+              <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+              <span class="switch-text">${petSafe ? '对猫狗友好' : '需高处摆放 / 避免误食'}</span>
+            </label>
+          </div>
+          <label class="field field-span2">
+            <span class="field-label">猫狗安全说明</span>
+            <input type="text" class="field-input" data-edit="species.${index}.petLabel" value="${escapeAttr(sp.petLabel || '')}" placeholder="如 对猫狗有毒，请高处摆放">
+          </label>
+          <label class="field field-span2">
+            <span class="field-label">养花步骤 <em>每行一步，至少 3 步</em></span>
+            <textarea class="field-input field-textarea" rows="3" data-edit="species.${index}.careSteps" placeholder="醒花、换水、摆放要点…">${escapeHtml(careStepsText)}</textarea>
+          </label>
+        </div>
+        ${
+          pending
+            ? '<p class="ns-pending-note">该新花材词条尚未人工审定：核对花名、学名、短花语、猫狗安全说明与养护步骤后，点击「确认词条无误」消除黄灯。</p>'
+            : ''
+        }
+      </div>
+    </article>`;
+}
+
+/* ───────────────────────── 无框配方编辑区 ─────────────────── */
+
+function renderPetSuggestionHTML(job) {
+  const petSafe = job?.bouquet?.petSafe === true;
+  const hasSuggestion = typeof job?.suggestedPetSafe === 'boolean';
+  const suggested = job?.suggestedPetSafe === true;
+  const mismatch = hasSuggestion && suggested !== petSafe;
+  const text = hasSuggestion
+    ? `系统 ASPCA 建议：${suggested ? '可标为猫狗友好' : '不建议标为猫狗友好'}`
+    : '系统 ASPCA 建议：待预审计算';
+  return `<span class="pet-suggestion">${escapeHtml(text)}</span>${
+    mismatch ? ' <button type="button" class="inline-link" data-action="use-suggested-petsafe">采用系统建议</button>' : ''
+  }`;
+}
+
+function renderEditor() {
+  const mount = $('#editorMount');
+  if (!mount) return;
+  if (state.mode === 'species') {
+    renderSpeciesEditor(mount);
+    return;
+  }
+  const job = activeJob();
+  if (!job) {
+    mount.innerHTML = '';
+    return;
+  }
+  const bouquet = job.bouquet || {};
+  const ingredients = Array.isArray(job.ingredients) ? job.ingredients : [];
+  const assets = buildAssets(job);
+  const grouped = ROLE_ORDER.map((role) => ({
+    role,
+    items: ingredients
+      .map((ingredient, index) => ({ ingredient, index }))
+      .filter((entry) => entry.ingredient && entry.ingredient.role === role),
+  }));
+  const rowsHtml = grouped
+    .map(({ role, items }) =>
+      items
+        .map(({ ingredient, index }) => {
+          const thumb = ingredientThumbUrl(job, ingredient, assets);
+          return `
+            <div class="ing-row">
+              <span class="ing-role">${ROLE_LABELS[role]}</span>
+              <span class="ing-thumb">${
+                thumb
+                  ? `<img src="${escapeAttr(thumb)}" alt="" draggable="false">`
+                  : '<span class="ing-thumb-empty" aria-hidden="true"></span>'
+              }</span>
+              <input type="text" class="field-input ing-name" list="catalog-names" data-edit="ingredient.${index}.name" value="${escapeAttr(ingredient.name || '')}" placeholder="花材名称" aria-label="${ROLE_LABELS[role]}花材名称">
+              <input type="text" class="field-input ing-qty tabular" data-edit="ingredient.${index}.quantity" value="${escapeAttr(ingredient.quantity || '')}" placeholder="如 5 枝" aria-label="${ROLE_LABELS[role]}数量">
+              <button type="button" class="ing-remove" data-action="remove-ingredient" data-index="${index}" aria-label="删除${escapeAttr(ingredient.name || '花材')}" title="删除此行">×</button>
+            </div>`;
+        })
+        .join(''),
+    )
+    .join('');
+  const emptyRows = ingredients.length === 0 ? '<div class="ing-empty">暂无花材，点击下方「+ 添加花材」开始配料。</div>' : '';
+  const formEntries = Object.entries(FORM_LABELS);
+  const petSafe = bouquet.petSafe === true;
+  const dailyLight = bouquet.dailyLight === true;
+  const shortLen = Array.from(String(bouquet.shortName || '')).length;
+  const mismatch = typeof job.suggestedPetSafe === 'boolean' && (job.suggestedPetSafe === true) !== petSafe;
+  mount.innerHTML = `
+    <section class="editor-section" aria-label="花束信息与配方精修">
+      <div class="editor-top">
+        <label class="title-field">
+          <span class="field-label">花束全称</span>
+          <input type="text" class="bouquet-title-input" data-edit="bouquet.name" value="${escapeAttr(bouquet.name || '')}" placeholder="给这束花起一个完整的名字">
+        </label>
+        <div class="meta-controls">
+          <label class="mini-field">
+            <span class="field-label">短名 <em>≤10 字</em></span>
+            <span class="input-wrap">
+              <input type="text" class="field-input" maxlength="10" data-edit="bouquet.shortName" value="${escapeAttr(bouquet.shortName || '')}" placeholder="货架短名">
+              <span class="counter">${shortLen}/10</span>
+            </span>
+          </label>
+          <label class="mini-field">
+            <span class="field-label">束形</span>
+            <select class="field-input field-select" data-edit="bouquet.form">
+              ${formEntries.map(([value, label]) => `<option value="${escapeAttr(value)}" ${bouquet.form === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
+            </select>
+          </label>
+          <div class="mini-field switch-field">
+            <span class="field-label">日常轻束</span>
+            <div class="pet-control">
+              <label class="switch-label">
+                <input type="checkbox" class="switch-input" data-edit="bouquet.dailyLight" ${dailyLight ? 'checked' : ''} aria-label="是否为日常轻束">
+                <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                <span class="switch-text" id="dailyLightText">${dailyLight ? '日常轻束' : '常规花束'}</span>
+              </label>
+            </div>
+          </div>
+          <div class="mini-field pet-field">
+            <span class="field-label">猫狗友好</span>
+            <div class="pet-control">
+              <label class="switch-label">
+                <input type="checkbox" class="switch-input" data-edit="bouquet.petSafe" ${petSafe ? 'checked' : ''} aria-label="整束花材是否对猫狗友好">
+                <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                <span class="switch-text" id="petSwitchText">${petSafe ? '已标为友好' : '需高处摆放'}</span>
+              </label>
+            </div>
+            <div class="pet-hint ${mismatch ? 'is-mismatch' : ''}" id="petSuggestionBox">${renderPetSuggestionHTML(job)}</div>
+          </div>
+        </div>
+      </div>
+      <div class="editor-columns">
+        <div class="ingredients-panel">
+          <div class="panel-head">
+            <span class="panel-title">花材配方</span>
+            <span class="panel-hint tabular">共 ${ingredients.length} 项 · 修改后自动保存并重跑预审与拼版提示</span>
+          </div>
+          <div class="ing-list">${rowsHtml}${emptyRows}</div>
+          <div class="ing-add-row">
+            <select class="role-select" id="addIngredientRole" aria-label="新增花材所属角色">
+              ${ROLE_ORDER.map((role) => `<option value="${role}" ${role === 'secondary' ? 'selected' : ''}>${ROLE_LABELS[role]}</option>`).join('')}
+            </select>
+            <button type="button" class="ghost-add" data-action="add-ingredient">+ 添加花材</button>
+          </div>
+        </div>
+        <div class="greeting-panel">
+          <div class="greeting-card">
+            <div class="greeting-head">
+              <span class="greeting-title"><span class="greeting-ico" aria-hidden="true">✎</span>手写贺卡语</span>
+              <span class="greeting-hint">同步到花束卡预览</span>
+            </div>
+            <textarea class="greeting-input" data-edit="bouquet.defaultGreeting" rows="4" placeholder="写一句随花附上的祝福…">${escapeHtml(bouquet.defaultGreeting || '')}</textarea>
+            <div class="greeting-divider"></div>
+            <div class="greeting-head">
+              <span class="greeting-title is-sub">推荐语 <em>aiReason</em></span>
+              <span class="greeting-hint">用于挑花与花束卡说明</span>
+            </div>
+            <textarea class="reason-input" data-edit="bouquet.aiReason" rows="3" placeholder="一句克制、有画面感的推荐理由…">${escapeHtml(bouquet.aiReason || '')}</textarea>
+            <div class="greeting-divider"></div>
+            <details class="prompt-details" open>
+              <summary class="prompt-summary">
+                <span class="greeting-title is-sub">创建提示词 <em>userPrompt</em></span>
+                <span class="greeting-hint">修改后可点重抽生效</span>
+              </summary>
+              <textarea class="reason-input prompt-input" data-edit="job.userPrompt" rows="3" placeholder="描述需要保留与去除的元素，以及 Flora 影棚标准要求…">${escapeHtml(job.userPrompt || '')}</textarea>
+              <div class="prompt-actions">
+                <span class="prompt-note">提示词随任务自动保存</span>
+                <button type="button" class="mini-btn is-primary" data-action="regen-cover">用此提示词重抽成品</button>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>`;
+}
+
+function speciesPetSwitchText(petSafe) {
+  return petSafe ? '对猫狗友好' : '需高处摆放 / 避免误食';
+}
+
+function renderSpeciesEditor(mount) {
+  const sp = activeSpecies();
+  if (!sp) {
+    mount.innerHTML = '';
+    return;
+  }
+  const peakMonths = Array.isArray(sp.peakMonths) ? sp.peakMonths.map(Number) : [];
+  const meaningLen = Array.from(String(sp.meaningShort || '')).length;
+  const petSafe = sp.petSafe === true;
+  const category = sp.category === 'foliage' ? 'foliage' : 'cut-flower';
+  const difficulty = CARE_DIFFICULTIES.includes(sp.careDifficulty) ? sp.careDifficulty : '日常照料';
+  const giftText = Array.isArray(sp.giftFor) ? sp.giftFor.join('、') : '';
+  const buyingText = Array.isArray(sp.buyingTips) ? sp.buyingTips.join('\n') : '';
+  const careText = Array.isArray(sp.careSteps) ? sp.careSteps.join('\n') : '';
+  const monthPills = Array.from({ length: 12 }, (_, i) => i + 1)
+    .map((month) => {
+      const active = peakMonths.includes(month);
+      return `<button type="button" class="month-pill ${active ? 'active' : ''}" data-action="toggle-peak-month" data-month="${month}" aria-pressed="${active}">${month}月</button>`;
+    })
+    .join('');
+  mount.innerHTML = `
+    <section class="editor-section species-editor" aria-label="花材百科与花鉴精修">
+      <div class="species-editor-head">
+        <span class="section-kicker">花鉴百科精修</span>
+        <span class="section-hint">无框编辑实时同步右侧 Flora 单花图鉴百科，修改后自动保存并重跑单花预审</span>
+      </div>
+      <div class="sp-form-grid">
+        <label class="field">
+          <span class="field-label">花名</span>
+          <input type="text" class="field-input" data-species-edit="name" value="${escapeAttr(sp.name || '')}" placeholder="如 玫瑰">
+        </label>
+        <label class="field">
+          <span class="field-label">学名</span>
+          <input type="text" class="field-input" data-species-edit="latin" value="${escapeAttr(sp.latin || '')}" placeholder="拉丁学名">
+        </label>
+        <label class="field">
+          <span class="field-label">分类</span>
+          <select class="field-input field-select" data-species-edit="category">
+            <option value="cut-flower" ${category === 'cut-flower' ? 'selected' : ''}>鲜切花 cut-flower</option>
+            <option value="foliage" ${category === 'foliage' ? 'selected' : ''}>绿枝叶材 foliage</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">养护难度</span>
+          <select class="field-input field-select" data-species-edit="careDifficulty">
+            ${CARE_DIFFICULTIES.map((item) => `<option value="${escapeAttr(item)}" ${difficulty === item ? 'selected' : ''}>${escapeHtml(item)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="field field-span2">
+          <span class="field-label">应季描述</span>
+          <input type="text" class="field-input" data-species-edit="season" value="${escapeAttr(sp.season || '')}" placeholder="如 春夏应季 4–8 月 / 四季稳定供应">
+        </label>
+        <div class="field field-span2">
+          <span class="field-label">高峰月份 <em>1–12 多选</em></span>
+          <div class="month-pills" role="group" aria-label="高峰月份多选">${monthPills}</div>
+        </div>
+        <label class="field">
+          <span class="field-label">花香</span>
+          <input type="text" class="field-input" data-species-edit="scent" value="${escapeAttr(sp.scent || '')}" placeholder="如 淡玫瑰花果香">
+        </label>
+        <label class="field">
+          <span class="field-label">瓶插期</span>
+          <input type="text" class="field-input" data-species-edit="vaseLife" value="${escapeAttr(sp.vaseLife || '')}" placeholder="如 瓶插 5–8 天">
+        </label>
+        <div class="field field-span2 species-pet-field">
+          <span class="field-label">ASPCA 猫狗安全</span>
+          <label class="switch-label">
+            <input type="checkbox" class="switch-input" data-species-edit="petSafe" ${petSafe ? 'checked' : ''} aria-label="该花材是否对猫狗安全">
+            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+            <span class="switch-text" id="speciesPetSwitchText">${escapeHtml(speciesPetSwitchText(petSafe))}</span>
+          </label>
+          <p class="field-note">依据 ASPCA 毒理库精确匹配物种；误标为友好会触发红灯拦截，请按真实物种修正。</p>
+        </div>
+        <label class="field field-span2">
+          <span class="field-label">猫狗安全说明 <em>petLabel</em></span>
+          <input type="text" class="field-input" data-species-edit="petLabel" value="${escapeAttr(sp.petLabel || '')}" placeholder="如 对猫狗友好 / 对猫狗有毒，请高处摆放">
+        </label>
+      </div>
+      <div class="species-editor-columns">
+        <div class="species-encyclopedia-panel">
+          <div class="greeting-head">
+            <span class="greeting-title"><span class="greeting-ico" aria-hidden="true">✎</span>花语与花鉴档案</span>
+            <span class="greeting-hint">同步右侧单花图鉴百科</span>
+          </div>
+          <div class="sp-form-grid sp-form-grid-compact">
+            <label class="field field-span2">
+              <span class="field-label">短花语 <em>4–6 字</em></span>
+              <div class="input-counter-wrap">
+                <input type="text" class="field-input" maxlength="6" data-species-edit="meaningShort" value="${escapeAttr(sp.meaningShort || '')}" placeholder="极简花语">
+                <span class="counter">${meaningLen}/6</span>
+              </div>
+            </label>
+            <label class="field field-span2">
+              <span class="field-label">花语故事 <em>20–120 字</em></span>
+              <textarea class="field-input field-textarea" rows="3" data-species-edit="story" placeholder="克制完整的花语故事…">${escapeHtml(sp.story || sp.meaning || '')}</textarea>
+            </label>
+            <label class="field">
+              <span class="field-label">星座</span>
+              <input type="text" class="field-input" data-species-edit="zodiac" value="${escapeAttr(sp.zodiac || '')}" placeholder="如 金牛座 · 天秤座">
+            </label>
+            <label class="field">
+              <span class="field-label">诞生月</span>
+              <input type="text" class="field-input" data-species-edit="birthMonth" value="${escapeAttr(sp.birthMonth || '')}" placeholder="如 六月诞生花">
+            </label>
+            <label class="field field-span2">
+              <span class="field-label">适合送谁 <em>顿号或逗号分隔</em></span>
+              <input type="text" class="field-input" data-species-edit="giftFor" value="${escapeAttr(giftText)}" placeholder="如 恋人告白、纪念日、重要偏爱">
+            </label>
+            <label class="field field-span2">
+              <span class="field-label">挑花建议 <em>每行一条</em></span>
+              <textarea class="field-input field-textarea" rows="2" data-species-edit="buyingTips" placeholder="怎么挑新鲜…">${escapeHtml(buyingText)}</textarea>
+            </label>
+            <label class="field field-span2">
+              <span class="field-label">养护 3 步 <em>每行一步，至少 3 步</em></span>
+              <textarea class="field-input field-textarea" rows="3" data-species-edit="careSteps" placeholder="醒花、换水、摆放要点…">${escapeHtml(careText)}</textarea>
+            </label>
+          </div>
+        </div>
+        <div class="species-prompt-panel">
+          <div class="prompt-card">
+            <div class="greeting-head">
+              <span class="greeting-title"><span class="greeting-ico" aria-hidden="true">✎</span>创建提示词</span>
+              <span class="greeting-hint">修改后点「重抽单花图」生效</span>
+            </div>
+            <textarea class="prompt-input" data-species-edit="userPrompt" rows="6" placeholder="描述保留 / 去除与纯白无影影棚底要求…">${escapeHtml(sp.userPrompt || '')}</textarea>
+            <div class="prompt-actions">
+              <span class="prompt-note">提示词随花材词条自动保存</span>
+              <button type="button" class="mini-btn is-primary" data-action="species-regenerate" data-species-id="${escapeAttr(sp.id)}">用此提示词重抽单花图</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>`;
+}
+
+/* ───────────────────────── 签核动作条 ─────────────────────── */
+
+function saveStatusText(record, saveState) {
+  if (record && saveState && saveState.id && saveState.id !== record.id) {
+    return record.updatedAt ? `已保存 ${formatTimeLabel(record.updatedAt)}` : '所有修改已保存';
+  }
+  if (saveState?.status === 'pending') return '有修改待保存…';
+  if (saveState?.status === 'saving') return '正在保存修改…';
+  if (saveState?.status === 'error') return `保存失败：${saveState.message || '请重试'}`;
+  if (saveState?.status === 'saved') return `已自动保存 ${formatTimeLabel(saveState.at)}`;
+  return record?.updatedAt ? `已保存 ${formatTimeLabel(record.updatedAt)}` : '所有修改已保存';
+}
+
+function saveDotClass(saveState) {
+  const status = saveState?.status;
+  if (status === 'pending' || status === 'saving') return 'is-pending';
+  if (status === 'error') return 'is-error';
+  return '';
+}
+
+function updateSaveStatusUI() {
+  const isSpecies = state.mode === 'species';
+  const record = isSpecies ? activeSpecies() : activeJob();
+  const saveState = isSpecies ? state.speciesSaveState : state.saveState;
+  const el = $('#saveStatus');
+  if (el) el.textContent = saveStatusText(record, saveState);
+  const dot = $('#saveDot');
+  if (dot) dot.className = `save-dot ${saveDotClass(saveState)}`;
+}
+
+function renderActionBar() {
+  const bar = $('#actionBar');
+  if (!bar) return;
+  if (isGalleryView()) {
+    bar.innerHTML = '';
+    return;
+  }
+  if (state.mode === 'species') {
+    renderSpeciesActionBar(bar);
+    return;
+  }
+  const job = activeJob();
+  if (!job) {
+    bar.innerHTML = '';
+    return;
+  }
+  if (isPublishedJob(job)) {
+    renderPublishedJobActionBar(bar, job);
+    return;
+  }
+  const summary = job.qa?.summary || {};
+  const blocked = Number(summary.blocked) || 0;
+  const warned = Number(summary.warned) || 0;
+  const canApprove = job.canApprove === true;
+  const exportsList = Array.isArray(job.exports) ? job.exports : [];
+  const lastExport = job.latestExport || exportsList[exportsList.length - 1] || null;
+  const busyApprove = Boolean(state.busy['approve']);
+  const busyOpenExport = Boolean(state.busy['open-export']);
+  let exportLine = '';
+  if (lastExport) {
+    const relative = exportPathLabel(lastExport.packageDir, job.id, lastExport.version);
+    const fullPath = exportPathFull(lastExport.packageDir, job.id, lastExport.version);
+    exportLine = `
+      <span class="export-path" title="${escapeAttr(fullPath)}">最近导出 <strong class="tabular">v${escapeAttr(lastExport.version)}</strong> · <code>${escapeHtml(relative)}</code></span>
+      <button type="button" class="inline-link finder-link" data-action="open-export" ${busyOpenExport ? 'disabled' : ''}>${busyOpenExport ? '打开中…' : '在 Finder 打开'}</button>`;
+  } else if (blocked > 0) {
+    exportLine = `<span class="action-hint is-danger">存在 ${blocked} 项红灯拦截，需先修复红灯项后再发布</span>`;
+  } else if (warned > 0) {
+    exportLine = `<span class="action-hint is-warn">存在 ${warned} 项待确认提醒，处理后即可发布</span>`;
+  } else if (canApprove) {
+    exportLine = '<span class="action-hint is-ok">机器预审通过，可发布并生成标准资产包</span>';
+  } else {
+    exportLine = '<span class="action-hint">等待机器预审结果…</span>';
+  }
+  const approveTitle = !canApprove
+    ? blocked > 0
+      ? '存在红灯拦截项，请先修复后再发布'
+      : warned > 0
+        ? '存在待确认提醒，请先处理后再发布'
+        : '机器预审尚未通过，暂不可发布'
+    : '通过终审并发布标准资产包';
+  bar.innerHTML = `
+    <div class="action-left">
+      <button type="button" class="btn-ghost reject-btn" data-action="reject-open">驳回退修</button>
+    </div>
+    <div class="action-mid">
+      <div class="action-line save-line">
+        <span class="save-dot ${saveDotClass(state.saveState)}" id="saveDot" aria-hidden="true"></span>
+        <span id="saveStatus">${escapeHtml(saveStatusText(job, state.saveState))}</span>
+      </div>
+      <div class="action-line export-line">${exportLine}</div>
+    </div>
+    <div class="action-right">
+      <button type="button" class="btn-primary approve-btn" data-action="approve-export" ${!canApprove || busyApprove ? 'disabled' : ''} title="${escapeAttr(approveTitle)}">${busyApprove ? '发布中…' : '发布'}</button>
+    </div>`;
+}
+
+function renderPublishedJobActionBar(bar, job) {
+  const summary = job.qa?.summary || {};
+  const blocked = Number(summary.blocked) || 0;
+  const warned = Number(summary.warned) || 0;
+  const canApprove = job.canApprove === true;
+  const exportsList = Array.isArray(job.exports) ? job.exports : [];
+  const lastExport = job.latestExport || exportsList[exportsList.length - 1] || null;
+  const busyApprove = Boolean(state.busy['approve']);
+  const busyUnpublish = Boolean(state.busy['unpublish']);
+  const publishInfo = detailPublishInfo(job);
+  let exportLine = '';
+  if (lastExport) {
+    const relative = exportPathLabel(lastExport.packageDir, job.id, lastExport.version);
+    const fullPath = exportPathFull(lastExport.packageDir, job.id, lastExport.version);
+    exportLine = `<span class="export-path" title="${escapeAttr(fullPath)}">最近导出 <strong class="tabular">v${escapeAttr(lastExport.version)}</strong> · <code>${escapeHtml(relative)}</code></span>`;
+  } else if (blocked > 0) {
+    exportLine = `<span class="action-hint is-danger">存在 ${blocked} 项红灯拦截，需先修复后再更新发布</span>`;
+  } else if (warned > 0) {
+    exportLine = `<span class="action-hint is-warn">存在 ${warned} 项待确认提醒，处理后即可更新发布</span>`;
+  } else if (publishInfo.kind === 'base') {
+    exportLine = '<span class="action-hint is-ok">Flora 线上基准 · 可继续编辑后更新发布为新版本</span>';
+  } else {
+    exportLine = '<span class="action-hint is-ok">已发布 · 可继续编辑后更新发布</span>';
+  }
+  const approveTitle = !canApprove
+    ? blocked > 0
+      ? '存在红灯拦截项，请先修复后再更新发布'
+      : warned > 0
+        ? '存在待确认提醒，请先处理后再更新发布'
+        : '机器预审尚未通过，暂不可更新发布'
+    : '导出新版本并保持已发布状态';
+  bar.innerHTML = `
+    <div class="action-left">
+      <button type="button" class="btn-ghost unpublish-btn" data-action="unpublish-item" ${busyUnpublish ? 'disabled' : ''}>${busyUnpublish ? '撤回中…' : '撤回待审'}</button>
+    </div>
+    <div class="action-mid">
+      <div class="action-line save-line">
+        <span class="save-dot ${saveDotClass(state.saveState)}" id="saveDot" aria-hidden="true"></span>
+        <span id="saveStatus">${escapeHtml(saveStatusText(job, state.saveState))}</span>
+      </div>
+      <div class="action-line export-line">${exportLine}</div>
+    </div>
+    <div class="action-right">
+      <button type="button" class="btn-primary approve-btn" data-action="approve-export" ${!canApprove || busyApprove ? 'disabled' : ''} title="${escapeAttr(approveTitle)}">${busyApprove ? '正在更新发布…' : '更新发布'}</button>
+    </div>`;
+}
+
+function renderSpeciesActionBar(bar) {
+  const sp = activeSpecies();
+  if (!sp) {
+    bar.innerHTML = '';
+    return;
+  }
+  if (isPublishedSpecies(sp)) {
+    renderPublishedSpeciesActionBar(bar, sp);
+    return;
+  }
+  const summary = sp.qaReport?.summary || {};
+  const blocked = Number(summary.blocked) || 0;
+  const warned = Number(summary.warned) || 0;
+  const canApprove = sp.canApprove === true;
+  const exportsList = Array.isArray(sp.exports) ? sp.exports : [];
+  const lastExport = sp.latestExport || exportsList[exportsList.length - 1] || null;
+  const busyApprove = Boolean(state.busy['species-approve']);
+  const busyOpenExport = Boolean(state.busy['species-open-export']);
+  let statusLine = '';
+  if (lastExport) {
+    const relative = exportPathLabel(lastExport.packageDir, `species/${sp.id}`, lastExport.version);
+    statusLine = `<span class="export-path" title="${escapeAttr(exportPathFull(lastExport.packageDir, `species/${sp.id}`, lastExport.version))}">最近导出 <strong class="tabular">v${escapeAttr(lastExport.version)}</strong> · <code>${escapeHtml(relative)}</code></span>
+      <button type="button" class="inline-link finder-link" data-action="species-open-export" ${busyOpenExport ? 'disabled' : ''}>${busyOpenExport ? '打开中…' : '在 Finder 打开'}</button>`;
+  } else if (blocked > 0) {
+    statusLine = `<span class="action-hint is-danger">存在 ${blocked} 项红灯拦截，需先修正后再发布</span>`;
+  } else if (warned > 0) {
+    statusLine = `<span class="action-hint is-warn">存在 ${warned} 项待确认提醒，处理后即可发布</span>`;
+  } else if (canApprove) {
+    statusLine = '<span class="action-hint is-ok">单花预审通过，可发布并导出单花标准包</span>';
+  } else {
+    statusLine = '<span class="action-hint">等待单花机器预审结果…</span>';
+  }
+  const approveTitle = !canApprove
+    ? blocked > 0
+      ? '存在红灯拦截项，请先修正后再发布'
+      : '机器预审尚未通过，暂不可发布'
+    : '通过终审并发布单花标准包';
+  bar.innerHTML = `
+    <div class="action-left">
+      <button type="button" class="btn-ghost reject-btn" data-action="reject-open" title="驳回到待退修状态">驳回退修</button>
+    </div>
+    <div class="action-mid">
+      <div class="action-line save-line">
+        <span class="save-dot ${saveDotClass(state.speciesSaveState)}" id="saveDot" aria-hidden="true"></span>
+        <span id="saveStatus">${escapeHtml(saveStatusText(sp, state.speciesSaveState))}</span>
+      </div>
+      <div class="action-line export-line">${statusLine}</div>
+    </div>
+    <div class="action-right">
+      <button type="button" class="btn-primary approve-btn" data-action="species-approve" ${!canApprove || busyApprove ? 'disabled' : ''} title="${escapeAttr(approveTitle)}">${busyApprove ? '发布中…' : '发布'}</button>
+    </div>`;
+}
+
+function renderPublishedSpeciesActionBar(bar, sp) {
+  const summary = sp.qaReport?.summary || {};
+  const blocked = Number(summary.blocked) || 0;
+  const warned = Number(summary.warned) || 0;
+  const canApprove = sp.canApprove === true;
+  const exportsList = Array.isArray(sp.exports) ? sp.exports : [];
+  const lastExport = sp.latestExport || exportsList[exportsList.length - 1] || null;
+  const busyApprove = Boolean(state.busy['species-approve']);
+  const busyUnpublish = Boolean(state.busy['unpublish']);
+  const publishInfo = detailPublishInfo(sp);
+  let statusLine = '';
+  if (lastExport) {
+    const relative = exportPathLabel(lastExport.packageDir, `species/${sp.id}`, lastExport.version);
+    statusLine = `<span class="export-path" title="${escapeAttr(exportPathFull(lastExport.packageDir, `species/${sp.id}`, lastExport.version))}">最近导出 <strong class="tabular">v${escapeAttr(lastExport.version)}</strong> · <code>${escapeHtml(relative)}</code></span>`;
+  } else if (blocked > 0) {
+    statusLine = `<span class="action-hint is-danger">存在 ${blocked} 项红灯拦截，需先修正后再更新发布</span>`;
+  } else if (warned > 0) {
+    statusLine = `<span class="action-hint is-warn">存在 ${warned} 项待确认提醒，处理后即可更新发布</span>`;
+  } else if (publishInfo.kind === 'base') {
+    statusLine = '<span class="action-hint is-ok">Flora 线上基准 · 可继续编辑后更新发布为新版本</span>';
+  } else {
+    statusLine = '<span class="action-hint is-ok">已发布 · 可继续编辑后更新发布</span>';
+  }
+  const approveTitle = !canApprove
+    ? blocked > 0
+      ? '存在红灯拦截项，请先修正后再更新发布'
+      : warned > 0
+        ? '存在待确认提醒，请先处理后再更新发布'
+        : '机器预审尚未通过，暂不可更新发布'
+    : '导出新版本并保持已发布状态';
+  bar.innerHTML = `
+    <div class="action-left">
+      <button type="button" class="btn-ghost unpublish-btn" data-action="unpublish-item" ${busyUnpublish ? 'disabled' : ''}>${busyUnpublish ? '撤回中…' : '撤回待审'}</button>
+    </div>
+    <div class="action-mid">
+      <div class="action-line save-line">
+        <span class="save-dot ${saveDotClass(state.speciesSaveState)}" id="saveDot" aria-hidden="true"></span>
+        <span id="saveStatus">${escapeHtml(saveStatusText(sp, state.speciesSaveState))}</span>
+      </div>
+      <div class="action-line export-line">${statusLine}</div>
+    </div>
+    <div class="action-right">
+      <button type="button" class="btn-primary approve-btn" data-action="species-approve" ${!canApprove || busyApprove ? 'disabled' : ''} title="${escapeAttr(approveTitle)}">${busyApprove ? '正在更新发布…' : '更新发布'}</button>
+    </div>`;
+}
+
+function renderReviewHead() {
+  const backBtn = $('#publishedBackBtn');
+  const badge = $('#publishedDetailBadge');
+  const finderBtn = $('#publishedFinderBtn');
+  const titleEl = $('#reviewTitle');
+  const publishedDetail = state.leftTab === 'published' && state.publishedView === 'detail';
+  if (!publishedDetail) {
+    if (backBtn) backBtn.hidden = true;
+    if (badge) badge.hidden = true;
+    if (finderBtn) finderBtn.hidden = true;
+    if (titleEl) titleEl.textContent = state.mode === 'species' ? '花材母库与百科精修' : '审片与配方精修';
+    return;
+  }
+  const record = state.mode === 'species' ? activeSpecies() : activeJob();
+  if (backBtn) backBtn.hidden = false;
+  if (!record) {
+    if (titleEl) titleEl.textContent = state.mode === 'species' ? '已发布花材' : '已发布花束';
+    if (badge) badge.hidden = true;
+    if (finderBtn) finderBtn.hidden = true;
+    return;
+  }
+  if (titleEl) {
+    titleEl.textContent =
+      state.mode === 'species'
+        ? record.name || '未命名花材'
+        : record.bouquet?.shortName || record.bouquet?.name || '未命名花束';
+  }
+  if (badge) {
+    const info = detailPublishInfo(record);
+    badge.hidden = false;
+    badge.textContent = info.label;
+    badge.classList.toggle('is-base', info.kind === 'base');
+    badge.classList.toggle('is-version', info.kind === 'version');
+  }
+  if (finderBtn) finderBtn.hidden = !hasExportRecord(record);
+}
+
+function renderCenter() {
+  renderReviewHead();
+  renderStage();
+  renderQA();
+  renderRejectionNote();
+  renderEditor();
+  renderNewSpecies();
+  renderActionBar();
+}
+
+/* ───────────────────────── 右栏：手机实时预览 ─────────────── */
+
+function renderPreviewTabs() {
+  const mount = $('#previewTabs');
+  const hint = $('#previewHint');
+  if (state.mode === 'species') {
+    if (mount) {
+      mount.innerHTML = `<button type="button" class="pill-tab active" role="tab" aria-selected="true" data-action="preview-tab" data-tab="species">单花</button>`;
+    }
+    if (hint) hint.hidden = false;
+    return;
+  }
+  if (hint) hint.hidden = true;
+  if (!mount) return;
+  mount.innerHTML = PREVIEW_TAB_DEFS.map(
+    ([key, label]) =>
+      `<button type="button" class="pill-tab ${state.previewTab === key ? 'active' : ''}" role="tab" aria-selected="${state.previewTab === key}" data-action="preview-tab" data-tab="${key}">${escapeHtml(label)}</button>`,
+  ).join('');
+}
+
+function renderRight({ resetScroll = false } = {}) {
+  renderPreviewTabs();
+  const zoom = $('#phoneZoom');
+  const bottom = $('#phoneBottom');
+  const scroller = $('#phoneScroll');
+  if (!zoom || !bottom || !scroller) return;
+  const model = currentPreviewModel();
+  if (!model) {
+    zoom.innerHTML = `<div class="empty-workbench" style="margin:16px;padding:26px 14px;"><h2>暂无预览</h2><p>${
+      state.mode === 'species'
+        ? '创建或选择花材后，这里会实时同步 Flora 单花图鉴百科。'
+        : '创建任务后，这里会实时同步 Flora 手机界面。'
+    }</p></div>`;
+    bottom.innerHTML = '';
+    scroller.scrollTop = 0;
+    return;
+  }
+  const html = renderPhoneHTML(model, {
+    tab: state.mode === 'species' ? 'species' : state.previewTab,
+    detailTab: state.previewDetailTab,
+    speciesTab: state.previewSpeciesTab,
+    saved: state.previewSaved,
+  });
+  const previousTop = scroller.scrollTop;
+  zoom.innerHTML = html.content;
+  bottom.innerHTML = html.bottom ? `<div class="phone-bottom-zoom">${html.bottom}</div>` : '';
+  scroller.scrollTop = resetScroll ? 0 : previousTop;
+}
+
+function renderWorkspace({ resetPreviewScroll = false } = {}) {
+  const workspace = document.querySelector('.workspace');
+  const gallery = isGalleryView();
+  if (workspace) workspace.classList.toggle('is-gallery', gallery);
+  const galleryView = $('#galleryView');
+  if (galleryView) galleryView.hidden = !gallery;
+  if (gallery) {
+    renderGallery();
+    return;
+  }
+  renderCenter();
+  renderRight({ resetScroll: resetPreviewScroll });
+}
+
+function renderAll({ resetPreviewScroll = false } = {}) {
+  renderTopbar();
+  renderLeft();
+  renderWorkspace({ resetPreviewScroll });
+}
+
+function refreshJobViews(jobId) {
+  renderLeft();
+  if (isGalleryView()) {
+    renderGallery();
+    return;
+  }
+  if (state.mode === 'bouquet' && state.activeJobId === jobId) {
+    renderCenter();
+    renderRight();
+  }
+}
+
+function refreshSpeciesViews(speciesId) {
+  renderLeft();
+  if (isGalleryView()) {
+    renderGallery();
+    return;
+  }
+  if (state.mode === 'species' && state.activeSpeciesId === speciesId) {
+    renderCenter();
+    renderRight();
+  }
+}
+
+/* ───────────────────────── 已发布宽幅画廊 ─────────────────── */
+
+function bouquetStemsSummary(job) {
+  const stored = job?.bouquet?.stemsSummary;
+  if (typeof stored === 'string' && stored.trim()) return stored.trim();
+  const names = [];
+  for (const ingredient of job?.ingredients || []) {
+    const name = typeof ingredient?.name === 'string' ? ingredient.name.trim() : '';
+    if (ingredient?.role !== 'wrapping' && name && !names.includes(name)) names.push(name);
+  }
+  return names.join(' · ') || '—';
+}
+
+function seasonShortLabel(sp) {
+  const season = typeof sp?.season === 'string' ? sp.season.trim() : '';
+  if (!season) return '';
+  return season.split(/[·•|]/)[0].trim() || season;
+}
+
+function matchesBouquetGalleryFilter(job, key) {
+  const bouquet = job?.bouquet || {};
+  if (key === 'all') return true;
+  if (key === 'dailyLight') return bouquet.dailyLight === true;
+  if (key === 'petSafe') return bouquet.petSafe === true;
+  return (bouquet.form || 'bouquet') === key;
+}
+
+function matchesSpeciesGalleryFilter(sp, key) {
+  if (key === 'all') return true;
+  if (key === 'cut-flower') return sp.category !== 'foliage';
+  if (key === 'foliage') return sp.category === 'foliage';
+  if (key === 'petSafe') return sp.petSafe === true;
+  return true;
+}
+
+function bouquetMatchesQuery(job, query) {
+  if (!query) return true;
+  const parts = [
+    job?.bouquet?.shortName,
+    job?.bouquet?.name,
+    job?.bouquet?.stemsSummary,
+    ...(job?.ingredients || []).flatMap((item) => [item?.name, item?.latin, item?.speciesId]),
+    ...(job?.newSpecies || []).flatMap((item) => [item?.name, item?.latin]),
+  ];
+  return parts.filter(Boolean).join(' ').toLowerCase().includes(query);
+}
+
+function speciesMatchesGalleryQuery(sp, query) {
+  if (!query) return true;
+  const parts = [sp?.name, sp?.latin, sp?.meaningShort, sp?.season, sp?.category];
+  return parts.filter(Boolean).join(' ').toLowerCase().includes(query);
+}
+
+function galleryFilteredItems() {
+  const gallery = currentGalleryState();
+  const query = String(gallery.query || '').trim().toLowerCase();
+  if (state.mode === 'species') {
+    return publishedSpeciesList().filter(
+      (sp) => matchesSpeciesGalleryFilter(sp, gallery.filter) && speciesMatchesGalleryQuery(sp, query),
+    );
+  }
+  return publishedJobs().filter(
+    (job) => matchesBouquetGalleryFilter(job, gallery.filter) && bouquetMatchesQuery(job, query),
+  );
+}
+
+function renderBouquetGalleryCard(job) {
+  const assets = buildAssets(job);
+  const name = job.bouquet?.shortName || job.bouquet?.name || '未命名花束';
+  const stems = bouquetStemsSummary(job);
+  const image = assets.coverThumb || assets.cover;
+  const hasExploded = Boolean(job.explodedUrl || job.mediaUrls?.exploded || assets.exploded);
+  const tags = [];
+  tags.push(`<span class="gallery-tag is-form">${escapeHtml(FORM_LABELS[job.bouquet?.form] || '手捧花')}</span>`);
+  if (job.bouquet?.dailyLight === true) tags.push('<span class="gallery-tag is-blush">日常轻束</span>');
+  if (job.bouquet?.petSafe === true) tags.push('<span class="gallery-tag is-lime">养宠友好</span>');
+  return `
+    <button type="button" class="gallery-card" data-action="open-published" data-kind="bouquet" data-id="${escapeAttr(job.id)}" aria-label="查看已发布花束 ${escapeAttr(name)} 详情">
+      <span class="gallery-media gallery-media-cover">
+        ${
+          image
+            ? `<img src="${escapeAttr(image)}" alt="${escapeAttr(name)}" draggable="false">`
+            : `<span class="gallery-placeholder" aria-hidden="true">${LEAF_SVG}</span>`
+        }
+        <span class="gallery-badge">${escapeHtml(galleryBadgeLabel(job))}</span>
+        ${hasExploded ? '<span class="gallery-exploded-badge">爆炸图</span>' : ''}
+      </span>
+      <span class="gallery-body">
+        <span class="gallery-name">${escapeHtml(name)}</span>
+        <span class="gallery-subline">${escapeHtml(stems)}</span>
+        <span class="gallery-tags">${tags.join('')}</span>
+      </span>
+    </button>`;
+}
+
+function renderSpeciesGalleryCard(sp) {
+  const image = speciesSpecimenUrl(sp);
+  const name = sp.name || '未命名花材';
+  const meaning = sp.meaningShort || '清雅温柔';
+  const categoryLabel = sp.category === 'foliage' ? '绿枝叶材' : '鲜切花';
+  const season = seasonShortLabel(sp);
+  const petLabel = sp.petSafe === true ? '养宠友好' : '养宠留意';
+  return `
+    <button type="button" class="gallery-card" data-action="open-published" data-kind="species" data-id="${escapeAttr(sp.id)}" aria-label="查看已发布花材 ${escapeAttr(name)} 详情">
+      <span class="gallery-media gallery-media-specimen">
+        ${
+          image
+            ? `<img src="${escapeAttr(image)}" alt="${escapeAttr(name)}" draggable="false">`
+            : `<span class="gallery-placeholder" aria-hidden="true">${LEAF_SVG}</span>`
+        }
+        <span class="gallery-badge">${escapeHtml(galleryBadgeLabel(sp))}</span>
+      </span>
+      <span class="gallery-body">
+        <span class="gallery-name">${escapeHtml(name)}</span>
+        <span class="gallery-meaning">${escapeHtml(meaning)}</span>
+        <span class="gallery-tags">
+          <span class="gallery-tag is-form">${categoryLabel}</span>
+          <span class="gallery-tag ${sp.petSafe === true ? 'is-lime' : 'is-warn'}">${petLabel}</span>
+          ${season ? `<span class="gallery-tag is-form">${escapeHtml(season)}</span>` : ''}
+        </span>
+      </span>
+    </button>`;
+}
+
+function renderGalleryGrid() {
+  const grid = $('#galleryGrid');
+  if (!grid) return;
+  const items = galleryFilteredItems();
+  if (!items.length) {
+    const isSpecies = state.mode === 'species';
+    const gallery = currentGalleryState();
+    const hasActiveFilter = gallery.filter !== 'all' || String(gallery.query || '').trim();
+    const total = isSpecies ? publishedSpeciesList().length : publishedJobs().length;
+    grid.innerHTML = `<div class="gallery-empty">
+      <h2>${hasActiveFilter ? '没有符合条件的已发布' + (isSpecies ? '花材' : '花束') : `还没有已发布${isSpecies ? '花材' : '花束'}`}</h2>
+      <p>${
+        hasActiveFilter
+          ? '试试调整筛选胶囊或清空搜索关键词。'
+          : isSpecies
+            ? '在「待终审」中完成发布后，已发布花材会自动出现在这里。'
+            : '在「待终审」中发布后，Flora 线上基准与工作台发布都会出现在这里。'
+      }</p>
+      ${hasActiveFilter && total > 0 ? '<button type="button" class="btn-ghost" data-action="gallery-reset">查看全部已发布</button>' : ''}
+    </div>`;
+    return;
+  }
+  grid.innerHTML = items
+    .map((item) => (state.mode === 'species' ? renderSpeciesGalleryCard(item) : renderBouquetGalleryCard(item)))
+    .join('');
+}
+
+function renderGalleryFilterState() {
+  const gallery = currentGalleryState();
+  $$('#galleryFilters .gallery-filter').forEach((btn) => {
+    const active = btn.dataset.filter === gallery.filter;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+}
+
+function renderGallery() {
+  const mount = $('#galleryView');
+  if (!mount) return;
+  const isSpecies = state.mode === 'species';
+  const gallery = currentGalleryState();
+  const published = isSpecies ? publishedSpeciesList() : publishedJobs();
+  const filterDefs = isSpecies ? SPECIES_GALLERY_FILTERS : BOUQUET_GALLERY_FILTERS;
+  const title = isSpecies ? '已发布花材' : '已发布花束';
+  const placeholder = isSpecies ? '搜花名 / 学名 / 花语…' : '搜花名 / 短名 / 花材 / 学名…';
+  const filters = filterDefs
+    .map(
+      ([key, label]) =>
+        `<button type="button" class="gallery-filter ${gallery.filter === key ? 'active' : ''}" role="tab" aria-selected="${gallery.filter === key}" data-action="gallery-filter" data-filter="${escapeAttr(key)}">${escapeHtml(label)}</button>`,
+    )
+    .join('');
+  mount.hidden = false;
+  mount.innerHTML = `
+    <div class="gallery-top">
+      <div class="gallery-head">
+        <div class="gallery-head-text">
+          <h1 class="gallery-title">${title} <span class="gallery-count tabular">${published.length}</span></h1>
+          <p class="gallery-sub">含 Flora 线上基准与工作台发布，点击任意卡片查看详情或更新发布</p>
+        </div>
+        <label class="gallery-search">
+          <span class="gallery-search-ico" aria-hidden="true">⌕</span>
+          <input type="search" id="gallerySearchInput" class="gallery-search-input" value="${escapeAttr(gallery.query || '')}" placeholder="${escapeAttr(placeholder)}" aria-label="${escapeAttr(placeholder)}" autocomplete="off">
+        </label>
+      </div>
+      <div class="gallery-filters" id="galleryFilters" role="tablist" aria-label="${title}筛选">${filters}</div>
+    </div>
+    <div class="gallery-scroll">
+      <div class="gallery-grid" id="galleryGrid"></div>
+    </div>`;
+  renderGalleryGrid();
+}
+
+function resetWorkspaceScroll() {
+  const reviewScrollEl = document.getElementById('reviewScroll');
+  if (reviewScrollEl) reviewScrollEl.scrollTop = 0;
+  const galleryScrollEl = document.getElementById('galleryScroll');
+  if (galleryScrollEl) galleryScrollEl.scrollTop = 0;
+}
+
+/* ───────────────────────── 工作台切换与选择 ───────────────── */
+
+function applyJobSelection(jobId) {
+  if (!jobId) {
+    state.activeJobId = null;
+    return false;
+  }
+  const job = findJob(jobId);
+  if (!job) {
+    state.activeJobId = null;
+    return false;
+  }
+  state.activeJobId = jobId;
+  ensureVersions(job);
+  state.stageTab = 'cover';
+  state.qaExpanded = false;
+  state.compareRefIndex = 0;
+  state.saveState = { id: jobId, status: 'idle', at: null, message: '' };
+  state.previewDetailTab = 'cover';
+  state.previewSpeciesTab = 'story';
+  state.previewSaved = true;
+  return true;
+}
+
+function applySpeciesSelection(speciesId) {
+  if (!speciesId) {
+    state.activeSpeciesId = null;
+    return false;
+  }
+  const sp = findSpecies(speciesId);
+  if (!sp) {
+    state.activeSpeciesId = null;
+    return false;
+  }
+  state.activeSpeciesId = speciesId;
+  state.stageTab = 'specimen';
+  state.qaSpeciesExpanded = false;
+  state.compareSpeciesRefIndex = 0;
+  state.speciesSaveState = { id: speciesId, status: 'idle', at: null, message: '' };
+  state.previewSpeciesTab = 'story';
+  state.previewTab = 'species';
+  return true;
+}
+
+function selectJob(jobId) {
+  if (!jobId) return;
+  if (state.activeJobId === jobId && state.leftTab === 'pending') return;
+  if (!applyJobSelection(jobId)) return;
+  resetWorkspaceScroll();
+  renderAll({ resetPreviewScroll: true });
+}
+
+function selectSpecies(speciesId) {
+  if (!speciesId) return;
+  if (state.activeSpeciesId === speciesId && state.leftTab === 'pending') return;
+  if (!applySpeciesSelection(speciesId)) return;
+  resetWorkspaceScroll();
+  renderAll({ resetPreviewScroll: true });
+  ensureSpeciesDetail(speciesId);
+}
+
+function openPublishedJob(jobId) {
+  if (!applyJobSelection(jobId)) return;
+  state.leftTab = 'published';
+  state.modeTabs.bouquet = 'published';
+  state.publishedView = 'detail';
+  resetWorkspaceScroll();
+  renderAll({ resetPreviewScroll: true });
+}
+
+function openPublishedSpecies(speciesId) {
+  if (!applySpeciesSelection(speciesId)) return;
+  state.leftTab = 'published';
+  state.modeTabs.species = 'published';
+  state.publishedView = 'detail';
+  resetWorkspaceScroll();
+  renderAll({ resetPreviewScroll: true });
+  ensureSpeciesDetail(speciesId);
+}
+
+function backToGallery() {
+  if (state.leftTab !== 'published') return;
+  state.publishedView = 'grid';
+  state.qaExpanded = false;
+  state.qaSpeciesExpanded = false;
+  resetWorkspaceScroll();
+  renderAll();
+}
+
+function viewPublishedGallery() {
+  const mode = state.mode;
+  state.modeTabs[mode] = 'published';
+  state.leftTab = 'published';
+  state.publishedView = 'grid';
+  state.qaExpanded = false;
+  state.qaSpeciesExpanded = false;
+  resetWorkspaceScroll();
+  renderAll({ resetPreviewScroll: true });
+}
+
+function setLeftTab(tab) {
+  const next = tab === 'published' ? 'published' : 'pending';
+  state.modeTabs[state.mode] = next;
+  state.leftTab = next;
+  state.publishedView = 'grid';
+  state.qaExpanded = false;
+  state.qaSpeciesExpanded = false;
+  if (state.mode === 'species') {
+    if (next === 'pending') {
+      const first = pendingSpeciesList()[0] || null;
+      if (first) applySpeciesSelection(first.id);
+      else state.activeSpeciesId = null;
+    } else if (!activeSpecies() || !isPublishedSpecies(activeSpecies())) {
+      state.activeSpeciesId = null;
+    }
+  } else if (next === 'pending') {
+    const first = pendingJobs()[0] || null;
+    if (first) applyJobSelection(first.id);
+    else state.activeJobId = null;
+  } else if (!activeJob() || !isPublishedJob(activeJob())) {
+    state.activeJobId = null;
+  }
+  resetWorkspaceScroll();
+  renderAll({ resetPreviewScroll: true });
+  if (state.mode === 'species' && next === 'pending' && state.activeSpeciesId) {
+    ensureSpeciesDetail(state.activeSpeciesId);
+  }
+}
+
+function setWorkbenchMode(mode) {
+  const next = mode === 'species' ? 'species' : 'bouquet';
+  if (state.mode === next) return;
+  state.modeTabs[state.mode] = state.leftTab;
+  state.mode = next;
+  state.leftTab = state.modeTabs[next] || 'pending';
+  state.publishedView = 'grid';
+  if (next === 'species') {
+    state.stageTab = 'specimen';
+    state.previewTab = 'species';
+    state.previewSpeciesTab = 'story';
+    if (state.leftTab === 'pending') {
+      const first = pendingSpeciesList()[0] || null;
+      if (first) applySpeciesSelection(first.id);
+      else state.activeSpeciesId = null;
+    } else if (!activeSpecies() || !isPublishedSpecies(activeSpecies())) {
+      state.activeSpeciesId = null;
+    }
+  } else {
+    state.stageTab = 'cover';
+    state.previewTab = 'detail';
+    state.previewDetailTab = 'cover';
+    if (state.leftTab === 'pending') {
+      const first = pendingJobs()[0] || null;
+      if (first) applyJobSelection(first.id);
+      else state.activeJobId = null;
+    } else if (!activeJob() || !isPublishedJob(activeJob())) {
+      state.activeJobId = null;
+    }
+  }
+  state.qaExpanded = false;
+  state.qaSpeciesExpanded = false;
+  resetWorkspaceScroll();
+  renderAll({ resetPreviewScroll: true });
+  if (next === 'species' && state.leftTab === 'pending' && state.activeSpeciesId) {
+    ensureSpeciesDetail(state.activeSpeciesId);
+  }
+}
+
+async function ensureSpeciesDetail(speciesId) {
+  if (!speciesId) return;
+  const sp = findSpecies(speciesId);
+  if (!sp || sp.qaReport) return;
+  try {
+    const response = await apiGet(`/api/species/${encodeURIComponent(speciesId)}`);
+    const record = response?.species || response?.item || response;
+    if (!record || !record.id) return;
+    const index = indexOfSpecies(record.id);
+    if (index < 0) return;
+    const current = state.species[index];
+    const merged = { ...current, ...record };
+    if (speciesRevisionOf(speciesId) !== speciesSavedRevisionOf(speciesId)) {
+      applySpeciesDraft(merged, captureSpeciesDraft(current));
+    }
+    state.species[index] = merged;
+    if (state.mode === 'species' && state.activeSpeciesId === speciesId) {
+      renderLeft();
+      renderReviewHead();
+      renderQA();
+      renderActionBar();
+    }
+  } catch {
+    // 详情补拉失败时保持列表态，不打断当前操作
+  }
+}
+
+function setStageTab(stage) {
+  const allowed = state.mode === 'species' ? ['specimen', 'compare'] : ['cover', 'compare'];
+  if (!allowed.includes(stage) || state.stageTab === stage) return;
+  state.stageTab = stage;
+  renderStage();
+}
+
+function setPreviewTab(tab) {
+  if (state.mode === 'species') {
+    if (tab !== 'species') return;
+    state.previewTab = 'species';
+    renderPreviewTabs();
+    return;
+  }
+  if (!PREVIEW_TAB_DEFS.some(([key]) => key === tab)) return;
+  if (state.previewTab === tab) return;
+  state.previewTab = tab;
+  renderPreviewTabs();
+  renderRight({ resetScroll: true });
+}
+
+/* ───────────────────────── 花束本地编辑与自动保存 ─────────── */
+
+function captureDraft(job) {
+  const bouquet = job.bouquet || {};
+  return {
+    userPrompt: job.userPrompt ?? '',
+    bouquet: {
+      name: bouquet.name ?? '',
+      shortName: bouquet.shortName ?? '',
+      form: bouquet.form,
+      dailyLight: bouquet.dailyLight === true,
+      petSafe: bouquet.petSafe === true,
+      defaultGreeting: bouquet.defaultGreeting ?? '',
+      aiReason: bouquet.aiReason ?? '',
+    },
+    card: { greeting: job.card?.greeting ?? bouquet.defaultGreeting ?? '' },
+    ingredients: (job.ingredients || []).map((ingredient) => ({
+      id: ingredient.id,
+      role: ingredient.role,
+      speciesId: ingredient.speciesId ?? null,
+      name: ingredient.name ?? '',
+      latin: ingredient.latin ?? '',
+      quantity: ingredient.quantity ?? '',
+      count: Number(ingredient.count) > 0 ? Number(ingredient.count) : 1,
+      isNewSpecies: ingredient.isNewSpecies === true,
+      imagePath: ingredient.imagePath ?? '',
+      ...(ingredient.petSafe !== undefined ? { petSafe: ingredient.petSafe } : {}),
+      ...(ingredient.petLabel !== undefined ? { petLabel: ingredient.petLabel } : {}),
+    })),
+    newSpecies: (job.newSpecies || []).map((sp) => ({
+      id: sp.id,
+      name: sp.name ?? '',
+      latin: sp.latin ?? '',
+      meaningShort: sp.meaningShort ?? '',
+      petLabel: sp.petLabel ?? '',
+      petSafe: sp.petSafe === true,
+      careSteps: Array.isArray(sp.careSteps) ? [...sp.careSteps] : [],
+      reviewStatus: sp.reviewStatus === 'pending' ? 'pending' : 'confirmed',
+      needsReview: sp.reviewStatus === 'pending' || sp.needsReview === true,
+    })),
+  };
+}
+
+function applyDraft(job, draft) {
+  if (!job || !draft) return;
+  if (draft.userPrompt !== undefined) job.userPrompt = draft.userPrompt;
+  job.bouquet = { ...(job.bouquet || {}), ...draft.bouquet };
+  job.card = { ...(job.card || {}), greeting: draft.card.greeting };
+  if (Array.isArray(draft.ingredients)) {
+    job.ingredients = draft.ingredients.map((draftIngredient, index) => {
+      const serverIngredient = Array.isArray(job.ingredients) ? job.ingredients[index] : null;
+      if (!serverIngredient) return { ...draftIngredient };
+      const merged = { ...serverIngredient, ...draftIngredient };
+      if (!draftIngredient.speciesId && serverIngredient.speciesId) {
+        merged.speciesId = serverIngredient.speciesId;
+        merged.isNewSpecies = serverIngredient.isNewSpecies;
+        merged.imagePath = serverIngredient.imagePath || draftIngredient.imagePath;
+        merged.imageUrl = serverIngredient.imageUrl;
+      }
+      return merged;
+    });
+  }
+  if (Array.isArray(draft.newSpecies) && Array.isArray(job.newSpecies)) {
+    job.newSpecies = job.newSpecies.map((sp) => {
+      const draftSpecies = draft.newSpecies.find((item) => item.id === sp.id);
+      return draftSpecies ? { ...sp, ...draftSpecies } : sp;
+    });
+  }
+}
+
+function replaceJob(jobId, serverJob) {
+  if (!serverJob || !serverJob.id) return null;
+  const replaced = { ...serverJob };
+  const index = state.jobs.findIndex((job) => job && job.id === jobId);
+  if (index >= 0) state.jobs[index] = replaced;
+  else state.jobs.unshift(replaced);
+  ensureVersions(replaced);
+  return replaced;
+}
+
+function acceptServerJob(serverJob) {
+  if (!serverJob || !serverJob.id) return null;
+  const server = { ...serverJob };
+  const index = state.jobs.findIndex((job) => job && job.id === server.id);
+  if (index < 0) {
+    state.jobs.unshift(server);
+    ensureVersions(server);
+    return server;
+  }
+  const current = state.jobs[index];
+  const draft = captureDraft(current);
+  state.jobs[index] = server;
+  applyDraft(server, draft);
+  ensureVersions(server);
+  return server;
+}
+
+function buildPatchPayload(job) {
+  const bouquet = job.bouquet || {};
+  return {
+    userPrompt: job.userPrompt ?? '',
+    bouquet: {
+      name: bouquet.name ?? '',
+      shortName: bouquet.shortName ?? '',
+      form: bouquet.form,
+      dailyLight: bouquet.dailyLight === true,
+      petSafe: bouquet.petSafe === true,
+      defaultGreeting: bouquet.defaultGreeting ?? '',
+      aiReason: bouquet.aiReason ?? '',
+    },
+    card: { greeting: job.card?.greeting ?? bouquet.defaultGreeting ?? '' },
+    ingredients: (job.ingredients || []).map((ingredient) => ({
+      id: ingredient.id,
+      role: ingredient.role,
+      speciesId: ingredient.speciesId ?? null,
+      name: ingredient.name ?? '',
+      latin: ingredient.latin ?? '',
+      quantity: ingredient.quantity ?? '',
+      count: Number(ingredient.count) > 0 ? Number(ingredient.count) : 1,
+      isNewSpecies: ingredient.isNewSpecies === true,
+      imagePath: ingredient.imagePath ?? '',
+      ...(ingredient.petSafe !== undefined ? { petSafe: ingredient.petSafe } : {}),
+      ...(ingredient.petLabel !== undefined ? { petLabel: ingredient.petLabel } : {}),
+    })),
+    newSpecies: (job.newSpecies || []).map((sp) => ({
+      id: sp.id,
+      name: sp.name ?? '',
+      latin: sp.latin ?? '',
+      meaningShort: sp.meaningShort ?? '',
+      petLabel: sp.petLabel ?? '',
+      petSafe: sp.petSafe === true,
+      careSteps: Array.isArray(sp.careSteps)
+        ? sp.careSteps.filter((step) => typeof step === 'string' && step.trim()).map((step) => step.trim())
+        : [],
+      reviewStatus: sp.reviewStatus === 'pending' ? 'pending' : 'confirmed',
+      needsReview: sp.reviewStatus === 'pending' || sp.needsReview === true,
+    })),
+  };
+}
+
+function setSaveState(jobId, status, message = '') {
+  const previous = state.saveState || {};
+  state.saveState = {
+    id: jobId,
+    status,
+    at: status === 'saved' ? Date.now() : previous.id === jobId ? previous.at : null,
+    message,
+  };
+  if (state.mode === 'bouquet' && state.activeJobId === jobId) updateSaveStatusUI();
+}
+
+function markDirty(jobId) {
+  state.editRevisions.set(jobId, revisionOf(jobId) + 1);
+  setSaveState(jobId, 'pending');
+  scheduleSave(jobId);
+}
+
+function scheduleSave(jobId) {
+  const existing = state.saveTimers.get(jobId);
+  if (existing) window.clearTimeout(existing);
+  const timer = window.setTimeout(() => {
+    state.saveTimers.delete(jobId);
+    enqueueSave(jobId);
+  }, AUTOSAVE_DEBOUNCE_MS);
+  state.saveTimers.set(jobId, timer);
+}
+
+function enqueueSave(jobId) {
+  const previous = state.saveChains.get(jobId) || Promise.resolve();
+  const next = previous.catch(() => {}).then(() => performSave(jobId));
+  state.saveChains.set(jobId, next);
+  const cleanup = () => {
+    if (state.saveChains.get(jobId) === next) state.saveChains.delete(jobId);
+  };
+  next.then(cleanup, cleanup);
+  return next;
+}
+
+async function flushPendingSave(jobId = state.activeJobId) {
+  if (!jobId) return;
+  let guard = 0;
+  while (guard < 6) {
+    guard += 1;
+    const timer = state.saveTimers.get(jobId);
+    if (timer) {
+      window.clearTimeout(timer);
+      state.saveTimers.delete(jobId);
+      await enqueueSave(jobId);
+    }
+    const chain = state.saveChains.get(jobId);
+    if (chain) await chain.catch(() => {});
+    const dirty = revisionOf(jobId) !== savedRevisionOf(jobId);
+    const hasTimer = state.saveTimers.has(jobId);
+    const hasChain = state.saveChains.has(jobId);
+    if (!dirty && !hasTimer && !hasChain) break;
+    if (!hasTimer && !hasChain) break;
+  }
+}
+
+async function performSave(jobId) {
+  const job = findJob(jobId);
+  if (!job) return;
+  const revision = revisionOf(jobId);
+  if (revision === savedRevisionOf(jobId) && !state.saveTimers.has(jobId)) return;
+  setSaveState(jobId, 'saving');
+  try {
+    const payload = buildPatchPayload(job);
+    const response = await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const current = findJob(jobId);
+    if (!current) return;
+    const latestRevision = revisionOf(jobId);
+    if (latestRevision === revision) {
+      replaceJob(jobId, response);
+      state.savedRevisions.set(jobId, revision);
+      setSaveState(jobId, 'saved');
+      if (state.mode === 'bouquet' && state.activeJobId === jobId) {
+        renderLeft();
+        renderQA();
+        renderRejectionNote();
+        renderNewSpecies();
+        renderActionBar();
+        syncPhoneLive();
+      } else {
+        renderLeft();
+      }
+    } else {
+      const draft = captureDraft(current);
+      replaceJob(jobId, response);
+      applyDraft(findJob(jobId), draft);
+      state.savedRevisions.set(jobId, revision);
+      setSaveState(jobId, 'pending');
+      if (state.mode === 'bouquet' && state.activeJobId === jobId) {
+        renderLeft();
+        renderQA();
+        renderRejectionNote();
+        renderNewSpecies();
+        renderActionBar();
+        syncPhoneLive();
+      } else {
+        renderLeft();
+      }
+      scheduleSave(jobId);
+    }
+  } catch (error) {
+    setSaveState(jobId, 'error', error?.message || '保存失败');
+    if (state.mode === 'bouquet' && state.activeJobId === jobId) updateSaveStatusUI();
+    toast(`自动保存失败：${error?.message || '请稍后重试'}`, 'error');
+  }
+}
+
+function applyEdit(job, path, value) {
+  const parts = String(path || '').split('.');
+  if (parts[0] === 'job') {
+    if (parts[1] === 'userPrompt') {
+      job.userPrompt = value;
+      return true;
+    }
+    return false;
+  }
+  if (parts[0] === 'bouquet') {
+    const key = parts[1];
+    job.bouquet = job.bouquet || {};
+    const bouquet = job.bouquet;
+    if (key === 'petSafe' || key === 'dailyLight') {
+      bouquet[key] = Boolean(value);
+      return true;
+    }
+    if (key === 'defaultGreeting') {
+      bouquet.defaultGreeting = value;
+      job.card = { ...(job.card || {}), greeting: value };
+      return true;
+    }
+    if (['name', 'shortName', 'form', 'aiReason'].includes(key)) {
+      bouquet[key] = value;
+      return true;
+    }
+    return false;
+  }
+  if (parts[0] === 'ingredient') {
+    const index = Number(parts[1]);
+    const key = parts[2];
+    const ingredient = Array.isArray(job.ingredients) ? job.ingredients[index] : null;
+    if (!ingredient) return false;
+    if (key === 'name') {
+      const previousName = String(ingredient.name || '');
+      ingredient.name = value;
+      const trimmed = String(value || '').trim();
+      if (trimmed && trimmed !== previousName.trim()) {
+        const newSpeciesMatch = (job.newSpecies || []).find((sp) => sp && sp.name === trimmed);
+        const catalogMatch = (state.status?.catalog || []).find((item) => item && item.name === trimmed);
+        const libraryMatch = (state.species || []).find((sp) => sp && sp.name === trimmed);
+        if (newSpeciesMatch) {
+          ingredient.speciesId = newSpeciesMatch.id;
+          ingredient.isNewSpecies = true;
+          ingredient.latin = newSpeciesMatch.latin || ingredient.latin || '';
+        } else if (catalogMatch) {
+          ingredient.speciesId = catalogMatch.id;
+          ingredient.isNewSpecies = false;
+          ingredient.latin = catalogMatch.latin || ingredient.latin || '';
+        } else if (libraryMatch) {
+          ingredient.speciesId = libraryMatch.id;
+          ingredient.isNewSpecies = false;
+          ingredient.latin = libraryMatch.latin || ingredient.latin || '';
+        }
+      }
+      return true;
+    }
+    if (key === 'quantity') {
+      ingredient.quantity = value;
+      const digits = String(value || '').match(/\d+/);
+      if (digits) ingredient.count = Math.max(1, Number(digits[0]));
+      else if (!(Number(ingredient.count) > 0)) ingredient.count = 1;
+      return true;
+    }
+    return false;
+  }
+  if (parts[0] === 'species') {
+    const index = Number(parts[1]);
+    const key = parts[2];
+    const species = Array.isArray(job.newSpecies) ? job.newSpecies[index] : null;
+    if (!species) return false;
+    if (key === 'careSteps') {
+      species.careSteps = String(value || '')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      return true;
+    }
+    if (key === 'petSafe') {
+      species.petSafe = Boolean(value);
+      return true;
+    }
+    if (['name', 'latin', 'meaningShort', 'petLabel'].includes(key)) {
+      species[key] = value;
+      return true;
+    }
+    return false;
+  }
+  return false;
+}
+
+function updateFieldCounter(el, path) {
+  const wrap = el.closest('.field, .mini-field');
+  const counter = wrap ? wrap.querySelector('.counter') : null;
+  if (!counter) return;
+  if (path === 'bouquet.shortName') counter.textContent = `${Array.from(String(el.value || '')).length}/10`;
+  else if (path.endsWith('.meaningShort') || path.endsWith('meaningShort')) counter.textContent = `${Array.from(String(el.value || '')).length}/6`;
+}
+
+function updateSpeciesNamePreview(el, path, value) {
+  if (!/^species\.\d+\.name$/.test(path)) return;
+  const card = el.closest('.ns-card');
+  const target = card ? card.querySelector('.ns-name-preview') : null;
+  if (target) target.textContent = String(value || '').trim() || '未命名';
+}
+
+function updatePetSuggestionUI(job) {
+  const textEl = $('#petSwitchText');
+  if (textEl) textEl.textContent = job?.bouquet?.petSafe ? '已标为友好' : '需高处摆放';
+  const box = $('#petSuggestionBox');
+  if (box) {
+    const petSafe = job?.bouquet?.petSafe === true;
+    const mismatch = typeof job?.suggestedPetSafe === 'boolean' && (job.suggestedPetSafe === true) !== petSafe;
+    box.classList.toggle('is-mismatch', mismatch);
+    box.innerHTML = renderPetSuggestionHTML(job);
+  }
+}
+
+function handleFieldEdit(el) {
+  const job = activeJob();
+  if (!job) return;
+  const path = el.dataset.edit;
+  if (!path) return;
+  const isCheckbox = el.type === 'checkbox';
+  const value = isCheckbox ? el.checked : el.value;
+  if (!applyEdit(job, path, value)) return;
+  updateFieldCounter(el, path);
+  updateSpeciesNamePreview(el, path, value);
+  if (path === 'bouquet.petSafe') updatePetSuggestionUI(job);
+  if (path === 'bouquet.dailyLight') {
+    const text = $('#dailyLightText');
+    if (text) text.textContent = value ? '日常轻束' : '常规花束';
+  }
+  if (path.startsWith('species.') && path.endsWith('.petSafe')) {
+    const wrap = el.closest('.field-switch');
+    const text = wrap ? wrap.querySelector('.switch-text') : null;
+    if (text) text.textContent = value ? '对猫狗友好' : '需高处摆放 / 避免误食';
+  }
+  markDirty(job.id);
+  if (path === 'bouquet.shortName' || path === 'bouquet.name') {
+    renderLeft();
+    renderReviewHead();
+  }
+  syncPhoneLive();
+}
+
+function addIngredient() {
+  const job = activeJob();
+  if (!job) return;
+  const roleSelect = $('#addIngredientRole');
+  const role = roleSelect && ROLE_ORDER.includes(roleSelect.value) ? roleSelect.value : 'secondary';
+  job.ingredients = Array.isArray(job.ingredients) ? job.ingredients : [];
+  const index = job.ingredients.length;
+  job.ingredients.push({
+    role,
+    speciesId: null,
+    name: '',
+    latin: '',
+    quantity: role === 'wrapping' ? '双层抓褶' : '1 枝',
+    count: 1,
+    isNewSpecies: false,
+    imagePath: '',
+  });
+  markDirty(job.id);
+  renderEditor();
+  syncPhoneLive();
+  window.setTimeout(() => {
+    const input = document.querySelector(`[data-edit="ingredient.${index}.name"]`);
+    if (input) input.focus();
+  }, 0);
+}
+
+function removeIngredient(index) {
+  const job = activeJob();
+  if (!job || !Array.isArray(job.ingredients)) return;
+  if (!Number.isInteger(index) || index < 0 || index >= job.ingredients.length) return;
+  job.ingredients.splice(index, 1);
+  markDirty(job.id);
+  renderEditor();
+  syncPhoneLive();
+}
+
+function applySuggestedPetSafe() {
+  const job = activeJob();
+  if (!job || typeof job.suggestedPetSafe !== 'boolean') return;
+  job.bouquet = job.bouquet || {};
+  job.bouquet.petSafe = job.suggestedPetSafe === true;
+  markDirty(job.id);
+  renderEditor();
+  syncPhoneLive();
+  toast(`已将整束猫狗安全标记为「${job.bouquet.petSafe ? '对猫狗友好' : '需高处摆放'}」（采用系统 ASPCA 建议）`, 'success');
+}
+
+/* ───────────────────────── 花材本地编辑与自动保存 ─────────── */
+
+function captureSpeciesDraft(sp) {
+  const draft = {};
+  for (const key of SPECIES_EDIT_KEYS) {
+    const value = sp[key];
+    draft[key] = Array.isArray(value) ? [...value] : value;
+  }
+  return draft;
+}
+
+function applySpeciesDraft(sp, draft) {
+  if (!sp || !draft) return;
+  for (const key of SPECIES_EDIT_KEYS) {
+    if (draft[key] !== undefined) sp[key] = Array.isArray(draft[key]) ? [...draft[key]] : draft[key];
+  }
+}
+
+function buildSpeciesPayload(sp) {
+  return {
+    category: sp.category === 'foliage' ? 'foliage' : 'cut-flower',
+    name: String(sp.name || ''),
+    latin: String(sp.latin || ''),
+    season: String(sp.season || ''),
+    peakMonths: Array.isArray(sp.peakMonths)
+      ? sp.peakMonths.map(Number).filter((m) => Number.isInteger(m) && m >= 1 && m <= 12).sort((a, b) => a - b)
+      : [],
+    vaseLife: String(sp.vaseLife || ''),
+    careDifficulty: String(sp.careDifficulty || ''),
+    scent: String(sp.scent || ''),
+    petSafe: sp.petSafe === true,
+    petLabel: String(sp.petLabel || ''),
+    meaningShort: String(sp.meaningShort || ''),
+    story: String(sp.story || ''),
+    zodiac: String(sp.zodiac || ''),
+    birthMonth: String(sp.birthMonth || ''),
+    giftFor: Array.isArray(sp.giftFor) ? sp.giftFor.map((s) => String(s)) : [],
+    buyingTips: Array.isArray(sp.buyingTips) ? sp.buyingTips.map((s) => String(s)) : [],
+    careSteps: Array.isArray(sp.careSteps) ? sp.careSteps.map((s) => String(s)) : [],
+    userPrompt: String(sp.userPrompt || ''),
+  };
+}
+
+function setSpeciesSaveState(speciesId, status, message = '') {
+  const previous = state.speciesSaveState || {};
+  state.speciesSaveState = {
+    id: speciesId,
+    status,
+    at: status === 'saved' ? Date.now() : previous.id === speciesId ? previous.at : null,
+    message,
+  };
+  if (state.mode === 'species' && state.activeSpeciesId === speciesId) updateSaveStatusUI();
+}
+
+function markSpeciesDirty(speciesId) {
+  state.speciesEditRevisions.set(speciesId, speciesRevisionOf(speciesId) + 1);
+  setSpeciesSaveState(speciesId, 'pending');
+  scheduleSpeciesSave(speciesId);
+}
+
+function scheduleSpeciesSave(speciesId) {
+  const existing = state.speciesSaveTimers.get(speciesId);
+  if (existing) window.clearTimeout(existing);
+  const timer = window.setTimeout(() => {
+    state.speciesSaveTimers.delete(speciesId);
+    enqueueSpeciesSave(speciesId);
+  }, AUTOSAVE_DEBOUNCE_MS);
+  state.speciesSaveTimers.set(speciesId, timer);
+}
+
+function enqueueSpeciesSave(speciesId) {
+  const previous = state.speciesSaveChains.get(speciesId) || Promise.resolve();
+  const next = previous.catch(() => {}).then(() => performSpeciesSave(speciesId));
+  state.speciesSaveChains.set(speciesId, next);
+  const cleanup = () => {
+    if (state.speciesSaveChains.get(speciesId) === next) state.speciesSaveChains.delete(speciesId);
+  };
+  next.then(cleanup, cleanup);
+  return next;
+}
+
+async function flushPendingSpeciesSave(speciesId = state.activeSpeciesId) {
+  if (!speciesId) return;
+  let guard = 0;
+  while (guard < 6) {
+    guard += 1;
+    const timer = state.speciesSaveTimers.get(speciesId);
+    if (timer) {
+      window.clearTimeout(timer);
+      state.speciesSaveTimers.delete(speciesId);
+      await enqueueSpeciesSave(speciesId);
+    }
+    const chain = state.speciesSaveChains.get(speciesId);
+    if (chain) await chain.catch(() => {});
+    const dirty = speciesRevisionOf(speciesId) !== speciesSavedRevisionOf(speciesId);
+    const hasTimer = state.speciesSaveTimers.has(speciesId);
+    const hasChain = state.speciesSaveChains.has(speciesId);
+    if (!dirty && !hasTimer && !hasChain) break;
+    if (!hasTimer && !hasChain) break;
+  }
+}
+
+function upsertSpeciesRecord(record) {
+  if (!record || !record.id) return null;
+  const index = state.species.findIndex((sp) => sp && sp.id === record.id);
+  if (index >= 0) state.species[index] = record;
+  else state.species.unshift(record);
+  return record;
+}
+
+function acceptServerSpecies(serverRecord) {
+  if (!serverRecord || !serverRecord.id) return null;
+  const index = state.species.findIndex((sp) => sp && sp.id === serverRecord.id);
+  if (index < 0) {
+    state.species.unshift(serverRecord);
+    return serverRecord;
+  }
+  const current = state.species[index];
+  const draft = captureSpeciesDraft(current);
+  const merged = { ...current, ...serverRecord };
+  applySpeciesDraft(merged, draft);
+  state.species[index] = merged;
+  return merged;
+}
+
+async function performSpeciesSave(speciesId) {
+  const sp = findSpecies(speciesId);
+  if (!sp) return;
+  const revision = speciesRevisionOf(speciesId);
+  if (revision === speciesSavedRevisionOf(speciesId) && !state.speciesSaveTimers.has(speciesId)) return;
+  setSpeciesSaveState(speciesId, 'saving');
+  try {
+    const payload = buildSpeciesPayload(sp);
+    const response = await apiFetch(`/api/species/${encodeURIComponent(speciesId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const record = response?.species || response?.item || response;
+    const current = findSpecies(speciesId);
+    if (!current || !record) return;
+    const latestRevision = speciesRevisionOf(speciesId);
+    if (latestRevision === revision) {
+      upsertSpeciesRecord(record);
+      state.speciesSavedRevisions.set(speciesId, revision);
+      setSpeciesSaveState(speciesId, 'saved');
+      if (state.mode === 'species' && state.activeSpeciesId === speciesId) {
+        renderLeft();
+        renderQA();
+        renderRejectionNote();
+        renderActionBar();
+        syncPhoneLive();
+      } else {
+        renderLeft();
+      }
+    } else {
+      const draft = captureSpeciesDraft(current);
+      state.species[indexOfSpecies(speciesId)] = { ...record };
+      applySpeciesDraft(findSpecies(speciesId), draft);
+      state.speciesSavedRevisions.set(speciesId, revision);
+      setSpeciesSaveState(speciesId, 'pending');
+      if (state.mode === 'species' && state.activeSpeciesId === speciesId) {
+        renderLeft();
+        renderQA();
+        renderRejectionNote();
+        renderActionBar();
+        syncPhoneLive();
+      } else {
+        renderLeft();
+      }
+      scheduleSpeciesSave(speciesId);
+    }
+  } catch (error) {
+    setSpeciesSaveState(speciesId, 'error', error?.message || '保存失败');
+    if (state.mode === 'species' && state.activeSpeciesId === speciesId) updateSaveStatusUI();
+    toast(`花材自动保存失败：${error?.message || '请稍后重试'}`, 'error');
+  }
+}
+
+function indexOfSpecies(speciesId) {
+  return state.species.findIndex((sp) => sp && sp.id === speciesId);
+}
+
+function applySpeciesEdit(sp, key, value) {
+  if (!sp || !key) return false;
+  if (key === 'petSafe') {
+    sp.petSafe = Boolean(value);
+    return true;
+  }
+  if (key === 'category') {
+    sp.category = value === 'foliage' ? 'foliage' : 'cut-flower';
+    return true;
+  }
+  if (key === 'careDifficulty') {
+    sp.careDifficulty = CARE_DIFFICULTIES.includes(value) ? value : '日常照料';
+    return true;
+  }
+  if (key === 'giftFor') {
+    sp.giftFor = String(value || '')
+      .split(/[,，、\n]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    return true;
+  }
+  if (key === 'buyingTips' || key === 'careSteps') {
+    sp[key] = String(value || '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    return true;
+  }
+  if (
+    ['name', 'latin', 'season', 'vaseLife', 'scent', 'petLabel', 'meaningShort', 'story', 'zodiac', 'birthMonth', 'userPrompt'].includes(key)
+  ) {
+    sp[key] = String(value ?? '');
+    return true;
+  }
+  return false;
+}
+
+function handleSpeciesFieldEdit(el) {
+  const sp = activeSpecies();
+  if (!sp) return;
+  const key = el.dataset.speciesEdit;
+  if (!key) return;
+  const isCheckbox = el.type === 'checkbox';
+  const value = isCheckbox ? el.checked : el.value;
+  if (!applySpeciesEdit(sp, key, value)) return;
+  updateFieldCounter(el, key);
+  if (key === 'petSafe') {
+    const text = $('#speciesPetSwitchText');
+    if (text) text.textContent = speciesPetSwitchText(sp.petSafe === true);
+  }
+  markSpeciesDirty(sp.id);
+  if (['name', 'latin', 'category', 'petSafe', 'careDifficulty'].includes(key)) {
+    renderLeft();
+    if (key === 'name') renderReviewHead();
+  }
+  if (key === 'category') renderRight();
+  else syncPhoneLive();
+}
+
+function togglePeakMonth(month) {
+  const sp = activeSpecies();
+  if (!sp) return;
+  const value = Number(month);
+  if (!Number.isInteger(value) || value < 1 || value > 12) return;
+  const set = new Set(Array.isArray(sp.peakMonths) ? sp.peakMonths.map(Number) : []);
+  if (set.has(value)) set.delete(value);
+  else set.add(value);
+  sp.peakMonths = Array.from(set).sort((a, b) => a - b);
+  markSpeciesDirty(sp.id);
+  $$(`[data-action="toggle-peak-month"][data-month="${value}"]`).forEach((btn) => {
+    const active = sp.peakMonths.includes(value);
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  syncPhoneLive();
+}
+
+/* ───────────────────────── 服务端动作（花束） ─────────────── */
+
+async function runRegenerate(target, speciesId, busyKey) {
+  const job = activeJob();
+  if (!job || state.busy[busyKey]) return;
+  const jobId = job.id;
+  await flushPendingSave(jobId);
+  if (!findJob(jobId)) return;
+  state.busy[busyKey] = true;
+  if (state.mode === 'bouquet' && state.activeJobId === jobId) renderCenter();
+  const revisionBefore = revisionOf(jobId);
+  try {
+    const payload = { target };
+    if (speciesId) payload.speciesId = speciesId;
+    const response = await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (target === 'exploded-compose' || target === 'exploded-ai') bumpVersion(jobId, 'exploded');
+    else if (target === 'specimen') bumpVersion(jobId, 'specimen', speciesId);
+    acceptServerJob(response);
+    if (revisionOf(jobId) !== revisionBefore) scheduleSave(jobId);
+    const messages = {
+      'exploded-compose': '已重新拼版 4:3 纯白爆炸拆解图（复用花材库）',
+      'exploded-ai': '已切换 AI 摆拍爆炸拆解图',
+      specimen: '已重抽单花 960×960 白底标本图',
+    };
+    toast(messages[target] || '操作完成', 'success');
+  } catch (error) {
+    toast(error?.message || '操作失败，请稍后重试', 'error');
+  } finally {
+    state.busy[busyKey] = false;
+    if (findJob(jobId)) refreshJobViews(jobId);
+  }
+}
+
+async function replaceImage(kind, file, speciesId, busyKey) {
+  const job = activeJob();
+  if (!job || state.busy[busyKey]) return;
+  const jobId = job.id;
+  await flushPendingSave(jobId);
+  if (!findJob(jobId)) return;
+  state.busy[busyKey] = true;
+  if (state.mode === 'bouquet' && state.activeJobId === jobId) renderCenter();
+  const revisionBefore = revisionOf(jobId);
+  try {
+    const form = new FormData();
+    form.append('target', kind);
+    if (kind === 'specimen' && speciesId) form.append('speciesId', speciesId);
+    form.append(kind, file, file.name || `${kind}.jpg`);
+    const response = await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}/replace-image`, {
+      method: 'POST',
+      body: form,
+    });
+    if (kind === 'cover') bumpVersion(jobId, 'cover');
+    else if (kind === 'exploded') bumpVersion(jobId, 'exploded');
+    else if (kind === 'specimen') bumpVersion(jobId, 'specimen', speciesId);
+    acceptServerJob(response);
+    if (revisionOf(jobId) !== revisionBefore) scheduleSave(jobId);
+    const messages = {
+      cover: '已本地替换花束成品图并标准化为 1200×1200',
+      exploded: '已本地替换爆炸拆解图并标准化为 1200×900',
+      specimen: '已替换单花标本图并标准化为 960×960',
+    };
+    toast(messages[kind] || '图片已替换', 'success');
+  } catch (error) {
+    toast(error?.message || '替换图片失败', 'error');
+  } finally {
+    state.busy[busyKey] = false;
+    if (findJob(jobId)) refreshJobViews(jobId);
+  }
+}
+
+async function runQa() {
+  if (state.mode === 'species') {
+    const sp = activeSpecies();
+    if (!sp || state.busy['species-qa']) return;
+    const speciesId = sp.id;
+    await flushPendingSpeciesSave(speciesId);
+    if (!findSpecies(speciesId)) return;
+    state.busy['species-qa'] = true;
+    if (state.mode === 'species' && state.activeSpeciesId === speciesId) {
+      renderQA();
+      renderActionBar();
+    }
+    try {
+      const response = await apiFetch(`/api/species/${encodeURIComponent(speciesId)}/qa`, { method: 'POST' });
+      const record = response?.species || response?.item || response;
+      if (record && record.id) upsertSpeciesRecord(record);
+      const summary = record?.qaReport?.summary || response?.qaReport?.summary || {};
+      const blocked = Number(summary.blocked) || 0;
+      const suffix = blocked > 0 ? `，${blocked} 项红灯待修复` : '';
+      toast(
+        `已重跑单花预审：${Number(summary.passed) || 0}/${Number(summary.total) || 0} 通过${suffix}`,
+        blocked > 0 ? 'error' : 'success',
+      );
+    } catch (error) {
+      toast(error?.message || '重跑单花预审失败', 'error');
+    } finally {
+      state.busy['species-qa'] = false;
+      if (findSpecies(speciesId)) refreshSpeciesViews(speciesId);
+    }
+    return;
+  }
+  const job = activeJob();
+  if (!job || state.busy['qa']) return;
+  const jobId = job.id;
+  await flushPendingSave(jobId);
+  if (!findJob(jobId)) return;
+  state.busy['qa'] = true;
+  if (state.mode === 'bouquet' && state.activeJobId === jobId) {
+    renderQA();
+    renderActionBar();
+  }
+  const revisionBefore = revisionOf(jobId);
+  try {
+    const response = await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}/qa`, { method: 'POST' });
+    acceptServerJob(response);
+    if (revisionOf(jobId) !== revisionBefore) scheduleSave(jobId);
+    const summary = response.qa?.summary || {};
+    const blocked = Number(summary.blocked) || 0;
+    const warned = Number(summary.warned) || 0;
+    const suffix = blocked > 0 ? `，${blocked} 项红灯待修复` : warned > 0 ? `，${warned} 项待确认` : '';
+    toast(
+      `已重跑机器预审：${Number(summary.passed) || 0}/${Number(summary.total) || 0} 通过${suffix}`,
+      blocked > 0 ? 'error' : 'success',
+    );
+  } catch (error) {
+    toast(error?.message || '重跑预审失败', 'error');
+  } finally {
+    state.busy['qa'] = false;
+    if (findJob(jobId)) refreshJobViews(jobId);
+  }
+}
+
+async function confirmSpecies(speciesId) {
+  const job = activeJob();
+  if (!job || !speciesId) return;
+  const busyKey = `species-confirm:${speciesId}`;
+  if (state.busy[busyKey]) return;
+  const jobId = job.id;
+  await flushPendingSave(jobId);
+  const current = findJob(jobId);
+  const species = (current?.newSpecies || []).find((sp) => sp && sp.id === speciesId);
+  if (!current || !species) return;
+  state.busy[busyKey] = true;
+  species.reviewStatus = 'confirmed';
+  species.needsReview = false;
+  markDirty(jobId);
+  if (state.mode === 'bouquet' && state.activeJobId === jobId) renderCenter();
+  try {
+    await flushPendingSave(jobId);
+    const saved = savedRevisionOf(jobId) === revisionOf(jobId);
+    if (saved) {
+      toast('已确认新花材词条，人工审定状态已更新', 'success');
+    } else {
+      const fallback = (findJob(jobId)?.newSpecies || []).find((sp) => sp && sp.id === speciesId);
+      if (fallback) {
+        fallback.reviewStatus = 'pending';
+        fallback.needsReview = true;
+      }
+      toast('确认词条保存失败，请重试', 'error');
+    }
+  } catch (error) {
+    toast(error?.message || '确认失败，请稍后重试', 'error');
+  } finally {
+    state.busy[busyKey] = false;
+    if (findJob(jobId)) refreshJobViews(jobId);
+  }
+}
+
+async function approveJob() {
+  const job = activeJob();
+  if (!job || state.busy['approve']) return;
+  const jobId = job.id;
+  const wasPublished = isPublishedJob(job);
+  const initialSummary = job.qa?.summary || {};
+  if (job.canApprove !== true) {
+    toast(
+      Number(initialSummary.blocked) > 0
+        ? '存在红灯拦截项，请先修复后再发布'
+        : '存在待确认提醒，请处理后再发布',
+      'error',
+    );
+    return;
+  }
+  state.busy['approve'] = true;
+  renderActionBar();
+  try {
+    await flushPendingSave(jobId);
+    const fresh = findJob(jobId);
+    if (!fresh || fresh.canApprove !== true) {
+      toast('机器预审未通过，请先处理红灯或待确认项', 'error');
+      return;
+    }
+    const revisionBefore = revisionOf(jobId);
+    const response = await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        approver: 'Flora Studio 审校员',
+        note: 'Flora Studio 工作台终审签核通过',
+      }),
+    });
+    acceptServerJob(response);
+    if (revisionOf(jobId) !== revisionBefore) scheduleSave(jobId);
+    // 花束终审通过后，新花材会自动沉淀进花材库，立即同步左栏花材母库计数与列表
+    await loadSpeciesList().catch(() => {});
+    if (state.activeSpeciesId && !findSpecies(state.activeSpeciesId)) {
+      state.activeSpeciesId = state.species[0]?.id || null;
+    }
+    state.busy['approve'] = false;
+    const updated = findJob(jobId);
+    const version = response.version || response.export?.version || latestExportVersion(updated) || publishedVersionOf(updated) || 1;
+    const packageDir = response.export?.packageDir || updated?.latestExport?.packageDir || '';
+    const pathLabel = exportPathLabel(packageDir, jobId, version);
+    if (wasPublished) {
+      state.leftTab = 'published';
+      state.modeTabs.bouquet = 'published';
+      state.publishedView = 'detail';
+      state.activeJobId = jobId;
+      resetWorkspaceScroll();
+      renderAll();
+      toast(`发布成功 · 已更新至 v${version} · ${pathLabel}`, 'success', {
+        action: { label: '查看已发布', action: 'view-published' },
+      });
+    } else {
+      const nextPending = pendingJobs()[0] || null;
+      state.leftTab = 'pending';
+      state.modeTabs.bouquet = 'pending';
+      state.publishedView = 'grid';
+      if (nextPending) applyJobSelection(nextPending.id);
+      else state.activeJobId = null;
+      resetWorkspaceScroll();
+      renderAll({ resetPreviewScroll: true });
+      toast(`发布成功 · 已生成标准包 v${version} · ${pathLabel}`, 'success', {
+        action: { label: '查看已发布', action: 'view-published' },
+      });
+    }
+  } catch (error) {
+    if (error?.data?.qa) {
+      const current = findJob(jobId);
+      if (current) {
+        current.qa = error.data.qa;
+        current.qaSummary = error.data.qa.summary || null;
+        current.canApprove = Boolean(error.data.qa.summary?.canApprove);
+        current.status = 'needs_attention';
+      }
+    }
+    toast(`发布失败：${error?.message || '请检查机器预审'}`, 'error');
+    if (state.mode === 'bouquet' && state.activeJobId === jobId) {
+      const current = findJob(jobId);
+      if (current && !isPublishedJob(current) && state.leftTab === 'published') {
+        state.leftTab = 'pending';
+        state.modeTabs.bouquet = 'pending';
+        state.publishedView = 'grid';
+      }
+      renderAll();
+    } else {
+      renderLeft();
+    }
+  } finally {
+    state.busy['approve'] = false;
+    if (state.mode === 'bouquet' && state.activeJobId === jobId) {
+      renderActionBar();
+      renderQA();
+      renderLeft();
+    }
+  }
+}
+
+async function openExport() {
+  const job = activeJob();
+  if (!job || state.busy['open-export']) return;
+  const exportsList = Array.isArray(job.exports) ? job.exports : [];
+  const last = job.latestExport || exportsList[exportsList.length - 1];
+  if (!last) {
+    toast('该任务尚未导出任何版本', 'error');
+    return;
+  }
+  const jobId = job.id;
+  state.busy['open-export'] = true;
+  renderActionBar();
+  try {
+    const response = await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}/open-export`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: publishedVersionOf(job) || last.version }),
+    });
+    if (response && response.ok === false) toast(response.error || '无法打开导出目录', 'error');
+    else toast('已在 Finder 中打开导出目录', 'success');
+  } catch (error) {
+    toast(error?.message || '打开 Finder 失败', 'error');
+  } finally {
+    state.busy['open-export'] = false;
+    if (state.mode === 'bouquet' && state.activeJobId === jobId) renderActionBar();
+  }
+}
+
+/* ───────────────────────── 服务端动作（花材） ─────────────── */
+
+async function regenerateSpeciesWithPrompt(speciesId, promptValue) {
+  const sp = findSpecies(speciesId);
+  if (!sp) throw new Error('花材不存在');
+  sp.userPrompt = String(promptValue ?? '');
+  state.speciesEditRevisions.set(speciesId, speciesRevisionOf(speciesId) + 1);
+  setSpeciesSaveState(speciesId, 'pending');
+  await flushPendingSpeciesSave(speciesId);
+  if (!findSpecies(speciesId)) throw new Error('花材不存在');
+  const response = await apiFetch(`/api/species/${encodeURIComponent(speciesId)}/regenerate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userPrompt: promptValue }),
+  });
+  const record = response?.species || response?.item || response;
+  acceptServerSpecies(record);
+  bumpSpeciesVersion(speciesId);
+}
+
+async function replaceSpeciesImage(file, speciesId, busyKey, variant) {
+  const sp = findSpecies(speciesId);
+  if (!sp || state.busy[busyKey]) return;
+  await flushPendingSpeciesSave(speciesId);
+  if (!findSpecies(speciesId)) return;
+  state.busy[busyKey] = true;
+  if (state.mode === 'species' && state.activeSpeciesId === speciesId) renderCenter();
+  try {
+    const form = new FormData();
+    form.append('speciesId', speciesId);
+    form.append('specimen', file, file.name || 'specimen.jpg');
+    const response = await apiFetch(`/api/species/${encodeURIComponent(speciesId)}/replace-image`, {
+      method: 'POST',
+      body: form,
+    });
+    const record = response?.species || response?.item || response;
+    acceptServerSpecies(record);
+    bumpSpeciesVersion(speciesId);
+    toast(
+      variant === 'species-remake'
+        ? '已按上传参考图重制并标准化为 960×960 纯白标本图'
+        : '已本地替换为 960×960 纯白标本图',
+      'success',
+    );
+  } catch (error) {
+    toast(error?.message || '替换单花图失败', 'error');
+  } finally {
+    state.busy[busyKey] = false;
+    if (findSpecies(speciesId)) refreshSpeciesViews(speciesId);
+  }
+}
+
+async function approveSpecies() {
+  const sp = activeSpecies();
+  if (!sp || state.busy['species-approve']) return;
+  const speciesId = sp.id;
+  const wasPublished = isPublishedSpecies(sp);
+  if (sp.canApprove !== true) {
+    const summary = sp.qaReport?.summary || {};
+    toast(
+      Number(summary.blocked) > 0
+        ? '存在红灯拦截项，请先修正后再发布'
+        : '单花预审尚未通过，暂不可发布',
+      'error',
+    );
+    return;
+  }
+  state.busy['species-approve'] = true;
+  renderActionBar();
+  try {
+    await flushPendingSpeciesSave(speciesId);
+    const fresh = findSpecies(speciesId);
+    if (!fresh || fresh.canApprove !== true) {
+      toast('单花预审未通过，请先处理红灯项', 'error');
+      return;
+    }
+    const response = await apiFetch(`/api/species/${encodeURIComponent(speciesId)}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        approver: 'Flora Studio 审校员',
+        note: 'Flora Studio 花材库终审入库并导出单花标准包',
+      }),
+    });
+    const record = response?.species || response?.item || response;
+    if (record && record.id) acceptServerSpecies(record);
+    const version =
+      response?.version || response?.export?.version || latestExportVersion(findSpecies(speciesId)) || publishedVersionOf(findSpecies(speciesId)) || 1;
+    const packageDir = response?.export?.packageDir || findSpecies(speciesId)?.latestExport?.packageDir || '';
+    state.busy['species-approve'] = false;
+    if (wasPublished) {
+      state.leftTab = 'published';
+      state.modeTabs.species = 'published';
+      state.publishedView = 'detail';
+      state.activeSpeciesId = speciesId;
+      resetWorkspaceScroll();
+      renderAll();
+      toast(`发布成功 · 已更新至 v${version}`, 'success', {
+        action: { label: '查看已发布', action: 'view-published' },
+      });
+    } else {
+      const nextPending = pendingSpeciesList()[0] || null;
+      state.leftTab = 'pending';
+      state.modeTabs.species = 'pending';
+      state.publishedView = 'grid';
+      if (nextPending) {
+        applySpeciesSelection(nextPending.id);
+      } else {
+        state.activeSpeciesId = null;
+      }
+      resetWorkspaceScroll();
+      renderAll({ resetPreviewScroll: true });
+      if (nextPending) ensureSpeciesDetail(nextPending.id);
+      toast(
+        `发布成功 · 单花标准包 v${version} · ${exportPathLabel(packageDir, `species/${speciesId}`, version)}`,
+        'success',
+        { action: { label: '查看已发布', action: 'view-published' } },
+      );
+    }
+  } catch (error) {
+    if (error?.data?.qa) {
+      const current = findSpecies(speciesId);
+      if (current) {
+        current.qaReport = error.data.qa;
+        current.canApprove = Boolean(error.data.qa.summary?.canApprove);
+        current.status = 'needs_attention';
+      }
+    }
+    toast(`发布失败：${error?.message || '请检查单花预审'}`, 'error');
+    if (state.mode === 'species' && state.activeSpeciesId === speciesId) {
+      const current = findSpecies(speciesId);
+      if (current && !isPublishedSpecies(current) && state.leftTab === 'published') {
+        state.leftTab = 'pending';
+        state.modeTabs.species = 'pending';
+        state.publishedView = 'grid';
+      }
+      renderAll();
+    } else {
+      renderLeft();
+    }
+  } finally {
+    state.busy['species-approve'] = false;
+    if (state.mode === 'species' && state.activeSpeciesId === speciesId) {
+      renderActionBar();
+      renderQA();
+      renderLeft();
+    }
+  }
+}
+
+async function openSpeciesExport() {
+  const sp = activeSpecies();
+  if (!sp || state.busy['species-open-export']) return;
+  const exportsList = Array.isArray(sp.exports) ? sp.exports : [];
+  const last = sp.latestExport || exportsList[exportsList.length - 1];
+  if (!last) {
+    toast('该花材尚未导出任何版本', 'error');
+    return;
+  }
+  const speciesId = sp.id;
+  state.busy['species-open-export'] = true;
+  renderActionBar();
+  try {
+    const response = await apiFetch(`/api/species/${encodeURIComponent(speciesId)}/open-export`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: publishedVersionOf(sp) || last.version }),
+    });
+    if (response && response.ok === false) toast(response.error || '无法打开导出目录', 'error');
+    else toast('已在 Finder 中打开单花标准包目录', 'success');
+  } catch (error) {
+    toast(error?.message || '打开 Finder 失败', 'error');
+  } finally {
+    state.busy['species-open-export'] = false;
+    if (state.mode === 'species' && state.activeSpeciesId === speciesId) renderActionBar();
+  }
+}
+
+async function unpublishCurrent() {
+  const isSpecies = state.mode === 'species';
+  const record = isSpecies ? activeSpecies() : activeJob();
+  if (!record || !record.id || state.busy['unpublish']) return;
+  const id = record.id;
+  state.busy['unpublish'] = true;
+  renderActionBar();
+  try {
+    if (isSpecies) {
+      await flushPendingSpeciesSave(id);
+      const response = await apiFetch(`/api/species/${encodeURIComponent(id)}/unpublish`, { method: 'POST' });
+      const updated = response?.species || response?.item || response;
+      if (updated && updated.id) acceptServerSpecies(updated);
+      state.busy['unpublish'] = false;
+      state.modeTabs.species = 'pending';
+      state.leftTab = 'pending';
+      state.publishedView = 'grid';
+      state.activeSpeciesId = id;
+      if (findSpecies(id)) applySpeciesSelection(id);
+      resetWorkspaceScroll();
+      renderAll({ resetPreviewScroll: true });
+      if (findSpecies(id)) ensureSpeciesDetail(id);
+      toast('已撤回待审，可在待终审队列继续编辑后重新发布', 'success');
+    } else {
+      await flushPendingSave(id);
+      const response = await apiFetch(`/api/jobs/${encodeURIComponent(id)}/unpublish`, { method: 'POST' });
+      acceptServerJob(response);
+      state.busy['unpublish'] = false;
+      state.modeTabs.bouquet = 'pending';
+      state.leftTab = 'pending';
+      state.publishedView = 'grid';
+      state.activeJobId = id;
+      if (findJob(id)) applyJobSelection(id);
+      resetWorkspaceScroll();
+      renderAll({ resetPreviewScroll: true });
+      toast('已撤回待审，可在待终审队列继续编辑后重新发布', 'success');
+    }
+  } catch (error) {
+    state.busy['unpublish'] = false;
+    toast(`撤回失败：${error?.message || '请稍后重试'}`, 'error');
+    renderActionBar();
+  }
+}
+
+/* ───────────────────────── 弹窗系统 ───────────────────────── */
+
+function focusModal() {
+  window.requestAnimationFrame(() => {
+    const modal = $('#modalRoot .modal');
+    if (modal && typeof modal.focus === 'function') modal.focus({ preventScroll: true });
+  });
+}
+
+function isNewJobModalLocked() {
+  return (
+    state.modal?.type === 'new-job' &&
+    (state.newJob.submitting || state.newJob.phase === 'progress' || state.newJob.phase === 'done')
+  );
+}
+
+function renderModal() {
+  const root = $('#modalRoot');
+  if (!root) return;
+  const modal = state.modal;
+  if (!modal) {
+    root.innerHTML = '';
+    return;
+  }
+  let html = '';
+  if (modal.type === 'status') html = renderStatusModalHTML();
+  else if (modal.type === 'new-job') {
+    html = state.newJob.phase === 'form' ? renderNewJobFormHTML() : renderNewJobProgressWrapHTML();
+  } else if (modal.type === 'reject') html = renderRejectModalHTML();
+  else if (modal.type === 'prompt') html = renderRegenPromptModalHTML();
+  root.innerHTML = html;
+}
+
+function closeModal() {
+  if (!state.modal) return;
+  if (state.modal.type === 'new-job') {
+    if (isNewJobModalLocked()) return;
+    const hadError = state.newJob.phase === 'error';
+    resetNewJobState();
+    state.modal = null;
+    renderModal();
+    if (hadError) refreshJobs().catch(() => {});
+    return;
+  }
+  if (state.modal.type === 'prompt' && state.modal.submitting) return;
+  if (state.modal.type === 'reject' && state.busy['reject']) return;
+  state.modal = null;
+  renderModal();
+}
+
+function openStatusModal() {
+  state.modal = { type: 'status' };
+  renderModal();
+  focusModal();
+}
+
+async function refreshStatus() {
+  try {
+    state.status = await apiGet('/api/status');
+    initCatalogDatalist();
+    renderTopbar();
+    if (state.modal?.type === 'status') renderModal();
+    renderRight();
+    toast('模型驱动状态已刷新', 'success');
+  } catch (error) {
+    toast(error?.message || '刷新状态失败', 'error');
+  }
+}
+
+function renderStatusModalHTML() {
+  const status = state.status || {};
+  const live = status.mode === 'live';
+  const visionProvider = status.visionProvider || 'demo';
+  const imageProvider = status.imageProvider || 'demo';
+  const workspace = status.workspace || {};
+  return `
+    <div class="modal-backdrop">
+      <div class="modal modal-narrow" role="dialog" aria-modal="true" aria-labelledby="statusModalTitle" tabindex="-1">
+        <div class="modal-head">
+          <div>
+            <h2 id="statusModalTitle">模型驱动状态</h2>
+            <p class="modal-sub">工作台仅展示驱动与连通状态；任何 API Key 只保留在本地 Node 服务中，绝不会下发到浏览器或写入导出包。</p>
+          </div>
+          <button type="button" class="icon-btn" data-action="close-modal" aria-label="关闭模型驱动状态弹窗">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="status-grid">
+            <div class="status-card">
+              <span class="status-card-k">VISION · 视觉识花与草稿</span>
+              <span class="status-card-v">${escapeHtml(visionProvider)}<span>${escapeHtml(status.visionModel || '—')}</span></span>
+              <span class="status-key ${status.hasVisionKey ? 'ok' : ''}">${status.hasVisionKey ? 'Key 已在本地配置' : '未配置 Key · 使用 Demo 回退'}</span>
+            </div>
+            <div class="status-card">
+              <span class="status-card-k">IMAGE · 影棚主图与爆炸拆解图</span>
+              <span class="status-card-v">${escapeHtml(imageProvider)}<span>${escapeHtml(status.imageModel || '—')}</span></span>
+              <span class="status-key ${status.hasImageKey ? 'ok' : ''}">${status.hasImageKey ? 'Key 已在本地配置' : '未配置 Key · 使用 Demo 回退'}</span>
+            </div>
+          </div>
+          <div class="status-meta">
+            当前模式：<strong>${live ? 'live · 模型已连' : 'demo · 演示模式'}</strong> · 花鉴词表 ${Number(status.catalogCount) || 0} 种 · 花材库 ${Number(status.speciesCount) || state.species.length} 种 · 可离线跑通完整审片流程
+          </div>
+          <div class="status-meta">
+            数据目录：<code>${escapeHtml(workspace.dataDir || status.dataDir || 'workbench/data')}</code><br>
+            导出目录：<code>${escapeHtml(workspace.distDir || status.distDir || 'workbench/dist-packages')}</code>
+          </div>
+          <div class="env-guide">
+            <h3>.env.local 配置指引</h3>
+            <p>复制 <code>workbench/.env.example</code> 为 <code>workbench/.env.local</code>（已被 .gitignore 忽略），按需填写以下字段后重启 <code>npm run studio</code>：</p>
+            <pre>STUDIO_PORT=4321
+VISION_PROVIDER=demo        # demo | openai-compat
+VISION_API_BASE=
+VISION_API_KEY=
+VISION_MODEL=
+IMAGE_PROVIDER=demo         # demo | openai-image | gemini-image | custom-http
+IMAGE_API_BASE=
+IMAGE_API_KEY=
+IMAGE_MODEL=</pre>
+            <p class="env-note">未填写 Key 或通道保持 demo 时自动回退演示模式，可完整跑通上传、识花建档、标准化、爆炸拆解拼版、预审与导出。密钥只由本地服务读取，页面与标准包均不会包含 Key 原文。</p>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn-ghost" data-action="refresh-status">刷新状态</button>
+          <button type="button" class="btn-primary" data-action="close-modal">知道了</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ───────────────────────── 重抽提示词弹窗 ─────────────────── */
+
+function openRegenPrompt(target, id) {
+  if (state.modal) return;
+  let title = '';
+  let sub = '';
+  let value = '';
+  let placeholder = '';
+  if (target === 'cover') {
+    const job = findJob(id) || activeJob();
+    if (!job) return;
+    title = '重抽花束成品图';
+    sub = '可先微调提示词再确认重抽；提示词会随任务自动保存，并用于本次 1200×1200 影棚成品图生成。';
+    value = job.userPrompt || '';
+    placeholder = '如：保留浅粉荔枝玫瑰与奶白雾面纸包装，去掉画面里的手和杂乱桌面，不要加未出现的花材';
+  } else {
+    const sp = findSpecies(id) || activeSpecies();
+    if (!sp) return;
+    title = '重抽单花标本图';
+    sub = '可先微调提示词再确认重抽；提示词会随花材词条自动保存，生成 960×960 纯白无影影棚底标本图。';
+    value = sp.userPrompt || '';
+    placeholder = '如：完整单枝带 2–3 片自然绿叶，保留真实花瓣褶皱，纯白无影影棚底';
+  }
+  state.modal = {
+    type: 'prompt',
+    target,
+    id,
+    title,
+    sub,
+    value,
+    placeholder,
+    submitting: false,
+    error: '',
+  };
+  renderModal();
+  window.setTimeout(() => {
+    const input = $('#regenPromptInput');
+    if (input) {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }, 0);
+}
+
+function renderRegenPromptModalHTML() {
+  const modal = state.modal;
+  if (!modal) return '';
+  return `
+    <div class="modal-backdrop">
+      <div class="modal modal-narrow" role="dialog" aria-modal="true" aria-labelledby="regenPromptTitle" tabindex="-1">
+        <div class="modal-head">
+          <div>
+            <h2 id="regenPromptTitle">${escapeHtml(modal.title)}</h2>
+            <p class="modal-sub">${escapeHtml(modal.sub)}</p>
+          </div>
+          <button type="button" class="icon-btn" data-action="close-modal" aria-label="关闭重抽提示词弹窗">×</button>
+        </div>
+        <div class="modal-body">
+          <label class="form-field">
+            <span class="field-label">给模型的提示词 / 补充要求</span>
+            <textarea id="regenPromptInput" class="field-input field-textarea prompt-textarea" rows="4" placeholder="${escapeAttr(modal.placeholder || '')}" ${modal.submitting ? 'disabled' : ''}>${escapeHtml(modal.value || '')}</textarea>
+          </label>
+          <p class="prompt-note">提示词将与生成结果一起记录到任务溯源中，便于后续复现与审美统一。</p>
+          ${modal.error ? `<div class="form-error" role="alert">${escapeHtml(modal.error)}</div>` : ''}
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn-ghost" data-action="close-modal" ${modal.submitting ? 'disabled' : ''}>取消</button>
+          <button type="button" class="btn-primary" data-action="prompt-submit" ${modal.submitting ? 'disabled' : ''}>${modal.submitting ? '正在重抽…' : '用该提示词重抽'}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function submitRegenPrompt() {
+  const modal = state.modal;
+  if (!modal || modal.type !== 'prompt' || modal.submitting) return;
+  const input = $('#regenPromptInput');
+  const promptValue = String(input ? input.value : modal.value || '').trim();
+  modal.value = promptValue;
+  modal.submitting = true;
+  modal.error = '';
+  renderModal();
+  try {
+    if (modal.target === 'cover') {
+      const jobId = modal.id;
+      const job = findJob(jobId);
+      if (!job) throw new Error('任务不存在');
+      job.userPrompt = promptValue;
+      state.editRevisions.set(jobId, revisionOf(jobId) + 1);
+      setSaveState(jobId, 'pending');
+      await flushPendingSave(jobId);
+      if (!findJob(jobId)) throw new Error('任务不存在');
+      const response = await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}/regenerate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'cover', userPrompt: promptValue }),
+      });
+      bumpVersion(jobId, 'cover');
+      acceptServerJob(response);
+      state.modal = null;
+      renderModal();
+      refreshJobViews(jobId);
+      toast('已按确认后的提示词重抽花束成品图（1200×1200）', 'success');
+    } else {
+      const speciesId = modal.id;
+      await regenerateSpeciesWithPrompt(speciesId, promptValue);
+      state.modal = null;
+      renderModal();
+      refreshSpeciesViews(speciesId);
+      toast('已按确认后的提示词重抽单花 960×960 白底标本图', 'success');
+    }
+  } catch (error) {
+    modal.submitting = false;
+    modal.error = error?.message || '重抽失败，请稍后重试';
+    renderModal();
+  }
+}
+
+/* ───────────────────────── 驳回退修弹窗 ───────────────────── */
+
+function openRejectModal() {
+  const isSpecies = state.mode === 'species';
+  const record = isSpecies ? activeSpecies() : activeJob();
+  if (!record) return;
+  if (isSpecies && isPublishedSpecies(record)) {
+    toast('已发布花材请先撤回待审后再驳回退修', 'info');
+    return;
+  }
+  state.modal = { type: 'reject', target: isSpecies ? 'species' : 'job', id: record.id };
+  renderModal();
+  window.setTimeout(() => {
+    const textarea = $('#rejectReason');
+    if (textarea) textarea.focus();
+  }, 0);
+}
+
+function renderRejectModalHTML() {
+  const modal = state.modal;
+  const isSpecies = modal?.target === 'species';
+  const record = isSpecies ? findSpecies(modal?.id) : findJob(modal?.id);
+  const previous = record?.lastRejection;
+  const title = isSpecies ? '驳回退修 · 花材词条' : '驳回退修';
+  const sub = isSpecies
+    ? '请写明单花标本图 / 花鉴词条需要修改的问题；审校记录会保存在花材历史中，修改后可重新入库。'
+    : '请写明需要修改的问题；审校记录会保存在任务历史中，修改后可重新送审。';
+  const placeholder = isSpecies
+    ? '例如：请按 ASPCA 修正猫狗安全说明，并重新拍摄纯白底标本图。'
+    : '例如：请确认银叶菊新花材词条，并核对花材数量后再送审。';
+  return `
+    <div class="modal-backdrop">
+      <div class="modal modal-narrow" role="dialog" aria-modal="true" aria-labelledby="rejectModalTitle" tabindex="-1">
+        <div class="modal-head">
+          <div>
+            <h2 id="rejectModalTitle">${title}</h2>
+            <p class="modal-sub">${sub}</p>
+          </div>
+          <button type="button" class="icon-btn" data-action="close-modal" aria-label="关闭驳回退修弹窗">×</button>
+        </div>
+        <div class="modal-body">
+          ${
+            previous
+              ? `<div class="form-notice">上次驳回：${escapeHtml(previous.reason || '')}（${escapeHtml(previous.rejectedBy || '')}）</div>`
+              : ''
+          }
+          <label class="form-field">
+            <span class="field-label">退修原因 <em>必填</em></span>
+            <textarea id="rejectReason" class="field-input field-textarea" rows="4" placeholder="${escapeAttr(placeholder)}"></textarea>
+          </label>
+          <label class="form-field">
+            <span class="field-label">审校人</span>
+            <input id="rejectReviewer" type="text" class="field-input" value="Flora Studio 审校员">
+          </label>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn-ghost" data-action="close-modal">取消</button>
+          <button type="button" class="btn-danger" data-action="reject-submit" ${state.busy['reject'] ? 'disabled' : ''}>${state.busy['reject'] ? '提交中…' : '确认驳回退修'}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function submitReject() {
+  if (!state.modal || state.modal.type !== 'reject' || state.busy['reject']) return;
+  const isSpecies = state.modal.target === 'species';
+  const targetId = state.modal.id || (isSpecies ? state.activeSpeciesId : state.activeJobId);
+  const reasonEl = $('#rejectReason');
+  const reviewerEl = $('#rejectReviewer');
+  const reason = String(reasonEl?.value || '').trim();
+  const reviewer = String(reviewerEl?.value || '').trim() || 'Flora Studio 审校员';
+  if (!reason) {
+    toast('请填写退修原因', 'error');
+    if (reasonEl) reasonEl.focus();
+    return;
+  }
+  state.busy['reject'] = true;
+  const button = $('[data-action="reject-submit"]');
+  if (button) {
+    button.disabled = true;
+    button.textContent = '提交中…';
+  }
+  try {
+    if (isSpecies) {
+      await flushPendingSpeciesSave(targetId);
+      const response = await apiFetch(`/api/species/${encodeURIComponent(targetId)}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason, reviewer }),
+      });
+      const record = response?.species || response?.item || response;
+      if (record && record.id) acceptServerSpecies(record);
+      state.busy['reject'] = false;
+      state.modal = null;
+      renderModal();
+      if (state.mode === 'species' && state.activeSpeciesId === targetId) renderAll();
+      else renderLeft();
+      toast('已驳回退修，审校记录已保存', 'success');
+      return;
+    }
+    const jobId = targetId;
+    await flushPendingSave(jobId);
+    const revisionBefore = revisionOf(jobId);
+    const response = await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}/reject`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason, reviewer }),
+    });
+    acceptServerJob(response);
+    if (revisionOf(jobId) !== revisionBefore) scheduleSave(jobId);
+    state.busy['reject'] = false;
+    state.modal = null;
+    renderModal();
+    state.leftTab = 'pending';
+    if (state.mode === 'bouquet' && state.activeJobId === jobId) renderAll();
+    else renderLeft();
+    toast('已驳回退修，审校记录已保存', 'success');
+  } catch (error) {
+    state.busy['reject'] = false;
+    if (button && button.isConnected) {
+      button.disabled = false;
+      button.textContent = '确认驳回退修';
+    }
+    toast(error?.message || '驳回失败，请稍后重试', 'error');
+  }
+}
+
+/* ───────────────────────── 创建弹窗 ───────────────────────── */
+
+function stopNewJobTimer() {
+  if (state.newJob?.timer) {
+    window.clearInterval(state.newJob.timer);
+    state.newJob.timer = null;
+  }
+}
+
+function resetNewJobState(mode) {
+  stopNewJobTimer();
+  const previous = state.newJob;
+  if (previous && Array.isArray(previous.images)) {
+    for (const item of previous.images) {
+      if (item && item.url) URL.revokeObjectURL(item.url);
+    }
+  }
+  state.newJob = createEmptyNewJob(mode || state.mode);
+}
+
+function openNewTaskModal() {
+  if (state.modal?.type === 'new-job') return;
+  resetNewJobState(state.mode);
+  state.modal = { type: 'new-job' };
+  renderModal();
+  focusModal();
+}
+
+function fileKind(file) {
+  const type = String(file?.type || '').toLowerCase();
+  const name = String(file?.name || '').toLowerCase();
+  if (type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|tiff?)$/.test(name)) return 'image';
+  return 'other';
+}
+
+function isImageFile(file) {
+  return fileKind(file) === 'image';
+}
+
+function newJobMaxImages(nj = state.newJob) {
+  return nj.mode === 'species' ? MAX_SPECIES_IMAGES : MAX_BOUQUET_IMAGES;
+}
+
+function ingestNewJobFiles(fileList) {
+  const current = state.newJob;
+  if (state.modal?.type !== 'new-job' || current.phase !== 'form' || current.submitting) return;
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  const maxImages = newJobMaxImages(current);
+  let skipped = 0;
+  for (const file of files) {
+    const kind = fileKind(file);
+    if (kind === 'image') {
+      if (current.images.length >= maxImages) {
+        skipped += 1;
+        continue;
+      }
+      const duplicate = current.images.some(
+        (item) =>
+          item.file &&
+          item.file.name === file.name &&
+          item.file.size === file.size &&
+          item.file.lastModified === file.lastModified,
+      );
+      if (duplicate) continue;
+      current.images.push({ file, url: URL.createObjectURL(file) });
+    } else {
+      skipped += 1;
+    }
+  }
+  current.notice = skipped > 0 ? `部分文件未加入：仅支持 JPG / PNG / WebP 图片，最多 ${maxImages} 张参考图。` : '';
+  current.error = '';
+  renderModal();
+}
+
+function handleQueueFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  const images = files.filter(isImageFile);
+  if (!images.length) {
+    toast('仅支持拖入花束或单花 / 叶材参考图（JPG / PNG / WebP）', 'error');
+    return;
+  }
+  if (state.modal?.type === 'new-job') {
+    if (state.newJob.phase === 'form' && !state.newJob.submitting) {
+      ingestNewJobFiles(images);
+      return;
+    }
+    if (isNewJobModalLocked()) return;
+  }
+  resetNewJobState(state.mode);
+  state.modal = { type: 'new-job' };
+  ingestNewJobFiles(images);
+  focusModal();
+}
+
+function removeNewJobImage(index) {
+  const current = state.newJob;
+  if (!Number.isInteger(index) || index < 0 || index >= current.images.length) return;
+  const [removed] = current.images.splice(index, 1);
+  if (removed && removed.url) URL.revokeObjectURL(removed.url);
+  current.notice = '';
+  renderModal();
+}
+
+function quickTagsForMode(mode) {
+  return mode === 'species' ? SPECIES_QUICK_TAGS : BOUQUET_QUICK_TAGS;
+}
+
+function newJobPromptPlaceholder(mode) {
+  return mode === 'species'
+    ? '如：完整单枝带 2–3 片自然绿叶，保留真实花瓣褶皱，纯白无影影棚底'
+    : '如：保留浅粉荔枝玫瑰与奶白雾面纸包装，去掉画面里的手和杂乱桌面，不要加未出现的花材';
+}
+
+function renderNewJobFormHTML() {
+  const nj = state.newJob;
+  const isSpecies = nj.mode === 'species';
+  const maxImages = newJobMaxImages(nj);
+  const title = isSpecies ? '新增单花 / 叶材' : '创建新花束';
+  const sub = isSpecies
+    ? '上传 1–3 张单花 / 叶材参考图并提前写下提示词，自动完成识花建档、960×960 纯白标本图与单花预审，完成后自动切换到新建花材。'
+    : '上传 1–5 张花束参考图并提前写下提示词，自动完成影棚标准化、爆炸拆解拼版、新花建档与机器预审，完成后自动切换到新建花束。';
+  const imagesHtml = nj.images
+    .map(
+      (item, index) => `
+      <div class="newjob-thumb">
+        <img src="${escapeAttr(item.url)}" alt="${escapeAttr(item.file.name || '参考图')}">
+        <button type="button" class="thumb-remove" data-action="new-job-remove-image" data-index="${index}" aria-label="移除第 ${index + 1} 张参考图">×</button>
+        <span class="thumb-name">${escapeHtml(item.file.name || '参考图')}</span>
+      </div>`,
+    )
+    .join('');
+  const tags = quickTagsForMode(nj.mode);
+  const promptValue = String(nj.userPrompt || '');
+  const tagsHtml = tags
+    .map((tag) => {
+      const active = promptValue.includes(tag);
+      return `<button type="button" class="quick-tag ${active ? 'is-active' : ''}" data-action="new-quick-tag" data-tag="${escapeAttr(tag)}" aria-pressed="${active}">+ ${escapeHtml(tag)}</button>`;
+    })
+    .join('');
+  return `
+    <div class="modal-backdrop">
+      <div class="modal new-job-modal" role="dialog" aria-modal="true" aria-labelledby="newJobTitle" tabindex="-1">
+        <div class="modal-head">
+          <div>
+            <h2 id="newJobTitle">${title}</h2>
+            <p class="modal-sub">${sub}</p>
+          </div>
+          <button type="button" class="icon-btn" data-action="close-modal" aria-label="关闭创建弹窗">×</button>
+        </div>
+        <div class="modal-body new-job-body">
+          <div class="form-section">
+            <div class="section-row">
+              <span class="field-label">${isSpecies ? '单花 / 叶材参考图 <em>1–3 张，必选</em>' : '花束参考图 <em>1–5 张，必选</em>'}</span>
+              <span class="section-count tabular">${nj.images.length}/${maxImages}</span>
+            </div>
+            <div class="newjob-dropzone ${nj.images.length ? 'has-files' : ''}" data-drop="new-job">
+              <input type="file" id="newJobImagesInput" class="sr-only" accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.bmp" multiple data-new-images>
+              <label for="newJobImagesInput" class="dropzone-trigger">
+                <span class="dropzone-icon" aria-hidden="true">${UPLOAD_SVG}</span>
+                <span class="dropzone-title">${nj.images.length ? (isSpecies ? '继续添加单花 / 叶材图片' : '继续添加花束图片') : (isSpecies ? '点击选择或拖入单花 / 叶材参考图' : '点击选择或拖入花束参考图')}</span>
+                <span class="dropzone-sub">支持 JPG / PNG / WebP，可一次多选，最多 ${maxImages} 张</span>
+              </label>
+              ${imagesHtml ? `<div class="newjob-thumbs">${imagesHtml}</div>` : ''}
+            </div>
+          </div>
+          <div class="form-section">
+            <div class="section-row">
+              <span class="field-label">提前给模型的提示词 / 补充要求 <em>推荐填写 · 防止歧义</em></span>
+            </div>
+            <textarea id="newJobPrompt" class="field-input prompt-textarea" rows="3" data-new-field="userPrompt" placeholder="${escapeAttr(newJobPromptPlaceholder(nj.mode))}">${escapeHtml(promptValue)}</textarea>
+            <div class="quick-tags" role="group" aria-label="快捷防歧义标签">${tagsHtml}</div>
+            <p class="prompt-note">点击快捷标签一键追加到提示词，已点中高亮、再次点击可取消；提示词会随任务保存并用于生成重抽。</p>
+          </div>
+          <div class="form-section">
+            <div class="form-grid-2">
+              <label class="form-field">
+                <span class="field-label">参考花名 <em>可选</em></span>
+                <input type="text" class="field-input" data-new-field="referenceName" value="${escapeAttr(nj.referenceName || '')}" placeholder="${isSpecies ? '如 栀子花 / 银叶菊' : '如 春日荔枝玫瑰手捧参考'}">
+              </label>
+              <label class="form-field">
+                <span class="field-label">来源备注 <em>可选</em></span>
+                <input type="text" class="field-input" data-new-field="sourceNote" value="${escapeAttr(nj.sourceNote || '')}" placeholder="${isSpecies ? '如 门店实拍，已获授权' : '如 自有门店实拍，已获授权使用'}">
+              </label>
+            </div>
+          </div>
+          ${nj.notice ? `<div class="form-notice" role="status">${escapeHtml(nj.notice)}</div>` : ''}
+          ${nj.error ? `<div class="form-error" role="alert">${escapeHtml(nj.error)}</div>` : ''}
+        </div>
+        <div class="modal-foot">
+          <span class="modal-foot-hint">提交后自动跑通完整流程并选中新任务</span>
+          <button type="button" class="btn-ghost" data-action="close-modal">取消</button>
+          <button type="button" class="btn-primary" data-action="new-job-submit">${isSpecies ? '开始生成单花标本图' : '开始创建花束'}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function toggleQuickTag(tag) {
+  if (!tag) return;
+  const nj = state.newJob;
+  const current = String(nj.userPrompt || '');
+  let next = current;
+  if (current.includes(tag)) {
+    next = current
+      .replace(tag, '')
+      .replace(/[；;]\s*[；;]/g, '；')
+      .replace(/^[\s；;]+|[\s；;]+$/g, '')
+      .trim();
+  } else {
+    const trimmed = current.trim().replace(/[；;\s]+$/g, '');
+    next = trimmed ? `${trimmed}；${tag}` : tag;
+  }
+  nj.userPrompt = next;
+  const textarea = $('#newJobPrompt');
+  if (textarea) textarea.value = next;
+  syncQuickTagStates();
+}
+
+function syncQuickTagStates() {
+  const promptValue = String(state.newJob.userPrompt || '');
+  $$('.quick-tag').forEach((btn) => {
+    const tag = btn.dataset.tag || '';
+    const active = Boolean(tag) && promptValue.includes(tag);
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function stepsForMode(mode) {
+  return mode === 'species' ? SPECIES_JOB_STEPS : BOUQUET_JOB_STEPS;
+}
+
+function newJobStepState(index, progress, phase) {
+  const p = progress || {};
+  if (phase === 'done') return 'done';
+  if (p.completed && p.completed.has(index)) return 'done';
+  if (p.stepIndex === index) return 'active';
+  return 'pending';
+}
+
+function stepSubText(index, stateName, progress, nj) {
+  const def = stepsForMode(nj.mode)[index];
+  if (!def) return '';
+  if (stateName === 'done') return typeof def.done === 'function' ? def.done(nj) : def.done;
+  if (stateName === 'active') return typeof def.active === 'function' ? def.active(progress, nj) : def.active;
+  return def.pending;
+}
+
+function renderStepListHTML(nj) {
+  const progress = nj.progress;
+  const steps = stepsForMode(nj.mode);
+  return `<ol class="step-list" id="newJobSteps">${steps.map((step, index) => {
+    const stateName = newJobStepState(index, progress, nj.phase);
+    const icon =
+      stateName === 'done' ? CHECK_SVG : stateName === 'active' ? '<span class="spinner"></span>' : String(index + 1);
+    const width =
+      stateName === 'done' || nj.phase === 'done'
+        ? 100
+        : Math.max(0, Math.min(100, Number(progress?.uploadPercent) || 0));
+    return `<li class="step-item is-${stateName}" data-step="${index}" data-state="${stateName}">
+      <span class="step-ico" aria-hidden="true">${icon}</span>
+      <span class="step-body">
+        <span class="step-title">${escapeHtml(step.title)}</span>
+        <span class="step-sub">${escapeHtml(stepSubText(index, stateName, progress, nj))}</span>
+        ${index === 0 ? `<span class="step-bar"><span class="step-bar-fill" style="width:${width}%"></span></span>` : ''}
+      </span>
+    </li>`;
+  }).join('')}</ol>`;
+}
+
+function renderNewJobProgressWrapHTML() {
+  const nj = state.newJob;
+  const phase = nj.phase;
+  const isDone = phase === 'done';
+  const isError = phase === 'error';
+  const isSpecies = nj.mode === 'species';
+  const title = isDone
+    ? (isSpecies ? '单花标本已生成' : '花束审片任务已生成')
+    : isError
+      ? '生成遇到问题'
+      : (isSpecies ? '正在生成单花标本' : '正在生成花束审片任务');
+  const sub = isDone
+    ? '全部流程步骤已完成，即将自动选中新任务进入工作台。'
+    : isError
+      ? '任务未完成，请查看错误信息，可返回修改后重试。'
+      : '正在调用本地服务完成素材处理与机器预审，请稍候…';
+  const meta = `${isSpecies ? '新增单花 / 叶材' : '创建新花束'} · ${nj.images.length} 张参考图`;
+  const drive = state.status?.mode === 'live' ? '模型已连' : '演示模式';
+  return `
+    <div class="modal-backdrop">
+      <div class="modal modal-progress" role="dialog" aria-modal="true" aria-labelledby="newJobProgressTitle" tabindex="-1">
+        <div class="modal-head">
+          <div>
+            <h2 id="newJobProgressTitle">${title}</h2>
+            <p class="modal-sub">${sub}</p>
+          </div>
+        </div>
+        <div class="newjob-progress">
+          <div class="np-summary">
+            <span class="np-summary-main">${escapeHtml(meta)}</span>
+            <span class="np-summary-meta">${escapeHtml(drive)}</span>
+          </div>
+          ${renderStepListHTML(nj)}
+          ${isError && nj.error ? `<div class="np-error" role="alert">${escapeHtml(nj.error)}</div>` : ''}
+        </div>
+        <div class="modal-foot">
+          ${
+            isError
+              ? `<span class="modal-foot-hint">可返回修改素材、提示词或备注后重试</span>
+                 <button type="button" class="btn-ghost" data-action="new-job-back">返回修改</button>
+                 <button type="button" class="btn-primary" data-action="close-modal">关闭</button>`
+              : `<span class="${isDone ? 'np-done-hint' : 'np-progress-hint'}">${
+                  isDone ? '即将自动进入工作台…' : '请保持页面打开，本地服务正在处理中…'
+                }</span>`
+          }
+        </div>
+      </div>
+    </div>`;
+}
+
+function paintNewJobProgress() {
+  const nj = state.newJob;
+  if (state.modal?.type !== 'new-job' || !nj.progress) return;
+  const progress = nj.progress;
+  $$('#newJobSteps .step-item').forEach((el) => {
+    const index = Number(el.dataset.step);
+    const stateName = newJobStepState(index, progress, nj.phase);
+    el.dataset.state = stateName;
+    el.className = `step-item is-${stateName}`;
+    const icon = el.querySelector('.step-ico');
+    if (icon) {
+      icon.innerHTML =
+        stateName === 'done' ? CHECK_SVG : stateName === 'active' ? '<span class="spinner"></span>' : String(index + 1);
+    }
+    const sub = el.querySelector('.step-sub');
+    if (sub) sub.textContent = stepSubText(index, stateName, progress, nj);
+    const bar = el.querySelector('.step-bar-fill');
+    if (bar) {
+      const width = stateName === 'done' || nj.phase === 'done' ? 100 : Math.max(0, Math.min(100, Number(progress.uploadPercent) || 0));
+      bar.style.width = `${width}%`;
+    }
+  });
+}
+
+function startNewJobTimer() {
+  stopNewJobTimer();
+  const nj = state.newJob;
+  nj.timer = window.setInterval(() => {
+    const current = state.newJob;
+    if (!current.progress || current.phase !== 'progress') return;
+    const total = stepsForMode(current.mode).length;
+    const order = Array.from({ length: total - 1 }, (_, i) => i + 1);
+    const progress = current.progress;
+    const position = order.indexOf(progress.stepIndex);
+    if (position < 0) {
+      progress.stepIndex = order[0];
+    } else if (position < order.length - 1) {
+      progress.completed.add(progress.stepIndex);
+      progress.stepIndex = order[position + 1];
+    }
+    paintNewJobProgress();
+  }, 760);
+}
+
+function finishNewJobError(message) {
+  const nj = state.newJob;
+  stopNewJobTimer();
+  nj.submitting = false;
+  nj.phase = 'error';
+  nj.error = message || '生成失败，请稍后重试';
+  if (nj.progress) nj.progress.stepIndex = -1;
+  renderModal();
+}
+
+function submitNewJob() {
+  const nj = state.newJob;
+  if (nj.submitting || nj.phase !== 'form') return;
+  const isSpecies = nj.mode === 'species';
+  const maxImages = newJobMaxImages(nj);
+  if (nj.images.length < 1 || nj.images.length > maxImages) {
+    nj.error = isSpecies
+      ? '请上传 1–3 张单花 / 叶材参考图（支持 JPG / PNG / WebP）'
+      : '请上传 1–5 张花束参考图（支持 JPG / PNG / WebP）';
+    renderModal();
+    return;
+  }
+  const referenceName = String(nj.referenceName || '').trim();
+  const sourceNote = String(nj.sourceNote || '').trim();
+  const userPrompt = String(nj.userPrompt || '').trim();
+  const form = new FormData();
+  let endpoint = '/api/jobs';
+  if (isSpecies) {
+    endpoint = '/api/species';
+    if (referenceName) form.append('nameHint', referenceName);
+    if (userPrompt) form.append('userPrompt', userPrompt);
+    if (sourceNote) form.append('sourceNote', sourceNote);
+    for (const item of nj.images) form.append('referenceImages', item.file, item.file.name || 'species.jpg');
+  } else {
+    form.append('userPrompt', userPrompt);
+    const combinedSource = [referenceName ? `参考名称：${referenceName}` : '', sourceNote].filter(Boolean).join(' · ');
+    if (combinedSource) form.append('sourceNote', combinedSource);
+    for (const item of nj.images) form.append('images', item.file, item.file.name || 'bouquet.jpg');
+  }
+
+  nj.submitting = true;
+  nj.error = '';
+  nj.notice = '';
+  nj.phase = 'progress';
+  nj.progress = { stepIndex: 0, uploadPercent: 0, completed: new Set() };
+  renderModal();
+
+  const xhr = new XMLHttpRequest();
+  let handled = false;
+  xhr.open('POST', endpoint);
+  xhr.upload.onprogress = (event) => {
+    if (!event.lengthComputable || !state.newJob.progress) return;
+    const percent = Math.min(99, Math.round((event.loaded / event.total) * 100));
+    state.newJob.progress.uploadPercent = percent;
+    if (state.newJob.progress.stepIndex === 0) {
+      const item = document.querySelector('#newJobSteps .step-item[data-step="0"]');
+      if (item) {
+        const sub = item.querySelector('.step-sub');
+        if (sub) sub.textContent = `正在上传素材 ${percent}%`;
+        const bar = item.querySelector('.step-bar-fill');
+        if (bar) bar.style.width = `${percent}%`;
+      }
+    }
+  };
+  xhr.upload.onload = () => {
+    const current = state.newJob;
+    if (!current.progress || current.phase !== 'progress') return;
+    current.progress.uploadPercent = 100;
+    current.progress.completed.add(0);
+    current.progress.stepIndex = 1;
+    paintNewJobProgress();
+    startNewJobTimer();
+  };
+  xhr.onload = () => {
+    if (handled) return;
+    let data = null;
+    try {
+      data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+    } catch {
+      data = null;
+    }
+    if (xhr.status >= 200 && xhr.status < 300 && data && (data.id || data.species?.id || data.item?.id)) {
+      handled = true;
+      stopNewJobTimer();
+      const current = state.newJob;
+      const progress = current.progress || { completed: new Set() };
+      progress.completed = new Set(stepsForMode(current.mode).map((_, index) => index));
+      progress.stepIndex = -1;
+      current.progress = progress;
+      current.submitting = false;
+      current.phase = 'done';
+      renderModal();
+      window.setTimeout(() => {
+        if (state.modal?.type !== 'new-job' || state.newJob.phase !== 'done') return;
+        if (current.mode === 'species') completeSpeciesSuccess(data);
+        else completeNewJobSuccess(data);
+      }, 700);
+    } else {
+      const message =
+        (data && (data.error || data.message)) || `创建失败（HTTP ${xhr.status}），请检查素材、提示词或服务日志`;
+      handled = true;
+      finishNewJobError(message);
+    }
+  };
+  xhr.onerror = () => {
+    if (handled) return;
+    handled = true;
+    finishNewJobError('网络异常：无法连接本地 Flora Studio 服务，请确认 npm run studio 正在运行');
+  };
+  xhr.onabort = () => {
+    if (handled) return;
+    handled = true;
+    finishNewJobError('上传已取消');
+  };
+  xhr.send(form);
+}
+
+function completeNewJobSuccess(createdJob) {
+  if (!createdJob || !createdJob.id) {
+    resetNewJobState();
+    state.modal = null;
+    renderModal();
+    toast('新任务响应异常，请刷新任务列表查看', 'error');
+    return;
+  }
+  const job = { ...createdJob };
+  state.jobs = [job, ...state.jobs.filter((item) => item && item.id !== job.id)];
+  ensureVersions(job);
+  state.activeJobId = job.id;
+  state.mode = 'bouquet';
+  state.leftTab = 'pending';
+  state.modeTabs.bouquet = 'pending';
+  state.publishedView = 'grid';
+  state.stageTab = 'cover';
+  state.previewTab = 'detail';
+  state.previewDetailTab = 'cover';
+  state.previewSpeciesTab = 'story';
+  state.previewSaved = true;
+  state.qaExpanded = false;
+  const reviewScrollEl = document.getElementById('reviewScroll');
+  if (reviewScrollEl) reviewScrollEl.scrollTop = 0;
+  state.compareRefIndex = 0;
+  state.saveState = { id: job.id, status: 'idle', at: null, message: '' };
+  resetNewJobState('bouquet');
+  state.modal = null;
+  renderModal();
+  renderAll({ resetPreviewScroll: true });
+  toast(`新花束已生成并选中：${job.bouquet?.shortName || job.id}`, 'success');
+}
+
+function completeSpeciesSuccess(data) {
+  const createdId = data?.id || data?.species?.id || data?.item?.id || '';
+  resetNewJobState('species');
+  state.modal = null;
+  renderModal();
+  if (!createdId) {
+    toast('新花材响应异常，请刷新花材库查看', 'error');
+    return;
+  }
+  const inlineRecord = data?.species && data.species.id ? data.species : data;
+  if (inlineRecord && inlineRecord.id) upsertSpeciesRecord(inlineRecord);
+  loadSpeciesList()
+    .then(() => {
+      state.mode = 'species';
+      if (findSpecies(createdId)) state.activeSpeciesId = createdId;
+      else state.activeSpeciesId = state.species[0]?.id || null;
+      state.leftTab = 'pending';
+      state.modeTabs.species = 'pending';
+      state.publishedView = 'grid';
+      state.stageTab = 'specimen';
+      state.qaSpeciesExpanded = false;
+      state.compareSpeciesRefIndex = 0;
+      state.speciesSaveState = { id: state.activeSpeciesId, status: 'idle', at: null, message: '' };
+      state.previewTab = 'species';
+      state.previewSpeciesTab = 'story';
+      renderAll({ resetPreviewScroll: true });
+      const sp = activeSpecies();
+      toast(`已新增花材「${sp?.name || createdId}」，请核对花鉴词条并入库。`, 'success');
+    })
+    .catch(() => {
+      state.mode = 'species';
+      state.activeSpeciesId = createdId;
+      state.leftTab = 'pending';
+      state.modeTabs.species = 'pending';
+      state.publishedView = 'grid';
+      state.stageTab = 'specimen';
+      state.previewTab = 'species';
+      state.previewSpeciesTab = 'story';
+      renderAll({ resetPreviewScroll: true });
+      const sp = activeSpecies();
+      toast(`已新增花材「${sp?.name || createdId}」，请核对花鉴词条并入库。`, 'success');
+    });
+}
+
+/* ───────────────────────── 上传输入 ───────────────────────── */
+
+function handleUploadInput(input) {
+  const kind = input.dataset.upload;
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (!isImageFile(file)) {
+    toast('请选择图片文件（JPG / PNG / WebP 等）', 'error');
+    return;
+  }
+  if (kind === 'species-specimen' || kind === 'species-remake') {
+    const speciesId = input.dataset.speciesId || state.activeSpeciesId;
+    if (!speciesId) return;
+    const busyKey = kind === 'species-remake' ? `species-remake:${speciesId}` : `species-replace:${speciesId}`;
+    replaceSpeciesImage(file, speciesId, busyKey, kind);
+    return;
+  }
+  if (!activeJob()) return;
+  if (kind === 'cover') replaceImage('cover', file, null, 'replace-cover');
+  else if (kind === 'exploded') replaceImage('exploded', file, null, 'replace-exploded');
+  else if (kind === 'specimen') {
+    const speciesId = input.dataset.speciesId;
+    if (speciesId) replaceImage('specimen', file, speciesId, `replace-specimen:${speciesId}`);
+  }
+}
+
+/* ───────────────────────── 事件绑定 ───────────────────────── */
+
+function handleAction(action, el) {
+  switch (action) {
+    case 'reload-data':
+      loadData();
+      break;
+    case 'workbench-mode':
+      setWorkbenchMode(el.dataset.mode === 'species' ? 'species' : 'bouquet');
+      break;
+    case 'new-task':
+      openNewTaskModal();
+      break;
+    case 'open-status':
+      openStatusModal();
+      break;
+    case 'close-modal':
+      closeModal();
+      break;
+    case 'refresh-status':
+      refreshStatus();
+      break;
+    case 'left-tab':
+      setLeftTab(el.dataset.tab === 'published' ? 'published' : 'pending');
+      break;
+    case 'back-to-gallery':
+      backToGallery();
+      break;
+    case 'view-published':
+      viewPublishedGallery();
+      if (el.closest('.toast')) el.closest('.toast').remove();
+      break;
+    case 'open-published': {
+      const id = el.dataset.id;
+      if (!id) break;
+      if (el.dataset.kind === 'species') openPublishedSpecies(id);
+      else openPublishedJob(id);
+      break;
+    }
+    case 'unpublish-item':
+      unpublishCurrent();
+      break;
+    case 'open-published-export':
+      if (state.mode === 'species') openSpeciesExport();
+      else openExport();
+      break;
+    case 'gallery-filter': {
+      const key = el.dataset.filter || 'all';
+      const defs = state.mode === 'species' ? SPECIES_GALLERY_FILTERS : BOUQUET_GALLERY_FILTERS;
+      if (!defs.some(([value]) => value === key)) break;
+      currentGalleryState().filter = key;
+      renderGalleryFilterState();
+      renderGalleryGrid();
+      break;
+    }
+    case 'gallery-reset': {
+      const gallery = currentGalleryState();
+      gallery.filter = 'all';
+      gallery.query = '';
+      const input = $('#gallerySearchInput');
+      if (input) input.value = '';
+      renderGalleryFilterState();
+      renderGalleryGrid();
+      break;
+    }
+    case 'select-job':
+      if (state.leftTab === 'published') openPublishedJob(el.dataset.jobId);
+      else selectJob(el.dataset.jobId);
+      break;
+    case 'select-species':
+      if (state.leftTab === 'published') openPublishedSpecies(el.dataset.speciesId);
+      else selectSpecies(el.dataset.speciesId);
+      break;
+    case 'stage-tab':
+      if (el.dataset.stage) setStageTab(el.dataset.stage);
+      break;
+    case 'preview-tab':
+      if (el.dataset.tab) setPreviewTab(el.dataset.tab);
+      break;
+    case 'preview-detail-tab':
+      state.previewDetailTab = el.dataset.tab === 'exploded' ? 'exploded' : 'cover';
+      renderRight();
+      break;
+    case 'preview-species-tab':
+      state.previewSpeciesTab = el.dataset.tab === 'care' ? 'care' : 'story';
+      renderRight();
+      break;
+    case 'preview-toggle-save':
+      state.previewSaved = !state.previewSaved;
+      renderRight();
+      break;
+    case 'preview-open-card':
+      setPreviewTab('card');
+      break;
+    case 'preview-back':
+      if (state.mode === 'species') break;
+      if (state.previewTab === 'detail') setPreviewTab('scan');
+      else setPreviewTab('detail');
+      break;
+    case 'regen-cover':
+      openRegenPrompt('cover', state.activeJobId);
+      break;
+    case 'regen-exploded-compose':
+      runRegenerate('exploded-compose', null, 'regen-exploded-compose');
+      break;
+    case 'regen-exploded-ai':
+      runRegenerate('exploded-ai', null, 'regen-exploded-ai');
+      break;
+    case 'compare-ref': {
+      const index = Number(el.dataset.index);
+      if (Number.isInteger(index)) {
+        state.compareRefIndex = index;
+        renderStage();
+      }
+      break;
+    }
+    case 'species-compare-ref': {
+      const index = Number(el.dataset.index);
+      if (Number.isInteger(index)) {
+        state.compareSpeciesRefIndex = index;
+        renderStage();
+      }
+      break;
+    }
+    case 'qa-toggle':
+      if (state.mode === 'species') state.qaSpeciesExpanded = !state.qaSpeciesExpanded;
+      else state.qaExpanded = !state.qaExpanded;
+      renderQA();
+      if (state.mode === 'species' ? state.qaSpeciesExpanded : state.qaExpanded) scrollQaDetailIntoView();
+      break;
+    case 'qa-pill': {
+      const expanded = state.mode === 'species' ? state.qaSpeciesExpanded : state.qaExpanded;
+      if (!expanded) {
+        if (state.mode === 'species') state.qaSpeciesExpanded = true;
+        else state.qaExpanded = true;
+        renderQA();
+        scrollQaDetailIntoView();
+      }
+      break;
+    }
+    case 'qa-rerun':
+      runQa();
+      break;
+    case 'add-ingredient':
+      addIngredient();
+      break;
+    case 'remove-ingredient':
+      removeIngredient(Number(el.dataset.index));
+      break;
+    case 'use-suggested-petsafe':
+      applySuggestedPetSafe();
+      break;
+    case 'species-confirm':
+      confirmSpecies(el.dataset.speciesId);
+      break;
+    case 'new-species-regenerate': {
+      const speciesId = el.dataset.speciesId;
+      if (speciesId) runRegenerate('specimen', speciesId, `specimen-regen:${speciesId}`);
+      break;
+    }
+    case 'species-regenerate': {
+      const speciesId = el.dataset.speciesId || state.activeSpeciesId;
+      if (speciesId) openRegenPrompt('species', speciesId);
+      break;
+    }
+    case 'species-approve':
+      approveSpecies();
+      break;
+    case 'species-open-export':
+      openSpeciesExport();
+      break;
+    case 'toggle-peak-month':
+      togglePeakMonth(Number(el.dataset.month));
+      break;
+    case 'prompt-submit':
+      submitRegenPrompt();
+      break;
+    case 'reject-open':
+      openRejectModal();
+      break;
+    case 'reject-submit':
+      submitReject();
+      break;
+    case 'approve-export':
+      approveJob();
+      break;
+    case 'open-export':
+      openExport();
+      break;
+    case 'new-quick-tag':
+      toggleQuickTag(el.dataset.tag || '');
+      break;
+    case 'new-job-submit':
+      submitNewJob();
+      break;
+    case 'new-job-back':
+      state.newJob.phase = 'form';
+      state.newJob.error = '';
+      state.newJob.progress = null;
+      state.newJob.submitting = false;
+      renderModal();
+      break;
+    case 'new-job-remove-image':
+      removeNewJobImage(Number(el.dataset.index));
+      break;
+    default:
+      break;
+  }
+}
+
+function onDocumentClick(event) {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  if (target.classList.contains('modal-backdrop')) {
+    if (!isNewJobModalLocked()) closeModal();
+    return;
+  }
+  const el = target.closest('[data-action]');
+  if (!el) return;
+  if (el.disabled || el.classList.contains('is-disabled')) return;
+  handleAction(el.dataset.action, el);
+}
+
+function onDocumentInput(event) {
+  const el = event.target;
+  if (!(el instanceof HTMLElement)) return;
+  if (el.id === 'gallerySearchInput') {
+    currentGalleryState().query = el.value || '';
+    renderGalleryGrid();
+    return;
+  }
+  if (el.id === 'speciesSearchInput') {
+    state.speciesSearch = el.value || '';
+    renderQueueList();
+    return;
+  }
+  if (el.matches('[data-new-field]')) {
+    state.newJob[el.dataset.newField] = el.value;
+    if (el.dataset.newField === 'userPrompt') syncQuickTagStates();
+    return;
+  }
+  if (el.matches('[data-species-edit]')) {
+    if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio') return;
+    handleSpeciesFieldEdit(el);
+    return;
+  }
+  if (el.matches('[data-edit]')) {
+    if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio') return;
+    handleFieldEdit(el);
+  }
+}
+
+function onDocumentChange(event) {
+  const el = event.target;
+  if (!(el instanceof HTMLElement)) return;
+  if (el.matches('[data-species-edit]')) {
+    if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio') handleSpeciesFieldEdit(el);
+    return;
+  }
+  if (el.matches('[data-edit]')) {
+    if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio') handleFieldEdit(el);
+    return;
+  }
+  if (el.matches('[data-upload]')) {
+    handleUploadInput(el);
+    return;
+  }
+  if (el.matches('[data-new-images]')) {
+    if (state.modal?.type === 'new-job' && state.newJob.phase === 'form' && !state.newJob.submitting) {
+      ingestNewJobFiles(el.files);
+    }
+    el.value = '';
+  }
+}
+
+function onDocumentKeydown(event) {
+  const target = event.target instanceof HTMLElement ? event.target : null;
+  if (event.key === 'Escape') {
+    if (!state.modal) return;
+    if (isNewJobModalLocked()) return;
+    closeModal();
+    return;
+  }
+  if (!target) return;
+  if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && target.matches('input[data-edit]')) {
+    event.preventDefault();
+    target.blur();
+    flushPendingSave(state.activeJobId);
+    return;
+  }
+  if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && target.matches('input[data-species-edit]')) {
+    event.preventDefault();
+    target.blur();
+    flushPendingSpeciesSave(state.activeSpeciesId);
+    return;
+  }
+  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && target.id === 'rejectReason') {
+    event.preventDefault();
+    submitReject();
+    return;
+  }
+  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && target.id === 'regenPromptInput') {
+    event.preventDefault();
+    submitRegenPrompt();
+    return;
+  }
+}
+
+function closestDropZone(target) {
+  if (!(target instanceof Element)) return null;
+  return target.closest('[data-drop]');
+}
+
+function isFileDragEvent(event) {
+  const dt = event?.dataTransfer;
+  if (!dt) return false;
+  const types = Array.from(dt.types || []);
+  return types.includes('Files');
+}
+
+function showGlobalDropOverlay() {
+  const overlay = $('#globalDropOverlay');
+  if (!overlay) return;
+  const isSpecies = state.mode === 'species';
+  const title = $('#globalDropTitle');
+  if (title) title.textContent = isSpecies ? '松手新增单花 / 叶材' : '松手创建新花束';
+  const sub = overlay.querySelector('.global-drop-sub');
+  if (sub) {
+    sub.textContent = isSpecies
+      ? '自动打开新增弹窗并预填参考图 · 支持 JPG / PNG / WebP'
+      : '自动打开创建弹窗并预填参考图 · 支持 JPG / PNG / WebP';
+  }
+  overlay.hidden = false;
+}
+
+function hideGlobalDropOverlay() {
+  dragOverlayDepth = 0;
+  const overlay = $('#globalDropOverlay');
+  if (overlay) overlay.hidden = true;
+}
+
+function bindGlobalEvents() {
+  document.addEventListener('click', onDocumentClick);
+  document.addEventListener('input', onDocumentInput);
+  document.addEventListener('change', onDocumentChange);
+  document.addEventListener('keydown', onDocumentKeydown);
+
+  document.addEventListener('dragenter', (event) => {
+    if (!isFileDragEvent(event)) return;
+    event.preventDefault();
+    dragOverlayDepth += 1;
+    showGlobalDropOverlay();
+  });
+  document.addEventListener('dragover', (event) => {
+    const zone = closestDropZone(event.target);
+    if (isFileDragEvent(event) || zone) {
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      if (zone) zone.classList.add('is-drag-over');
+    }
+  });
+  document.addEventListener('dragleave', (event) => {
+    const zone = closestDropZone(event.target);
+    if (zone && (!event.relatedTarget || !zone.contains(event.relatedTarget))) {
+      zone.classList.remove('is-drag-over');
+    }
+    if (!isFileDragEvent(event)) return;
+    dragOverlayDepth = Math.max(0, dragOverlayDepth - 1);
+    if (dragOverlayDepth === 0 || !event.relatedTarget) hideGlobalDropOverlay();
+  });
+  document.addEventListener('drop', (event) => {
+    const zone = closestDropZone(event.target);
+    const files = event.dataTransfer ? event.dataTransfer.files : null;
+    if (isFileDragEvent(event) || zone) event.preventDefault();
+    if (zone) zone.classList.remove('is-drag-over');
+    hideGlobalDropOverlay();
+    if (!files || !files.length) return;
+    if (zone) {
+      if (zone.dataset.drop === 'new-job') ingestNewJobFiles(files);
+      return;
+    }
+    handleQueueFiles(files);
+  });
+  window.addEventListener('dragover', (event) => {
+    if (isFileDragEvent(event)) event.preventDefault();
+  });
+  window.addEventListener('drop', (event) => {
+    if (isFileDragEvent(event)) event.preventDefault();
+  });
+  window.addEventListener('dragleave', (event) => {
+    if (!isFileDragEvent(event)) return;
+    if (!event.relatedTarget || event.target === document.documentElement || event.target === document.body) {
+      hideGlobalDropOverlay();
+    }
+  });
+  window.addEventListener('blur', hideGlobalDropOverlay);
+}
+
+/* ───────────────────────── 启动与数据加载 ─────────────────── */
+
+function initCatalogDatalist() {
+  const datalist = $('#catalog-names');
+  if (!datalist) return;
+  const catalog = Array.isArray(state.status?.catalog) ? state.status.catalog : [];
+  datalist.innerHTML = catalog.map((item) => `<option value="${escapeAttr(item.name || '')}"></option>`).join('');
+}
+
+async function loadSpeciesList() {
+  const response = await apiGet('/api/species');
+  const items = Array.isArray(response?.species)
+    ? response.species
+    : Array.isArray(response?.items)
+      ? response.items
+      : [];
+  state.species = items.filter((item) => item && item.id);
+  return items;
+}
+
+function applyLoadedData(status, jobsResponse, speciesResponse) {
+  state.status = status || null;
+  const jobs = Array.isArray(jobsResponse?.jobs)
+    ? jobsResponse.jobs
+    : Array.isArray(jobsResponse?.items)
+      ? jobsResponse.items
+      : [];
+  for (const job of jobs) ensureVersions(job);
+  state.jobs = jobs;
+  const speciesItems = Array.isArray(speciesResponse?.species)
+    ? speciesResponse.species
+    : Array.isArray(speciesResponse?.items)
+      ? speciesResponse.items
+      : [];
+  state.species = speciesItems.filter((item) => item && item.id);
+  initCatalogDatalist();
+  const pending = pendingJobs();
+  const preferred = pending.find((job) => job.id === 'lychee-spiraea') || pending[0] || null;
+  state.activeJobId = preferred ? preferred.id : null;
+  const pendingSpecies = pendingSpeciesList()[0] || null;
+  state.activeSpeciesId = pendingSpecies ? pendingSpecies.id : null;
+  state.mode = 'bouquet';
+  state.modeTabs = { bouquet: 'pending', species: 'pending' };
+  state.leftTab = 'pending';
+  state.publishedView = 'grid';
+  state.bouquetGallery = { filter: 'all', query: '' };
+  state.speciesGallery = { filter: 'all', query: '' };
+  state.speciesSearch = '';
+  state.stageTab = 'cover';
+  state.previewTab = 'detail';
+  state.previewDetailTab = 'cover';
+  state.previewSpeciesTab = 'story';
+  state.saveState = { id: state.activeJobId, status: 'idle', at: null, message: '' };
+  state.speciesSaveState = { id: state.activeSpeciesId, status: 'idle', at: null, message: '' };
+  renderAll({ resetPreviewScroll: true });
+  if (state.activeSpeciesId) ensureSpeciesDetail(state.activeSpeciesId);
+}
+
+async function loadData() {
+  try {
+    const [status, jobsResponse, speciesResponse] = await Promise.all([
+      apiGet('/api/status'),
+      apiGet('/api/jobs'),
+      apiGet('/api/species'),
+    ]);
+    applyLoadedData(status, jobsResponse, speciesResponse);
+  } catch (error) {
+    renderTopbar();
+    const mount = $('#stageMount');
+    if (mount) {
+      mount.innerHTML = `
+        <div class="empty-workbench">
+          <h2>无法连接 Flora Studio 本地服务</h2>
+          <p>${escapeHtml(error?.message || '请确认已通过 npm run studio 启动本地工作台服务，然后重试。')}</p>
+          <button type="button" class="btn-primary" data-action="reload-data">重新加载</button>
+        </div>`;
+    }
+    renderActionBar();
+    toast(error?.message || '加载工作台数据失败', 'error');
+  }
+}
+
+async function refreshJobs() {
+  try {
+    const response = await apiGet('/api/jobs');
+    const jobs = Array.isArray(response.jobs) ? response.jobs : Array.isArray(response.items) ? response.items : [];
+    for (const job of jobs) ensureVersions(job);
+    state.jobs = jobs;
+    if (!state.activeJobId || !state.jobs.some((job) => job && job.id === state.activeJobId)) {
+      const pending = pendingJobs();
+      state.activeJobId = pending[0]?.id || null;
+    }
+    renderAll();
+  } catch {
+    // 静默刷新失败不打断当前编辑
+  }
+}
+
+function init() {
+  bindGlobalEvents();
+  loadData();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init, { once: true });
+} else {
+  init();
+}

@@ -1,0 +1,14 @@
+{
+  "name": "flora-studio-workbench",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Flora Studio 本地工作台后端、可插拔 AI 层、自动化媒体处理与机器预审导出引擎",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/start.mjs",
+    "test": "node tests/run.mjs"
+  }
+}

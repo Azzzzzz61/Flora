@@ -4,7 +4,7 @@ export const MOCK_AI_SEED_CONVERSATION: readonly AiConversationItem[] = [
   {
     id: 'welcome',
     role: 'bot',
-    text: '今天想给谁挑花？说说场合、预算或喜欢的花，我帮你挑花、写贺卡。',
+    text: '今天想给谁挑花？说说场合、想要的花束形态或喜欢的花，我帮你挑花、写贺卡。',
   },
 ];
 
@@ -77,9 +77,9 @@ export const MOCK_AI_MATCHER_RULES: readonly MockAiMatcherRule[] = [
     greetingCard: '寻常的一天，因为是和你，就值得纪念。',
   },
   {
-    keywords: ['百元', '一百', '小束', '性价比', '便宜', '实惠', '平价'],
-    replyText: '可以从枝数轻巧的迷你束问价，具体金额以花店当天报价为准。',
-    bouquetIds: ['daisy-mini'],
+    keywords: ['日常', '轻束', '小束', '小巧', '轻巧', '居家', '自留', '桌面', '摆件', '随手'],
+    replyText: '日常轻束小巧不占地方，摆在书桌、餐桌或窗边都刚刚好。',
+    bouquetIds: ['daisy-mini', 'hydrangea-table'],
     greetingCard: '一小束晴天，送给今天的你。',
   },
   {

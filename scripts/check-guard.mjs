@@ -12,10 +12,15 @@ import ts from 'typescript';
 
 const ROOT = process.cwd();
 const MINIPROGRAM_DIR = path.join(ROOT, 'miniprogram');
+const WORKBENCH_DIR = path.join(ROOT, 'workbench');
+const WORKBENCH_SKIP_DIRS = new Set(['node_modules', 'data', 'dist-packages']);
+const WORKBENCH_SKIP_FILES = new Set(['.env.local', '.env.example']);
+const WORKBENCH_SOURCE_EXT = /\.(mjs|cjs|js|ts|html|css|json|py)$/;
 
 const SECRET_PATTERNS = [
   { name: 'OpenAI / DeepSeek 风格密钥 (sk-...)', regex: /['"`]sk-[A-Za-z0-9_-]{20,}['"`]/ },
   { name: '疑似大模型 Key 变量赋值', regex: /\b(?:OPENAI|DEEPSEEK|DASHSCOPE|ARK|DOUBAO|QWEN)_API_KEY\s*[:=]\s*['"`][^'"`\s]{8,}['"`]/i },
+  { name: '疑似 VISION_API_KEY / IMAGE_API_KEY 变量赋值', regex: /\b(?:VISION_API_KEY|IMAGE_API_KEY)\s*[:=]\s*['"`][^'"`\s]{8,}['"`]/i },
   { name: '疑似腾讯云 SecretKey / 微信 AppSecret', regex: /\b(?:TENCENT_SECRET_KEY|COS_SECRET_KEY|WECHAT_APP_SECRET)\s*[:=]\s*['"`][^'"`\s]{8,}['"`]/i },
 ];
 
@@ -76,6 +81,34 @@ function inspectFile(filePath) {
   }
 }
 
+// workbench/ 源码密钥硬编码扫描：仅跳过依赖、运行数据、导出包与环境示例文件（测试源码同样纳入扫描）。
+function walkWorkbench(dir) {
+  if (!fs.existsSync(dir)) return;
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.name === '.git') continue;
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (WORKBENCH_SKIP_DIRS.has(entry.name)) continue;
+      walkWorkbench(fullPath);
+    } else if (WORKBENCH_SKIP_FILES.has(entry.name)) {
+      continue;
+    } else if (WORKBENCH_SOURCE_EXT.test(entry.name)) {
+      inspectWorkbenchFile(fullPath);
+    }
+  }
+}
+
+function inspectWorkbenchFile(filePath) {
+  const rel = path.relative(ROOT, filePath).replace(/\\/g, '/');
+  const content = fs.readFileSync(filePath, 'utf8');
+  for (const rule of SECRET_PATTERNS) {
+    if (rule.regex.test(content)) {
+      errors.push(`[安全红线] ${rel} 检测到 ${rule.name}，严禁在 workbench 源码中硬编码密钥`);
+    }
+  }
+}
+
 if (!fs.existsSync(MINIPROGRAM_DIR)) {
   console.error('未找到 miniprogram/ 目录');
   process.exit(1);
@@ -83,6 +116,7 @@ if (!fs.existsSync(MINIPROGRAM_DIR)) {
 
 const phoneAuthEnabled = isPhoneAuthEnabled();
 walk(MINIPROGRAM_DIR);
+walkWorkbench(WORKBENCH_DIR);
 
 if (errors.length > 0) {
   console.error('✖ Flora 工程守卫检查未通过：');
@@ -92,4 +126,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log('✓ Flora 工程守卫检查通过（分层规范 + 零前端 API Key + 手机号授权开关检查）');
+console.log('✓ Flora 工程守卫检查通过（分层规范 + 零前端 API Key + 手机号授权开关检查 + workbench 源码密钥扫描）');

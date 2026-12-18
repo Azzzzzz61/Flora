@@ -1,0 +1,1618 @@
+#!/usr/bin/env node
+/**
+ * Flora Studio 端到端自动化测试（v2 模块 2）
+ * 运行：node workbench/tests/run.mjs
+ */
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as schemaModule from '../shared/schema.mjs';
+import {
+  deriveRecipeSummary,
+  deriveSpeciesIds,
+  deriveStemsSummary,
+  isSafeRelativeMediaKey,
+  validateBouquet,
+  validateFlowerSpecies,
+} from '../shared/schema.mjs';
+import { computePetSafety, findPetRecord, reconcilePetRecord, runAutoQA, runSpeciesAutoQa } from '../server/auto-qa.mjs';
+import { exportBouquet } from '../server/exporter.mjs';
+import { startServer } from '../server/index.mjs';
+import { createStore } from '../server/store.mjs';
+import { createSpeciesStore } from '../server/species-store.mjs';
+import { extractSpeciesDraft } from '../server/providers/vision.mjs';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(THIS_DIR, '..', '..');
+const WORKBENCH = path.join(ROOT, 'workbench');
+const MEDIA_TOOLS = path.join(WORKBENCH, 'server', 'media-tools.py');
+const MOCK_IMAGE = path.join(ROOT, 'miniprogram', 'assets', 'mock', 'guanghua', 'bouquet-lychee-rose.jpg');
+const MOCK_SPECIES_IMAGE = path.join(ROOT, 'miniprogram', 'assets', 'mock', 'tiaohua', 'species-peony.jpg');
+const BRAND_ICON = path.join(ROOT, 'miniprogram', 'assets', 'brand', 'flora-icon.png');
+
+const SECRET_VISION = 'test-vision-secret-9f3a2b1c4d5e6f7a';
+const SECRET_IMAGE = 'test-image-secret-7a8b9c0d1e2f3a4b';
+const SECRETS = [SECRET_VISION, SECRET_IMAGE];
+
+const FLORA_BASE_IDS = [
+  'rose',
+  'pieris',
+  'peony',
+  'eucalyptus',
+  'tulip',
+  'spiraea',
+  'camellia',
+  'enkianthus',
+  'olive',
+  'carnation',
+  'hydrangea',
+  'nandina',
+  'ranunculus',
+  'calla',
+  'sunflower',
+  'lisianthus',
+  'orchid',
+  'chamomile',
+  'rose-cappuccino',
+  'rose-carola',
+  'delphinium',
+  'gypsophila',
+  'tweedia',
+  'lily',
+];
+
+let assertionCount = 0;
+let stepCursor = 0;
+
+function check(condition, message) {
+  assert.ok(condition, message);
+  assertionCount += 1;
+}
+
+function checkEqual(actual, expected, message) {
+  assert.deepEqual(actual, expected, message);
+  assertionCount += 1;
+}
+
+function step(title) {
+  stepCursor += 1;
+  process.stdout.write(`\n[${String(stepCursor).padStart(2, '0')}] ${title}\n`);
+}
+
+function info(message) {
+  process.stdout.write(`     ${message}\n`);
+}
+
+function sha256File(filePath) {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+function assertNoSecrets(value, label) {
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  for (const secret of SECRETS) {
+    check(!text.includes(secret), `${label} 不应泄露 API Key 原文`);
+  }
+}
+
+function walkFiles(dir, base = dir) {
+  const result = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) result.push(...walkFiles(full, base));
+    else if (entry.isFile()) {
+      result.push({
+        rel: path.relative(base, full).split(path.sep).join('/'),
+        full,
+      });
+    }
+  }
+  return result.sort((a, b) => a.rel.localeCompare(b.rel));
+}
+
+function collectMediaKeys(value, out = []) {
+  if (Array.isArray(value)) {
+    value.forEach((item) => collectMediaKeys(item, out));
+    return out;
+  }
+  if (value && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) {
+      if (/imageKey$/i.test(key) && typeof child === 'string') out.push(child);
+      else collectMediaKeys(child, out);
+    }
+  }
+  return out;
+}
+
+function findKeyPaths(value, predicate, currentPath = '$', out = []) {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => findKeyPaths(item, predicate, `${currentPath}[${index}]`, out));
+    return out;
+  }
+  if (value && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) {
+      if (predicate(key, child)) out.push(`${currentPath}.${key}`);
+      findKeyPaths(child, predicate, `${currentPath}.${key}`, out);
+    }
+  }
+  return out;
+}
+
+function runPython(args) {
+  const proc = spawnSync('python3', [MEDIA_TOOLS, ...args], {
+    encoding: 'utf8',
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (proc.status !== 0) {
+    throw new Error(`media-tools ${args[0]} 失败：${proc.stderr || proc.stdout}`);
+  }
+  return JSON.parse(proc.stdout);
+}
+
+function auditImage(filePath, kind, expectedWidth, expectedHeight) {
+  const args = ['audit-image', '--input', filePath, '--kind', kind];
+  if (expectedWidth) args.push('--expected-width', String(expectedWidth));
+  if (expectedHeight) args.push('--expected-height', String(expectedHeight));
+  return runPython(args);
+}
+
+async function requestJson(baseUrl, pathname, options = {}) {
+  const response = await fetch(`${baseUrl}${pathname}`, options);
+  const text = await response.text();
+  let body = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = null;
+  }
+  return { status: response.status, headers: response.headers, text, body };
+}
+
+function jobMediaPaths(dataDir, jobId) {
+  const jobDir = path.join(dataDir, 'jobs', jobId);
+  return {
+    jobDir,
+    cover: path.join(jobDir, 'media', 'cover', 'cover.jpg'),
+    coverThumb: path.join(jobDir, 'media', 'cover', 'cover-600.jpg'),
+    exploded: path.join(jobDir, 'media', 'exploded', 'exploded.jpg'),
+    freesia: path.join(jobDir, 'media', 'species', 'freesia.jpg'),
+  };
+}
+
+function verifyBouquetPackage(pkgDir, expectedBouquetId, expectedUserPrompt, options = {}) {
+  const expectNewSpeciesId = options.expectNewSpeciesId || 'freesia';
+  for (const rel of [
+    'images/cover.jpg',
+    'images/cover-600.jpg',
+    'images/exploded.jpg',
+    'bouquet.json',
+    'new-species.json',
+    'qa-report.json',
+    'provenance.json',
+  ]) {
+    check(fs.existsSync(path.join(pkgDir, rel)), `导出包缺少 ${rel}`);
+  }
+  check(!fs.existsSync(path.join(pkgDir, 'images', 'spin')), '导出包不应再包含 360° spin 帧目录');
+
+  const coverAudit = auditImage(path.join(pkgDir, 'images', 'cover.jpg'), 'cover');
+  check(coverAudit.ok && coverAudit.width === 1200 && coverAudit.height === 1200, '导出 cover.jpg 应为 1200×1200 合规 JPEG');
+  const thumbAudit = auditImage(path.join(pkgDir, 'images', 'cover-600.jpg'), 'cover', 600, 600);
+  check(thumbAudit.ok && thumbAudit.width === 600 && thumbAudit.height === 600, '导出 cover-600.jpg 应为 600×600');
+  const explodedAudit = auditImage(path.join(pkgDir, 'images', 'exploded.jpg'), 'exploded');
+  check(explodedAudit.ok && explodedAudit.width === 1200 && explodedAudit.height === 900, '导出 exploded.jpg 应为 1200×900 4:3 纯白拆解图');
+  if (!options.expectEmptyNewSpecies) {
+    const spAudit = auditImage(path.join(pkgDir, 'images', 'species', `${expectNewSpeciesId}.jpg`), 'specimen');
+    check(spAudit.ok && spAudit.width === 960 && spAudit.height === 960, '导出新单花应为 960×960 纯白标本图');
+  }
+
+  const bouquetText = fs.readFileSync(path.join(pkgDir, 'bouquet.json'), 'utf8');
+  const bouquet = JSON.parse(bouquetText);
+  const newSpecies = JSON.parse(fs.readFileSync(path.join(pkgDir, 'new-species.json'), 'utf8'));
+  const qaReport = JSON.parse(fs.readFileSync(path.join(pkgDir, 'qa-report.json'), 'utf8'));
+  const provenance = JSON.parse(fs.readFileSync(path.join(pkgDir, 'provenance.json'), 'utf8'));
+
+  checkEqual(bouquet.id, expectedBouquetId, 'bouquet.json id 应与任务一致');
+  check(bouquet.shortName.length <= 10, '导出 shortName 不得超过 10 字');
+  check(typeof bouquet.dailyLight === 'boolean', 'bouquet.json 应包含布尔 dailyLight');
+  check(!bouquetText.includes('priceMax'), 'bouquet.json 严禁出现 priceMax');
+  check(!bouquetText.includes('spinAsset'), 'bouquet.json 严禁出现 spinAsset');
+  check(!bouquetText.includes('turntable'), 'bouquet.json 严禁出现 turntable');
+  checkEqual(findKeyPaths(bouquet, (key) => key === 'priceMax' || key === 'spin' || key === 'spinAsset' || key === 'channel').length, 0, 'bouquet.json 不应残留旧字段');
+  const bouquetValidation = validateBouquet(bouquet);
+  check(bouquetValidation.valid, `bouquet.json 应通过 BouquetItem Schema：${bouquetValidation.errors.join('; ')}`);
+  checkEqual(bouquet.coverImageKey, 'images/cover.jpg', 'coverImageKey 应为包内相对路径');
+  checkEqual(bouquet.explodedImageKey, 'images/exploded.jpg', 'explodedImageKey 应为包内相对路径');
+  const keys = collectMediaKeys(bouquet);
+  check(keys.length > 0, 'bouquet.json 应包含媒体键');
+  for (const key of keys) {
+    check(isSafeRelativeMediaKey(key), `导出媒体键必须为安全相对路径：${key}`);
+    check(!path.isAbsolute(key) && !key.split('/').includes('..'), `导出媒体键不得为绝对路径或含 ..：${key}`);
+  }
+  check(!bouquetText.includes(ROOT), 'bouquet.json 不应含绝对工作目录');
+  check(!/\.\.\//.test(bouquetText), 'bouquet.json 不应含 .. 路径穿越片段');
+
+  check(Array.isArray(newSpecies), 'new-species.json 应为数组');
+  if (options.expectEmptyNewSpecies) {
+    checkEqual(newSpecies.length, 0, 'Flora 基准花束导出包 new-species.json 应为空数组');
+  } else {
+    const targetNewSpecies = newSpecies.find((sp) => sp.id === expectNewSpeciesId);
+    check(Boolean(targetNewSpecies), `new-species.json 应包含 ${expectNewSpeciesId}`);
+    checkEqual(targetNewSpecies.imageKey, `images/species/${expectNewSpeciesId}.jpg`, '新单花 imageKey 应为包内相对路径');
+    const spValidation = validateFlowerSpecies(targetNewSpecies, { requireImageKey: true });
+    check(spValidation.valid, `new-species.json 应通过 FlowerSpecies Schema：${spValidation.errors.join('; ')}`);
+  }
+
+  check(qaReport.summary?.canApprove === true, 'qa-report.json canApprove 应为 true');
+  check(qaReport.summary?.blocked === 0, 'qa-report.json 不应存在 block');
+  check(!qaReport.checks.some((item) => item.id === 'media.spin'), 'qa-report.json 不应存在 360° 检查项');
+  check(typeof qaReport.approvedBy === 'string' && qaReport.approvedBy.length > 0, 'qa-report.json 应有签核人');
+  check(!Number.isNaN(Date.parse(qaReport.approvedAt)), 'qa-report.json 应有合法签核时间');
+  const allFiles = walkFiles(pkgDir);
+  const hashEntries = Object.entries(qaReport.fileHashes || {});
+  const expectedHashed = allFiles.filter((file) => file.rel !== 'qa-report.json');
+  checkEqual(hashEntries.length, expectedHashed.length, 'qa-report.json 应包含除自身外全部导出文件 SHA-256');
+  for (const file of expectedHashed) {
+    check(typeof qaReport.fileHashes[file.rel] === 'string', `fileHashes 缺少 ${file.rel}`);
+    checkEqual(qaReport.fileHashes[file.rel], sha256File(file.full), `${file.rel} SHA-256 应与文件一致`);
+  }
+  check(!Object.prototype.hasOwnProperty.call(qaReport.fileHashes || {}, 'qa-report.json'), 'qa-report.json 不应写入自引用哈希');
+
+  checkEqual(provenance.bouquetId, expectedBouquetId, 'provenance bouquetId 应一致');
+  checkEqual(provenance.userPrompt, expectedUserPrompt, 'provenance 应完整记录 userPrompt');
+  check(!Object.prototype.hasOwnProperty.call(provenance, 'channel'), 'provenance 不应再包含 channel 通道字段');
+  check(!Object.prototype.hasOwnProperty.call(provenance, 'spin'), 'provenance 不应再包含 spin');
+  check(!Object.prototype.hasOwnProperty.call(provenance, 'turntable'), 'provenance 不应再包含 turntable');
+  check(provenance.modelProviders?.vision?.provider === 'demo', 'provenance 应记录 vision provider');
+  check(provenance.modelProviders?.image?.provider === 'demo', 'provenance 应记录 image provider');
+  check(provenance.secretsIncluded === false, 'provenance 应声明未包含密钥');
+  const provenanceText = JSON.stringify(provenance);
+  check(!provenanceText.includes(ROOT), 'provenance 不应含绝对工作目录');
+  check(!provenanceText.includes('/Users/'), 'provenance 不应含本机绝对路径');
+  check(!/\.\.\//.test(provenanceText), 'provenance 不应含 .. 路径穿越');
+  assertNoSecrets(provenanceText, 'provenance.json');
+
+  for (const secret of SECRETS) {
+    for (const file of allFiles) {
+      const buf = fs.readFileSync(file.full);
+      check(!buf.includes(secret), `导出文件 ${file.rel} 不得包含 API Key 原文`);
+    }
+  }
+  for (const file of allFiles) {
+    if (!/\.(json|txt)$/i.test(file.rel)) continue;
+    const text = fs.readFileSync(file.full, 'utf8');
+    check(!text.includes(ROOT), `导出文本 ${file.rel} 不得包含本机绝对工作目录`);
+  }
+  return { bouquet, newSpecies, qaReport, provenance, allFiles };
+}
+
+function verifySpeciesPackage(pkgDir, expectedSpeciesId, expectedUserPrompt) {
+  for (const rel of ['images/specimen.jpg', 'species.json', 'qa-report.json', 'provenance.json']) {
+    check(fs.existsSync(path.join(pkgDir, rel)), `单花导出包缺少 ${rel}`);
+  }
+  const specimenAudit = auditImage(path.join(pkgDir, 'images', 'specimen.jpg'), 'specimen');
+  check(
+    specimenAudit.ok && specimenAudit.width === 960 && specimenAudit.height === 960,
+    '单花导出包 images/specimen.jpg 应为 960×960 纯白底合规 JPEG',
+  );
+  const speciesText = fs.readFileSync(path.join(pkgDir, 'species.json'), 'utf8');
+  const exportedSpecies = JSON.parse(speciesText);
+  checkEqual(exportedSpecies.id, expectedSpeciesId, 'species.json id 应一致');
+  checkEqual(exportedSpecies.imageKey, 'images/specimen.jpg', 'species.json imageKey 应为包内相对路径');
+  const validation = validateFlowerSpecies(exportedSpecies, { requireImageKey: true });
+  check(validation.valid, `species.json 应通过 FlowerSpecies Schema：${validation.errors.join('; ')}`);
+  check(!speciesText.includes('priceMax'), 'species.json 严禁出现 priceMax');
+  check(!speciesText.includes('spinAsset'), 'species.json 严禁出现 spinAsset');
+
+  const provenance = JSON.parse(fs.readFileSync(path.join(pkgDir, 'provenance.json'), 'utf8'));
+  checkEqual(provenance.speciesId, expectedSpeciesId, 'provenance speciesId 应一致');
+  checkEqual(provenance.userPrompt, expectedUserPrompt, '单花 provenance 应完整记录 userPrompt');
+  check(provenance.secretsIncluded === false, '单花 provenance 应声明未包含密钥');
+  const provenanceText = JSON.stringify(provenance);
+  assertNoSecrets(provenanceText, 'species provenance.json');
+  check(!provenanceText.includes(ROOT), '单花 provenance 不应含绝对工作目录');
+  check(!provenanceText.includes('/Users/'), '单花 provenance 不应含本机绝对路径');
+
+  const qaReport = JSON.parse(fs.readFileSync(path.join(pkgDir, 'qa-report.json'), 'utf8'));
+  check(qaReport.summary?.canApprove === true && qaReport.summary?.blocked === 0, '单花 qa-report 应全绿');
+  const allFiles = walkFiles(pkgDir);
+  const expectedHashed = allFiles.filter((file) => file.rel !== 'qa-report.json');
+  checkEqual(
+    Object.keys(qaReport.fileHashes || {}).length,
+    expectedHashed.length,
+    '单花 qa-report 应包含除自身外全部文件 SHA-256',
+  );
+  for (const file of expectedHashed) {
+    checkEqual(qaReport.fileHashes[file.rel], sha256File(file.full), `单花 ${file.rel} SHA-256 应与文件一致`);
+  }
+  for (const secret of SECRETS) {
+    for (const file of allFiles) {
+      check(!fs.readFileSync(file.full).includes(secret), `单花导出文件 ${file.rel} 不得包含 API Key 原文`);
+    }
+  }
+  return { exportedSpecies, provenance, qaReport, allFiles };
+}
+
+async function main() {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-studio-test-'));
+  const dataDir = path.join(tempRoot, 'data');
+  const distDir = path.join(tempRoot, 'dist-packages');
+  const mockBefore = sha256File(MOCK_IMAGE);
+  const mockSpeciesBefore = sha256File(MOCK_SPECIES_IMAGE);
+  const brandIconBefore = sha256File(BRAND_ICON);
+  let app = null;
+  try {
+    step('校验 Schema 纯函数、360°/价格字段移除与 ASPCA 毒理库');
+    check(!('validateBouquetSpinAsset' in schemaModule), 'schema 应彻底移除 BouquetSpinAsset 校验');
+    check(!('SPIN_FRAME_COUNTS' in schemaModule), 'schema 应移除 360° 帧常量');
+    const sampleIngredients = [
+      { role: 'main', speciesId: 'rose', name: '玫瑰', quantity: '5 枝', count: 5, isNewSpecies: false },
+      { role: 'secondary', speciesId: 'spiraea', name: '雪柳', quantity: '3 枝', count: 3, isNewSpecies: false },
+      { role: 'foliage', speciesId: 'eucalyptus', name: '尤加利', quantity: '2 枝', count: 2, isNewSpecies: false },
+      { role: 'wrapping', speciesId: null, name: '雾面包装纸', quantity: '双层抓褶', count: 1, isNewSpecies: false },
+    ];
+    checkEqual(deriveStemsSummary(sampleIngredients), '玫瑰 · 雪柳 · 尤加利', 'stemsSummary 应由 ingredients 派生且排除包装');
+    checkEqual(deriveSpeciesIds(sampleIngredients), ['rose', 'spiraea', 'eucalyptus'], 'speciesIds 应排除包装');
+    const recipe = deriveRecipeSummary(sampleIngredients);
+    check(recipe.main.includes('玫瑰') && recipe.wrapping.includes('雾面包装纸'), 'recipeSummary 应包含主花与包装');
+    const petDb = JSON.parse(fs.readFileSync(path.join(WORKBENCH, 'shared', 'pet-safety-db.json'), 'utf8'));
+    check(Array.isArray(petDb) && petDb.length >= 36, 'pet-safety-db 至少包含 36 种花材');
+    for (const item of petDb) {
+      check(typeof item.id === 'string' && Array.isArray(item.names) && item.names.length > 0, `毒理库条目 ${item.id} 应含 names`);
+      check(typeof item.latin === 'string' && item.source === 'ASPCA', `毒理库条目 ${item.id} 来源应为 ASPCA`);
+      check(item.petSafe === (item.catSafe && item.dogSafe), `毒理库条目 ${item.id} petSafe 应等于 catSafe && dogSafe`);
+      check(typeof item.riskNote === 'string' && item.riskNote.length > 0, `毒理库条目 ${item.id} 应有 riskNote`);
+    }
+    for (const id of FLORA_BASE_IDS) {
+      const record = petDb.find((item) => item.id === id);
+      check(Boolean(record), `毒理库应精准登记 24 款基准花材 ${id}`);
+    }
+    for (const id of ['rose-cappuccino', 'rose-carola']) {
+      const record = petDb.find((item) => item.id === id);
+      check(record.catSafe === true && record.dogSafe === true && record.petSafe === true, `${id} 应为猫狗安全玫瑰品种`);
+    }
+    for (const id of ['delphinium', 'gypsophila', 'tweedia', 'lily']) {
+      const record = petDb.find((item) => item.id === id);
+      check(
+        record.catSafe === false && record.dogSafe === false && record.petSafe === false,
+        `${id} 必须登记为猫狗不安全花材`,
+      );
+      check(!/友好/.test(record.petLabel), `${id} petLabel 严禁标为友好`);
+    }
+    const lilyRecord = petDb.find((item) => item.id === 'lily');
+    check(
+      /Lilium/i.test(lilyRecord.latin) && /剧毒/.test(lilyRecord.petLabel) && /肾衰竭/.test(lilyRecord.riskNote),
+      'lily（Lilium）必须对猫剧毒并说明肾衰竭风险',
+    );
+    const tweediaRecord = petDb.find((item) => item.id === 'tweedia');
+    check(
+      /Oxypetalum coeruleum/i.test(tweediaRecord.latin) && /乳汁|强心苷/.test(tweediaRecord.riskNote),
+      'tweedia（Oxypetalum coeruleum）必须登记乳汁刺激性风险',
+    );
+    for (const id of [
+      'delphinium',
+      'lily',
+      'gypsophila',
+      'dusty-miller',
+      'hyacinth',
+      'narcissus',
+      'lily-of-the-valley',
+      'tweedia',
+      'pieris',
+      'eucalyptus',
+      'gardenia',
+      'mint',
+      'ruscus',
+    ]) {
+      check(Boolean(petDb.find((item) => item.id === id)), `毒理库应覆盖 ${id}`);
+    }
+    for (const [id, name] of [
+      ['gardenia', '栀子'],
+      ['mint', '薄荷'],
+      ['ruscus', '叶上花'],
+    ]) {
+      const item = petDb.find((entry) => entry.id === id);
+      check(Boolean(item), `毒理库应包含 ${id}`);
+      check(
+        item.catSafe === false && item.dogSafe === false && item.petSafe === false,
+        `${id}（${name}）必须按 ASPCA 口径标记为猫狗不安全`,
+      );
+      check(!/友好/.test(item.petLabel), `${id}（${name}）petLabel 严禁标为友好`);
+      const safety = computePetSafety(
+        [
+          {
+            role: 'main',
+            speciesId: id,
+            name,
+            latin: item.latin,
+            quantity: '1 枝',
+            count: 1,
+            isNewSpecies: false,
+            petSafe: false,
+          },
+        ],
+        petDb,
+        [],
+      );
+      check(
+        safety.computedPetSafe === false &&
+          safety.riskySpecies.some((entry) => entry.speciesId === id && entry.riskLevel === 'toxic'),
+        `${name} 不得被判定为安全花材`,
+      );
+    }
+    for (const [id, name] of [
+      ['gardenia', '栀子花'],
+      ['mint', '薄荷'],
+    ]) {
+      const record = petDb.find((entry) => entry.id === id);
+      const qa = runAutoQA({
+        bouquet: { petSafe: true },
+        ingredients: [
+          {
+            role: 'main',
+            speciesId: id,
+            name,
+            latin: record.latin,
+            quantity: '1 枝',
+            count: 1,
+            isNewSpecies: false,
+            petSafe: true,
+          },
+        ],
+        newSpecies: [{ id, name, latin: record.latin, petSafe: true }],
+        sourceNote: '回归测试来源备注',
+        copyrightNote: '回归测试版权备注',
+      });
+      const petCheck = qa.checks.find((item) => item.id === 'pet-safety.aspca');
+      check(petCheck && petCheck.level === 'block', `${name} 标 petSafe=true 必须触发红灯拦截`);
+      check(petCheck.computedPetSafe === false, `${name} 标 petSafe=true 时 computedPetSafe 必须为 false`);
+      check(
+        Array.isArray(petCheck.issues) && petCheck.issues.some((issue) => issue.includes('petSafe')),
+        `${name} 标 petSafe=true 时红灯文案应指出 petSafe 误标`,
+      );
+    }
+    const conflictIdentity = reconcilePetRecord('rose', '马醉木', 'Rosa hybrida', petDb);
+    check(conflictIdentity.conflict === true && conflictIdentity.record === null, 'rose 配马醉木必须判定字段冲突');
+    check(findPetRecord('rose', '马醉木', 'Rosa hybrida', petDb) === null, '冲突记录不得回退返回任一物种');
+    const conflictQa = runAutoQA({
+      bouquet: { petSafe: false },
+      ingredients: [
+        {
+          role: 'main',
+          speciesId: 'rose',
+          name: '马醉木',
+          latin: 'Rosa hybrida',
+          quantity: '1 枝',
+          count: 1,
+          isNewSpecies: false,
+        },
+      ],
+      newSpecies: [],
+      sourceNote: '回归测试来源备注',
+      copyrightNote: '回归测试版权备注',
+    });
+    const conflictCheck = conflictQa.checks.find((item) => item.id === 'pet-safety.aspca');
+    check(conflictCheck && conflictCheck.level === 'block', 'speciesId=rose 配 name=马醉木 必须触发红灯拦截');
+    check(conflictCheck.computedPetSafe === false, '物种字段冲突时 computedPetSafe 必须为 false');
+    check(conflictCheck.riskySpecies.some((item) => item.riskLevel === 'conflict'), '冲突项应标记 riskLevel=conflict');
+    check(conflictCheck.message.includes('冲突'), '冲突红灯文案应清晰说明字段冲突');
+    check(findPetRecord('rosa-unknown', '未知月季', 'Rosa unknown', petDb) === null, 'Rosa unknown 不得模糊命中 rose');
+    check(findPetRecord('', '', 'Rosa unknown', petDb) === null, '仅凭 Rosa unknown 不得模糊命中 rose');
+    const unknownQa = runAutoQA({
+      bouquet: { petSafe: false },
+      ingredients: [
+        {
+          role: 'foliage',
+          speciesId: 'rosa-unknown',
+          name: '未知月季',
+          latin: 'Rosa unknown',
+          quantity: '1 枝',
+          count: 1,
+          isNewSpecies: false,
+        },
+      ],
+      newSpecies: [],
+      sourceNote: '回归测试来源备注',
+      copyrightNote: '回归测试版权备注',
+    });
+    const unknownCheck = unknownQa.checks.find((item) => item.id === 'pet-safety.aspca');
+    check(unknownCheck && unknownCheck.level === 'block', '未知 Rosa unknown 不可判安全，必须红灯拦截');
+    check(unknownCheck.computedPetSafe === false, '未知物种 computedPetSafe 必须为 false');
+    check(unknownCheck.riskySpecies.some((item) => item.riskLevel === 'unknown'), '未知物种应标记 riskLevel=unknown');
+
+    // 单花预审：栀子 / 薄荷 / 飞燕草 / 百合 / 马醉木 / 未知种均不得误放行
+    const speciesDraftConfig = { visionProvider: 'demo', imageProvider: 'demo' };
+    const toxicHints = ['栀子花', '薄荷', '飞燕草', '百合', '马醉木'];
+    for (const hint of toxicHints) {
+      const result = await extractSpeciesDraft({ config: speciesDraftConfig, nameHint: hint });
+      checkEqual(result.draft.petSafe, false, `${hint} 草稿 petSafe 必须为 false`);
+      const mislabeled = { ...result.draft, petSafe: true, petLabel: '对猫狗友好' };
+      const qa = runSpeciesAutoQa(mislabeled, {
+        speciesDir: path.join(tempRoot, 'missing-species-dir'),
+        petSafetyDb: petDb,
+      });
+      const petCheck = qa.checks.find((item) => item.id === 'pet-safety.aspca');
+      check(petCheck && petCheck.level === 'block', `${hint} 误标 petSafe=true 必须被单花 ASPCA 硬门禁拦截`);
+      check(/有毒|不安全|冲突/.test(petCheck.message), `${hint} 拦截文案应说明有毒/不安全`);
+    }
+    const unknownSpeciesDraft = await extractSpeciesDraft({
+      config: speciesDraftConfig,
+      nameHint: '绝对未知测试花',
+    });
+    const unknownSpeciesQa = runSpeciesAutoQa(
+      { ...unknownSpeciesDraft.draft, petSafe: false },
+      { speciesDir: path.join(tempRoot, 'missing-species-dir'), petSafetyDb: petDb },
+    );
+    const unknownSpeciesCheck = unknownSpeciesQa.checks.find((item) => item.id === 'pet-safety.aspca');
+    check(unknownSpeciesCheck && unknownSpeciesCheck.level === 'block', '未知新种必须被单花 ASPCA 硬门禁拦截');
+    check(unknownSpeciesCheck.message.includes('未收录'), '未知种拦截文案应写明未收录');
+    info(`毒理库 ${petDb.length} 种花材；Schema 派生纯函数与单花毒理硬门禁通过`);
+
+    step('校验旧版 jobs.json 无痛迁移（清理 spin / priceMax / channel）');
+    const legacyDir = path.join(tempRoot, 'legacy-data');
+    fs.mkdirSync(legacyDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(legacyDir, 'jobs.json'),
+      JSON.stringify({
+        version: 1,
+        jobs: [
+          {
+            id: 'legacy-job',
+            status: 'exported',
+            approvedAt: '2024-01-01T00:00:00.000Z',
+            channel: 'real-photo',
+            turntableSource: 'source/turntable.mp4',
+            priceMax: 328,
+            bouquet: { id: 'legacy-job', shortName: '旧任务', priceMax: 328 },
+            media: { cover: 'media/cover/cover.jpg', spin: { manifestPath: 'media/spin/spin-manifest.json' } },
+            provenance: { channel: 'real-photo', spin: { frameCount: 24 }, spinAsset: { kind: 'turntable' } },
+            sourceFiles: [{ role: 'turntable', path: 'source/turntable.mp4' }],
+            qa: {
+              summary: { total: 2, passed: 2, warned: 0, blocked: 0, canApprove: true },
+              checks: [{ id: 'media.spin', level: 'pass' }, { id: 'schema.bouquet', level: 'pass' }],
+            },
+          },
+        ],
+      }),
+      'utf8',
+    );
+    const legacyStore = createStore({ dataDir: legacyDir, distDir: path.join(tempRoot, 'legacy-dist') });
+    let legacyInitError = null;
+    try {
+      legacyStore.init();
+    } catch (error) {
+      legacyInitError = error;
+    }
+    check(legacyInitError === null, '旧版 jobs.json 迁移不得报错');
+    const migratedJob = legacyStore.getJob('legacy-job');
+    check(Boolean(migratedJob), '迁移后仍应保留旧任务');
+    checkEqual(
+      findKeyPaths(migratedJob, (key) => ['spin', 'spinAsset', 'priceMax', 'channel', 'turntable', 'turntableSource'].includes(key)).length,
+      0,
+      '迁移后任务记录不应残留 spin / priceMax / channel / turntable 字段',
+    );
+    checkEqual(migratedJob.bouquet.dailyLight, false, '迁移后花束默认 dailyLight=false');
+    checkEqual(migratedJob.userPrompt, '', '迁移后任务补齐默认 userPrompt');
+    check(!migratedJob.sourceFiles.some((item) => item.role === 'turntable'), '迁移后源文件不应保留转盘视频');
+    check(!migratedJob.qa.checks.some((item) => item.id === 'media.spin'), '迁移后 QA 不应保留 360° 检查项');
+    checkEqual(migratedJob.status, 'published', '旧版 exported 状态应无痛迁移为 published');
+    checkEqual(migratedJob.publishedAt, '2024-01-01T00:00:00.000Z', '旧版已发布任务应补齐 publishedAt');
+    const legacyBaseJobs = legacyStore.listJobs().filter((job) => job.origin === 'flora-base');
+    checkEqual(legacyBaseJobs.length, 14, '升级旧版 jobs.json 时应自动补齐 Flora 14 款基准花束');
+    check(
+      legacyBaseJobs.every((job) => job.status === 'published'),
+      '补齐的基准花束状态均应为 published',
+    );
+    info('旧版 jobs.json 自动迁移无异常');
+
+    step('启动随机端口服务、校验品牌图标与花材库预加载 24 种');
+    app = await startServer({
+      port: 0,
+      dataDir,
+      distDir,
+      env: {
+        ...process.env,
+        STUDIO_PORT: '0',
+        VISION_PROVIDER: 'demo',
+        IMAGE_PROVIDER: 'demo',
+        VISION_API_KEY: SECRET_VISION,
+        IMAGE_API_KEY: SECRET_IMAGE,
+      },
+    });
+    check(app.port > 0, '应使用随机空闲端口');
+    check(app.url.startsWith('http://127.0.0.1:'), '应仅监听 127.0.0.1');
+    check(Boolean(app.speciesStore), '服务应初始化花材库 speciesStore');
+
+    const statusRes = await requestJson(app.url, '/api/status');
+    checkEqual(statusRes.status, 200, '/api/status 应返回 200');
+    const status = statusRes.body;
+    checkEqual(status.mode, 'demo', 'demo provider 应进入 demo 模式');
+    checkEqual(status.catalogCount, 24, '/api/status 应列出 Flora 现有 24 种花鉴词表');
+    checkEqual(status.catalog.length, 24, '/api/status catalog 长度应为 24');
+    check(status.speciesCount >= 24, '/api/status 应返回花材库数量');
+    check(status.hasVisionKey === true && status.hasImageKey === true, '状态应只暴露 hasVisionKey / hasImageKey 布尔值');
+    assertNoSecrets(statusRes.text, '/api/status');
+    const catalogIds = new Set(status.catalog.map((sp) => sp.id));
+    for (const id of FLORA_BASE_IDS) check(catalogIds.has(id), `Flora 词表应含 ${id}`);
+    for (const id of ['delphinium', 'gypsophila', 'lily', 'rose-cappuccino', 'rose-carola', 'tweedia']) {
+      check(catalogIds.has(id), `Flora 24 款词表应含新增 ${id}`);
+    }
+
+    const brandRes = await fetch(`${app.url}/brand/flora-icon.png`);
+    checkEqual(brandRes.status, 200, 'GET /brand/flora-icon.png 应返回 200');
+    checkEqual(brandRes.headers.get('content-type'), 'image/png', '品牌图标应返回 image/png');
+    const brandBytes = Buffer.from(await brandRes.arrayBuffer());
+    check(
+      brandBytes.length > 1000 &&
+        brandBytes[0] === 0x89 &&
+        brandBytes[1] === 0x50 &&
+        brandBytes[2] === 0x4e &&
+        brandBytes[3] === 0x47,
+      '品牌图标应为真实 PNG 文件',
+    );
+    checkEqual(sha256File(BRAND_ICON), brandIconBefore, '品牌图标源文件不得被修改');
+    const brandEscape = await fetch(`${app.url}/brand/..%2F..%2Fpackage.json`);
+    check([400, 403, 404].includes(brandEscape.status), '品牌路径穿越应被拒绝');
+    const brandEscapeText = await brandEscape.text();
+    check(!brandEscapeText.includes('flora-miniprogram'), '品牌路径穿越响应不得泄露仓库文件');
+
+    const speciesRes = await requestJson(app.url, '/api/species');
+    checkEqual(speciesRes.status, 200, 'GET /api/species 应返回 200');
+    check(Array.isArray(speciesRes.body.species) && Array.isArray(speciesRes.body.items), 'GET /api/species 应返回 species/items 数组');
+    checkEqual(speciesRes.body.species.length, speciesRes.body.items.length, 'species 与 items 数量应一致');
+    check(Boolean(speciesRes.body.counts) && speciesRes.body.counts.floraBase === 24, '花材库应预加载 Flora 全部 24 种花材');
+    check(speciesRes.body.counts.total >= 24, '花材库总数应不少于 24');
+    const speciesIds = new Set(speciesRes.body.items.map((item) => item.id));
+    for (const id of FLORA_BASE_IDS) check(speciesIds.has(id), `花材库应预加载 ${id}`);
+    for (const item of speciesRes.body.items.filter((sp) => sp.origin === 'flora-base')) {
+      checkEqual(item.status, 'published', `Flora 基础花材 ${item.id} 状态应为 published`);
+      for (const field of [
+        'category',
+        'name',
+        'latin',
+        'imageKey',
+        'orb',
+        'vibe',
+        'season',
+        'peakMonths',
+        'vaseLife',
+        'careDifficulty',
+        'scent',
+        'petSafe',
+        'petLabel',
+        'tags',
+        'buyingTips',
+        'rescueTips',
+        'vaseStyling',
+        'meaning',
+        'meaningShort',
+        'story',
+        'zodiac',
+        'birthMonth',
+        'giftFor',
+        'careSteps',
+        'alternatives',
+        'relatedBouquetIds',
+      ]) {
+        check(item[field] !== undefined && item[field] !== null, `预加载花材 ${item.id} 应含字段 ${field}`);
+      }
+      check(typeof item.specimenUrl === 'string' && item.specimenUrl.startsWith(`/species-files/${item.id}/`), '花材应返回可访问 specimenUrl');
+    }
+    check(speciesIds.has('tweedia'), 'Flora 24 款母库应含 tweedia');
+    const tweediaItem = speciesRes.body.items.find((item) => item.id === 'tweedia');
+    checkEqual(tweediaItem.origin, 'flora-base', 'tweedia 已升级为 Flora 基准花材');
+    checkEqual(tweediaItem.status, 'published', 'tweedia 基准花材状态应为 published');
+    checkEqual(tweediaItem.petSafe, false, 'tweedia 必须标记为 petSafe=false');
+    const lilyItem = speciesRes.body.items.find((item) => item.id === 'lily');
+    checkEqual(lilyItem.petSafe, false, 'lily 必须标记为 petSafe=false');
+    check(
+      speciesRes.body.items.filter((item) => item.origin === 'flora-base').length === 24,
+      '花材库预加载的 Flora 基准花材应为 24 种',
+    );
+    check(speciesRes.body.counts.published >= 24, '花材库 counts 应统计 published 状态');
+    assertNoSecrets(speciesRes.text, 'GET /api/species');
+
+    const roseRes = await requestJson(app.url, '/api/species/rose');
+    checkEqual(roseRes.status, 200, 'GET /api/species/rose 应返回 200');
+    check(Boolean(roseRes.body.qaReport) && Array.isArray(roseRes.body.qaReport.checks), '单花详情应返回 qaReport');
+    checkEqual(roseRes.body.qaReport.summary.blocked, 0, '预加载玫瑰单花预审应无 block');
+    check(roseRes.body.qaReport.checks.some((c) => c.id === 'pet-safety.aspca' && c.level === 'pass'), '玫瑰应通过 ASPCA 硬门禁');
+    const roseSpecimenRes = await fetch(`${app.url}${roseRes.body.specimenUrl}`);
+    checkEqual(roseSpecimenRes.status, 200, '预加载花材标本图应可访问');
+    check((roseSpecimenRes.headers.get('content-type') || '').startsWith('image/jpeg'), '花材标本图应返回 image/jpeg');
+    const roseSpecimenBytes = Buffer.from(await roseSpecimenRes.arrayBuffer());
+    const roseAuditPath = path.join(tempRoot, 'rose-specimen.jpg');
+    fs.writeFileSync(roseAuditPath, roseSpecimenBytes);
+    const roseAudit = auditImage(roseAuditPath, 'specimen');
+    check(roseAudit.ok && roseAudit.width === 960 && roseAudit.height === 960, '预加载花材标本图应为 960×960 纯白底');
+    const roseMasterPath = path.join(WORKBENCH, 'data', 'species-masters', 'final', 'rose.jpg');
+    if (fs.existsSync(roseMasterPath)) {
+      check(
+        roseSpecimenBytes.equals(fs.readFileSync(roseMasterPath)),
+        '本机存在 960px 高清母版时，工作台标本图应优先选用高清母版',
+      );
+    }
+    info(`品牌图标 PNG ${brandBytes.length} bytes；花材库预加载 ${speciesRes.body.counts.total} 种（Flora 基础 24）`);
+
+    // 旧版物种库（仅含人工修改过的 1 条记录）增量同步到 24 款基准花材，且不覆盖用户修改
+    const legacySpeciesDataDir = path.join(tempRoot, 'legacy-species-data');
+    fs.mkdirSync(path.join(legacySpeciesDataDir, 'species'), { recursive: true });
+    fs.writeFileSync(
+      path.join(legacySpeciesDataDir, 'species', 'species.json'),
+      JSON.stringify({
+        version: 1,
+        species: [
+          {
+            id: 'rose',
+            origin: 'flora-base',
+            status: 'published',
+            name: '我改过的荔枝玫瑰',
+            latin: 'Rosa hybrida · 切花月季 / 花园玫瑰',
+            media: { specimen: 'images/specimen.jpg' },
+          },
+        ],
+      }),
+      'utf8',
+    );
+    const legacySpeciesStore = createSpeciesStore({
+      dataDir: legacySpeciesDataDir,
+      distDir: path.join(tempRoot, 'legacy-species-dist'),
+    });
+    legacySpeciesStore.init();
+    const legacySpeciesList = legacySpeciesStore.listSpecies();
+    checkEqual(legacySpeciesList.length, 24, '旧版 species.json 应自动增量补齐到 24 款基准花材');
+    checkEqual(
+      legacySpeciesList.find((item) => item.id === 'rose').name,
+      '我改过的荔枝玫瑰',
+      '增量同步不得覆盖用户已修改的花材记录',
+    );
+    const legacySpeciesIds = new Set(legacySpeciesList.map((item) => item.id));
+    for (const id of FLORA_BASE_IDS) check(legacySpeciesIds.has(id), `增量同步后应含基准花材 ${id}`);
+    check(
+      legacySpeciesList.filter((item) => item.origin === 'flora-base').length === 24,
+      '增量同步后 24 款基准花材 origin 均为 flora-base',
+    );
+
+    step('校验 Flora 14 款基准花束预加载与 3 个内置示例任务');
+    const jobsRes = await requestJson(app.url, '/api/jobs');
+    checkEqual(jobsRes.status, 200, 'GET /api/jobs 应返回 200');
+    checkEqual(jobsRes.body.jobs.length, 17, '首次启动应预置 14 款 Flora 基准花束 + 3 个示例任务');
+    assertNoSecrets(jobsRes.text, 'GET /api/jobs');
+    const floraBaseJobs = jobsRes.body.jobs.filter((job) => job.origin === 'flora-base');
+    checkEqual(floraBaseJobs.length, 14, '应预加载全部 14 款 Flora 基准花束');
+    const baseBouquetIds = [
+      'lychee',
+      'bucket-rose',
+      'cake-peach',
+      'basket-daisy',
+      'peony-iris',
+      'tulip-cream',
+      'cappuccino',
+      'white-green',
+      'hydrangea-table',
+      'daisy-mini',
+      'camellia-calla',
+      'camellia-carnation',
+      'peony-hydrangea',
+      'sunflower-bag',
+    ];
+    for (const baseBouquetId of baseBouquetIds) {
+      const baseJob = floraBaseJobs.find((job) => job.id === `flora-${baseBouquetId}`);
+      check(Boolean(baseJob), `应预加载基准花束 flora-${baseBouquetId}`);
+      checkEqual(baseJob.status, 'published', `基准花束 flora-${baseBouquetId} 状态应为 published`);
+      checkEqual(baseJob.origin, 'flora-base', `基准花束 flora-${baseBouquetId} origin 应为 flora-base`);
+      check(!Number.isNaN(Date.parse(baseJob.publishedAt)), `基准花束 flora-${baseBouquetId} 应有合法 publishedAt`);
+      check(
+        typeof baseJob.coverUrl === 'string' && baseJob.coverUrl.startsWith('/catalog-files/'),
+        `基准花束 flora-${baseBouquetId} coverUrl 应指向 /catalog-files/`,
+      );
+      check(
+        Array.isArray(baseJob.ingredients) && baseJob.ingredients.length >= 1,
+        `基准花束 flora-${baseBouquetId} 应有结构化 ingredients`,
+      );
+      check(
+        baseJob.ingredients.some((item) => item.role === 'wrapping'),
+        `基准花束 flora-${baseBouquetId} ingredients 应含包装项`,
+      );
+      check(
+        baseJob.ingredients
+          .filter((item) => item.role !== 'wrapping')
+          .every((item) => item.speciesId && item.latin && item.quantity && item.isNewSpecies === false),
+        `基准花束 flora-${baseBouquetId} 非包装花材应精确关联 speciesId/latin/quantity`,
+      );
+      check(
+        Boolean(baseJob.qa && baseJob.qa.summary && baseJob.qa.summary.canApprove === true && baseJob.qa.summary.blocked === 0),
+        `基准花束 flora-${baseBouquetId} 初始预审应合法且可通过`,
+      );
+      check(
+        Boolean(
+          baseJob.bouquet?.recipeSummary?.main &&
+            baseJob.bouquet?.recipeSummary?.wrapping &&
+            Array.isArray(baseJob.bouquet?.stems) &&
+            baseJob.bouquet.stems.length > 0,
+        ),
+        `基准花束 flora-${baseBouquetId} 应可直接展示完整配方与拆解单材`,
+      );
+    }
+    const baseLychee = floraBaseJobs.find((job) => job.id === 'flora-lychee');
+    checkEqual(
+      baseLychee.explodedUrl,
+      '/catalog-files/tiaohua/exploded-lychee-rose-cutout.jpg',
+      '有拆解图的基准花束 explodedUrl 应指向 /catalog-files/',
+    );
+    check(
+      baseLychee.bouquet.recipeSummary.main.includes('荔枝玫瑰'),
+      '基准花束应保留基准配方文案',
+    );
+    const baseCake = floraBaseJobs.find((job) => job.id === 'flora-cake-peach');
+    checkEqual(baseCake.explodedUrl, '', '无拆解图的基准花束 explodedUrl 应留空');
+    const baseBucket = floraBaseJobs.find((job) => job.id === 'flora-bucket-rose');
+    check(
+      baseBucket.ingredients.some((item) => item.speciesId === 'rose-cappuccino') &&
+        baseBucket.ingredients.some((item) => item.speciesId === 'rose') &&
+        baseBucket.ingredients.some((item) => item.speciesId === 'lisianthus') &&
+        baseBucket.ingredients.some((item) => item.speciesId === 'olive'),
+      'flora-bucket-rose 应关联 rose + rose-cappuccino + lisianthus + olive',
+    );
+    check(
+      baseCake.ingredients.some((item) => item.speciesId === 'gypsophila'),
+      'flora-cake-peach 应关联 gypsophila',
+    );
+    check(
+      floraBaseJobs.find((job) => job.id === 'flora-basket-daisy').ingredients.some(
+        (item) => item.speciesId === 'delphinium',
+      ),
+      'flora-basket-daisy 应关联 delphinium',
+    );
+    const seedLychee = jobsRes.body.jobs.find((job) => job.id === 'lychee-spiraea');
+    const seedCappuccino = jobsRes.body.jobs.find((job) => job.id === 'cappuccino-bucket');
+    const seedBlue = jobsRes.body.jobs.find((job) => job.id === 'blue-star-bouquet');
+    check(seedLychee && seedCappuccino && seedBlue, '应含 3 个指定示范任务');
+    checkEqual(seedLychee.status, 'ready_for_review', '荔枝玫瑰雪柳应为 ready_for_review');
+    check(seedLychee.qa.summary.passed === seedLychee.qa.summary.total && seedLychee.qa.summary.canApprove, '荔枝玫瑰雪柳机器预审应全绿');
+    check(
+      seedLychee.newSpecies.length === 0 &&
+        seedLychee.ingredients.some((item) => item.speciesId === 'delphinium' && item.isNewSpecies === false),
+      '飞燕草已进入 Flora 24 款基准词表，不应再被误当作缺花新物种',
+    );
+    check(typeof seedLychee.userPrompt === 'string' && seedLychee.userPrompt.length > 0, '示例任务应带真实 userPrompt 示例');
+    checkEqual(findKeyPaths(seedLychee, (key) => ['spin', 'spinAsset', 'turntable', 'turntableSource', 'priceMax', 'channel'].includes(key)).length, 0, '示例任务不应含 360°/价格/通道字段');
+    checkEqual(seedLychee.media.spin, undefined, '示例任务媒体不应含 spin');
+    checkEqual(seedLychee.mediaUrls.spin, undefined, '示例任务 mediaUrls 不应含 spin');
+    checkEqual(seedCappuccino.status, 'needs_attention', '奶油卡布奇诺抱抱桶应为 needs_attention');
+    checkEqual(seedCappuccino.qa.summary.warned, 1, '奶油卡布奇诺抱抱桶应有 1 条黄灯提示');
+    checkEqual(seedCappuccino.qa.summary.blocked, 0, '奶油卡布奇诺抱抱桶不应有红灯');
+    check(seedCappuccino.qa.checks.some((c) => c.id === 'newSpecies.review' && c.level === 'warn'), '黄灯应来自待确认新花材');
+    checkEqual(seedBlue.status, 'published', '蓝星花法式手捧应为 published');
+    check(seedBlue.exports.length >= 1 && seedBlue.exports[0].version === 1, '蓝星花法式手捧应已导出 v1');
+    check(
+      seedBlue.newSpecies.length === 0 &&
+        seedBlue.ingredients.some((item) => item.speciesId === 'tweedia' && item.isNewSpecies === false),
+      '蓝星花已进入 Flora 24 款基准词表，不应再被误当作缺花新物种',
+    );
+    check(fs.existsSync(path.join(distDir, 'blue-star-bouquet', 'v1', 'qa-report.json')), '示例导出包应落盘 dist-packages');
+    verifyBouquetPackage(
+      path.join(distDir, 'blue-star-bouquet', 'v1'),
+      'blue-star-bouquet',
+      seedBlue.userPrompt,
+      { expectEmptyNewSpecies: true },
+    );
+    assertNoSecrets(seedBlue, 'seedBlue');
+    info(`基准花束 ${floraBaseJobs.length} 款已预加载；示例任务：${seedLychee.id}(${seedLychee.status}) / ${seedCappuccino.id}(${seedCappuccino.status}) / ${seedBlue.id}(${seedBlue.status})`);
+
+    step('校验 /catalog-files 只读托管基准图与路径穿越拦截');
+    const catalogCoverRes = await fetch(`${app.url}/catalog-files/guanghua/bouquet-lychee-rose.jpg`);
+    checkEqual(catalogCoverRes.status, 200, 'GET /catalog-files 基准封面应返回 200');
+    check(
+      (catalogCoverRes.headers.get('content-type') || '').startsWith('image/jpeg'),
+      '/catalog-files 基准封面应返回 image/jpeg',
+    );
+    const catalogCoverBytes = Buffer.from(await catalogCoverRes.arrayBuffer());
+    check(
+      catalogCoverBytes.equals(fs.readFileSync(MOCK_IMAGE)),
+      '/catalog-files 应只读返回 miniprogram/assets/mock 原始基准图字节',
+    );
+    const catalogHeadRes = await fetch(`${app.url}/catalog-files/guanghua/bouquet-lychee-rose.jpg`, {
+      method: 'HEAD',
+    });
+    checkEqual(catalogHeadRes.status, 200, 'HEAD /catalog-files 基准封面应返回 200');
+    const catalogExplodedRes = await fetch(
+      `${app.url}/catalog-files/tiaohua/exploded-lychee-rose-cutout.jpg`,
+    );
+    checkEqual(catalogExplodedRes.status, 200, 'GET /catalog-files 基准拆解图应返回 200');
+    const catalogMissingRes = await fetch(`${app.url}/catalog-files/guanghua/not-exist.jpg`);
+    checkEqual(catalogMissingRes.status, 404, '不存在的基准图应返回 404');
+    for (const attackPath of [
+      '/catalog-files/..%2f..%2fpackage.json',
+      '/catalog-files/%2e%2e/%2e%2e/package.json',
+      '/catalog-files/guanghua/..%2f..%2f..%2fpackage.json',
+      '/catalog-files/..%5C..%5Cpackage.json',
+      '/catalog-files/%00..%2fpackage.json',
+    ]) {
+      const attack = await fetch(`${app.url}${attackPath}`);
+      check([400, 403, 404].includes(attack.status), `基准图路径穿越应被拒绝：${attackPath} -> ${attack.status}`);
+      const attackText = await attack.text();
+      check(!attackText.includes('flora-miniprogram'), '基准图路径穿越响应不应泄露仓库文件');
+    }
+    info('基准图只读托管 200 JPEG，目录穿越与编码攻击均被拦截');
+
+    step('校验 360° 接口已移除（/upload-turntable 返回 404）');
+    const turntableRes = await requestJson(app.url, '/api/jobs/lychee-spiraea/upload-turntable', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    checkEqual(turntableRes.status, 404, '/upload-turntable 应已移除并返回 404');
+    const turntableCli = spawnSync('python3', [MEDIA_TOOLS, 'extract-turntable', '--help'], { encoding: 'utf8' });
+    check(turntableCli.status !== 0, 'media-tools 应已移除 extract-turntable 子命令');
+    const demospinCli = spawnSync('python3', [MEDIA_TOOLS, 'demo-spin', '--help'], { encoding: 'utf8' });
+    check(demospinCli.status !== 0, 'media-tools 应已移除 demo-spin 子命令');
+    info('360° 路由与 media-tools 子命令均已移除');
+
+    step('POST /api/jobs（参考图 + userPrompt）跑通完整产出');
+    const imageBuffer = fs.readFileSync(MOCK_IMAGE);
+    const userPrompt = '保持浅粉荔枝玫瑰与奶白雾面纸，去掉原图手部与杂物，背景干净纯白。';
+    const form = new FormData();
+    form.append('sourceNote', '端到端测试上传参考图，已获授权用于 Flora Studio 测试。');
+    form.append('copyrightNote', '端到端测试素材，仅限本地测试使用。');
+    form.append('userPrompt', userPrompt);
+    form.append('images', new Blob([imageBuffer], { type: 'image/jpeg' }), 'bouquet.jpg');
+    const createRes = await requestJson(app.url, '/api/jobs', { method: 'POST', body: form });
+    checkEqual(createRes.status, 201, 'POST /api/jobs 应返回 201');
+    assertNoSecrets(createRes.text, 'POST /api/jobs');
+    const created = createRes.body;
+    const jobId = created.id;
+    check(typeof jobId === 'string' && jobId.length > 0, '新任务应有 id');
+    checkEqual(created.status, 'ready_for_review', 'Demo 新任务应在完整产出后进入 ready_for_review');
+    checkEqual(created.qa.summary.blocked, 0, '新任务不应有 block');
+    check(created.qa.summary.canApprove === true, '新任务机器预审应通过');
+    checkEqual(created.userPrompt, userPrompt, '任务记录应完整保存 userPrompt');
+    checkEqual(created.provenance.userPrompt, userPrompt, '任务 provenance 应保存 userPrompt');
+    check(!created.qa.checks.some((c) => c.id === 'media.spin'), '新任务 QA 不应含 360° 检查项');
+    checkEqual(findKeyPaths(created, (key) => ['spin', 'spinAsset', 'turntable', 'turntableSource', 'priceMax', 'channel'].includes(key)).length, 0, '新任务不应含 360°/价格/通道字段');
+    check(created.newSpecies.some((sp) => sp.id === 'freesia' && sp.name === '小苍兰'), '新任务应自动建档新花材小苍兰');
+    const catalogExisting = ['rose', 'spiraea', 'eucalyptus'];
+    for (const id of catalogExisting) {
+      check(created.ingredients.some((item) => item.speciesId === id && item.isNewSpecies === false), `Demo 草稿应含已有花材 ${id}`);
+    }
+    check(created.ingredients.some((item) => item.speciesId === 'freesia' && item.isNewSpecies === true), 'Demo 草稿应含新花材 freesia');
+    check(created.ingredients.some((item) => item.role === 'wrapping'), 'Demo 草稿应含包装项');
+    checkEqual(created.qa.computedPetSafe, false, '含尤加利时系统建议 computedPetSafe=false');
+    checkEqual(created.bouquet.petSafe, false, 'Demo 任务应正确标 petSafe=false');
+    check(typeof created.bouquet.dailyLight === 'boolean', '花束应带 dailyLight 布尔字段');
+    checkEqual(created.media.cover, 'media/cover/cover.jpg', '任务媒体键应为任务内相对路径');
+    checkEqual(created.media.exploded, 'media/exploded/exploded.jpg', '任务媒体键应为任务内相对路径');
+    check(created.mediaUrls.cover.startsWith(`/files/${jobId}/`), '应生成安全 /files 媒体 URL');
+    checkEqual(created.mediaUrls.spin, undefined, '新任务 mediaUrls 不应含 spin');
+    checkEqual(created.media.spin, undefined, '新任务 media 不应含 spin');
+
+    const mediaPaths = jobMediaPaths(dataDir, jobId);
+    const coverAudit = auditImage(mediaPaths.cover, 'cover');
+    check(coverAudit.ok && coverAudit.width === 1200 && coverAudit.height === 1200, '影棚主图应为 1200×1200 安全 JPEG');
+    const thumbAudit = auditImage(mediaPaths.coverThumb, 'cover', 600, 600);
+    check(thumbAudit.ok && thumbAudit.width === 600 && thumbAudit.height === 600, '缩略图应为 600×600');
+    const explodedAudit = auditImage(mediaPaths.exploded, 'exploded');
+    check(explodedAudit.ok && explodedAudit.width === 1200 && explodedAudit.height === 900, '确定性拆解拼版应为 1200×900 4:3 纯白');
+    const specimenAudit = auditImage(mediaPaths.freesia, 'specimen');
+    check(specimenAudit.ok && specimenAudit.width === 960 && specimenAudit.height === 960, '新单花标本图应为 960×960 纯白');
+    info(`新任务 ${jobId} · ${created.bouquet.shortName} · QA ${created.qa.summary.passed}/${created.qa.summary.total} 通过`);
+
+    step('校验静态文件、路径穿越与零 Key 泄露');
+    const coverResponse = await fetch(`${app.url}${created.mediaUrls.cover}`);
+    checkEqual(coverResponse.status, 200, '/files 应可安全访问任务媒体');
+    check((coverResponse.headers.get('content-type') || '').startsWith('image/jpeg'), '/files 封面应返回 image/jpeg');
+    const coverBytes = await coverResponse.arrayBuffer();
+    check(coverBytes.byteLength > 1000, '/files 返回的封面应非空');
+    for (const attackPath of [
+      `/files/${jobId}/..%2F..%2Fpackage.json`,
+      `/files/${jobId}/%2e%2e/%2e%2e/package.json`,
+      `/files/${jobId}/media/..%2F..%2F..%2Fjobs.json`,
+      `/files/${jobId}/..%5C..%5Cpackage.json`,
+      `/species-files/rose/..%2F..%2F..%2Fpackage.json`,
+    ]) {
+      const attack = await fetch(`${app.url}${attackPath}`);
+      check([400, 403, 404].includes(attack.status), `路径穿越请求应被拒绝：${attackPath} -> ${attack.status}`);
+      const attackText = await attack.text();
+      check(!attackText.includes('flora-miniprogram'), '路径穿越响应不应泄露仓库文件');
+    }
+    const rootRes = await fetch(`${app.url}/`);
+    check(rootRes.status === 200, '根路径应可访问');
+    const rootHtml = await rootRes.text();
+    check(
+      (rootRes.headers.get('content-type') || '').includes('text/html') &&
+        rootHtml.includes('Flora Studio') &&
+        rootHtml.includes('芙洛拉工作台'),
+      'GET / 应返回工作台 HTML',
+    );
+    const dbOnDisk = fs.readFileSync(path.join(dataDir, 'jobs.json'), 'utf8');
+    assertNoSecrets(dbOnDisk, 'jobs.json 持久化文件');
+    const speciesOnDisk = fs.readFileSync(path.join(dataDir, 'species', 'species.json'), 'utf8');
+    assertNoSecrets(speciesOnDisk, 'species.json 持久化文件');
+    info('路径穿越拦截与 jobs.json / species.json 零 Key 校验通过');
+
+    step('符号链接逃逸拦截与绝对路径边界校验');
+    const escapeTarget = path.join(ROOT, 'package.json');
+    const escapeRel = 'media/cover/escape-link.jpg';
+    const escapeAbs = path.join(mediaPaths.jobDir, ...escapeRel.split('/'));
+    fs.symlinkSync(escapeTarget, escapeAbs);
+    const escapeRes = await fetch(`${app.url}/files/${jobId}/${escapeRel}`);
+    check([400, 403, 404].includes(escapeRes.status), `任务媒体符号链接逃逸应被拒绝：${escapeRes.status}`);
+    const escapeText = await escapeRes.text();
+    check(!escapeText.includes('flora-miniprogram'), '符号链接逃逸响应不得泄露仓库文件');
+    const staticEscapeLink = path.join(WORKBENCH, 'web', `.symlink-escape-${process.pid}.txt`);
+    try {
+      fs.symlinkSync(escapeTarget, staticEscapeLink);
+      const staticEscapeRes = await fetch(`${app.url}/.symlink-escape-${process.pid}.txt`);
+      check([400, 403, 404].includes(staticEscapeRes.status), `静态资源符号链接逃逸应被拒绝：${staticEscapeRes.status}`);
+      const staticEscapeText = await staticEscapeRes.text();
+      check(!staticEscapeText.includes('flora-miniprogram'), '静态符号链接逃逸响应不得泄露仓库文件');
+    } finally {
+      try {
+        fs.unlinkSync(staticEscapeLink);
+      } catch {
+        // 忽略清理异常
+      }
+    }
+    let symlinkExportRejected = false;
+    try {
+      exportBouquet(
+        {
+          id: jobId,
+          bouquet: { id: jobId },
+          media: {
+            cover: escapeRel,
+            coverThumb: 'media/cover/cover-600.jpg',
+            exploded: 'media/exploded/exploded.jpg',
+          },
+          newSpecies: [],
+        },
+        {
+          distDir: path.join(tempRoot, 'symlink-dist'),
+          jobDir: mediaPaths.jobDir,
+          qaReport: {
+            summary: { total: 1, passed: 1, warned: 0, blocked: 0, canApprove: true },
+            checks: [],
+          },
+        },
+      );
+    } catch (error) {
+      symlinkExportRejected = error?.statusCode === 400 && /符号链接|越出/.test(String(error.message || ''));
+    }
+    check(symlinkExportRejected, '导出读取应拒绝指向任务目录外部的符号链接');
+    const badImagePathRes = await requestJson(app.url, `/api/jobs/${jobId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        newSpecies: [{ id: 'evil-flower', name: '恶意花', imagePath: '/etc/passwd' }],
+      }),
+    });
+    checkEqual(badImagePathRes.status, 400, 'newSpecies 传入越界绝对 imagePath 应返回 400');
+    check(String(badImagePathRes.body?.error || '').includes('imagePath'), '越界 imagePath 拒绝原因应指出 imagePath');
+    info('任务媒体 / 静态资源 / 导出读取符号链接与绝对 imagePath 越界均被拦截');
+
+    step('PATCH 误标 petSafe=true 触发 ASPCA 红灯与 approve 400');
+    const badPatch = await requestJson(app.url, `/api/jobs/${jobId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bouquet: { petSafe: true } }),
+    });
+    checkEqual(badPatch.status, 200, 'PATCH petSafe=true 应保存成功以便进入预审');
+    assertNoSecrets(badPatch.text, 'PATCH petSafe=true');
+    checkEqual(badPatch.body.bouquet.petSafe, true, '人工修改应保留 petSafe=true 原值');
+    check(badPatch.body.qa.summary.blocked >= 1, '误标 petSafe=true 应触发至少 1 个 block');
+    checkEqual(badPatch.body.qa.summary.canApprove, false, '存在 block 时 canApprove 必须为 false');
+    const petCheck = badPatch.body.qa.checks.find((c) => c.id === 'pet-safety.aspca');
+    check(petCheck && petCheck.level === 'block', 'ASPCA 养宠安全应为 block 红灯');
+    check(petCheck.computedPetSafe === false, '养宠预审应同步给出 computedPetSafe=false');
+    check(petCheck.message.includes('尤加利'), '红灯文案应写明风险花材尤加利');
+    check(petCheck.riskySpecies.some((item) => item.name.includes('尤加利')), '风险花材列表应含尤加利');
+    check(petCheck.riskySpecies.some((item) => item.name.includes('尤加利')), '风险花材列表应含尤加利');
+    checkEqual(badPatch.body.suggestedPetSafe, false, '系统建议 suggestedPetSafe 应为 false');
+    const badApprove = await requestJson(app.url, `/api/jobs/${jobId}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员', note: '不应通过' }),
+    });
+    checkEqual(badApprove.status, 400, '红灯状态调用 approve 必须返回 400 拒绝导出');
+    check(String(badApprove.body.error).includes('拒绝导出'), 'approve 400 应返回清晰拒绝原因');
+    check(!fs.existsSync(path.join(distDir, jobId, 'v1')), '红灯状态不得产生 v1 导出目录');
+    assertNoSecrets(badApprove.text, 'approve 400');
+    info(`红灯拦截：${petCheck.message.slice(0, 120)}…`);
+
+    step('修正 petSafe=false、重抽 userPrompt 并验证 regenerate 切换');
+    const fixPatch = await requestJson(app.url, `/api/jobs/${jobId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bouquet: { petSafe: false } }),
+    });
+    checkEqual(fixPatch.status, 200, 'PATCH petSafe=false 应成功');
+    check(fixPatch.body.qa.summary.canApprove === true && fixPatch.body.qa.summary.blocked === 0, '修正后 QA 应通过');
+    checkEqual(fixPatch.body.qa.computedPetSafe, false, '修正后 computedPetSafe 仍应提示系统建议');
+    const qaRes = await requestJson(app.url, `/api/jobs/${jobId}/qa`, { method: 'POST' });
+    checkEqual(qaRes.status, 200, 'POST /qa 应返回 200');
+    check(qaRes.body.qa.summary.canApprove === true, '重跑 QA 应通过');
+    const updatedPrompt = '保留浅粉荔枝玫瑰与小苍兰，奶白雾面纸更极简，完全去除原图手部与杂物。';
+    const coverRegen = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: 'cover', userPrompt: updatedPrompt }),
+    });
+    checkEqual(coverRegen.status, 200, 'regenerate cover 应返回 200');
+    checkEqual(coverRegen.body.userPrompt, updatedPrompt, '重抽单图传入新 userPrompt 应更新并生效');
+    checkEqual(coverRegen.body.provenance.userPrompt, updatedPrompt, '重抽后 provenance.userPrompt 应同步更新');
+    check(auditImage(mediaPaths.cover, 'cover').ok, '重抽封面应保持 1200×1200 合规');
+    const composedHashBefore = sha256File(mediaPaths.exploded);
+    const aiRegen = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: 'exploded-ai' }),
+    });
+    checkEqual(aiRegen.status, 200, 'regenerate exploded-ai 应返回 200');
+    checkEqual(aiRegen.body.media.explodedMode, 'ai', 'exploded-ai 应记录 explodedMode=ai');
+    check(aiRegen.body.qa.summary.canApprove === true, 'exploded-ai 后 QA 应保持通过');
+    const aiAudit = auditImage(mediaPaths.exploded, 'exploded');
+    check(aiAudit.ok && aiAudit.width === 1200 && aiAudit.height === 900, 'AI 拆解图仍应为 1200×900 合规');
+    check(sha256File(mediaPaths.exploded) !== composedHashBefore, 'exploded-ai 结果应与确定性拼版不同');
+    const composeRegen = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: 'exploded-compose' }),
+    });
+    checkEqual(composeRegen.status, 200, 'regenerate exploded-compose 应返回 200');
+    checkEqual(composeRegen.body.media.explodedMode, 'composed', 'exploded-compose 应切回 composed');
+    checkEqual(sha256File(mediaPaths.exploded), composedHashBefore, '切回 composed 应恢复确定性拼版');
+    const specimenRegen = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: 'specimen', speciesId: 'freesia' }),
+    });
+    checkEqual(specimenRegen.status, 200, 'regenerate specimen 应返回 200');
+    check(auditImage(mediaPaths.freesia, 'specimen').ok, '重抽新单花标本图应保持 960×960 合规');
+    const badTarget = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: 'not-a-target' }),
+    });
+    checkEqual(badTarget.status, 400, '非法 regenerate target 应返回 400');
+    info('exploded-ai → exploded-compose 确定性切回成功；cover/specimen 重抽与 userPrompt 更新通过');
+
+    step('测试 replace-image 与 reject/QA 接口');
+    const replaceRes = await requestJson(app.url, `/api/jobs/${jobId}/replace-image`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        target: 'cover',
+        imageBase64: `data:image/jpeg;base64,${imageBuffer.toString('base64')}`,
+      }),
+    });
+    checkEqual(replaceRes.status, 200, 'replace-image cover 应返回 200');
+    check(replaceRes.body.qa.summary.canApprove === true, 'replace-image 后 QA 应通过');
+    check(auditImage(mediaPaths.cover, 'cover').ok, '替换封面应经过标准化为 1200×1200 合规');
+    const updatedIngredients = replaceRes.body.ingredients.map((item) =>
+      item.speciesId === 'rose' && item.role === 'main'
+        ? { ...item, quantity: '6 枝', count: 6 }
+        : item,
+    );
+    const ingredientPatch = await requestJson(app.url, `/api/jobs/${jobId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ingredients: updatedIngredients }),
+    });
+    checkEqual(ingredientPatch.status, 200, 'PATCH ingredients 应返回 200');
+    check(ingredientPatch.body.bouquet.recipeSummary.main.includes('6 枝'), 'PATCH ingredients 后应即时重算 recipeSummary');
+    check(
+      typeof ingredientPatch.body.bouquet.stemsSummary === 'string' &&
+        ingredientPatch.body.bouquet.stemsSummary.includes('荔枝玫瑰'),
+      'PATCH ingredients 后应即时重算 stemsSummary',
+    );
+    check(ingredientPatch.body.qa.summary.canApprove === true, 'PATCH ingredients 后应自动重跑 QA 并通过');
+    const emptyReject = await requestJson(app.url, '/api/jobs/cappuccino-bucket/reject', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: '' }),
+    });
+    checkEqual(emptyReject.status, 400, '空驳回原因应返回 400');
+    const rejectRes = await requestJson(app.url, '/api/jobs/cappuccino-bucket/reject', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: '请确认银叶菊新花材词条后再送审', reviewer: '测试审校员' }),
+    });
+    checkEqual(rejectRes.status, 200, 'reject 应返回 200');
+    checkEqual(rejectRes.body.status, 'needs_attention', '驳回后状态应为 needs_attention');
+    check(rejectRes.body.rejections.some((item) => item.reason.includes('银叶菊')), '驳回原因应记录在任务中');
+    const badApprove2 = await requestJson(app.url, '/api/jobs/cappuccino-bucket/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员' }),
+    });
+    checkEqual(badApprove2.status, 400, '带黄灯待确认的任务 approve 应返回 400');
+    info('replace-image 标准化与 reject 记录、黄灯拒绝导出均通过');
+
+    step('花束终审导出合规包、新单花自动沉淀花材库');
+    const approveRes = await requestJson(app.url, `/api/jobs/${jobId}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员', note: '端到端测试终审签核通过' }),
+    });
+    checkEqual(approveRes.status, 200, 'approve 应返回 200');
+    assertNoSecrets(approveRes.text, 'approve 200');
+    checkEqual(approveRes.body.status, 'published', '签核后任务状态应为 published');
+    checkEqual(approveRes.body.version, 1, '首次签核应导出 v1');
+    const pkgDir = path.join(distDir, jobId, 'v1');
+    check(fs.existsSync(pkgDir), '应生成 dist-packages/<bouquet-id>/v1');
+    const pkg = verifyBouquetPackage(pkgDir, jobId, updatedPrompt, { expectNewSpeciesId: 'freesia' });
+    checkEqual(pkg.qaReport.approvedBy, '测试审校员', 'qa-report 应记录签核人');
+    checkEqual(pkg.qaReport.approvalNote, '端到端测试终审签核通过', 'qa-report 应记录签核备注');
+    check(pkg.provenance.modelProviders.mode === 'demo', 'provenance 应记录 demo 模式');
+    check(pkg.allFiles.every((file) => file.rel !== '..'), '导出文件路径应安全');
+    const depositedRes = await requestJson(app.url, '/api/species/freesia');
+    checkEqual(depositedRes.status, 200, '花束终审后小苍兰应自动沉淀进花材库');
+    checkEqual(depositedRes.body.origin, 'workbench', '沉淀小苍兰应为工作台单花');
+    checkEqual(depositedRes.body.status, 'published', '沉淀小苍兰状态应为 published');
+    checkEqual(depositedRes.body.userPrompt, updatedPrompt, '沉淀小苍兰应继承任务 userPrompt');
+    check(depositedRes.body.referenceImages.length >= 1, '沉淀小苍兰应保留参考图以便对比');
+    check(
+      depositedRes.body.referenceImages.every((item) => typeof item.url === 'string' && item.url.startsWith('/species-files/freesia/')),
+      '沉淀小苍兰参考图应返回可访问 URL',
+    );
+    check(depositedRes.body.qaReport?.summary?.canApprove === true, '沉淀小苍兰应带通过的单花预审报告');
+    info(`导出包 ${path.relative(tempRoot, pkgDir)}：${pkg.allFiles.length} 个文件；小苍兰已沉淀花材库`);
+
+    step('花材库替换单花图后，花束 exploded-compose 立即复用新图');
+    const beforeSpeciesSpecimenHash = sha256File(path.join(dataDir, 'species', 'freesia', 'images', 'specimen.jpg'));
+    const jobSpecimenBeforeHash = sha256File(mediaPaths.freesia);
+    const explodedBeforeReplace = sha256File(mediaPaths.exploded);
+    const alternateImageBase64 = fs.readFileSync(MOCK_SPECIES_IMAGE).toString('base64');
+    const replaceSpeciesRes = await requestJson(app.url, '/api/species/freesia/replace-image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageBase64: `data:image/jpeg;base64,${alternateImageBase64}` }),
+    });
+    checkEqual(replaceSpeciesRes.status, 200, 'species replace-image 应返回 200');
+    checkEqual(replaceSpeciesRes.body.status, 'published', '替换已发布单花图后应保持 published');
+    checkEqual(replaceSpeciesRes.body.qaReport.summary.blocked, 0, '替换单花图后预审应通过');
+    const afterSpeciesSpecimenHash = sha256File(path.join(dataDir, 'species', 'freesia', 'images', 'specimen.jpg'));
+    check(afterSpeciesSpecimenHash !== beforeSpeciesSpecimenHash, '花材库单花图应已被替换');
+    check(auditImage(path.join(dataDir, 'species', 'freesia', 'images', 'specimen.jpg'), 'specimen').ok, '替换后的单花图应为 960×960 纯白底');
+    checkEqual(sha256File(mediaPaths.freesia), jobSpecimenBeforeHash, '花束任务内旧新单花图不应被改写');
+    const composeAfterReplace = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: 'exploded-compose' }),
+    });
+    checkEqual(composeAfterReplace.status, 200, '花材库替换后 exploded-compose 应返回 200');
+    const explodedAfterReplace = sha256File(mediaPaths.exploded);
+    check(explodedAfterReplace !== explodedBeforeReplace, '花束 exploded-compose 应立刻使用花材库新单花图重新拼版');
+    check(auditImage(mediaPaths.exploded, 'exploded').ok, '重新拼版爆炸图应保持 1200×900 合规');
+    info('花材库母库图片优先级高于任务内 newSpecies 图，重新拼版已生效');
+
+    step('花材库全流程：POST /api/species（userPrompt）→ 误标拦截 400 → 修正终审导出 v1');
+    const speciesPrompt = '保持单朵栀子花居中原貌，去掉背景叶片与手部，纯白底标本。';
+    const speciesForm = new FormData();
+    speciesForm.append('nameHint', '栀子花');
+    speciesForm.append('userPrompt', speciesPrompt);
+    speciesForm.append(
+      'referenceImages',
+      new Blob([fs.readFileSync(MOCK_SPECIES_IMAGE)], { type: 'image/jpeg' }),
+      'gardenia-ref.jpg',
+    );
+    const createSpeciesRes = await requestJson(app.url, '/api/species', { method: 'POST', body: speciesForm });
+    checkEqual(createSpeciesRes.status, 201, 'POST /api/species 应返回 201');
+    assertNoSecrets(createSpeciesRes.text, 'POST /api/species');
+    const gardenia = createSpeciesRes.body;
+    checkEqual(gardenia.id, 'gardenia', '识花应识别出栀子花 id=gardenia');
+    checkEqual(gardenia.origin, 'workbench', '新建单花 origin 应为 workbench');
+    checkEqual(gardenia.status, 'draft', '新建单花初始状态应为 draft');
+    checkEqual(gardenia.userPrompt, speciesPrompt, '新建单花应记录 userPrompt');
+    checkEqual(gardenia.petSafe, false, '有毒栀子花 petSafe 必须为 false');
+    check(String(gardenia.petLabel).includes('毒'), '栀子花 petLabel 应提示有毒');
+    check(Array.isArray(gardenia.referenceImages) && gardenia.referenceImages.length === 1, '新建单花应返回 referenceImages 以便对比原图');
+    check(typeof gardenia.referenceImages[0].url === 'string', '参考图应带可访问 URL');
+    check(typeof gardenia.specimenUrl === 'string' && gardenia.specimenUrl.startsWith('/species-files/gardenia/'), '单花应返回标本图 URL');
+    check(Boolean(gardenia.qaReport) && gardenia.qaReport.summary.blocked === 0, '正确标为有毒的栀子花预审应通过');
+    const refFetch = await fetch(`${app.url}${gardenia.referenceImages[0].url}`);
+    checkEqual(refFetch.status, 200, '单花参考图应可访问');
+    const specimenFetch = await fetch(`${app.url}${gardenia.specimenUrl}`);
+    checkEqual(specimenFetch.status, 200, '单花标本图应可访问');
+    const gardeniaSpecimenPath = path.join(tempRoot, 'gardenia-specimen.jpg');
+    fs.writeFileSync(gardeniaSpecimenPath, Buffer.from(await specimenFetch.arrayBuffer()));
+    const gardeniaAudit = auditImage(gardeniaSpecimenPath, 'specimen');
+    check(gardeniaAudit.ok && gardeniaAudit.width === 960 && gardeniaAudit.height === 960, '新建单花标本图应为 960×960 纯白底');
+    info(`新建单花 ${gardenia.id}：petSafe=${gardenia.petSafe}，QA ${gardenia.qaReport.summary.passed}/${gardenia.qaReport.summary.total}`);
+
+    const mislabelRes = await requestJson(app.url, '/api/species/gardenia', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ petSafe: true, petLabel: '对猫狗友好' }),
+    });
+    checkEqual(mislabelRes.status, 200, 'PATCH 误标 petSafe=true 应保存成功以便进入预审');
+    check(mislabelRes.body.qaReport.summary.blocked >= 1, '误标有毒花 petSafe=true 应被单花预审 block');
+    const speciesPetCheck = mislabelRes.body.qaReport.checks.find((c) => c.id === 'pet-safety.aspca');
+    check(speciesPetCheck && speciesPetCheck.level === 'block', '单花 ASPCA 硬门禁应为 block');
+    check(speciesPetCheck.message.includes('栀子') || speciesPetCheck.message.includes('petSafe'), '单花红灯文案应写明物种与 petSafe');
+    const badSpeciesApprove = await requestJson(app.url, '/api/species/gardenia/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员', note: '不应放行' }),
+    });
+    checkEqual(badSpeciesApprove.status, 400, '单花存在 ASPCA 红灯时 approve 必须返回 400 拒绝入库');
+    check(String(badSpeciesApprove.body.error).includes('拒绝入库'), '单花 approve 400 应返回清晰拒绝原因');
+    check(!fs.existsSync(path.join(distDir, 'species', 'gardenia', 'v1')), '红灯状态不得产生单花导出目录');
+    assertNoSecrets(badSpeciesApprove.text, 'species approve 400');
+    const fixSpeciesRes = await requestJson(app.url, '/api/species/gardenia', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ petSafe: false, petLabel: '对猫狗有毒，请高处摆放' }),
+    });
+    checkEqual(fixSpeciesRes.status, 200, '修正栀子花 petSafe=false 应成功');
+    checkEqual(fixSpeciesRes.body.qaReport.summary.blocked, 0, '修正后单花预审应无 block');
+    const approveSpeciesRes = await requestJson(app.url, '/api/species/gardenia/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员', note: '栀子花单花终审入库' }),
+    });
+    checkEqual(approveSpeciesRes.status, 200, '修正后单花 approve 应返回 200');
+    checkEqual(approveSpeciesRes.body.status, 'published', '单花终审后状态应为 published');
+    checkEqual(approveSpeciesRes.body.version, 1, '单花首次终审应导出 v1');
+    const speciesPkgDir = path.join(distDir, 'species', 'gardenia', 'v1');
+    check(fs.existsSync(speciesPkgDir), '应生成 dist-packages/species/<id>/v1');
+    const speciesPkg = verifySpeciesPackage(speciesPkgDir, 'gardenia', speciesPrompt);
+    checkEqual(speciesPkg.exportedSpecies.name, '栀子花', '单花导出 species.json 名称应为栀子花');
+    checkEqual(speciesPkg.exportedSpecies.petSafe, false, '单花导出 petSafe 应为 false');
+
+    const speciesUnpublishRes = await requestJson(app.url, '/api/species/gardenia/unpublish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    checkEqual(speciesUnpublishRes.status, 200, 'POST /api/species/:id/unpublish 应返回 200');
+    checkEqual(speciesUnpublishRes.body.status, 'ready_for_review', '单花撤回后状态应为 ready_for_review');
+    checkEqual(speciesUnpublishRes.body.exports.length, 1, '单花撤回应保留历史导出记录');
+    checkEqual(speciesUnpublishRes.body.latestExport?.version, 1, '单花撤回应保留 latestExport');
+    checkEqual(speciesUnpublishRes.body.qaReport.summary.blocked, 0, '单花撤回后重跑 QA 应无 block');
+    check(fs.existsSync(speciesPkgDir), '单花撤回不应删除硬盘导出包 v1');
+    check(
+      speciesUnpublishRes.body.referenceImages.length >= 1,
+      '单花撤回应保留已有图片/参考图',
+    );
+    const approveSpeciesAfterUnpublish = await requestJson(app.url, '/api/species/gardenia/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员', note: '撤回待审后重新终审入库' }),
+    });
+    checkEqual(approveSpeciesAfterUnpublish.status, 200, '单花撤回后再次 approve 应返回 200');
+    checkEqual(approveSpeciesAfterUnpublish.body.status, 'published', '单花撤回后再次终审应恢复 published');
+    checkEqual(approveSpeciesAfterUnpublish.body.version, 2, '单花撤回后再次终审应递增为 v2');
+    check(
+      fs.existsSync(path.join(distDir, 'species', 'gardenia', 'v2', 'qa-report.json')),
+      '应生成单花重新发布 v2 导出包',
+    );
+
+    const updatedSpeciesPrompt = '保持单朵栀子花居中，更干净的纯白背景，完全去除所有背景杂物。';
+    const regenerateSpeciesRes = await requestJson(app.url, '/api/species/gardenia/regenerate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userPrompt: updatedSpeciesPrompt }),
+    });
+    checkEqual(regenerateSpeciesRes.status, 200, 'POST /api/species/:id/regenerate 应返回 200');
+    checkEqual(regenerateSpeciesRes.body.userPrompt, updatedSpeciesPrompt, '单花重抽传入新 userPrompt 应更新并生效');
+    checkEqual(regenerateSpeciesRes.body.qaReport.summary.blocked, 0, '单花重抽后预审应通过');
+    const approveSpeciesV3 = await requestJson(app.url, '/api/species/gardenia/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员', note: '单花重抽后再次终审' }),
+    });
+    checkEqual(approveSpeciesV3.status, 200, '单花再次 approve 应返回 200');
+    checkEqual(approveSpeciesV3.body.version, 3, '单花再次终审应递增为 v3');
+    check(fs.existsSync(path.join(distDir, 'species', 'gardenia', 'v3', 'qa-report.json')), '应生成单花 v3 导出包');
+    verifySpeciesPackage(path.join(distDir, 'species', 'gardenia', 'v3'), 'gardenia', updatedSpeciesPrompt);
+    const v1SpeciesProvenance = JSON.parse(
+      fs.readFileSync(path.join(speciesPkgDir, 'provenance.json'), 'utf8'),
+    );
+    checkEqual(v1SpeciesProvenance.userPrompt, speciesPrompt, '单花 v1 历史包 provenance 不应被覆盖');
+    const speciesQaRes = await requestJson(app.url, '/api/species/gardenia/qa', { method: 'POST' });
+    checkEqual(speciesQaRes.status, 200, 'POST /api/species/:id/qa 应返回 200');
+    checkEqual(speciesQaRes.body.qaReport.summary.blocked, 0, '单花重跑 QA 应通过');
+    const emptySpeciesReject = await requestJson(app.url, '/api/species/gardenia/reject', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: '' }),
+    });
+    checkEqual(emptySpeciesReject.status, 400, '单花空驳回原因应返回 400');
+    const rejectSpeciesRes = await requestJson(app.url, '/api/species/gardenia/reject', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: '请补充花语故事后再送审', reviewer: '测试审校员' }),
+    });
+    checkEqual(rejectSpeciesRes.status, 200, '单花 reject 应返回 200');
+    checkEqual(rejectSpeciesRes.body.status, 'rejected', '单花驳回后状态应为 rejected');
+    check(rejectSpeciesRes.body.rejections.some((item) => item.reason.includes('花语故事')), '单花驳回原因应记录');
+    const openMissingSpecies = await requestJson(app.url, '/api/species/not-a-real-flower/open-export', { method: 'POST' });
+    checkEqual(openMissingSpecies.status, 404, '单花 open-export 不存在花材应返回 404');
+    info(`花材库全流程：${'gardenia'} 误标拦截 → 修正终审 v1/v2/v3 → 撤回待审再发布 → 驳回记录通过`);
+
+    step('再次签核验证花束版本号自动递增 v2');
+    const approveV2 = await requestJson(app.url, `/api/jobs/${jobId}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员', note: '二次签核版本递增验证' }),
+    });
+    checkEqual(approveV2.status, 200, '二次 approve 应返回 200');
+    checkEqual(approveV2.body.version, 2, '再次签核应自动递增为 v2');
+    check(fs.existsSync(path.join(distDir, jobId, 'v2', 'qa-report.json')), '应生成 v2 导出包');
+    const v1Again = JSON.parse(fs.readFileSync(path.join(pkgDir, 'qa-report.json'), 'utf8'));
+    check(v1Again.export?.version === 1, 'v1 历史导出包不应被覆盖');
+    checkEqual(approveV2.body.exports.length, 2, '任务应记录 2 次导出');
+    const openMissing = await requestJson(app.url, '/api/jobs/not-a-real-job/open-export', { method: 'POST' });
+    checkEqual(openMissing.status, 404, 'open-export 不存在任务应返回 404');
+    info('版本递增 v2 通过，v1 保留完整');
+
+    step('Flora 基准花束无拆解图：重新拼版生成 4:3 爆炸图并更新发布 v1');
+    const baseJobId = 'flora-cake-peach';
+    const baseJobDir = path.join(dataDir, 'jobs', baseJobId);
+    const baseExplodedPath = path.join(baseJobDir, 'media', 'exploded', 'exploded.jpg');
+    const composeBaseRes = await requestJson(app.url, `/api/jobs/${baseJobId}/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: 'exploded-compose' }),
+    });
+    checkEqual(composeBaseRes.status, 200, '基准花束 exploded-compose 应返回 200');
+    checkEqual(composeBaseRes.body.media.explodedMode, 'composed', '基准花束重新拼版应记录 composed');
+    check(fs.existsSync(baseExplodedPath), '重新拼版应在任务目录生成爆炸图文件');
+    const baseExplodedAudit = auditImage(baseExplodedPath, 'exploded');
+    check(
+      baseExplodedAudit.ok && baseExplodedAudit.width === 1200 && baseExplodedAudit.height === 900,
+      '基准花束重新拼版应生成 1200×900 4:3 纯白爆炸图',
+    );
+    checkEqual(
+      composeBaseRes.body.explodedUrl,
+      `/files/${baseJobId}/media/exploded/exploded.jpg`,
+      '重新拼版后 explodedUrl 应切换到任务目录文件',
+    );
+    checkEqual(composeBaseRes.body.qa.summary.canApprove, true, '重新拼版后 QA 应通过');
+
+    const approveBaseV1 = await requestJson(app.url, `/api/jobs/${baseJobId}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员', note: '基准花束重新拼版后更新发布 v1' }),
+    });
+    checkEqual(approveBaseV1.status, 200, '基准花束更新发布应返回 200（读取 mock 基准封面不报错）');
+    assertNoSecrets(approveBaseV1.text, '基准花束 approve v1');
+    checkEqual(approveBaseV1.body.status, 'published', '基准花束发布后状态应为 published');
+    checkEqual(approveBaseV1.body.version, 1, '基准花束首次更新发布应导出 v1');
+    const basePkgV1 = path.join(distDir, baseJobId, 'v1');
+    check(fs.existsSync(path.join(basePkgV1, 'qa-report.json')), '应生成基准花束 dist-packages/<id>/v1');
+    const basePkg = verifyBouquetPackage(basePkgV1, baseJobId, '', { expectEmptyNewSpecies: true });
+    checkEqual(basePkg.qaReport.approvedBy, '测试审校员', '基准花束导出包应记录签核人');
+
+    step('基准花束撤回待审并再次发布 v2，保留历史导出与图片');
+    const unpublishBaseRes = await requestJson(app.url, `/api/jobs/${baseJobId}/unpublish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    checkEqual(unpublishBaseRes.status, 200, 'POST /api/jobs/:id/unpublish 应返回 200');
+    checkEqual(unpublishBaseRes.body.status, 'ready_for_review', '花束撤回后状态应为 ready_for_review');
+    checkEqual(unpublishBaseRes.body.exports.length, 1, '花束撤回应保留历史导出记录');
+    checkEqual(unpublishBaseRes.body.latestExport?.version, 1, '花束撤回应保留 latestExport');
+    checkEqual(unpublishBaseRes.body.qa.summary.canApprove, true, '花束撤回后重跑 QA 应保持通过');
+    check(fs.existsSync(baseExplodedPath), '花束撤回应保留已有爆炸图');
+    check(fs.existsSync(path.join(basePkgV1, 'qa-report.json')), '花束撤回不应删除硬盘导出包 v1');
+    const approveBaseV2 = await requestJson(app.url, `/api/jobs/${baseJobId}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员', note: '基准花束撤回待审后重新发布 v2' }),
+    });
+    checkEqual(approveBaseV2.status, 200, '花束撤回后再次 approve 应返回 200');
+    checkEqual(approveBaseV2.body.status, 'published', '花束撤回后再次发布应恢复 published');
+    checkEqual(approveBaseV2.body.version, 2, '花束撤回后再次发布应递增为 v2');
+    check(fs.existsSync(path.join(distDir, baseJobId, 'v2', 'qa-report.json')), '应生成花束 v2 导出包');
+    const baseV1Again = JSON.parse(fs.readFileSync(path.join(basePkgV1, 'qa-report.json'), 'utf8'));
+    checkEqual(baseV1Again.export?.version, 1, '基准花束 v1 历史包不应被覆盖');
+    assertNoSecrets(approveBaseV2.text, '基准花束 approve v2');
+
+    step('带 mock 拆解图的基准花束可直接更新发布 v1');
+    const approveLycheeRes = await requestJson(app.url, '/api/jobs/flora-lychee/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员', note: 'mock 基准拆解图更新发布验证' }),
+    });
+    checkEqual(approveLycheeRes.status, 200, '带 mock 拆解图的基准花束 approve 应返回 200');
+    checkEqual(approveLycheeRes.body.status, 'published', '基准花束直接发布后应保持 published');
+    checkEqual(approveLycheeRes.body.version, 1, '基准花束直接发布应导出 v1');
+    const lycheePkgV1 = path.join(distDir, 'flora-lychee', 'v1');
+    check(fs.existsSync(path.join(lycheePkgV1, 'qa-report.json')), '应生成 flora-lychee v1 标准包');
+    verifyBouquetPackage(lycheePkgV1, 'flora-lychee', '', { expectEmptyNewSpecies: true });
+    assertNoSecrets(approveLycheeRes.text, '基准花束 flora-lychee approve');
+    const approveDaisyDirect = await requestJson(app.url, '/api/jobs/flora-daisy-mini/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approver: '测试审校员', note: '无拆解图基准花束直接更新发布自动补全' }),
+    });
+    checkEqual(approveDaisyDirect.status, 200, '无拆解图基准花束直接 approve 应自动补全爆炸图并返回 200');
+    checkEqual(approveDaisyDirect.body.status, 'published', '直接发布的基准花束状态应为 published');
+    checkEqual(approveDaisyDirect.body.version, 1, '直接发布的基准花束应导出 v1');
+    check(
+      fs.existsSync(path.join(dataDir, 'jobs', 'flora-daisy-mini', 'media', 'exploded', 'exploded.jpg')),
+      '直接发布应自动在任务目录补全 4:3 爆炸图',
+    );
+    verifyBouquetPackage(path.join(distDir, 'flora-daisy-mini', 'v1'), 'flora-daisy-mini', '', {
+      expectEmptyNewSpecies: true,
+    });
+    info('基准花束重新拼版 → 发布 v1 → 撤回待审 → 恢复发布 v2 与 mock 拆解图发布均通过');
+
+    step('重启服务：基准花束幂等预加载且不覆盖用户修改');
+    const totalJobsBeforeRestart = (await requestJson(app.url, '/api/jobs')).body.jobs.length;
+    await app.close();
+    app = null;
+    app = await startServer({
+      port: 0,
+      dataDir,
+      distDir,
+      env: {
+        ...process.env,
+        STUDIO_PORT: '0',
+        VISION_PROVIDER: 'demo',
+        IMAGE_PROVIDER: 'demo',
+        VISION_API_KEY: SECRET_VISION,
+        IMAGE_API_KEY: SECRET_IMAGE,
+      },
+    });
+    const restartedJobsRes = await requestJson(app.url, '/api/jobs');
+    checkEqual(restartedJobsRes.status, 200, '重启后 GET /api/jobs 应返回 200');
+    checkEqual(
+      restartedJobsRes.body.jobs.length,
+      totalJobsBeforeRestart,
+      '重启后不应重复预加载基准花束',
+    );
+    const restartedBaseJobs = restartedJobsRes.body.jobs.filter((job) => job.origin === 'flora-base');
+    checkEqual(restartedBaseJobs.length, 14, '重启后基准花束数量应保持 14');
+    const cakeAfterRestart = restartedJobsRes.body.jobs.find((job) => job.id === baseJobId);
+    checkEqual(cakeAfterRestart.status, 'published', '重启后用户重新发布状态不应被覆盖');
+    checkEqual(cakeAfterRestart.exports.length, 2, '重启后用户导出历史不应被覆盖');
+    checkEqual(cakeAfterRestart.latestExport?.version, 2, '重启后 latestExport 应保留');
+    check(fs.existsSync(baseExplodedPath), '重启后用户生成的爆炸图不应被覆盖或删除');
+    check(
+      JSON.parse(fs.readFileSync(path.join(basePkgV1, 'qa-report.json'), 'utf8')).export?.version === 1,
+      '重启后 v1 导出历史包仍应保留',
+    );
+    assertNoSecrets(restartedJobsRes.text, '重启后 GET /api/jobs');
+    info(`重启后任务数仍为 ${totalJobsBeforeRestart}，基准花束用户修改与历史导出均完整保留`);
+
+    step('收尾校验：mock 原图与品牌图标未被修改');
+    checkEqual(sha256File(MOCK_IMAGE), mockBefore, 'miniprogram/assets/mock 原始图片不得被修改');
+    checkEqual(sha256File(MOCK_SPECIES_IMAGE), mockSpeciesBefore, 'miniprogram 单花 mock 图不得被修改');
+    checkEqual(sha256File(BRAND_ICON), brandIconBefore, 'miniprogram 品牌图标不得被修改');
+    checkEqual(
+      findKeyPaths(JSON.parse(fs.readFileSync(path.join(dataDir, 'jobs.json'), 'utf8')), (key) =>
+        ['spin', 'spinAsset', 'turntable', 'priceMax', 'channel'].includes(key),
+      ).length,
+      0,
+      'jobs.json 持久化文件中不应残留旧字段',
+    );
+    info(`原始 mock 图 SHA-256 保持不变：${mockBefore.slice(0, 16)}…`);
+
+    process.stdout.write(`\n✅ 全部 ${assertionCount} 项断言通过（${stepCursor} 个测试阶段）\n`);
+  } finally {
+    if (app) {
+      try {
+        await app.close();
+      } catch {
+        // 忽略关闭异常
+      }
+    }
+    try {
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    } catch {
+      // 忽略清理异常
+    }
+  }
+}
+
+main().catch((error) => {
+  process.stderr.write(`\n❌ 测试失败：${error?.stack || error}\n`);
+  process.exit(1);
+});

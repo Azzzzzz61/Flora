@@ -24,7 +24,7 @@ const KING_TABS: readonly { readonly key: TiaohuaKingKey; readonly label: string
   { key: 'hot', label: '热门款式' },
   { key: 'season', label: '当季主花' },
   { key: 'gift', label: '送礼精选' },
-  { key: 'budget', label: '百元小束' },
+  { key: 'daily', label: '日常轻束' },
   { key: 'pet', label: '养宠友好' },
 ];
 
@@ -42,7 +42,6 @@ const SEASON_MONTHS: Record<SeasonKey, readonly number[]> = {
 
 const HOT_BADGE_PATTERN = /爆款|人气|热推|热选/;
 const GIFT_BADGE_PATTERN = /礼|生日|送|闺蜜/;
-const BUDGET_PRICE_CAP = 260;
 
 const RESET_DURATION = 180;
 
@@ -153,8 +152,8 @@ Page({
     if (king === 'gift') {
       return item.subFilters.includes('gift') || GIFT_BADGE_PATTERN.test(item.badgeText);
     }
-    if (king === 'budget') {
-      return item.priceMax <= BUDGET_PRICE_CAP;
+    if (king === 'daily') {
+      return item.dailyLight === true;
     }
     return item.petSafe;
   },

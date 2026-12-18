@@ -19,7 +19,7 @@ export const TIAOHUA_KING_ICONS = {
   hot: '/assets/tiaohua/king-hot.png',
   season: '/assets/tiaohua/king-season.png',
   gift: '/assets/tiaohua/king-gift.png',
-  budget: '/assets/tiaohua/king-budget.png',
+  daily: '/assets/tiaohua/king-daily.png',
   pet: '/assets/tiaohua/king-pet.png',
 } as const;
 
@@ -35,8 +35,44 @@ export function getDockHeroIcon(season: SeasonKey, tab: DockTabKey): string {
   return `/assets/dock/${season}-${tab}.png`;
 }
 
+/** 路径穿越特征：`..`、反斜杠、空字节以及单/混合 URL 编码点段与分隔符 */
+const MEDIA_ENCODED_TRAVERSAL_PATTERN = /\.%2e|%2e%2e|%2f|%5c|%00/i;
+const MEDIA_MAX_DECODE_ROUNDS = 3;
+
+/** 循环解码最多 3 轮；遇到非法百分号编码直接判定不安全（返回 null） */
+function decodeMediaKeyForCheck(raw: string): string | null {
+  let current = raw;
+  for (let round = 0; round < MEDIA_MAX_DECODE_ROUNDS; round += 1) {
+    if (!/%/.test(current)) break;
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(current);
+    } catch {
+      return null;
+    }
+    if (decoded === current) break;
+    current = decoded;
+  }
+  if (/%/.test(current)) return null;
+  return current;
+}
+
+function hasUnsafeMediaPath(value: string): boolean {
+  if (!value) return false;
+  if (value.includes('\0') || value.includes('\\') || value.includes('..')) return true;
+  if (MEDIA_ENCODED_TRAVERSAL_PATTERN.test(value)) return true;
+  return value.split(/[\\/]/).some((segment) => segment === '..' || segment === '.');
+}
+
 export function resolveMediaUrl(assetKey: string): string {
   if (!assetKey) {
+    return '';
+  }
+  const decodedKey = decodeMediaKeyForCheck(assetKey);
+  if (decodedKey === null) {
+    return '';
+  }
+  if (hasUnsafeMediaPath(assetKey) || hasUnsafeMediaPath(decodedKey)) {
     return '';
   }
   if (

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Flora Studio · 芙洛拉工作台</title>
+  <link rel="icon" type="image/png" href="/brand/flora-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar" id="topbar">
+      <div class="topbar-left">
+        <img src="/brand/flora-icon.png" class="brand-logo" alt="Flora" width="28" height="28" />
+        <span class="brand-name">Flora Studio</span>
+        <span class="brand-sep" aria-hidden="true">·</span>
+        <span class="brand-sub">芙洛拉工作台</span>
+      </div>
+
+      <div class="topbar-center" aria-hidden="true"></div>
+
+      <div class="topbar-right">
+        <button type="button" class="status-pill" id="statusPill" data-action="open-status" aria-haspopup="dialog" aria-label="查看模型驱动状态">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="status-text">连接中…</span>
+        </button>
+        <button type="button" id="newTaskBtn" class="btn-primary btn-new-task" data-action="new-task">+ 创建新花束</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="queue-col" aria-label="花束任务与花材母库队列">
+        <div class="mode-switch" id="workbenchSwitch" role="tablist" aria-label="花束与花材双工作台切换">
+          <button type="button" class="mode-switch-btn active" role="tab" aria-selected="true" data-action="workbench-mode" data-mode="bouquet">
+            <span>花束</span><span class="mode-count tabular" id="bouquetCount">0</span>
+          </button>
+          <button type="button" class="mode-switch-btn" role="tab" aria-selected="false" data-action="workbench-mode" data-mode="species">
+            <span>花材</span><span class="mode-count tabular" id="speciesCount">0</span>
+          </button>
+        </div>
+        <div class="col-head queue-head">
+          <h1 class="col-title" id="leftTitle">任务队列</h1>
+          <div class="underline-tabs queue-tabs" id="queueTabs" role="tablist" aria-label="队列分组"></div>
+        </div>
+        <div class="species-search" id="speciesSearchWrap" hidden>
+          <span class="species-search-ico" aria-hidden="true">⌕</span>
+          <input type="search" id="speciesSearchInput" class="species-search-input" placeholder="搜花名 / 学名…" aria-label="按花名或学名筛选花材" autocomplete="off">
+        </div>
+        <div class="queue-scroll" id="queueList"></div>
+      </aside>
+
+      <main class="review-col" id="reviewCol">
+        <div class="col-head review-head">
+          <div class="review-head-row">
+            <div class="review-head-title-wrap">
+              <button type="button" class="published-back-btn" id="publishedBackBtn" data-action="back-to-gallery" hidden>← 返回已发布</button>
+              <h1 class="col-title" id="reviewTitle">审片与配方精修</h1>
+              <span class="published-detail-badge" id="publishedDetailBadge" hidden></span>
+            </div>
+            <button type="button" class="inline-link published-finder-btn" id="publishedFinderBtn" data-action="open-published-export" hidden>在 Finder 打开</button>
+          </div>
+          <div class="underline-tabs stage-tabs" id="stageTabs" role="tablist" aria-label="审片视图切换"></div>
+        </div>
+        <div class="review-scroll" id="reviewScroll">
+          <div class="center-content" id="centerContent">
+            <div id="stageMount"></div>
+            <div id="qaMount"></div>
+            <div id="rejectionMount"></div>
+            <div id="editorMount"></div>
+            <div id="newSpeciesMount"></div>
+          </div>
+        </div>
+        <footer class="action-bar" id="actionBar" aria-label="终审签核操作栏"></footer>
+        <section class="gallery-view" id="galleryView" hidden aria-label="已发布画廊"></section>
+      </main>
+
+      <aside class="preview-col" aria-label="实时预览">
+        <div class="col-head preview-head">
+          <h1 class="col-title">实时预览</h1>
+          <div class="pill-tabs" id="previewTabs" role="tablist" aria-label="手机预览页面切换"></div>
+        </div>
+        <div class="preview-hint" id="previewHint" hidden>花鉴百科实时预览</div>
+        <div class="phone-wrap">
+          <div class="phone-frame" aria-label="Flora 手机界面实时预览">
+            <div class="phone-screen">
+              <div class="phone-scroll" id="phoneScroll">
+                <div class="phone-zoom" id="phoneZoom"></div>
+              </div>
+              <div class="phone-bottom" id="phoneBottom"></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <datalist id="catalog-names"></datalist>
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+  <div id="globalDropOverlay" class="global-drop-overlay" hidden aria-hidden="true">
+    <div class="global-drop-card">
+      <span class="global-drop-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 16V5"/>
+          <path d="M7.5 9.5 12 5l4.5 4.5"/>
+          <path d="M4.5 15.5v2.3c0 .7.5 1.2 1.2 1.2h12.6c.7 0 1.2-.5 1.2-1.2v-2.3"/>
+        </svg>
+      </span>
+      <div class="global-drop-title" id="globalDropTitle">松手创建新花束</div>
+      <div class="global-drop-sub">自动打开创建弹窗并预填参考图 · 支持 JPG / PNG / WebP</div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

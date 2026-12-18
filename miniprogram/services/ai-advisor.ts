@@ -113,9 +113,7 @@ function runLocalStructuredMatcher(request: AiAdvisorRequest): AiAdvisorReply {
     tab.id !== 'all' && text.includes(tab.label))?.id ||
     (/蛋糕/.test(text) ? 'cake' : /花盒/.test(text) ? 'box' : /桌花/.test(text) ? 'table' : /小束/.test(text) ? 'mini' : undefined)
   ).find(Boolean);
-  const budget = /百元|一百|性价比|平价|预算\s*\d+|\d+\s*[元块]/.test(context);
-  const lowBudget = /百元|一百|性价比|平价/.test(context) ||
-    Number(context.match(/(?:预算\s*(\d+)|(\d+)\s*[元块])/)?.slice(1).find(Boolean) ?? Infinity) <= 150;
+  const dailyLight = /日常|轻束|小束|小巧|轻巧|居家|自留|桌面|摆件|随手/.test(context);
   const candidates = MOCK_BOUQUETS.map(bouquet => {
     const recipe = bouquet.recipeSummary;
     const materials = [bouquet.stemsSummary, recipe.main, recipe.secondary, recipe.foliage].join(' ');
@@ -125,7 +123,7 @@ function runLocalStructuredMatcher(request: AiAdvisorRequest): AiAdvisorReply {
     const fits = (!form || form === bouquet.form) && (!lightScent || mildMain) &&
       [...excluded].every(name => !materials.includes(name)) &&
       [...wanted].every(name => materials.includes(name));
-    const score = (rank >= 0 ? 10 - rank : 0) + (lowBudget && bouquet.form === 'mini' ? 20 : 0);
+    const score = (rank >= 0 ? 10 - rank : 0) + (dailyLight && bouquet.dailyLight ? 20 : 0);
     return { bouquet, fits, score };
   }).filter(candidate => candidate.fits).sort((a, b) => b.score - a.score);
 
@@ -135,7 +133,7 @@ function runLocalStructuredMatcher(request: AiAdvisorRequest): AiAdvisorReply {
   const useRuleCopy = rule && picks.length === rule.bouquetIds.length && picks.every(b => rule.bouquetIds.includes(b.id));
   let replyText = useRuleCopy ? rule.replyText : '按你提到的偏好，可以从下面的配方挑起。';
   if (lightScent) replyText += '优先选了气味较淡的主花，请花店再确认配花的香气。';
-  if (budget && !replyText.includes('报价')) replyText += '具体价格还要看花店当天的报价。';
+  if (dailyLight) replyText += '优先挑了适合日常随手买、小巧好摆放的轻束。';
   return {
     source: 'mock-matcher', replyText,
     recommendedBouquetIds: picks.map(b => b.id),

@@ -1,0 +1,2121 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  BOUQUET_BADGE_TONES,
+  BOUQUET_FORMS,
+  BOUQUET_SUB_FILTER_VALUES,
+  SPECIES_CATEGORIES,
+  deriveBouquetFields,
+  isHexOrb,
+  isSafeRelativeMediaKey,
+  normalizeIngredient,
+  validateFlowerSpecies,
+} from '../shared/schema.mjs';
+import {
+  ASSETS_MOCK_DIR,
+  CATALOG_SPECIES,
+  getCatalogSpeciesById,
+  getFloraBouquetById,
+  findCatalogSpecies,
+  resolveMockAsset,
+} from './catalog.mjs';
+import { redactSecrets } from './env.mjs';
+import {
+  DELPHINIUM_DRAFT,
+  PET_SAFETY_DB,
+  extractSpeciesDraft,
+  normalizeUserPrompt,
+  visionAnalyze,
+} from './providers/vision.mjs';
+import {
+  generateAiExploded,
+  generateCover,
+  generateSpecimen,
+  runMediaTool,
+} from './providers/image.mjs';
+import {
+  computePetSafety,
+  findPetRecord,
+  runAutoQA,
+  runSpeciesAutoQa,
+} from './auto-qa.mjs';
+import { exportBouquet, exportSpeciesPackage, validateQaForExport } from './exporter.mjs';
+import {
+  SPECIES_MEDIA_SPECIMEN,
+  isValidSpeciesId,
+  pickSpeciesFields,
+} from './species-store.mjs';
+
+const DEFAULT_SOURCE_NOTE = '用户上传参考图，已获授权用于 Flora Studio 标准化花束建档与展示。';
+const DEFAULT_COPYRIGHT_NOTE = '参考图与生成素材仅用于 Flora 平台标准化图鉴与工作台展示，请确认素材授权范围。';
+
+const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff']);
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function httpError(message, statusCode = 400) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+function sha256File(filePath) {
+  const hash = crypto.createHash('sha256');
+  hash.update(fs.readFileSync(filePath));
+  return hash.digest('hex');
+}
+
+function sha256Buffer(buffer) {
+  return crypto.createHash('sha256').update(buffer).digest('hex');
+}
+
+function extFromNameOrMime(filename, mimeType) {
+  const ext = path.extname(String(filename || '')).toLowerCase();
+  if (IMAGE_EXTS.has(ext) || ext === '.json') return ext;
+  const mime = String(mimeType || '').toLowerCase();
+  if (mime.includes('png')) return '.png';
+  if (mime.includes('webp')) return '.webp';
+  if (mime.includes('gif')) return '.gif';
+  return '.jpg';
+}
+
+function byteSize(buffer) {
+  return Buffer.isBuffer(buffer) ? buffer.length : 0;
+}
+
+function mimeForExt(ext) {
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.gif') return 'image/gif';
+  return 'image/jpeg';
+}
+
+function newJobId() {
+  return `job-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
+}
+
+function ensureJobDirs(jobDir) {
+  fs.mkdirSync(path.join(jobDir, 'source'), { recursive: true });
+  fs.mkdirSync(path.join(jobDir, 'media', 'cover'), { recursive: true });
+  fs.mkdirSync(path.join(jobDir, 'media', 'exploded'), { recursive: true });
+  fs.mkdirSync(path.join(jobDir, 'media', 'catalog'), { recursive: true });
+  fs.mkdirSync(path.join(jobDir, 'media', 'species'), { recursive: true });
+}
+
+function jobPath(jobDir, relativePath) {
+  if (!isSafeRelativeMediaKey(relativePath)) throw httpError(`路径不安全：${relativePath}`);
+  const base = path.resolve(jobDir);
+  const resolved = path.resolve(base, ...relativePath.split('/'));
+  if (!resolved.startsWith(base + path.sep)) throw httpError(`路径越界：${relativePath}`, 400);
+  return resolved;
+}
+
+function realpathOrNull(targetPath) {
+  try {
+    return fs.realpathSync(targetPath);
+  } catch {
+    return null;
+  }
+}
+
+/** 读取任务内已有文件时额外校验 realpath，拒绝符号链接逃逸 */
+function jobReadPath(jobDir, relativePath) {
+  const abs = jobPath(jobDir, relativePath);
+  if (!fs.existsSync(abs)) return abs;
+  const baseReal = realpathOrNull(jobDir);
+  const real = realpathOrNull(abs);
+  if (!baseReal || !real || !(real === baseReal || real.startsWith(baseReal + path.sep))) {
+    throw httpError(`路径越界（符号链接逃逸已拒绝）：${relativePath}`, 400);
+  }
+  return real;
+}
+
+function controlledResourceRoots(jobDir, dataDir) {
+  const roots = [];
+  const push = (value) => {
+    if (!value) return;
+    const resolved = path.resolve(value);
+    const real = realpathOrNull(resolved) || resolved;
+    if (!roots.includes(real)) roots.push(real);
+  };
+  push(jobDir);
+  push(dataDir);
+  push(path.dirname(path.dirname(path.resolve(jobDir))));
+  push(ASSETS_MOCK_DIR);
+  return roots;
+}
+
+function assertControlledAbsolutePath(candidate, roots, label) {
+  if (typeof candidate !== 'string' || !path.isAbsolute(candidate)) return candidate;
+  const real = realpathOrNull(path.resolve(candidate));
+  if (!real) throw httpError(`${label} 绝对路径不存在或无法解析：${candidate}`, 400);
+  for (const root of roots) {
+    if (real === root || real.startsWith(root + path.sep)) return real;
+  }
+  throw httpError(`${label} 绝对路径越出任务数据/花鉴资源目录，已拒绝：${candidate}`, 400);
+}
+
+function writeJobFile(jobDir, relativePath, buffer) {
+  const abs = jobPath(jobDir, relativePath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, buffer);
+  return abs;
+}
+
+function catalogAssetCopy(job, jobDir, speciesId) {
+  const species = getCatalogSpeciesById(speciesId);
+  if (!species) return null;
+  const sourcePath = species.imageExists ? species.imagePath : resolveMockAsset(species.imageKey);
+  if (!sourcePath || !fs.existsSync(sourcePath)) return null;
+  const rel = `media/catalog/${speciesId}.jpg`;
+  const abs = jobPath(jobDir, rel);
+  if (!fs.existsSync(abs)) {
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.copyFileSync(sourcePath, abs);
+  }
+  if (!job.media.catalogSpecies) job.media.catalogSpecies = {};
+  job.media.catalogSpecies[speciesId] = rel;
+  return rel;
+}
+
+function appendHistory(job, action, detail) {
+  if (!job) return;
+  if (!Array.isArray(job.history)) job.history = [];
+  job.history.push({ at: nowIso(), action, detail: detail ? String(detail) : '' });
+  if (job.history.length > 40) job.history = job.history.slice(-40);
+}
+
+function fallbackSpeciesFromIngredient(ingredient) {
+  const id = /^[a-z0-9][a-z0-9-]{1,63}$/.test(String(ingredient.speciesId || ''))
+    ? String(ingredient.speciesId)
+    : 'new-species';
+  const name = ingredient.name || id;
+  const latin = ingredient.latin || name;
+  const record = findPetRecord(id, name, latin, PET_SAFETY_DB);
+  const base = {
+    ...DELPHINIUM_DRAFT,
+    id,
+    name,
+    latin,
+    orb: ['#E7B8A8', '#F6E6E0', '#7FA883'],
+    petSafe: record ? record.petSafe : false,
+    petLabel: record?.petLabel || '养宠建议高处摆放',
+    meaningShort: '清雅温柔',
+    story: `${name}以自然舒展的姿态参与花束层次，清雅耐看，也把季节里温柔的光悄悄留在日常里。`,
+    meaning: `${name}以自然线条与清雅色彩，为花束补上松弛的一笔。`,
+    imageKey: '',
+    reviewStatus: 'confirmed',
+    needsReview: false,
+  };
+  return base;
+}
+
+function normalizeNewSpeciesList(rawList, ingredients, paletteFallback) {
+  const list = [];
+  const byId = new Map();
+  const register = (sp) => {
+    if (!sp || typeof sp !== 'object') return;
+    const id = /^[a-z0-9][a-z0-9-]{1,63}$/.test(String(sp.id || ''))
+      ? String(sp.id)
+      : slugifySpeciesId(sp.id || sp.name);
+    const filled = {
+      ...fallbackSpeciesFromIngredient({ speciesId: id, name: sp.name, latin: sp.latin }),
+      ...sp,
+      id,
+      orb: isHexOrb(sp.orb) ? sp.orb.map((c) => String(c).toUpperCase()) : paletteFallback,
+      imageKey: typeof sp.imageKey === 'string' && isSafeRelativeMediaKey(sp.imageKey) ? sp.imageKey : '',
+      reviewStatus: sp.reviewStatus === 'pending' ? 'pending' : 'confirmed',
+      needsReview: sp.reviewStatus === 'pending' || sp.needsReview === true,
+    };
+    if (filled.reviewStatus === 'pending') filled.needsReview = true;
+    if (!byId.has(id)) {
+      byId.set(id, filled);
+      list.push(filled);
+    } else {
+      const merged = { ...byId.get(id), ...filled };
+      byId.set(id, merged);
+      const idx = list.findIndex((item) => item.id === id);
+      if (idx >= 0) list[idx] = merged;
+    }
+  };
+  for (const sp of rawList || []) register(sp);
+  // 确保 ingredients 中所有新花材都有完整词条
+  for (const ingredient of ingredients) {
+    if (!ingredient || ingredient.role === 'wrapping') continue;
+    const isCatalog = Boolean(getCatalogSpeciesById(ingredient.speciesId));
+    if (isCatalog) {
+      ingredient.isNewSpecies = false;
+      continue;
+    }
+    if (!ingredient.speciesId) {
+      const match = findCatalogSpecies(ingredient.name) || findCatalogSpecies(ingredient.latin);
+      if (match) {
+        ingredient.speciesId = match.id;
+        ingredient.isNewSpecies = false;
+        continue;
+      }
+    }
+    ingredient.isNewSpecies = true;
+    if (!byId.has(ingredient.speciesId)) {
+      register(fallbackSpeciesFromIngredient(ingredient));
+    }
+  }
+  // 仅保留被 ingredients 引用的新花材
+  const referenced = new Set(
+    ingredients
+      .filter((item) => item && item.role !== 'wrapping' && item.isNewSpecies && item.speciesId)
+      .map((item) => item.speciesId),
+  );
+  return list.filter((sp) => referenced.has(sp.id));
+}
+
+function slugifySpeciesId(value) {
+  const slug = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug.length >= 2 ? slug.slice(0, 60) : `species-${crypto.randomBytes(2).toString('hex')}`;
+}
+
+function resolveIngredientImageAbs(job, jobDir, ingredient, speciesStore = null) {
+  const roots = controlledResourceRoots(jobDir);
+  if (!ingredient || ingredient.role === 'wrapping') {
+    if (ingredient?.imagePath && isSafeRelativeMediaKey(ingredient.imagePath)) {
+      const abs = jobReadPath(jobDir, ingredient.imagePath);
+      if (fs.existsSync(abs)) return abs;
+    }
+    return null;
+  }
+  // 优先级 1：工作台花材库最新 approved 单花白底图
+  if (speciesStore && ingredient.speciesId) {
+    const approvedPath = speciesStore.findApprovedSpecimenPath(ingredient.speciesId);
+    if (approvedPath && fs.existsSync(approvedPath)) {
+      const allowed = assertControlledAbsolutePath(
+        approvedPath,
+        roots,
+        `花材「${ingredient.name || ingredient.speciesId || '未命名'}」花材库标本图`,
+      );
+      if (fs.existsSync(allowed)) return allowed;
+    }
+  }
+  // 优先级 2：当前任务 newSpecies / media 图；优先级 3：Flora 原生 18 种图
+  const candidates = [];
+  if (ingredient.imagePath) candidates.push(ingredient.imagePath);
+  if (ingredient.speciesId) {
+    if (job.media.species?.[ingredient.speciesId]) candidates.push(job.media.species[ingredient.speciesId]);
+    if (job.media.catalogSpecies?.[ingredient.speciesId]) {
+      candidates.push(job.media.catalogSpecies[ingredient.speciesId]);
+    }
+    const sp = (job.newSpecies || []).find((item) => item.id === ingredient.speciesId);
+    if (sp?.imageKey) candidates.push(sp.imageKey);
+    const catalogSpecies = getCatalogSpeciesById(ingredient.speciesId);
+    if (catalogSpecies?.imageExists) candidates.push(catalogSpecies.imagePath);
+  }
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    if (path.isAbsolute(candidate)) {
+      const allowed = assertControlledAbsolutePath(
+        candidate,
+        roots,
+        `花材「${ingredient.name || ingredient.speciesId || '未命名'}」imagePath`,
+      );
+      if (fs.existsSync(allowed)) return allowed;
+      continue;
+    }
+    if (!isSafeRelativeMediaKey(candidate)) continue;
+    const abs = jobReadPath(jobDir, candidate);
+    if (fs.existsSync(abs)) return abs;
+  }
+  return null;
+}
+
+function buildSpecItems(job, jobDir, speciesStore = null) {
+  return (job.ingredients || []).map((ingredient) => ({
+    role: ingredient.role,
+    label: ingredient.name || ingredient.speciesId || ingredient.role,
+    imagePath: resolveIngredientImageAbs(job, jobDir, ingredient, speciesStore) || '',
+  }));
+}
+
+function applyDerivedBouquetFields(job, options = {}) {
+  const context = {
+    catalog: CATALOG_SPECIES,
+    newSpecies: job.newSpecies || [],
+    petSafetyDb: PET_SAFETY_DB,
+    relatedBouquetIds: [job.id],
+  };
+  const derived = deriveBouquetFields(job.ingredients || [], context);
+  const baseBouquet =
+    job.origin === 'flora-base' && job.recipeEdited !== true
+      ? getFloraBouquetById(
+          typeof job.floraBaseId === 'string' && job.floraBaseId
+            ? job.floraBaseId
+            : String(job.id || '').startsWith('flora-')
+              ? String(job.id).slice(6)
+              : '',
+        )
+      : null;
+  job.bouquet = {
+    ...(job.bouquet || {}),
+    ...derived,
+    stemsSummary: baseBouquet ? baseBouquet.stemsSummary : derived.stemsSummary,
+    recipeSummary: baseBouquet
+      ? JSON.parse(JSON.stringify(baseBouquet.recipeSummary))
+      : derived.recipeSummary,
+    id: job.id,
+    coverImageKey: job.media?.cover || 'media/cover/cover.jpg',
+    explodedImageKey: job.media?.exploded || 'media/exploded/exploded.jpg',
+  };
+  const pet = computePetSafety(job.ingredients || [], PET_SAFETY_DB, job.newSpecies || []);
+  job.suggestedPetSafe = pet.computedPetSafe;
+  if (options.initializePetSafe && typeof job.bouquet.petSafe !== 'boolean') {
+    job.bouquet.petSafe = pet.computedPetSafe;
+  }
+  return derived;
+}
+
+function composeExplodedJob(job, jobDir, options = {}) {
+  const outRel = options.outRel || 'media/exploded/exploded.jpg';
+  const outAbs = jobPath(jobDir, outRel);
+  const specItems = buildSpecItems(job, jobDir, options.speciesStore || null);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-exploded-spec-'));
+  try {
+    const specFile = path.join(dir, 'spec.json');
+    fs.writeFileSync(specFile, JSON.stringify({ items: specItems }, null, 2));
+    const args = ['compose-exploded', '--spec-json', specFile, '--out', outAbs];
+    if (options.layout) args.push('--layout', options.layout);
+    if (options.variant) args.push('--variant', options.variant);
+    return runMediaTool(args, { config: options.config });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawNewSpecies) {
+  let ingredients = (draft.ingredients || []).map((item) => normalizeIngredient(item));
+  // 先校正已有花材映射并复制标准图鉴白底图
+  for (const ingredient of ingredients) {
+    if (!ingredient || ingredient.role === 'wrapping') continue;
+    const match =
+      (ingredient.speciesId && getCatalogSpeciesById(ingredient.speciesId)) ||
+      findCatalogSpecies(ingredient.name) ||
+      findCatalogSpecies(ingredient.latin);
+    if (match) {
+      ingredient.speciesId = match.id;
+      ingredient.isNewSpecies = false;
+      const copied = catalogAssetCopy(job, jobDir, match.id);
+      if (copied) ingredient.imagePath = copied;
+    }
+  }
+  let newSpecies = normalizeNewSpeciesList(rawNewSpecies, ingredients, isHexOrb(draft.orb) ? draft.orb : ['#E7B8A8', '#F6E6E0', '#7FA883']);
+  const roots = controlledResourceRoots(jobDir);
+  for (const sp of newSpecies) {
+    if (!sp || sp.imagePath === undefined || sp.imagePath === null || sp.imagePath === '') continue;
+    if (typeof sp.imagePath !== 'string') throw httpError(`新花材「${sp.name || sp.id}」imagePath 必须是字符串`, 400);
+    if (path.isAbsolute(sp.imagePath)) {
+      sp.imagePath = assertControlledAbsolutePath(sp.imagePath, roots, `新花材「${sp.name || sp.id}」imagePath`);
+    } else if (!isSafeRelativeMediaKey(sp.imagePath)) {
+      throw httpError(`新花材「${sp.name || sp.id}」imagePath 不是安全相对路径`, 400);
+    }
+  }
+  // 生成新花材 960x960 纯白标本图
+  for (const sp of newSpecies) {
+    const rel = `media/species/${sp.id}.jpg`;
+    const outAbs = jobPath(jobDir, rel);
+    const result = await generateSpecimen({
+      config,
+      species: sp,
+      speciesId: sp.id,
+      outPath: outAbs,
+      isNewSpecies: true,
+      userPrompt: job.userPrompt || '',
+    });
+    sp.imageKey = rel;
+    sp.reviewStatus = sp.reviewStatus === 'pending' ? 'pending' : 'confirmed';
+    sp.needsReview = sp.reviewStatus === 'pending';
+    job.media.species[sp.id] = rel;
+    for (const ingredient of ingredients) {
+      if (ingredient && ingredient.speciesId === sp.id) ingredient.imagePath = rel;
+    }
+    appendHistory(job, 'generate-specimen', `${sp.id}:${result.provider}`);
+  }
+  // 兜底：确保新花材图片已写回 ingredients
+  for (const ingredient of ingredients) {
+    if (!ingredient || ingredient.role === 'wrapping') continue;
+    if (ingredient.isNewSpecies) {
+      const sp = newSpecies.find((item) => item.id === ingredient.speciesId);
+      if (sp) ingredient.imagePath = job.media.species[sp.id] || sp.imageKey || ingredient.imagePath;
+    } else if (!ingredient.imagePath && ingredient.speciesId) {
+      const copied = catalogAssetCopy(job, jobDir, ingredient.speciesId);
+      if (copied) ingredient.imagePath = copied;
+    }
+  }
+  return { ingredients, newSpecies };
+}
+
+function buildBouquetFromDraft(job, draft, ingredients, newSpecies) {
+  const palette = isHexOrb(draft.orb) ? draft.orb.map((c) => String(c).toUpperCase()) : ['#F298B8', '#F2E3CA', '#77B678'];
+  const form = BOUQUET_FORMS.includes(draft.form) ? draft.form : 'bouquet';
+  const subFilters = Array.isArray(draft.subFilters)
+    ? Array.from(new Set(draft.subFilters.filter((tag) => BOUQUET_SUB_FILTER_VALUES.includes(tag))))
+    : [];
+  const badgeTone = BOUQUET_BADGE_TONES.includes(draft.badgeTone) ? draft.badgeTone : 'blush';
+  const pet = computePetSafety(ingredients, PET_SAFETY_DB, newSpecies);
+  const petSafe = typeof draft.petSafe === 'boolean' ? draft.petSafe : pet.computedPetSafe;
+  job.bouquet = {
+    id: job.id,
+    shortName: String(draft.shortName || '').trim(),
+    name: String(draft.name || '').trim(),
+    form,
+    subFilters: subFilters.length > 0 ? subFilters : ['gentle'],
+    orb: palette,
+    toneLabel: String(draft.toneLabel || '柔粉奶白').trim(),
+    badgeText: String(draft.badgeText || '应季主推').trim(),
+    badgeTone,
+    sizeSpec: String(draft.sizeSpec || '中号 · 约 30×38cm').trim(),
+    vaseLife: String(draft.vaseLife || '瓶插花期 5–7 天').trim(),
+    dailyLight: draft.dailyLight === true,
+    petSafe,
+    defaultGreeting: String(draft.defaultGreeting || '愿这束花把好天气和温柔一起带到你身边。').trim(),
+    aiReason: String(draft.aiReason || 'AI 根据参考图花材与配色生成的法式花束方案。').trim(),
+    coverImageKey: job.media.cover,
+    explodedImageKey: job.media.exploded,
+  };
+  applyDerivedBouquetFields(job);
+  job.card = { ...(job.card || {}), greeting: job.bouquet.defaultGreeting };
+}
+
+function makeJobRecord({ id, sourceNote, copyrightNote, userPrompt }) {
+  const timestamp = nowIso();
+  return {
+    id,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    status: 'processing',
+    sourceNote,
+    copyrightNote,
+    userPrompt: typeof userPrompt === 'string' ? userPrompt : '',
+    sourceFiles: [],
+    referenceImages: [],
+    ingredients: [],
+    newSpecies: [],
+    bouquet: {},
+    media: {
+      cover: 'media/cover/cover.jpg',
+      coverThumb: 'media/cover/cover-600.jpg',
+      exploded: 'media/exploded/exploded.jpg',
+      explodedMode: 'composed',
+      explodedSource: 'composed',
+      species: {},
+      catalogSpecies: {},
+    },
+    card: {},
+    qa: null,
+    suggestedPetSafe: null,
+    rejections: [],
+    approvals: [],
+    exports: [],
+    provenance: {
+      sourceNote,
+      copyrightNote,
+      userPrompt: typeof userPrompt === 'string' ? userPrompt : '',
+      vision: { provider: 'demo', model: 'flora-vision-demo' },
+      image: { provider: 'demo', model: 'flora-image-demo' },
+      mode: 'demo',
+      explodedMode: 'composed',
+      generatedNewSpecies: [],
+      referenceFiles: [],
+      history: [],
+    },
+    history: [],
+  };
+}
+
+function updateProvenance(job, patch) {
+  job.provenance = {
+    ...(job.provenance || {}),
+    ...patch,
+    sourceNote: job.sourceNote,
+    copyrightNote: job.copyrightNote,
+    userPrompt: typeof job.userPrompt === 'string' ? job.userPrompt : '',
+    explodedMode: job.media?.explodedMode || 'composed',
+    generatedNewSpecies: (job.newSpecies || []).map((sp) => ({ id: sp.id, name: sp.name, latin: sp.latin })),
+    referenceFiles: (job.sourceFiles || []).map((item) => ({
+      name: item.name || path.basename(item.path || ''),
+      role: item.role || 'reference',
+      path: item.path,
+      bytes: item.bytes ?? null,
+      sha256: item.sha256 || null,
+    })),
+  };
+}
+
+async function runNewJobPipeline(job, { store, config, jobDir, options = {}, seed = null, speciesStore = null }) {
+  ensureJobDirs(jobDir);
+  const referenceAbs = (job.referenceImages || []).map((rel) => jobReadPath(jobDir, rel));
+  let visionResult;
+  try {
+    visionResult = await visionAnalyze({
+      imagePaths: referenceAbs,
+      config,
+      catalog: CATALOG_SPECIES,
+      userPrompt: job.userPrompt || '',
+    });
+  } catch (error) {
+    throw httpError(redactSecrets(error.message, config), 502);
+  }
+  let draft = visionResult.draft || {};
+  let rawNewSpecies = visionResult.newSpecies || draft.newSpecies || [];
+  if (seed?.draft) {
+    draft = { ...draft, ...seed.draft };
+    rawNewSpecies = seed.newSpecies || seed.draft.newSpecies || rawNewSpecies;
+  }
+  job.provenance.vision = { provider: visionResult.provider, model: visionResult.model };
+  job.provenance.mode = visionResult.mode === 'live' ? 'live' : config.mode === 'live' ? 'live' : 'demo';
+  job.provenance.dominantColor = visionResult.dominantColor || null;
+
+  const { ingredients, newSpecies } = await materializeSpeciesAndIngredients(
+    job,
+    jobDir,
+    config,
+    draft,
+    rawNewSpecies,
+  );
+  job.ingredients = ingredients;
+  job.newSpecies = newSpecies;
+
+  // 1) 成品主图与缩略图
+  const firstRefAbs = referenceAbs[0];
+  if (!firstRefAbs || !fs.existsSync(firstRefAbs)) throw httpError('缺少可读取的参考图', 400);
+  const coverOut = jobPath(jobDir, job.media.cover);
+  const thumbOut = jobPath(jobDir, job.media.coverThumb);
+  const coverResult = await generateCover({
+    config,
+    referencePath: firstRefAbs,
+    referencePaths: referenceAbs,
+    outMainPath: coverOut,
+    outThumbPath: thumbOut,
+    userPrompt: job.userPrompt || '',
+  });
+  job.provenance.image = { provider: coverResult.provider, model: coverResult.model };
+  job.provenance.mode = coverResult.mode === 'live' ? 'live' : job.provenance.mode;
+  appendHistory(job, 'generate-cover', `${coverResult.provider}/${coverResult.action}`);
+
+  // 2) 确定性 4:3 拼版拆解图
+  const explodedResult = composeExplodedJob(job, jobDir, {
+    config,
+    outRel: job.media.exploded,
+    layout: 'auto',
+    variant: 'default',
+    speciesStore,
+  });
+  job.media.exploded = 'media/exploded/exploded.jpg';
+  job.media.explodedMode = 'composed';
+  job.media.explodedSource = 'composed';
+  job.provenance.explodedMode = 'composed';
+  appendHistory(job, 'compose-exploded', `${explodedResult.layout || 'auto'}`);
+
+  // 3) 派生字段与草稿元数据
+  buildBouquetFromDraft(job, draft, ingredients, newSpecies);
+  job.card = { ...(job.card || {}), greeting: job.bouquet.defaultGreeting };
+  updateProvenance(job, {});
+  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  job.qa = qa;
+  job.suggestedPetSafe = qa.computedPetSafe;
+  job.status = qa.summary.canApprove ? 'ready_for_review' : 'needs_attention';
+  job.updatedAt = nowIso();
+  return job;
+}
+
+function validateUploadImage(file, label = '参考图') {
+  if (!file || !Buffer.isBuffer(file.buffer) || file.buffer.length === 0) {
+    throw httpError(`${label}文件为空`, 400);
+  }
+  const ext = extFromNameOrMime(file.filename || file.name, file.mimeType);
+  if (!IMAGE_EXTS.has(ext)) {
+    // 允许未知扩展名但用魔数兜底判断
+  }
+  const b = file.buffer;
+  const isJpeg = b.length > 3 && b[0] === 0xff && b[1] === 0xd8;
+  const isPng = b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e;
+  const isWebp = b.length > 12 && b.slice(0, 4).toString('ascii') === 'RIFF' && b.slice(8, 12).toString('ascii') === 'WEBP';
+  const isGif = b.length > 6 && b.slice(0, 3).toString('ascii') === 'GIF';
+  if (!isJpeg && !isPng && !isWebp && !isGif) {
+    throw httpError(`${label}不是受支持的图片格式（JPEG / PNG / WebP / GIF）`, 400);
+  }
+}
+
+/**
+ * 创建新任务并立即跑通完整流水线（同步返回完成结果）
+ */
+export async function createJob({ store, config, input = {}, speciesStore = null }) {
+  const images = Array.isArray(input.images) ? input.images : [];
+  if (images.length < 1 || images.length > 5) throw httpError('请上传 1–5 张参考图', 400);
+  for (const image of images) validateUploadImage(image, '参考图');
+  const userPrompt = normalizeUserPrompt(input.userPrompt ?? input.prompt ?? input.user_prompt);
+  const sourceNote =
+    typeof input.sourceNote === 'string' && input.sourceNote.trim()
+      ? input.sourceNote.trim()
+      : DEFAULT_SOURCE_NOTE;
+  const copyrightNote =
+    typeof input.copyrightNote === 'string' && input.copyrightNote.trim()
+      ? input.copyrightNote.trim()
+      : DEFAULT_COPYRIGHT_NOTE;
+  let jobId = input.jobId || newJobId();
+  if (typeof jobId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}$/.test(jobId)) {
+    throw httpError('任务 ID 不合法', 400);
+  }
+  while (store.hasJob(jobId)) jobId = newJobId();
+  const job = makeJobRecord({ id: jobId, sourceNote, copyrightNote, userPrompt });
+  const jobDir = store.ensureJobDir(jobId);
+  fs.rmSync(jobDir, { recursive: true, force: true });
+  store.ensureJobDir(jobId);
+  ensureJobDirs(jobDir);
+  // 写参考图
+  const refs = [];
+  for (let i = 0; i < images.length; i += 1) {
+    const file = images[i];
+    const ext = extFromNameOrMime(file.filename || file.name, file.mimeType);
+    const rel = `source/reference-${String(i + 1).padStart(2, '0')}${IMAGE_EXTS.has(ext) ? ext : '.jpg'}`;
+    writeJobFile(jobDir, rel, file.buffer);
+    const entry = {
+      role: 'reference',
+      name: path.basename(String(file.filename || file.name || rel)),
+      path: rel,
+      mimeType: file.mimeType || mimeForExt(ext),
+      bytes: byteSize(file.buffer),
+      sha256: sha256Buffer(file.buffer),
+    };
+    job.sourceFiles.push(entry);
+    refs.push(rel);
+  }
+  job.referenceImages = refs;
+  store.createJob(job);
+  try {
+    await runNewJobPipeline(job, {
+      store,
+      config,
+      jobDir,
+      options: input.options || {},
+      seed: input.seed || null,
+      speciesStore,
+    });
+    if (input.seed?.autoApprove) {
+      await approveJob({
+        store,
+        config,
+        jobId: job.id,
+        approver: input.seed.approver || 'Flora Studio 示例终审',
+        note: input.seed.approveNote || '示例任务终审签核并导出标准资产包',
+        speciesStore,
+      });
+    }
+    store.saveJob(job);
+    return job;
+  } catch (error) {
+    job.status = 'failed';
+    job.error = redactSecrets(error.message || String(error), config);
+    job.updatedAt = nowIso();
+    appendHistory(job, 'failed', job.error);
+    store.saveJob(job);
+    throw error;
+  }
+}
+
+function getJobForMutation(store, jobId) {
+  const job = store.getJob(jobId);
+  if (!job) throw httpError(`任务不存在：${jobId}`, 404);
+  return job;
+}
+
+function syncMediaLinks(job) {
+  job.bouquet = job.bouquet || {};
+  job.bouquet.id = job.id;
+  job.bouquet.coverImageKey = job.media.cover;
+  job.bouquet.explodedImageKey = job.media.exploded;
+}
+
+function syncExistingIngredientAssets(job, jobDir, ingredients) {
+  for (const ingredient of ingredients) {
+    if (!ingredient || ingredient.role === 'wrapping') {
+      if (ingredient && ingredient.role === 'wrapping' && !ingredient.imagePath) ingredient.imagePath = '';
+      continue;
+    }
+    if (ingredient.isNewSpecies) {
+      const sp = (job.newSpecies || []).find((item) => item.id === ingredient.speciesId);
+      if (sp) {
+        const rel = job.media.species?.[sp.id] || sp.imageKey || ingredient.imagePath || '';
+        if (rel) {
+          ingredient.imagePath = rel;
+          if (sp.imageKey && isSafeRelativeMediaKey(sp.imageKey)) job.media.species[sp.id] = rel;
+        }
+      }
+      continue;
+    }
+    if (!getCatalogSpeciesById(ingredient.speciesId)) {
+      const match = findCatalogSpecies(ingredient.name) || findCatalogSpecies(ingredient.latin);
+      if (match) {
+        ingredient.speciesId = match.id;
+        ingredient.isNewSpecies = false;
+      }
+    }
+    if (ingredient.speciesId && getCatalogSpeciesById(ingredient.speciesId)) {
+      if (!ingredient.imagePath || !isSafeRelativeMediaKey(ingredient.imagePath)) {
+        const copied = catalogAssetCopy(job, jobDir, ingredient.speciesId);
+        if (copied) ingredient.imagePath = copied;
+      } else {
+        const abs = jobReadPath(jobDir, ingredient.imagePath);
+        if (!fs.existsSync(abs)) {
+          const copied = catalogAssetCopy(job, jobDir, ingredient.speciesId);
+          if (copied) ingredient.imagePath = copied;
+        }
+      }
+    }
+  }
+  return ingredients;
+}
+
+/**
+ * 人工行内编辑：即时重算派生字段、建议猫狗安全，并重跑 Auto-QA
+ */
+export function patchJob({ store, config, jobId, patch = {} }) {
+  const job = getJobForMutation(store, jobId);
+  const jobDir = store.jobDir(jobId);
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw httpError('PATCH 请求体必须是对象', 400);
+  const body = patch;
+  const bouquetPatch = body.bouquet && typeof body.bouquet === 'object' && !Array.isArray(body.bouquet) ? body.bouquet : {};
+
+  // 1) ingredients
+  const rawIngredients = Array.isArray(body.ingredients)
+    ? body.ingredients
+    : Array.isArray(bouquetPatch.ingredients)
+      ? bouquetPatch.ingredients
+      : null;
+  if (rawIngredients) {
+    const roots = controlledResourceRoots(jobDir, store.dataDir);
+    const existingIngredients = Array.isArray(job.ingredients) ? job.ingredients : [];
+    job.recipeEdited = true;
+    job.ingredients = rawIngredients.map((raw, index) => {
+      if (!raw || typeof raw !== 'object') throw httpError(`ingredients[${index}] 必须是对象`, 400);
+      const existing =
+        existingIngredients.find((item) => item && raw.id && item.id === raw.id) ||
+        existingIngredients.find(
+          (item) => item && raw.speciesId && item.speciesId === raw.speciesId && raw.role === item.role,
+        ) ||
+        existingIngredients.find((item) => item && raw.speciesId && item.speciesId === raw.speciesId);
+      const merged = normalizeIngredient({ ...(existing || {}), ...raw });
+      if (!raw.imagePath && existing?.imagePath) merged.imagePath = existing.imagePath;
+      if (merged.imagePath && typeof merged.imagePath === 'string' && path.isAbsolute(merged.imagePath)) {
+        merged.imagePath = assertControlledAbsolutePath(
+          merged.imagePath,
+          roots,
+          `花材明细「${merged.name || merged.speciesId || index}」imagePath`,
+        );
+      }
+      if (raw.petSafe !== undefined) merged.petSafe = raw.petSafe;
+      if (raw.petLabel !== undefined) merged.petLabel = raw.petLabel;
+      return merged;
+    });
+  }
+
+  // 2) newSpecies
+  const rawNewSpeciesInput = body.newSpecies !== undefined ? body.newSpecies : bouquetPatch.newSpecies;
+  if (rawNewSpeciesInput !== undefined) {
+    const roots = controlledResourceRoots(jobDir, store.dataDir);
+    const incoming = Array.isArray(rawNewSpeciesInput)
+      ? rawNewSpeciesInput
+      : rawNewSpeciesInput && typeof rawNewSpeciesInput === 'object'
+        ? [rawNewSpeciesInput]
+        : null;
+    if (!incoming) throw httpError('newSpecies 必须是数组或对象', 400);
+    const existingList = Array.isArray(job.newSpecies) ? job.newSpecies : [];
+    const map = new Map(existingList.map((sp) => [sp.id, sp]));
+    for (const raw of incoming) {
+      if (!raw || typeof raw !== 'object') throw httpError('newSpecies 条目必须是对象', 400);
+      const existing =
+        (raw.id && map.get(raw.id)) ||
+        existingList.find((sp) => sp && raw.name && sp.name === raw.name) ||
+        null;
+      const id = raw.id || existing?.id || slugifySpeciesId(raw.name);
+      const merged = { ...(existing || {}), ...raw, id };
+      if (!merged.imageKey) merged.imageKey = job.media.species?.[id] || existing?.imageKey || '';
+      if (merged.imagePath !== undefined && merged.imagePath !== null && merged.imagePath !== '') {
+        if (typeof merged.imagePath !== 'string') {
+          throw httpError(`新花材「${merged.name || id}」imagePath 必须是字符串`, 400);
+        }
+        if (path.isAbsolute(merged.imagePath)) {
+          merged.imagePath = assertControlledAbsolutePath(
+            merged.imagePath,
+            roots,
+            `新花材「${merged.name || id}」imagePath`,
+          );
+        } else if (!isSafeRelativeMediaKey(merged.imagePath)) {
+          throw httpError(`新花材「${merged.name || id}」imagePath 不是安全相对路径`, 400);
+        }
+      }
+      if (raw.reviewStatus === undefined && raw.needsReview !== undefined) {
+        merged.reviewStatus = raw.needsReview ? 'pending' : 'confirmed';
+      }
+      if (merged.reviewStatus === undefined) merged.reviewStatus = existing?.reviewStatus || 'confirmed';
+      if (merged.reviewStatus === 'pending') merged.needsReview = true;
+      else if (raw.needsReview !== true) merged.needsReview = false;
+      map.set(id, merged);
+    }
+    job.newSpecies = Array.from(map.values());
+  }
+
+  // 3) 花束字段 / 贺卡 / 来源备注
+  const fieldWhitelist = [
+    'shortName',
+    'name',
+    'form',
+    'subFilters',
+    'orb',
+    'toneLabel',
+    'badgeText',
+    'badgeTone',
+    'sizeSpec',
+    'vaseLife',
+    'dailyLight',
+    'petSafe',
+    'defaultGreeting',
+    'aiReason',
+  ];
+  const nextBouquet = { ...(job.bouquet || {}) };
+  for (const key of fieldWhitelist) {
+    if (bouquetPatch[key] !== undefined) nextBouquet[key] = bouquetPatch[key];
+    if (body[key] !== undefined) nextBouquet[key] = body[key];
+  }
+  const greetingPatch = body.greeting !== undefined ? body.greeting : bouquetPatch.greeting;
+  if (greetingPatch !== undefined) nextBouquet.defaultGreeting = greetingPatch;
+  const cardPatch =
+    body.card && typeof body.card === 'object' && !Array.isArray(body.card)
+      ? body.card
+      : bouquetPatch.card && typeof bouquetPatch.card === 'object' && !Array.isArray(bouquetPatch.card)
+        ? bouquetPatch.card
+        : null;
+  if (cardPatch) {
+    job.card = { ...(job.card || {}), ...cardPatch };
+    if (cardPatch.greeting !== undefined) nextBouquet.defaultGreeting = cardPatch.greeting;
+  } else if (greetingPatch !== undefined) {
+    job.card = { ...(job.card || {}), greeting: greetingPatch };
+  }
+  job.bouquet = nextBouquet;
+  if (body.userPrompt !== undefined || body.prompt !== undefined || body.user_prompt !== undefined) {
+    job.userPrompt = normalizeUserPrompt(body.userPrompt ?? body.prompt ?? body.user_prompt);
+  }
+  if (body.sourceNote !== undefined) job.sourceNote = String(body.sourceNote);
+  if (body.copyrightNote !== undefined) job.copyrightNote = String(body.copyrightNote);
+  // 4) 新花材图片路径与已删除图鉴图片校正
+  if (Array.isArray(job.newSpecies)) {
+    for (const sp of job.newSpecies) {
+      if (!sp.id) continue;
+      const mediaRel = job.media.species?.[sp.id];
+      if (mediaRel) sp.imageKey = mediaRel;
+    }
+  }
+  if (!job.media.catalogSpecies) job.media.catalogSpecies = {};
+  syncExistingIngredientAssets(job, jobDir, job.ingredients || []);
+  // 新加入的新花材如果缺少图片，给出清晰 QA 阻断（不静默伪造）
+  syncMediaLinks(job);
+  applyDerivedBouquetFields(job);
+  if (!job.card) job.card = { greeting: job.bouquet.defaultGreeting };
+  updateProvenance(job, {});
+  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  job.qa = qa;
+  job.suggestedPetSafe = qa.computedPetSafe;
+  const wasPublished = job.status === 'published' || job.status === 'exported';
+  job.status = !qa.summary.canApprove ? 'needs_attention' : wasPublished ? 'published' : 'ready_for_review';
+  job.updatedAt = nowIso();
+  appendHistory(job, 'patch', `status=${job.status}; petSafe=${job.bouquet.petSafe}; suggested=${qa.computedPetSafe}`);
+  store.saveJob(job);
+  return job;
+}
+
+export async function regenerateAsset({ store, config, jobId, target, speciesId, userPrompt, speciesStore = null } = {}) {
+  const job = getJobForMutation(store, jobId);
+  const jobDir = store.jobDir(jobId);
+  const validTargets = ['cover', 'exploded-compose', 'exploded-ai', 'specimen'];
+  if (!validTargets.includes(target)) {
+    throw httpError(`target 仅支持 ${validTargets.join(' / ')}`, 400);
+  }
+  if (userPrompt !== undefined && userPrompt !== null) {
+    job.userPrompt = normalizeUserPrompt(userPrompt);
+  }
+  ensureJobDirs(jobDir);
+  const referenceAbs = (job.referenceImages || [])
+    .map((rel) => jobReadPath(jobDir, rel))
+    .filter((abs) => fs.existsSync(abs));
+  let artifact = null;
+  if (target === 'cover') {
+    if (referenceAbs.length === 0) throw httpError('任务缺少可用的参考图，无法重抽主图', 400);
+    artifact = await generateCover({
+      config,
+      referencePath: referenceAbs[0],
+      referencePaths: referenceAbs,
+      outMainPath: jobPath(jobDir, job.media.cover),
+      outThumbPath: jobPath(jobDir, job.media.coverThumb),
+      userPrompt: job.userPrompt || '',
+    });
+    job.provenance.image = { provider: artifact.provider, model: artifact.model };
+    appendHistory(job, 'regenerate', 'cover');
+  } else if (target === 'exploded-compose') {
+    artifact = composeExplodedJob(job, jobDir, {
+      config,
+      outRel: job.media.exploded,
+      layout: 'auto',
+      variant: 'default',
+      speciesStore,
+    });
+    job.media.explodedMode = 'composed';
+    job.media.explodedSource = 'composed';
+    job.provenance.explodedMode = 'composed';
+    appendHistory(job, 'regenerate', 'exploded-compose');
+  } else if (target === 'exploded-ai') {
+    const specItems = buildSpecItems(job, jobDir, speciesStore);
+    artifact = await generateAiExploded({
+      config,
+      specItems,
+      referencePaths: referenceAbs,
+      outPath: jobPath(jobDir, job.media.exploded),
+      userPrompt: job.userPrompt || '',
+    });
+    job.media.explodedMode = 'ai';
+    job.media.explodedSource = 'ai';
+    job.provenance.image = { provider: artifact.provider, model: artifact.model };
+    job.provenance.explodedMode = 'ai';
+    appendHistory(job, 'regenerate', 'exploded-ai');
+  } else if (target === 'specimen') {
+    const newSpeciesList = Array.isArray(job.newSpecies) ? job.newSpecies : [];
+    let id = speciesId || newSpeciesList[0]?.id;
+    if (!id) {
+      id = (job.ingredients || []).find((item) => item && item.role !== 'wrapping' && item.speciesId)?.speciesId;
+    }
+    if (!id) throw httpError('specimen 重抽需要 speciesId', 400);
+    const newSp = newSpeciesList.find((sp) => sp.id === id) || null;
+    const ingredient = (job.ingredients || []).find((item) => item && item.speciesId === id) || null;
+    const catalogSp = getCatalogSpeciesById(id);
+    if (!newSp && !ingredient && !catalogSp) throw httpError(`未找到花材：${id}`, 404);
+    const species =
+      newSp ||
+      catalogSp || {
+        id,
+        name: ingredient?.name || id,
+        latin: ingredient?.latin || '',
+        orb: ingredient?.orb || ['#E7B8A8', '#F6E6E0', '#7FA883'],
+      };
+    const outRel = newSp ? `media/species/${id}.jpg` : `media/catalog/${id}.jpg`;
+    let referencePath = null;
+    if (!newSp) {
+      if (ingredient?.imagePath && isSafeRelativeMediaKey(ingredient.imagePath)) {
+        const candidate = jobReadPath(jobDir, ingredient.imagePath);
+        if (fs.existsSync(candidate)) referencePath = candidate;
+      }
+      if (!referencePath && catalogSp?.imageExists) referencePath = catalogSp.imagePath;
+    } else if (ingredient?.imagePath && isSafeRelativeMediaKey(ingredient.imagePath)) {
+      const candidate = jobReadPath(jobDir, ingredient.imagePath);
+      if (fs.existsSync(candidate)) referencePath = candidate;
+    }
+    const outAbs = jobPath(jobDir, outRel);
+    artifact = await generateSpecimen({
+      config,
+      species,
+      speciesId: id,
+      outPath: outAbs,
+      referencePath,
+      isNewSpecies: Boolean(newSp),
+      userPrompt: job.userPrompt || '',
+    });
+    if (newSp) {
+      newSp.imageKey = outRel;
+      job.media.species[id] = outRel;
+    } else {
+      job.media.catalogSpecies[id] = outRel;
+    }
+    for (const item of job.ingredients || []) {
+      if (item && item.speciesId === id) item.imagePath = outRel;
+    }
+    job.provenance.image = { provider: artifact.provider, model: artifact.model };
+    appendHistory(job, 'regenerate', `specimen:${id}`);
+  }
+  syncMediaLinks(job);
+  applyDerivedBouquetFields(job);
+  updateProvenance(job, {});
+  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  job.qa = qa;
+  job.suggestedPetSafe = qa.computedPetSafe;
+  const wasPublished = job.status === 'published' || job.status === 'exported';
+  job.status = !qa.summary.canApprove ? 'needs_attention' : wasPublished ? 'published' : 'ready_for_review';
+  job.updatedAt = nowIso();
+  store.saveJob(job);
+  return { job, artifact };
+}
+
+export async function replaceJobImage({ store, config, jobId, target, speciesId, file } = {}) {
+  const job = getJobForMutation(store, jobId);
+  const jobDir = store.jobDir(jobId);
+  const validTargets = ['cover', 'exploded', 'specimen'];
+  if (!validTargets.includes(target)) {
+    throw httpError(`target 仅支持 ${validTargets.join(' / ')}`, 400);
+  }
+  validateUploadImage(file, '替换图片');
+  ensureJobDirs(jobDir);
+  const ext = extFromNameOrMime(file.filename || file.name, file.mimeType);
+  const tempRel = `source/replacement-${target}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}${IMAGE_EXTS.has(ext) ? ext : '.jpg'}`;
+  const tempAbs = writeJobFile(jobDir, tempRel, file.buffer);
+  let toolResult;
+  try {
+    if (target === 'cover') {
+      toolResult = runMediaTool(
+        [
+          'normalize-cover',
+          '--input',
+          tempAbs,
+          '--out-main',
+          jobPath(jobDir, job.media.cover),
+          '--out-thumb',
+          jobPath(jobDir, job.media.coverThumb),
+        ],
+        { config },
+      );
+      job.provenance.lastManualReplacement = { target: 'cover', at: nowIso() };
+      appendHistory(job, 'replace-image', 'cover');
+    } else if (target === 'exploded') {
+      toolResult = runMediaTool(
+        ['normalize-exploded', '--input', tempAbs, '--out', jobPath(jobDir, job.media.exploded)],
+        { config },
+      );
+      job.media.explodedSource = 'uploaded';
+      job.media.explodedMode = job.media.explodedMode === 'ai' ? 'ai' : 'composed';
+      job.provenance.explodedMode = job.media.explodedMode;
+      job.provenance.lastManualReplacement = { target: 'exploded', at: nowIso() };
+      appendHistory(job, 'replace-image', 'exploded');
+    } else {
+      if (!speciesId) throw httpError('specimen 替换需要 speciesId', 400);
+      const newSp = (job.newSpecies || []).find((sp) => sp.id === speciesId);
+      const ingredient = (job.ingredients || []).find((item) => item && item.speciesId === speciesId);
+      const catalogSp = getCatalogSpeciesById(speciesId);
+      if (!newSp && !ingredient && !catalogSp) throw httpError(`未找到花材：${speciesId}`, 404);
+      const outRel = newSp ? `media/species/${speciesId}.jpg` : `media/catalog/${speciesId}.jpg`;
+      toolResult = runMediaTool(
+        ['normalize-specimen', '--input', tempAbs, '--out', jobPath(jobDir, outRel)],
+        { config },
+      );
+      if (newSp) {
+        newSp.imageKey = outRel;
+        job.media.species[speciesId] = outRel;
+      } else {
+        if (!job.media.catalogSpecies) job.media.catalogSpecies = {};
+        job.media.catalogSpecies[speciesId] = outRel;
+      }
+      for (const item of job.ingredients || []) {
+        if (item && item.speciesId === speciesId) item.imagePath = outRel;
+      }
+      job.provenance.lastManualReplacement = { target: 'specimen', speciesId, at: nowIso() };
+      appendHistory(job, 'replace-image', `specimen:${speciesId}`);
+    }
+  } finally {
+    fs.rmSync(tempAbs, { force: true });
+  }
+  syncMediaLinks(job);
+  applyDerivedBouquetFields(job);
+  updateProvenance(job, {});
+  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  job.qa = qa;
+  job.suggestedPetSafe = qa.computedPetSafe;
+  const wasPublished = job.status === 'published' || job.status === 'exported';
+  job.status = !qa.summary.canApprove ? 'needs_attention' : wasPublished ? 'published' : 'ready_for_review';
+  job.updatedAt = nowIso();
+  store.saveJob(job);
+  return { job, artifact: toolResult };
+}
+
+export function rerunQA({ store, config, jobId } = {}) {
+  const job = getJobForMutation(store, jobId);
+  const jobDir = store.jobDir(jobId);
+  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  job.qa = qa;
+  job.suggestedPetSafe = qa.computedPetSafe;
+  if (!qa.summary.canApprove) job.status = 'needs_attention';
+  else if (job.status !== 'published' && job.status !== 'exported') job.status = 'ready_for_review';
+  job.updatedAt = nowIso();
+  appendHistory(job, 'qa', `passed=${qa.summary.passed},warned=${qa.summary.warned},blocked=${qa.summary.blocked}`);
+  store.saveJob(job);
+  return job;
+}
+
+export function rejectJob({ store, config, jobId, reason, reviewer } = {}) {
+  const job = getJobForMutation(store, jobId);
+  const trimmed = String(reason || '').trim();
+  if (!trimmed) throw httpError('驳回原因不能为空', 400);
+  const entry = {
+    reason: trimmed,
+    rejectedBy: String(reviewer || 'Flora Studio 审校员').trim() || 'Flora Studio 审校员',
+    rejectedAt: nowIso(),
+  };
+  if (!Array.isArray(job.rejections)) job.rejections = [];
+  job.rejections.push(entry);
+  job.lastRejection = entry;
+  job.status = 'needs_attention';
+  job.updatedAt = nowIso();
+  appendHistory(job, 'reject', trimmed.slice(0, 120));
+  store.saveJob(job);
+  return job;
+}
+
+function copyJobReferencesToSpecies({ job, jobDir, speciesStore, speciesId }) {
+  const baseDir = speciesStore.ensureSpeciesDir(speciesId);
+  const sourceDir = path.join(baseDir, 'source');
+  fs.rmSync(sourceDir, { recursive: true, force: true });
+  const refs = [];
+  const jobRefs = Array.isArray(job.referenceImages) ? job.referenceImages.slice(0, 3) : [];
+  for (let i = 0; i < jobRefs.length; i += 1) {
+    const rel = jobRefs[i];
+    if (!isSafeRelativeMediaKey(rel)) continue;
+    let abs;
+    try {
+      abs = jobReadPath(jobDir, rel);
+    } catch {
+      continue;
+    }
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) continue;
+    const rawExt = path.extname(abs).toLowerCase();
+    const ext = IMAGE_EXTS.has(rawExt) ? rawExt : '.jpg';
+    const outRel = `source/reference-${String(i + 1).padStart(2, '0')}${ext}`;
+    const outAbs = speciesStore.resolveSpeciesPath(speciesId, outRel);
+    fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+    fs.copyFileSync(abs, outAbs);
+    const buffer = fs.readFileSync(outAbs);
+    const sourceEntry = (job.sourceFiles || []).find((item) => item && item.path === rel);
+    refs.push({
+      name: sourceEntry?.name || path.basename(abs),
+      path: outRel,
+      mimeType: sourceEntry?.mimeType || mimeForExt(ext),
+      bytes: buffer.length,
+      sha256: sha256Buffer(buffer),
+    });
+  }
+  return refs;
+}
+
+function depositJobNewSpeciesToLibrary({ job, jobDir, speciesStore, config, approver, approvedAt }) {
+  if (!speciesStore) return [];
+  const deposited = [];
+  const timestamp = approvedAt || nowIso();
+  for (const sp of Array.isArray(job.newSpecies) ? job.newSpecies : []) {
+    if (!sp || !isValidSpeciesId(sp.id)) continue;
+    const id = sp.id;
+    const existing = speciesStore.getSpecies(id);
+    const existingApprovedSpecimen =
+      existing && (existing.status === 'published' || existing.status === 'approved')
+        ? speciesStore.findApprovedSpecimenPath(id)
+        : null;
+    // 已审核入库的母库单花以人工维护结果为准，避免花束二次签核覆盖母库已更新图片
+    if (existingApprovedSpecimen) {
+      deposited.push(id);
+      continue;
+    }
+    const speciesDir = speciesStore.ensureSpeciesDir(id);
+    const specimenRel = existing?.media?.specimen || SPECIES_MEDIA_SPECIMEN;
+    const rel = job.media?.species?.[id] || sp.imageKey || `media/species/${id}.jpg`;
+    let specimenAbs;
+    try {
+      specimenAbs = jobReadPath(jobDir, rel);
+    } catch {
+      continue;
+    }
+    if (!fs.existsSync(specimenAbs) || !fs.statSync(specimenAbs).isFile()) continue;
+    try {
+      const outAbs = speciesStore.resolveSpeciesPath(id, specimenRel);
+      fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+      fs.copyFileSync(specimenAbs, outAbs);
+    } catch {
+      continue;
+    }
+    const referenced = copyJobReferencesToSpecies({ job, jobDir, speciesStore, speciesId: id });
+    const content = pickSpeciesFields(sp, pickSpeciesFields(existing || {}));
+    content.id = id;
+    content.imageKey =
+      existing?.origin === 'flora-base' && existing.imageKey
+        ? existing.imageKey
+        : getCatalogSpeciesById(id)?.imageKey || SPECIES_MEDIA_SPECIMEN;
+    const provenance = {
+      ...(existing?.provenance || {}),
+      vision: job.provenance?.vision || { provider: 'demo', model: 'flora-vision-demo' },
+      image: job.provenance?.image || { provider: 'demo', model: 'flora-image-demo' },
+      mode: job.provenance?.mode || 'demo',
+      depositedFromJobId: job.id,
+      depositedAt: timestamp,
+    };
+    const record = {
+      ...content,
+      origin: existing?.origin === 'flora-base' ? 'flora-base' : 'workbench',
+      status: 'published',
+      publishedAt: timestamp,
+      userPrompt:
+        typeof job.userPrompt === 'string' && job.userPrompt
+          ? job.userPrompt
+          : typeof existing?.userPrompt === 'string'
+            ? existing.userPrompt
+            : '',
+      media: { specimen: specimenRel },
+      referenceImages: referenced.length > 0 ? referenced : existing?.referenceImages || [],
+      sourceImageKey: existing?.sourceImageKey || '',
+      provenance,
+      qaReport: null,
+      rejections: existing?.rejections || [],
+      approvals: [
+        ...(existing?.approvals || []),
+        {
+          approvedBy: approver || 'Flora Studio 审校员',
+          approvedAt: timestamp,
+          note: '随花束终审自动沉淀入库',
+          sourceJobId: job.id,
+        },
+      ],
+      exports: existing?.exports || [],
+      createdAt: existing?.createdAt || timestamp,
+      updatedAt: nowIso(),
+    };
+    const qa = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
+    record.qaReport = qa;
+    speciesStore.saveSpecies(record);
+    deposited.push(id);
+    appendHistory(job, 'deposit-species', id);
+  }
+  return deposited;
+}
+
+export async function approveJob({ store, config, jobId, approver, approvedBy, note, approvalNote, approvedAt, speciesStore = null } = {}) {
+  const job = getJobForMutation(store, jobId);
+  const jobDir = store.jobDir(jobId);
+  if (job.origin === 'flora-base') {
+    ensureJobDirs(jobDir);
+    const explodedRel =
+      job.media?.exploded && isSafeRelativeMediaKey(job.media.exploded)
+        ? job.media.exploded
+        : 'media/exploded/exploded.jpg';
+    const localExplodedAbs = jobReadPath(jobDir, explodedRel);
+    const hasLocalExploded =
+      fs.existsSync(localExplodedAbs) && fs.statSync(localExplodedAbs).isFile();
+    const hasCatalogExploded =
+      typeof job.catalogAssets?.exploded === 'string' && job.catalogAssets.exploded.trim().length > 0;
+    if (!hasLocalExploded && !hasCatalogExploded) {
+      const artifact = composeExplodedJob(job, jobDir, {
+        config,
+        outRel: explodedRel,
+        layout: 'auto',
+        variant: 'default',
+        speciesStore,
+      });
+      job.media = {
+        ...(job.media || {}),
+        exploded: explodedRel,
+        explodedMode: 'composed',
+        explodedSource: 'composed',
+      };
+      job.provenance = { ...(job.provenance || {}), explodedMode: 'composed' };
+      appendHistory(job, 'regenerate', `exploded-compose:${artifact?.layout || 'auto'}`);
+      syncMediaLinks(job);
+      applyDerivedBouquetFields(job);
+    }
+  }
+  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  job.qa = qa;
+  job.suggestedPetSafe = qa.computedPetSafe;
+  const qaCheck = validateQaForExport(qa);
+  if (!qaCheck.ok) {
+    job.status = 'needs_attention';
+    job.updatedAt = nowIso();
+    store.saveJob(job);
+    const error = httpError(`拒绝导出：${qaCheck.reasons.join('；')}`, 400);
+    error.qa = qa;
+    throw error;
+  }
+  const approverName = String(approver || approvedBy || job.approver || 'Flora Studio 审校员').trim() || 'Flora Studio 审校员';
+  const approvalNoteText = String(note || approvalNote || '').trim();
+  const timestamp = approvedAt || nowIso();
+  const exportResult = exportBouquet(job, {
+    distDir: store.distDir,
+    jobDir,
+    approver: approverName,
+    note: approvalNoteText,
+    approvedAt: timestamp,
+    config,
+    qaReport: qa,
+  });
+  const approvalRecord = {
+    approvedBy: approverName,
+    approvedAt: timestamp,
+    note: approvalNoteText,
+    exportVersion: exportResult.version,
+    packageDir: exportResult.packageDir,
+  };
+  if (!Array.isArray(job.approvals)) job.approvals = [];
+  job.approvals.push(approvalRecord);
+  if (!Array.isArray(job.exports)) job.exports = [];
+  job.exports.push({
+    version: exportResult.version,
+    packageDir: exportResult.packageDir,
+    createdAt: timestamp,
+    approvedBy: approverName,
+    note: approvalNoteText,
+    fileCount: exportResult.files.length,
+    fileHashes: exportResult.fileHashes,
+  });
+  job.status = 'published';
+  job.publishedAt = timestamp;
+  job.approvedBy = approverName;
+  job.approvedAt = timestamp;
+  job.approvalNote = approvalNoteText;
+  job.exportedAt = timestamp;
+  job.latestExport = job.exports[job.exports.length - 1];
+  const depositedSpecies = depositJobNewSpeciesToLibrary({
+    job,
+    jobDir,
+    speciesStore,
+    config,
+    approver: approverName,
+    approvedAt: timestamp,
+  });
+  if (depositedSpecies.length > 0) job.depositedSpeciesIds = Array.from(new Set([...(job.depositedSpeciesIds || []), ...depositedSpecies]));
+  job.qa = {
+    ...qa,
+    approvedBy: approverName,
+    approvedAt: timestamp,
+    approvalNote: approvalNoteText,
+    approval: { approvedBy: approverName, approvedAt: timestamp, note: approvalNoteText },
+    export: { version: exportResult.version, packageDir: exportResult.packageDir, exportedAt: timestamp },
+  };
+  job.updatedAt = nowIso();
+  appendHistory(job, 'approve-export', `v${exportResult.version}`);
+  store.saveJob(job);
+  return { job, export: exportResult };
+}
+
+function makeSeedNewSpecies(base, overrides = {}) {
+  return {
+    ...base,
+    ...overrides,
+    imageKey: '',
+    reviewStatus: overrides.reviewStatus === 'pending' ? 'pending' : 'confirmed',
+    needsReview: overrides.reviewStatus === 'pending',
+  };
+}
+
+const DUSTY_MILLER_DRAFT = {
+  id: 'dusty-miller',
+  category: 'foliage',
+  longLasting: false,
+  peakMonths: [10, 11, 12, 1, 2, 3, 4],
+  buyingTips: ['选叶片银霜完整、裂片挺括的枝条，避开发黄或压伤的叶。'],
+  rescueTips: ['叶片发软时剪去枯叶，更新切口后换清水缓养。'],
+  vaseStyling: '搭配白色或浅色花器，放在花束外缘作柔和银灰衬底。',
+  name: '银叶菊',
+  latin: 'Jacobaea maritima',
+  vibe: '银灰雾面',
+  imageKey: '',
+  orb: ['#C7D0CC', '#E8EDEA', '#7D9487'],
+  season: '秋冬至早春 10–4 月',
+  vaseLife: '瓶插 7–10 天',
+  careDifficulty: '日常照料',
+  scent: '清淡草木香',
+  petSafe: false,
+  petLabel: '对猫狗有毒，请高处摆放',
+  tags: ['minimal'],
+  meaning: '银灰色裂叶轻柔托底，为花束添一层低调的雾面质感。',
+  meaningShort: '银灰温柔',
+  story: '银叶菊的羽状裂叶覆着一层柔和银霜，像把月光揉进叶脉。它不靠花朵抢镜，只用低饱和的灰绿把整束花的轮廓轻轻托住。',
+  zodiac: '摩羯座 · 处女座',
+  birthMonth: '秋冬观叶枝',
+  giftFor: ['极简家居', '书房清供', '乔迁新居'],
+  careSteps: [
+    '拆束后清理水位以下叶片，斜剪枝底，避免叶面长时间沾水。',
+    '每 2 天换水一次，保持水质清亮，叶片出现发黄及时摘除。',
+    '放在明亮通风处，远离空调直吹与强光暴晒。',
+  ],
+  alternatives: [
+    { name: '尤加利', hex: '#AEC3A5' },
+    { name: '橄榄枝', hex: '#A3B79B' },
+  ],
+  relatedBouquetIds: [],
+  reviewStatus: 'pending',
+  needsReview: true,
+};
+
+const TWEEDIA_DRAFT = {
+  id: 'tweedia',
+  category: 'cut-flower',
+  longLasting: false,
+  peakMonths: [4, 5, 6, 7, 8],
+  buyingTips: ['选花瓣舒展、枝条挺立的，避开花瓣发黏或茎底发黑的枝条。'],
+  rescueTips: ['剪去发蔫的枝梢，底部斜剪后换清水，放在阴凉通风处缓养。'],
+  vaseStyling: '配透明细颈瓶，两三枝错落插放，留出细枝之间的空隙。',
+  name: '蓝星花',
+  latin: 'Oxypetalum coeruleum',
+  vibe: '清澈蓝星',
+  imageKey: '',
+  orb: ['#8AB8E8', '#DCE9F8', '#88AB86'],
+  season: '春夏应季 4–8 月',
+  vaseLife: '瓶插 5–7 天',
+  careDifficulty: '需多留意',
+  scent: '极淡青草香',
+  petSafe: false,
+  petLabel: '养宠请高处摆放，避免误食',
+  tags: ['romantic', 'minimal'],
+  meaning: '细小蓝星聚成清澈星点，像把晴空与惦念一起放进花束。',
+  meaningShort: '清澈守候',
+  story: '蓝星花把细小的天蓝色花朵缀在细软枝条上，像把一小片晴空折进花束。它安静又透亮，适合替那些说不出口的惦念轻轻发声。',
+  zodiac: '双鱼座 · 巨蟹座',
+  birthMonth: '六月诞生花',
+  giftFor: ['闺蜜小礼', '清冷心意', '日常悦己'],
+  careSteps: [
+    '拆束后去掉水位以下叶片，底部 45° 斜剪 2cm，深水醒花 2 小时。',
+    '每 2 天换一次清水并修剪 1cm，乳汁沾手时及时用清水冲净。',
+    '放在明亮散射光处，避开空调出风口与强烈直晒。',
+  ],
+  alternatives: [
+    { name: '浅蓝飞燕草', hex: '#9DC0E6' },
+    { name: '白洋桔梗', hex: '#F4EFE4' },
+  ],
+  relatedBouquetIds: [],
+  reviewStatus: 'confirmed',
+  needsReview: false,
+};
+
+function readMockBuffer(key) {
+  const abs = resolveMockAsset(key);
+  if (!abs || !fs.existsSync(abs)) throw httpError(`mock 素材不存在：${key}`, 500);
+  return { buffer: fs.readFileSync(abs), filename: path.basename(abs), mimeType: mimeForExt(path.extname(abs).toLowerCase()) };
+}
+
+function seedDrafts() {
+  return {
+    'lychee-spiraea': {
+      images: ['guanghua/bouquet-lychee-rose.jpg', 'tiaohua/exploded-lychee-rose-cutout.jpg'],
+      userPrompt: '保持浅粉荔枝玫瑰与奶白雾面纸，去掉原图手部与杂物，画面干净通透。',
+      sourceNote: 'Flora 本地示例任务 · 参考图取自 miniprogram/assets/mock 标准图库本地演示授权。',
+      copyrightNote: '仅用于 Flora 本地工作台演示与标准化图鉴建档，原图版权归 Flora 项目所有。',
+      seed: {
+        draft: {
+          shortName: '荔枝玫瑰雪柳',
+          name: '荔枝玫瑰雪柳 · 法式手捧',
+          form: 'bouquet',
+          subFilters: ['gentle', 'gift'],
+          orb: ['#F298B8', '#F2E3CA', '#77B678'],
+          toneLabel: '柔粉奶白',
+          badgeText: '应季主推',
+          badgeTone: 'lime',
+          sizeSpec: '中号 · 约 30×38cm',
+          vaseLife: '瓶插花期 5–7 天',
+          dailyLight: false,
+          petSafe: false,
+          defaultGreeting: '愿你像这束春天里的花，永远自在舒展，被温柔和好天气偏爱。',
+          aiReason: '花头紧实带浅荔枝甜香，双层雾面奶白纸怎么送都不踩雷。',
+          ingredients: [
+            { role: 'main', speciesId: 'rose', name: '荔枝玫瑰', latin: "Rosa 'Lychee' · 粉白复色花园玫瑰", quantity: '5 枝', count: 5, isNewSpecies: false },
+            { role: 'secondary', speciesId: 'spiraea', name: '雪柳', latin: 'Spiraea thunbergii', quantity: '3 枝', count: 3, isNewSpecies: false },
+            { role: 'foliage', speciesId: 'eucalyptus', name: '银叶尤加利', latin: 'Eucalyptus cinerea', quantity: '3 枝', count: 3, isNewSpecies: false },
+            { role: 'secondary', speciesId: 'delphinium', name: '飞燕草', latin: 'Delphinium grandiflorum', quantity: '2 枝', count: 2, isNewSpecies: true },
+            { role: 'wrapping', speciesId: null, name: '雾面奶白韩素纸与香槟丝带', latin: 'Matte Korean Floral Paper & Satin Ribbon', quantity: '双层抓褶', count: 1, isNewSpecies: false },
+          ],
+        },
+        newSpecies: [makeSeedNewSpecies(DELPHINIUM_DRAFT, { reviewStatus: 'confirmed' })],
+      },
+    },
+    'cappuccino-bucket': {
+      images: ['guanghua/bouquet-cappuccino-rose.jpg', 'tiaohua/form-bucket.jpg'],
+      userPrompt: '保留奶油卡布奇诺玫瑰与奶白抱抱桶，去掉背景杂物，保留复古暖调质感。',
+      sourceNote: 'Flora 本地示例任务 · 参考图取自 miniprogram/assets/mock 标准图库本地演示授权。',
+      copyrightNote: '仅用于 Flora 本地工作台演示与标准化图鉴建档，原图版权归 Flora 项目所有。',
+      seed: {
+        draft: {
+          shortName: '奶油卡布奇诺抱抱桶',
+          name: '奶油卡布奇诺抱抱桶 · 法式暖调',
+          form: 'bucket',
+          subFilters: ['gentle', 'gift', 'long'],
+          orb: ['#E8C2A4', '#B88468', '#EFE1CC'],
+          toneLabel: '粉棕奶油',
+          badgeText: '人气抱抱桶',
+          badgeTone: 'blush',
+          sizeSpec: '礼桶 · 免插瓶',
+          vaseLife: '插泥观赏 5–7 天',
+          dailyLight: false,
+          petSafe: false,
+          defaultGreeting: '不用另外找花瓶，拆开放在窗边就很好看。',
+          aiReason: '奶白礼桶自带仪式感，不用额外找花瓶，花期也比普通手捧更省心。',
+          ingredients: [
+            { role: 'main', speciesId: 'rose', name: '卡布奇诺玫瑰', latin: "Rosa 'Cappuccino' · 复古奶油棕玫瑰", quantity: '6 枝', count: 6, isNewSpecies: false },
+            { role: 'secondary', speciesId: 'lisianthus', name: '白洋桔梗', latin: 'Eustoma grandiflorum', quantity: '4 枝', count: 4, isNewSpecies: false },
+            { role: 'foliage', speciesId: 'dusty-miller', name: '银叶菊', latin: 'Jacobaea maritima', quantity: '2 枝', count: 2, isNewSpecies: true },
+            { role: 'foliage', speciesId: 'olive', name: '橄榄枝', latin: 'Olea europaea', quantity: '3 枝', count: 3, isNewSpecies: false },
+            { role: 'wrapping', speciesId: null, name: '奶白哑光礼桶与香槟丝带', latin: 'Matte Cream Bucket & Satin Ribbon', quantity: '礼桶免插瓶', count: 1, isNewSpecies: false },
+          ],
+        },
+        newSpecies: [makeSeedNewSpecies(DUSTY_MILLER_DRAFT, { reviewStatus: 'pending' })],
+      },
+    },
+    'blue-star-bouquet': {
+      images: ['guanghua/bouquet-peony-iris.jpg', 'tiaohua/stem-spiraea.jpg'],
+      userPrompt: '保持雾蓝清透蓝星花与白色包装，极简纯白背景，突出轻盈法式手捧线条。',
+      sourceNote: 'Flora 本地示例任务 · 参考图取自 miniprogram/assets/mock 标准图库本地演示授权。',
+      copyrightNote: '仅用于 Flora 本地工作台演示与标准化图鉴建档，原图版权归 Flora 项目所有。',
+      seed: {
+        autoApprove: true,
+        approver: 'Flora Studio 示例终审',
+        approveNote: '蓝星花法式手捧示例终审签核，导出 Flora 标准资产包。',
+        draft: {
+          shortName: '蓝星花法式手捧',
+          name: '蓝星花法式手捧 · 清透蓝白',
+          form: 'bouquet',
+          subFilters: ['gentle', 'gift'],
+          orb: ['#8AB8E8', '#E3ECF6', '#86A987'],
+          toneLabel: '雾蓝清透',
+          badgeText: '法式清透',
+          badgeTone: 'iris',
+          sizeSpec: '中号 · 约 28×36cm',
+          vaseLife: '瓶插花期 5–7 天',
+          dailyLight: true,
+          petSafe: false,
+          defaultGreeting: '愿这抹清透的蓝，替我把一句轻轻的祝福送到你手边，日子松弛又有光。',
+          aiReason: '蓝星花点出清透蓝调，搭配雪柳与橄榄枝，整体克制又轻盈。',
+          ingredients: [
+            { role: 'main', speciesId: 'rose', name: '白荔枝玫瑰', latin: "Rosa 'Lychee' · 奶白复色花园玫瑰", quantity: '4 枝', count: 4, isNewSpecies: false },
+            { role: 'main', speciesId: 'tweedia', name: '蓝星花', latin: 'Oxypetalum coeruleum', quantity: '5 枝', count: 5, isNewSpecies: true },
+            { role: 'secondary', speciesId: 'spiraea', name: '雪柳', latin: 'Spiraea thunbergii', quantity: '3 枝', count: 3, isNewSpecies: false },
+            { role: 'foliage', speciesId: 'olive', name: '橄榄枝', latin: 'Olea europaea', quantity: '3 枝', count: 3, isNewSpecies: false },
+            { role: 'wrapping', speciesId: null, name: '雾面奶白韩素纸与浅蓝丝带', latin: 'Matte Cream Wrapping & Pale Blue Ribbon', quantity: '双层抓褶', count: 1, isNewSpecies: false },
+          ],
+        },
+        newSpecies: [makeSeedNewSpecies(TWEEDIA_DRAFT, { reviewStatus: 'confirmed' })],
+      },
+    },
+  };
+}
+
+/**
+ * 首次启动若缺少内置示范任务，自动预置 3 个真实感示范任务并跑通流水线。
+ * （Flora 14 款基准花束由 store 预加载，二者互不冲突且不覆盖已有用户数据）
+ */
+export async function ensureSeedJobs({ store, config, speciesStore = null }) {
+  const existingIds = new Set(store.listJobs().map((job) => job && job.id).filter(Boolean));
+  const seeds = seedDrafts();
+  const ids = [];
+  for (const [id, seed] of Object.entries(seeds)) {
+    if (existingIds.has(id)) continue;
+    // 清理可能残留的同 ID 示例目录，确保示例包为干净 v1
+    const jobDir = store.jobDir(id);
+    fs.rmSync(jobDir, { recursive: true, force: true });
+    fs.rmSync(path.join(store.distDir, id), { recursive: true, force: true });
+    const images = seed.images.map((key) => readMockBuffer(key));
+    const job = await createJob({
+      store,
+      config,
+      speciesStore,
+      input: {
+        jobId: id,
+        sourceNote: seed.sourceNote,
+        copyrightNote: seed.copyrightNote,
+        userPrompt: seed.userPrompt,
+        images,
+        seed: seed.seed,
+      },
+    });
+    ids.push(job.id);
+  }
+  return {
+    seeded: ids.length > 0,
+    ids: ids.length > 0 ? ids : store.listJobs().map((job) => job.id),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────
+// 花材库（花鉴母库）单花 / 叶材生产流水线
+// ─────────────────────────────────────────────────────────────
+
+function getSpeciesForMutation(speciesStore, id) {
+  if (!speciesStore) throw httpError('花材库未初始化', 500);
+  if (!isValidSpeciesId(id)) throw httpError('花材 ID 不合法', 400);
+  const record = speciesStore.getSpecies(id);
+  if (!record) throw httpError(`花材不存在：${id}`, 404);
+  return record;
+}
+
+function writeSpeciesReferenceImages({ speciesStore, speciesId, images }) {
+  const baseDir = speciesStore.ensureSpeciesDir(speciesId);
+  const sourceDir = path.join(baseDir, 'source');
+  fs.rmSync(sourceDir, { recursive: true, force: true });
+  const refs = [];
+  for (let i = 0; i < images.length; i += 1) {
+    const file = images[i];
+    validateUploadImage(file, '参考图');
+    const ext = extFromNameOrMime(file.filename || file.name, file.mimeType);
+    const safeExt = IMAGE_EXTS.has(ext) ? ext : '.jpg';
+    const rel = `source/reference-${String(i + 1).padStart(2, '0')}${safeExt}`;
+    const abs = speciesStore.resolveSpeciesPath(speciesId, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, file.buffer);
+    refs.push({
+      name: path.basename(String(file.filename || file.name || rel)),
+      path: rel,
+      mimeType: file.mimeType || mimeForExt(safeExt),
+      bytes: byteSize(file.buffer),
+      sha256: sha256Buffer(file.buffer),
+    });
+  }
+  return refs;
+}
+
+function applySpeciesQaStatus(record, qa) {
+  record.qaReport = qa;
+  if (qa.summary.blocked > 0) record.status = 'needs_attention';
+  else if (record.status === 'needs_attention' || record.status === 'rejected') record.status = 'draft';
+  return record;
+}
+
+/**
+ * POST /api/species：参考图 1–3 张 → 识花草稿 → 960×960 白底标本图 → 机器预审
+ */
+export async function createWorkbenchSpecies({ speciesStore, config, input = {} }) {
+  if (!speciesStore) throw httpError('花材库未初始化', 500);
+  const images = Array.isArray(input.referenceImages)
+    ? input.referenceImages
+    : Array.isArray(input.images)
+      ? input.images
+      : [];
+  if (images.length < 1 || images.length > 3) throw httpError('请上传 1–3 张单花参考图', 400);
+  for (const image of images) validateUploadImage(image, '参考图');
+  const nameHint = typeof input.nameHint === 'string' ? input.nameHint.trim().slice(0, 80) : '';
+  const category = SPECIES_CATEGORIES.includes(input.category) ? input.category : '';
+  const userPrompt = normalizeUserPrompt(input.userPrompt ?? input.prompt ?? input.user_prompt);
+
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-species-vision-'));
+  let extraction;
+  try {
+    const tempPaths = [];
+    for (let i = 0; i < images.length; i += 1) {
+      const file = images[i];
+      const ext = extFromNameOrMime(file.filename || file.name, file.mimeType);
+      const safeExt = IMAGE_EXTS.has(ext) ? ext : '.jpg';
+      const tempPath = path.join(tempDir, `reference-${i + 1}${safeExt}`);
+      fs.writeFileSync(tempPath, file.buffer);
+      tempPaths.push(tempPath);
+    }
+    try {
+      extraction = await extractSpeciesDraft({
+        imagePaths: tempPaths,
+        config,
+        nameHint,
+        category,
+        userPrompt,
+        catalog: CATALOG_SPECIES,
+      });
+    } catch (error) {
+      throw httpError(redactSecrets(error.message || String(error), config), 502);
+    }
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+
+  const draft = extraction?.draft || {};
+  let speciesId = String(draft.id || '').trim();
+  if (!isValidSpeciesId(speciesId)) speciesId = slugifySpeciesId(draft.name || draft.id || nameHint || 'species');
+  if (!isValidSpeciesId(speciesId)) speciesId = slugifySpeciesId(`${nameHint || 'species'}-${Date.now()}`);
+  const existing = speciesStore.getSpecies(speciesId);
+  const catalogSp = getCatalogSpeciesById(speciesId);
+  const speciesDir = speciesStore.ensureSpeciesDir(speciesId);
+
+  const refs = writeSpeciesReferenceImages({ speciesStore, speciesId, images });
+  const firstRefAbs = speciesStore.resolveSpeciesPath(speciesId, refs[0].path);
+
+  const outAbs = speciesStore.resolveSpeciesPath(speciesId, SPECIES_MEDIA_SPECIMEN);
+  fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+  const specimenResult = await generateSpecimen({
+    config,
+    species: { ...draft, id: speciesId },
+    speciesId,
+    outPath: outAbs,
+    referencePath: firstRefAbs,
+    referencePaths: images.map((_, index) => speciesStore.resolveSpeciesPath(speciesId, refs[index].path)),
+    isNewSpecies: !catalogSp,
+    userPrompt,
+  });
+
+  const content = pickSpeciesFields(draft);
+  content.id = speciesId;
+  if (category) content.category = category;
+  content.imageKey =
+    existing?.origin === 'flora-base' && existing.imageKey
+      ? existing.imageKey
+      : catalogSp?.imageKey || SPECIES_MEDIA_SPECIMEN;
+  const timestamp = nowIso();
+  const record = {
+    ...content,
+    origin: existing?.origin || (catalogSp ? 'flora-base' : 'workbench'),
+    status: 'draft',
+    userPrompt,
+    media: { specimen: SPECIES_MEDIA_SPECIMEN },
+    referenceImages: refs,
+    sourceImageKey: existing?.sourceImageKey || catalogSp?.imageKey || '',
+    provenance: {
+      vision: { provider: extraction?.provider || 'demo', model: extraction?.model || 'flora-vision-demo' },
+      image: { provider: specimenResult.provider, model: specimenResult.model },
+      mode: extraction?.mode === 'live' || specimenResult.mode === 'live' ? 'live' : 'demo',
+    },
+    qaReport: null,
+    rejections: existing?.rejections || [],
+    approvals: existing?.approvals || [],
+    exports: existing?.exports || [],
+    createdAt: existing?.createdAt || timestamp,
+    updatedAt: timestamp,
+  };
+  const qa = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
+  record.qaReport = qa;
+  const saved = speciesStore.saveSpecies(record);
+  return {
+    species: saved,
+    created: !existing,
+    extraction: {
+      provider: extraction?.provider || 'demo',
+      model: extraction?.model || 'flora-vision-demo',
+      mode: extraction?.mode || 'demo',
+      matched: extraction?.matched || '',
+    },
+    artifact: summarizeSpecimenArtifact(specimenResult),
+  };
+}
+
+function summarizeSpecimenArtifact(result) {
+  if (!result || typeof result !== 'object') return null;
+  return {
+    ok: result.ok !== false,
+    action: result.action || 'generateSpecimen',
+    provider: result.provider || 'media-tools',
+    model: result.model || null,
+    mode: result.mode || null,
+  };
+}
+
+const SPECIES_EDITABLE_FIELDS = [
+  'category',
+  'name',
+  'latin',
+  'vibe',
+  'orb',
+  'season',
+  'peakMonths',
+  'vaseLife',
+  'careDifficulty',
+  'scent',
+  'petSafe',
+  'petLabel',
+  'tags',
+  'buyingTips',
+  'rescueTips',
+  'vaseStyling',
+  'meaning',
+  'meaningShort',
+  'story',
+  'zodiac',
+  'birthMonth',
+  'giftFor',
+  'careSteps',
+  'alternatives',
+  'relatedBouquetIds',
+  'longLasting',
+  'shortMeta',
+];
+
+export function patchSpecies({ speciesStore, config, id, patch = {} } = {}) {
+  const record = getSpeciesForMutation(speciesStore, id);
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    throw httpError('PATCH 请求体必须是对象', 400);
+  }
+  const nested =
+    patch.species && typeof patch.species === 'object' && !Array.isArray(patch.species)
+      ? patch.species
+      : null;
+  const source = nested ? { ...patch, ...nested } : patch;
+  for (const key of SPECIES_EDITABLE_FIELDS) {
+    if (source[key] !== undefined) record[key] = source[key];
+  }
+  if (Array.isArray(record.orb)) record.orb = record.orb.map((c) => String(c).toUpperCase());
+  if (source.userPrompt !== undefined || source.prompt !== undefined || source.user_prompt !== undefined) {
+    record.userPrompt = normalizeUserPrompt(source.userPrompt ?? source.prompt ?? source.user_prompt);
+  }
+  record.updatedAt = nowIso();
+  const speciesDir = speciesStore.ensureSpeciesDir(id);
+  const qa = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
+  applySpeciesQaStatus(record, qa);
+  appendSpeciesHistory(record, 'patch', `status=${record.status}; blocked=${qa.summary.blocked}`);
+  return speciesStore.saveSpecies(record);
+}
+
+function appendSpeciesHistory(record, action, detail) {
+  if (!record || typeof record !== 'object') return;
+  if (!Array.isArray(record.history)) record.history = [];
+  record.history.push({ at: nowIso(), action, detail: detail ? String(detail) : '' });
+  if (record.history.length > 40) record.history = record.history.slice(-40);
+}
+
+export async function regenerateSpecies({ speciesStore, config, id, userPrompt } = {}) {
+  const record = getSpeciesForMutation(speciesStore, id);
+  if (userPrompt !== undefined && userPrompt !== null) {
+    record.userPrompt = normalizeUserPrompt(userPrompt);
+  }
+  const speciesDir = speciesStore.ensureSpeciesDir(id);
+  const outAbs = speciesStore.resolveSpeciesPath(id, SPECIES_MEDIA_SPECIMEN);
+  fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+  const catalogSp = getCatalogSpeciesById(id);
+  let referencePath = null;
+  for (const ref of record.referenceImages || []) {
+    if (!ref?.path || !isSafeRelativeMediaKey(ref.path)) continue;
+    try {
+      const abs = speciesStore.resolveSpeciesPath(id, ref.path);
+      if (fs.existsSync(abs)) {
+        referencePath = abs;
+        break;
+      }
+    } catch {
+      // 忽略不可读参考图
+    }
+  }
+  if (!referencePath && catalogSp?.imageExists) referencePath = catalogSp.imagePath;
+  const artifact = await generateSpecimen({
+    config,
+    species: { ...record, id },
+    speciesId: id,
+    outPath: outAbs,
+    referencePath,
+    isNewSpecies: !catalogSp,
+    userPrompt: record.userPrompt || '',
+  });
+  record.media = { ...(record.media || {}), specimen: SPECIES_MEDIA_SPECIMEN };
+  record.provenance = {
+    ...(record.provenance || {}),
+    image: { provider: artifact.provider, model: artifact.model },
+    mode: artifact.mode === 'live' ? 'live' : record.provenance?.mode || 'demo',
+  };
+  record.updatedAt = nowIso();
+  const qa = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
+  applySpeciesQaStatus(record, qa);
+  appendSpeciesHistory(record, 'regenerate', `specimen:${artifact.provider || 'demo'}`);
+  const saved = speciesStore.saveSpecies(record);
+  return { species: saved, artifact: summarizeSpecimenArtifact(artifact) };
+}
+
+export async function replaceSpeciesImage({ speciesStore, config, id, file } = {}) {
+  const record = getSpeciesForMutation(speciesStore, id);
+  validateUploadImage(file, '替换图片');
+  const speciesDir = speciesStore.ensureSpeciesDir(id);
+  const ext = extFromNameOrMime(file.filename || file.name, file.mimeType);
+  const safeExt = IMAGE_EXTS.has(ext) ? ext : '.jpg';
+  const tempRel = `source/replacement-${Date.now()}-${crypto.randomBytes(3).toString('hex')}${safeExt}`;
+  const tempAbs = speciesStore.resolveSpeciesPath(id, tempRel);
+  fs.mkdirSync(path.dirname(tempAbs), { recursive: true });
+  fs.writeFileSync(tempAbs, file.buffer);
+  const outAbs = speciesStore.resolveSpeciesPath(id, SPECIES_MEDIA_SPECIMEN);
+  fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+  let toolResult;
+  try {
+    toolResult = runMediaTool(['normalize-specimen', '--input', tempAbs, '--out', outAbs], { config });
+  } finally {
+    fs.rmSync(tempAbs, { force: true });
+  }
+  record.media = { ...(record.media || {}), specimen: SPECIES_MEDIA_SPECIMEN };
+  record.provenance = {
+    ...(record.provenance || {}),
+    lastManualReplacement: { target: 'specimen', at: nowIso() },
+  };
+  record.updatedAt = nowIso();
+  const qa = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
+  applySpeciesQaStatus(record, qa);
+  appendSpeciesHistory(record, 'replace-image', `specimen:${id}`);
+  const saved = speciesStore.saveSpecies(record);
+  return { species: saved, artifact: summarizeSpecimenArtifact(toolResult) };
+}
+
+export function rerunSpeciesQA({ speciesStore, config, id } = {}) {
+  const record = getSpeciesForMutation(speciesStore, id);
+  const speciesDir = speciesStore.ensureSpeciesDir(id);
+  const qa = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
+  applySpeciesQaStatus(record, qa);
+  record.updatedAt = nowIso();
+  appendSpeciesHistory(record, 'qa', `passed=${qa.summary.passed},blocked=${qa.summary.blocked}`);
+  const saved = speciesStore.saveSpecies(record);
+  return saved;
+}
+
+export function rejectSpecies({ speciesStore, config, id, reason, reviewer } = {}) {
+  const record = getSpeciesForMutation(speciesStore, id);
+  const trimmed = String(reason || '').trim();
+  if (!trimmed) throw httpError('驳回原因不能为空', 400);
+  const entry = {
+    reason: trimmed,
+    rejectedBy: String(reviewer || 'Flora Studio 审校员').trim() || 'Flora Studio 审校员',
+    rejectedAt: nowIso(),
+  };
+  if (!Array.isArray(record.rejections)) record.rejections = [];
+  record.rejections.push(entry);
+  record.lastRejection = entry;
+  record.status = 'rejected';
+  record.updatedAt = nowIso();
+  appendSpeciesHistory(record, 'reject', trimmed.slice(0, 120));
+  return speciesStore.saveSpecies(record);
+}
+
+export async function approveSpecies({
+  speciesStore,
+  config,
+  id,
+  approver,
+  approvedBy,
+  note,
+  approvalNote,
+  approvedAt,
+} = {}) {
+  const record = getSpeciesForMutation(speciesStore, id);
+  const speciesDir = speciesStore.ensureSpeciesDir(id);
+  const qa = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
+  record.qaReport = qa;
+  const qaCheck = validateQaForExport(qa);
+  if (!qaCheck.ok) {
+    record.status = 'needs_attention';
+    record.updatedAt = nowIso();
+    appendSpeciesHistory(record, 'approve-blocked', qaCheck.reasons.join('；').slice(0, 160));
+    speciesStore.saveSpecies(record);
+    const error = httpError(`拒绝入库：${qaCheck.reasons.join('；')}`, 400);
+    error.qa = qa;
+    throw error;
+  }
+  const approverName =
+    String(approver || approvedBy || record.approver || 'Flora Studio 审校员').trim() || 'Flora Studio 审校员';
+  const approvalNoteText = String(note || approvalNote || '').trim();
+  const timestamp = approvedAt || nowIso();
+  const exportResult = exportSpeciesPackage(record, {
+    distDir: speciesStore.distDir,
+    speciesDir,
+    approver: approverName,
+    note: approvalNoteText,
+    approvedAt: timestamp,
+    config,
+    qaReport: qa,
+  });
+  const approvalRecord = {
+    approvedBy: approverName,
+    approvedAt: timestamp,
+    note: approvalNoteText,
+    exportVersion: exportResult.version,
+    packageDir: exportResult.packageDir,
+  };
+  if (!Array.isArray(record.approvals)) record.approvals = [];
+  record.approvals.push(approvalRecord);
+  if (!Array.isArray(record.exports)) record.exports = [];
+  record.exports.push({
+    version: exportResult.version,
+    packageDir: exportResult.packageDir,
+    createdAt: timestamp,
+    approvedBy: approverName,
+    note: approvalNoteText,
+    fileCount: exportResult.files.length,
+    fileHashes: exportResult.fileHashes,
+  });
+  record.status = 'published';
+  record.publishedAt = timestamp;
+  record.approvedBy = approverName;
+  record.approvedAt = timestamp;
+  record.approvalNote = approvalNoteText;
+  record.latestExport = record.exports[record.exports.length - 1];
+  record.updatedAt = nowIso();
+  appendSpeciesHistory(record, 'approve-export', `v${exportResult.version}`);
+  record.qaReport = {
+    ...qa,
+    approvedBy: approverName,
+    approvedAt: timestamp,
+    approvalNote: approvalNoteText,
+    approval: { approvedBy: approverName, approvedAt: timestamp, note: approvalNoteText },
+    export: { version: exportResult.version, packageDir: exportResult.packageDir, exportedAt: timestamp },
+  };
+  const saved = speciesStore.saveSpecies(record);
+  return { species: saved, export: exportResult };
+}
+
+export function ensureSpeciesQaReport({ speciesStore, config, id } = {}) {
+  const record = getSpeciesForMutation(speciesStore, id);
+  if (record.qaReport) return record;
+  const speciesDir = speciesStore.ensureSpeciesDir(id);
+  const qa = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
+  record.qaReport = qa;
+  record.updatedAt = record.updatedAt || nowIso();
+  return speciesStore.saveSpecies(record);
+}
+
+/** 将已发布花束撤回待终审，并重跑机器预审（保留历史导出与图片） */
+export function unpublishJob({ store, config, jobId } = {}) {
+  const job = getJobForMutation(store, jobId);
+  const jobDir = store.jobDir(jobId);
+  const wasPublished = job.status === 'published' || job.status === 'exported';
+  if (wasPublished) store.unpublishJob(jobId);
+  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  job.qa = qa;
+  job.suggestedPetSafe = qa.computedPetSafe;
+  if (wasPublished) {
+    job.status = qa.summary.canApprove ? 'ready_for_review' : 'needs_attention';
+  } else if (!qa.summary.canApprove) {
+    job.status = 'needs_attention';
+  }
+  job.updatedAt = nowIso();
+  const history = Array.isArray(job.history) ? job.history : [];
+  const last = history[history.length - 1];
+  if (!last || last.action !== 'unpublish') {
+    appendHistory(job, 'unpublish', `status=${job.status}`);
+  }
+  store.saveJob(job);
+  return job;
+}
+
+/** 将已发布花材撤回待终审，并重跑单花机器预审（保留历史导出与图片） */
+export function unpublishSpecies({ speciesStore, config, id } = {}) {
+  const record = getSpeciesForMutation(speciesStore, id);
+  const speciesDir = speciesStore.ensureSpeciesDir(id);
+  const wasPublished = record.status === 'published' || record.status === 'approved';
+  if (wasPublished) speciesStore.unpublishSpecies(id);
+  const qa = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
+  record.qaReport = qa;
+  if (wasPublished) {
+    if (!qa.summary.canApprove) {
+      if (qa.summary.blocked > 0) record.status = 'needs_attention';
+    } else {
+      record.status = 'ready_for_review';
+    }
+  }
+  record.updatedAt = nowIso();
+  const history = Array.isArray(record.history) ? record.history : [];
+  const last = history[history.length - 1];
+  if ((!last || last.action !== 'unpublish') && record.status === 'ready_for_review') {
+    appendSpeciesHistory(record, 'unpublish', `status=${record.status}`);
+  }
+  return speciesStore.saveSpecies(record);
+}
+
+export const seedDemoJobs = ensureSeedJobs;
+export const runJobPipeline = runNewJobPipeline;
+export const patchJobFields = patchJob;
+export const regenerate = regenerateAsset;
+export const replaceImage = replaceJobImage;
+export const runQA = rerunQA;
+export const reject = rejectJob;
+export const approve = approveJob;
+export const runPipeline = runNewJobPipeline;
+export const createSpecies = createWorkbenchSpecies;
+export const patchSpeciesFields = patchSpecies;
+export const regenerateSpeciesAsset = regenerateSpecies;
+export const replaceSpeciesAsset = replaceSpeciesImage;
+export const rerunSpeciesQa = rerunSpeciesQA;
+export const rejectSpeciesRecord = rejectSpecies;
+export const approveSpeciesRecord = approveSpecies;

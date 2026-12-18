@@ -7,3 +7,9 @@ miniprogram/miniprogram_npm/
 *.log
 .env
 .env.*
+
+workbench/.env.local
+workbench/data/
+workbench/dist-packages/
+workbench/node_modules/
+Flora Studio.app/

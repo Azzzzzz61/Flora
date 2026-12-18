@@ -131,7 +131,11 @@ function buildWrappingStem(
 const BUCKET_ROSE_STEMS: readonly StemSpec[] = [
   buildSpeciesStem('rose', {
     id: 'bucket-rose-main', stepIndex: '①', role: 'main', roleLabel: '主花',
-    quantity: '11 枝（荔枝玫瑰 6 · 卡布奇诺 5）',
+    quantity: '6 枝',
+  }),
+  buildSpeciesStem('rose-cappuccino', {
+    id: 'bucket-rose-cappuccino', stepIndex: '①', role: 'main', roleLabel: '主花',
+    quantity: '5 枝',
   }),
   buildSpeciesStem('lisianthus', {
     id: 'bucket-rose-lisianthus', stepIndex: '②', role: 'secondary', roleLabel: '配花',
@@ -192,7 +196,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'lime',
     sizeSpec: '中号 · 约 30×38cm',
     vaseLife: '瓶插花期 5–7 天',
-    priceMax: 328,
+    dailyLight: false,
     petSafe: false,
     recipeSummary: {
       main: '荔枝玫瑰 5枝 · 浅粉洋牡丹 3枝',
@@ -211,7 +215,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '荔枝玫瑰 · 卡布奇诺 · 白洋桔梗',
     coverImageKey: 'tiaohua/form-bucket.jpg',
     form: 'bucket',
-    speciesIds: ['rose', 'lisianthus', 'olive'],
+    speciesIds: ['rose', 'rose-cappuccino', 'lisianthus', 'olive'],
     subFilters: ['gentle', 'gift', 'long'],
     orb: ['#F19BB6', '#B67D5E', '#EFE1CC'],
     toneLabel: '粉棕奶油',
@@ -219,7 +223,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'blush',
     sizeSpec: '礼桶 · 免插瓶',
     vaseLife: '插泥观赏 5–7 天',
-    priceMax: 368,
+    dailyLight: false,
     petSafe: true,
     recipeSummary: {
       main: '荔枝玫瑰 6枝 · 卡布奇诺玫瑰 5枝',
@@ -238,7 +242,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '蜜桃奥斯汀 · 满天星 · 迷你康乃馨',
     coverImageKey: 'tiaohua/form-cake.jpg',
     form: 'cake',
-    speciesIds: ['rose', 'carnation'],
+    speciesIds: ['rose', 'carnation', 'gypsophila'],
     subFilters: ['gentle', 'gift'],
     orb: ['#F39B7E', '#F7E7D4', '#F2AFC0'],
     toneLabel: '蜜桃奶霜',
@@ -246,7 +250,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'lime',
     sizeSpec: '8 寸礼盒 · 含花泥',
     vaseLife: '插泥观赏 5–7 天',
-    priceMax: 398,
+    dailyLight: false,
     petSafe: false,
     recipeSummary: {
       main: '蜜桃奥斯汀玫瑰 11朵',
@@ -265,7 +269,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '奶油洋牡丹 · 洋甘菊 · 淡黄郁金香',
     coverImageKey: 'tiaohua/form-basket.jpg',
     form: 'basket',
-    speciesIds: ['ranunculus', 'chamomile', 'tulip', 'eucalyptus', 'olive', 'enkianthus'],
+    speciesIds: ['ranunculus', 'chamomile', 'tulip', 'eucalyptus', 'olive', 'enkianthus', 'delphinium'],
     subFilters: ['gentle', 'long'],
     orb: ['#F2CA52', '#EFE3CA', '#73AA79'],
     toneLabel: '奶黄森绿',
@@ -273,7 +277,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'iris',
     sizeSpec: '中号藤篮 · 约 28×32cm',
     vaseLife: '插泥观赏 6–8 天',
-    priceMax: 298,
+    dailyLight: false,
     petSafe: false,
     recipeSummary: {
       main: '奶油洋牡丹 5枝 · 淡黄郁金香 5枝',
@@ -300,7 +304,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'lime',
     sizeSpec: '中大号 · 约 32×42cm',
     vaseLife: '瓶插花期 5–7 天',
-    priceMax: 428,
+    dailyLight: false,
     petSafe: false,
     recipeSummary: {
       main: '落日珊瑚芍药 5枝',
@@ -327,7 +331,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'blush',
     sizeSpec: '中小号 · 约 26×36cm',
     vaseLife: '瓶插花期 5–7 天',
-    priceMax: 238,
+    dailyLight: false,
     petSafe: false,
     recipeSummary: {
       main: '奶黄法国郁金香 7枝 · 浅粉郁金香 5枝',
@@ -346,7 +350,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     stemsSummary: '卡布奇诺玫瑰 · 焦糖洋牡丹 · 芦苇',
     coverImageKey: 'guanghua/bouquet-cappuccino-rose.jpg',
     form: 'bouquet',
-    speciesIds: ['rose', 'ranunculus', 'olive'],
+    speciesIds: ['rose-cappuccino', 'ranunculus', 'olive'],
     subFilters: ['gentle', 'gift'],
     orb: ['#A97253', '#DFBA96', '#F1E2CE'],
     toneLabel: '焦糖奶杏',
@@ -354,7 +358,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'soft',
     sizeSpec: '中号 · 约 28×36cm',
     vaseLife: '瓶插花期 6–8 天',
-    priceMax: 288,
+    dailyLight: false,
     petSafe: false,
     recipeSummary: {
       main: '卡布奇诺玫瑰 7枝 · 焦糖洋牡丹 4枝',
@@ -381,7 +385,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'soft',
     sizeSpec: '中号架构 · 约 28×44cm',
     vaseLife: '瓶插花期 7–10 天',
-    priceMax: 358,
+    dailyLight: false,
     petSafe: false,
     recipeSummary: {
       main: '白马蹄莲 5枝 · 白蝴蝶兰 2枝',
@@ -408,7 +412,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'iris',
     sizeSpec: '居家瓶插 · 含水养枝',
     vaseLife: '瓶插花期 7–12 天',
-    priceMax: 258,
+    dailyLight: true,
     petSafe: false,
     recipeSummary: {
       main: '浅雾蓝绣球 2大朵',
@@ -435,7 +439,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'soft',
     sizeSpec: '轻盈小束 · 约 20×30cm',
     vaseLife: '瓶插花期 7–10 天',
-    priceMax: 128,
+    dailyLight: true,
     petSafe: false,
     recipeSummary: {
       main: '迷你向日葵 3枝',
@@ -462,7 +466,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'soft',
     sizeSpec: '长方礼盒 · 约 35×18cm',
     vaseLife: '瓶插花期 6–8 天',
-    priceMax: 328,
+    dailyLight: true,
     petSafe: false,
     recipeSummary: {
       main: '奶白山茶花 5枝 · 白马蹄莲 4枝',
@@ -489,7 +493,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'blush',
     sizeSpec: '圆形花盒 · 含保水花泥',
     vaseLife: '插泥观赏 8–12 天',
-    priceMax: 298,
+    dailyLight: false,
     petSafe: false,
     recipeSummary: {
       main: '暖杏莫兰迪康乃馨 9枝 · 奶油山茶 3枝',
@@ -516,7 +520,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'lime',
     sizeSpec: '透明手提花袋 · 含花泥',
     vaseLife: '观赏花期 5–8 天',
-    priceMax: 248,
+    dailyLight: true,
     petSafe: false,
     recipeSummary: {
       main: '粉莎拉芍药 3枝 · 雾蓝绣球 1朵',
@@ -543,7 +547,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     badgeTone: 'iris',
     sizeSpec: '手提花袋 · 免插瓶',
     vaseLife: '观赏花期 7–10 天',
-    priceMax: 218,
+    dailyLight: true,
     petSafe: true,
     recipeSummary: {
       main: '暖金向日葵 5枝',
