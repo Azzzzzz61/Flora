@@ -726,7 +726,7 @@ async function main() {
     );
     info('旧版 jobs.json 自动迁移无异常');
 
-    step('启动随机端口服务、校验品牌图标与花材库预加载 109 种（44 小程序 + 65 母库）');
+    step('启动随机端口服务、校验品牌图标与花材库预加载 127 种（44 小程序 + 83 母库）');
     app = await startServer({
       port: 0,
       dataDir,
@@ -748,9 +748,9 @@ async function main() {
     checkEqual(statusRes.status, 200, '/api/status 应返回 200');
     const status = statusRes.body;
     checkEqual(status.mode, 'demo', 'demo provider 应进入 demo 模式');
-    checkEqual(status.catalogCount, 109, '/api/status 应列出 Flora 全量 109 种花鉴词表');
-    checkEqual(status.catalog.length, 109, '/api/status catalog 长度应为 109');
-    check(status.speciesCount >= 109, '/api/status 应返回花材库数量');
+    checkEqual(status.catalogCount, 127, '/api/status 应列出 Flora 全量 127 种花鉴词表');
+    checkEqual(status.catalog.length, 127, '/api/status catalog 长度应为 127');
+    check(status.speciesCount >= 127, '/api/status 应返回花材库数量');
     check(status.hasVisionKey === true && status.hasImageKey === true, '状态应只暴露 hasVisionKey / hasImageKey 布尔值');
     assertNoSecrets(statusRes.text, '/api/status');
     const catalogIds = new Set(status.catalog.map((sp) => sp.id));
@@ -781,17 +781,71 @@ async function main() {
     checkEqual(speciesRes.status, 200, 'GET /api/species 应返回 200');
     check(Array.isArray(speciesRes.body.species) && Array.isArray(speciesRes.body.items), 'GET /api/species 应返回 species/items 数组');
     checkEqual(speciesRes.body.species.length, speciesRes.body.items.length, 'species 与 items 数量应一致');
-    check(Boolean(speciesRes.body.counts) && speciesRes.body.counts.floraBase === 109, '花材库应预加载 Flora 全量 109 种花材');
-    check(speciesRes.body.counts.total >= 109, '花材库总数应不少于 109');
+    check(Boolean(speciesRes.body.counts) && speciesRes.body.counts.floraBase === 127, '花材库应预加载 Flora 全量 127 种花材');
+    check(speciesRes.body.counts.total >= 127, '花材库总数应不少于 127');
     const speciesIds = new Set(speciesRes.body.items.map((item) => item.id));
     for (const id of FLORA_BASE_IDS) check(speciesIds.has(id), `花材库应预加载 ${id}`);
-    for (const id of ['rose-avalanche', 'rose-ice-blue', 'peony-coral', 'hydrangea-snowball', 'monstera', 'winterberry', 'sword-fern', 'protea-king', 'pussy-willow', 'waxflower-pink', 'dianthus-sweet-william']) {
-      check(speciesIds.has(id), `花材库 109 款应包含 ${id}`);
+    for (const id of [
+      'rose-avalanche',
+      'rose-ice-blue',
+      'peony-coral',
+      'hydrangea-snowball',
+      'monstera',
+      'winterberry',
+      'sword-fern',
+      'protea-king',
+      'pussy-willow',
+      'waxflower-pink',
+      'dianthus-sweet-william',
+      'rose-champagne',
+      'rose-pink-avalanche',
+      'rose-highland-red',
+      'anthurium-red',
+      'anthurium-green',
+      'ranunculus-butterfly',
+      'bird-of-paradise',
+      'clematis-purple',
+      'hydrangea-white',
+      'water-lily',
+      'cymbidium-green',
+      'eryngium',
+      'liatris',
+      'leucospermum',
+      'asparagus-setaceus',
+      'aspidistra-leaf',
+      'lotus-pod',
+      'persimmon-branch',
+    ]) {
+      check(speciesIds.has(id), `花材库 127 款应包含 ${id}`);
     }
     const mpSynced = speciesRes.body.items.filter((sp) => sp.syncScope === 'miniprogram');
     const studioMasterOnly = speciesRes.body.items.filter((sp) => sp.syncScope === 'studio-master');
     checkEqual(mpSynced.length, 44, '小程序同步花材应精准为 44 款');
-    checkEqual(studioMasterOnly.length, 65, '工作台母库专属花材应精准为 65 款');
+    checkEqual(studioMasterOnly.length, 83, '工作台母库专属花材应精准为 83 款');
+    for (const conservativeId of ['water-lily', 'eryngium', 'leucospermum', 'lotus-pod', 'persimmon-branch']) {
+      const item = speciesRes.body.items.find((sp) => sp.id === conservativeId);
+      checkEqual(item.petSafe, false, `未入 ASPCA 独立白名单或带尖刺/硬果核的 ${conservativeId} 必须保守标为 petSafe=false`);
+      const rec = reconcilePetRecord(item.id, item.name, item.latin, petDb);
+      checkEqual(rec.record?.petSafe, false, `毒理库中保守条目 ${conservativeId} 必须为 petSafe=false`);
+    }
+    for (const toxicNewId of [
+      'anthurium-red',
+      'anthurium-green',
+      'ranunculus-butterfly',
+      'bird-of-paradise',
+      'clematis-purple',
+      'hydrangea-white',
+      'asparagus-setaceus',
+    ]) {
+      const item = speciesRes.body.items.find((sp) => sp.id === toxicNewId);
+      checkEqual(item.petSafe, false, `ASPCA 明确有毒的新增花材 ${toxicNewId} 必须独立断言 petSafe=false`);
+      const rec = reconcilePetRecord(item.id, item.name, item.latin, petDb);
+      checkEqual(rec.record?.petSafe, false, `毒理库中有毒花材 ${toxicNewId} 必须为 petSafe=false`);
+    }
+    for (const safeId of ['rose-champagne', 'rose-pink-avalanche', 'rose-highland-red', 'cymbidium-green', 'liatris', 'aspidistra-leaf']) {
+      const item = speciesRes.body.items.find((sp) => sp.id === safeId);
+      checkEqual(item.petSafe, true, `ASPCA 确认无毒的 ${safeId} 应为 petSafe=true`);
+    }
     for (const item of speciesRes.body.items.filter((sp) => sp.origin === 'flora-base')) {
       checkEqual(item.status, 'published', `Flora 基础花材 ${item.id} 状态应为 published`);
       check(['rose', 'main', 'filler', 'foliage-branch'].includes(item.subGroup), `${item.id} 应有合法 subGroup`);
@@ -844,10 +898,10 @@ async function main() {
     const lilyItem = speciesRes.body.items.find((item) => item.id === 'lily');
     checkEqual(lilyItem.petSafe, false, 'lily 必须标记为 petSafe=false');
     check(
-      speciesRes.body.items.filter((item) => item.origin === 'flora-base').length === 109,
-      '花材库预加载的 Flora 基准花材应为 109 种',
+      speciesRes.body.items.filter((item) => item.origin === 'flora-base').length === 127,
+      '花材库预加载的 Flora 基准花材应为 127 种',
     );
-    check(speciesRes.body.counts.published >= 109, '花材库 counts 应统计 published 状态');
+    check(speciesRes.body.counts.published >= 127, '花材库 counts 应统计 published 状态');
     assertNoSecrets(speciesRes.text, 'GET /api/species');
 
     const roseRes = await requestJson(app.url, '/api/species/rose');
@@ -870,9 +924,9 @@ async function main() {
         '本机存在 960px 高清母版时，工作台标本图应优先选用高清母版',
       );
     }
-    info(`品牌图标 PNG ${brandBytes.length} bytes；花材库预加载 ${speciesRes.body.counts.total} 种（44 小程序 + 65 母库 = 109）`);
+    info(`品牌图标 PNG ${brandBytes.length} bytes；花材库预加载 ${speciesRes.body.counts.total} 种（44 小程序 + 83 母库 = 127）`);
 
-    // 旧版物种库（仅含人工修改过的 1 条记录）增量同步到 109 款基准花材，且不覆盖用户修改
+    // 旧版物种库（仅含人工修改过的 1 条记录）增量同步到 127 款基准花材，且不覆盖用户修改
     const legacySpeciesDataDir = path.join(tempRoot, 'legacy-species-data');
     fs.mkdirSync(path.join(legacySpeciesDataDir, 'species'), { recursive: true });
     fs.writeFileSync(
@@ -898,7 +952,7 @@ async function main() {
     });
     legacySpeciesStore.init();
     const legacySpeciesList = legacySpeciesStore.listSpecies();
-    checkEqual(legacySpeciesList.length, 109, '旧版 species.json 应自动增量补齐到 109 款基准花材');
+    checkEqual(legacySpeciesList.length, 127, '旧版 species.json 应自动增量补齐到 127 款基准花材');
     checkEqual(
       legacySpeciesList.find((item) => item.id === 'rose').name,
       '我改过的荔枝玫瑰',
@@ -907,8 +961,8 @@ async function main() {
     const legacySpeciesIds = new Set(legacySpeciesList.map((item) => item.id));
     for (const id of FLORA_BASE_IDS) check(legacySpeciesIds.has(id), `增量同步后应含基准花材 ${id}`);
     check(
-      legacySpeciesList.filter((item) => item.origin === 'flora-base').length === 109,
-      '增量同步后 109 款基准花材 origin 均为 flora-base',
+      legacySpeciesList.filter((item) => item.origin === 'flora-base').length === 127,
+      '增量同步后 127 款基准花材 origin 均为 flora-base',
     );
 
     step('校验 Flora 14 款基准花束预加载与 3 个内置示例任务');

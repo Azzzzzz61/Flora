@@ -740,7 +740,7 @@ async function huajian() {
   assert.ok(detail.data.foliage && detail.data.related[0].id === 'hydrangea-table');
   assert.equal(detail.data.activeTab, 'story');
   assert.equal(detail.data.storyQuote, '静谧守望');
-  assert.ok(detail.data.storyBody.includes('白色小铃'));
+  assert.ok(detail.data.storyBody.includes('油亮深绿'));
   assert.deepEqual(detail.data.archive.giftFor, ['乔迁新居', '书房清供', '长久陪伴']);
   assert.ok(detail.data.attrs.scent && detail.data.attrs.vaseLife && detail.data.attrs.careLevel);
   assert.equal(detail.data.vaseLifeLabel, '水养期');

@@ -246,8 +246,7 @@
       "浅粉洋牡丹",
       "芹菜花",
       "洋牡丹",
-      "花毛茛",
-      "蝴蝶洋牡丹"
+      "花毛茛"
     ],
     "latin": "Ranunculus asiaticus",
     "catSafe": false,
@@ -313,8 +312,7 @@
       "白蝴蝶兰",
       "白色蝴蝶兰",
       "蝴蝶兰",
-      "兰科切花",
-      "大花蕙兰"
+      "兰科切花"
     ],
     "latin": "Phalaenopsis aphrodite",
     "catSafe": true,
@@ -1813,8 +1811,7 @@
     "names": [
       "蓬莱松",
       "蓬莱松叶",
-      "羽毛松",
-      "文竹切叶"
+      "羽毛松"
     ],
     "latin": "Asparagus densiflorus 'Myriocladus'",
     "catSafe": false,
@@ -2031,6 +2028,292 @@
     "petSafe": false,
     "petLabel": "养宠建议高处摆放",
     "riskNote": "柳属枝皮含水杨苷（阿司匹林前体），猫对水杨酸类极为敏感，按严格保守标准请高处摆放避免宠物啃咬。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-champagne",
+    "names": [
+      "香槟玫瑰",
+      "芬得拉玫瑰",
+      "芬得拉香槟玫瑰",
+      "香槟色玫瑰"
+    ],
+    "latin": "Rosa 'Vendela'",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将玫瑰（Rosa spp.）列为猫狗安全植物，芬得拉香槟玫瑰无已知毒性成分；仍建议修剪尖刺并避免大量啃食。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-pink-avalanche",
+    "names": [
+      "粉红雪山玫瑰",
+      "粉红雪山",
+      "甜美雪山玫瑰",
+      "浅粉雪山玫瑰"
+    ],
+    "latin": "Rosa 'Sweet Avalanche'",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将玫瑰（Rosa spp.）列为猫狗安全植物，粉红雪山玫瑰无已知毒性成分；仍建议避免大量啃食。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-highland-red",
+    "names": [
+      "高原红玫瑰",
+      "高原红",
+      "探险家玫瑰",
+      "探险家红玫瑰"
+    ],
+    "latin": "Rosa 'Explorer'",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将玫瑰（Rosa spp.）列为猫狗安全植物，高原红（Explorer）玫瑰无已知毒性成分；仍建议修剪尖刺并避免大量啃食。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "anthurium-red",
+    "names": [
+      "红掌（安祖花）",
+      "红掌",
+      "安祖花",
+      "火鹤花",
+      "红苞花烛"
+    ],
+    "latin": "Anthurium andraeanum",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒 · 请高处摆放",
+    "riskNote": "ASPCA 明确将花烛属（Anthurium）列为对猫狗有毒，含不溶性草酸钙结晶，啃咬可致口腔剧烈灼痛、流涎、呕吐及吞咽困难。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "anthurium-green",
+    "names": [
+      "绿掌",
+      "绿色红掌",
+      "绿安祖花",
+      "青绿花烛"
+    ],
+    "latin": "Anthurium andraeanum",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒 · 请高处摆放",
+    "riskNote": "ASPCA 明确将花烛属（Anthurium）列为对猫狗有毒，含不溶性草酸钙结晶，啃咬可致口腔灼痛、流涎及呕吐。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "ranunculus-butterfly",
+    "names": [
+      "蝴蝶洋牡丹",
+      "蝴蝶花毛茛",
+      "单瓣蝴蝶洋牡丹"
+    ],
+    "latin": "Ranunculus asiaticus",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "毛茛科有毒 · 请高处摆放",
+    "riskNote": "ASPCA 将毛茛属（Ranunculus）列为对猫狗有毒，含刺激性原白头翁素汁液，误食可致口腔刺激、流涎、呕吐与腹泻。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "bird-of-paradise",
+    "names": [
+      "天堂鸟",
+      "鹤望兰",
+      "极乐鸟花"
+    ],
+    "latin": "Strelitzia reginae",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒 · 请高处摆放",
+    "riskNote": "ASPCA 明确将鹤望兰（Strelitzia reginae）列为对猫狗有毒，含胃肠道刺激物，误食可致恶心、呕吐与嗜睡。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "clematis-purple",
+    "names": [
+      "紫色铁线莲",
+      "紫铁线莲",
+      "切花铁线莲"
+    ],
+    "latin": "Clematis × hybrida",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒 · 请高处摆放",
+    "riskNote": "ASPCA 明确将铁线莲属（Clematis spp.）列为对猫狗有毒，含原白头翁素刺激苷，误食可致流涎、呕吐与腹泻。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "hydrangea-white",
+    "names": [
+      "纯白绣球",
+      "白绣球",
+      "白色八仙花",
+      "雪白绣球"
+    ],
+    "latin": "Hydrangea macrophylla",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒 · 请高处摆放",
+    "riskNote": "ASPCA 明确将绣球花（Hydrangea macrophylla）列为对猫狗有毒，含生氰苷类物质，误食可致呕吐、腹泻与精神沉郁。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "water-lily",
+    "names": [
+      "睡莲",
+      "切花睡莲",
+      "子午莲",
+      "粉睡莲"
+    ],
+    "latin": "Nymphaea × marliacea",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 主数据库未为睡莲属（Nymphaea）建立独立无毒白名单词条，Flora 按「宁紧勿松」保守原则建议养宠家庭高处摆放，并注意切勿与剧毒百合属混淆。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "cymbidium-green",
+    "names": [
+      "绿色大花蕙兰",
+      "大花蕙兰",
+      "虎头兰",
+      "绿蕙兰"
+    ],
+    "latin": "Cymbidium × hybridum",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将大花蕙兰（Cymbidium）列为猫狗安全无毒兰花切花；仍建议避免宠物大量啃咬花叶。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "eryngium",
+    "names": [
+      "蓝刺头",
+      "扁叶刺芹",
+      "刺芹",
+      "蓝蓟"
+    ],
+    "latin": "Eryngium planum",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "苞片带尖刺 · 请高处摆放",
+    "riskNote": "ASPCA 主数据库未单列扁叶刺芹（Eryngium planum）独立无毒词条，且其星芒苞片带明显尖刺易刺伤宠物口鼻，Flora 按保守原则列为高处摆放。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "liatris",
+    "names": [
+      "蛇鞭菊",
+      "穗花蛇鞭菊",
+      "猫尾花"
+    ],
+    "latin": "Liatris spicata",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 明确将蛇鞭菊（Liatris spicata）列为猫狗安全切花；仍建议避免宠物大量啃食。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "leucospermum",
+    "names": [
+      "针垫花",
+      "针垫木百合",
+      "烟火花",
+      "针垫山龙眼"
+    ],
+    "latin": "Leucospermum cordifolium",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 针垫花词条仅列名 Leucospermum incisum（异名 L. vestitum），未覆盖鲜切花针垫木百合（Leucospermum cordifolium）；Flora 严禁跨种放行，按保守毒理标准列为养宠高处摆放。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "asparagus-setaceus",
+    "names": [
+      "文竹（云片松）",
+      "文竹",
+      "云片松",
+      "文竹叶",
+      "文竹切叶"
+    ],
+    "latin": "Asparagus setaceus",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒 · 请高处摆放",
+    "riskNote": "ASPCA 明确将天门冬属观赏蕨（Asparagus Fern）列为对猫狗有毒，含皂苷类成分，接触汁液可致皮炎、误食可致呕吐腹泻腹痛。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "aspidistra-leaf",
+    "names": [
+      "一叶兰",
+      "叶兰",
+      "蜘蛛抱蛋",
+      "一叶兰切叶"
+    ],
+    "latin": "Aspidistra elatior",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 明确将一叶兰（Aspidistra elatior / Cast Iron Plant）列为对猫狗无毒安全植物。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "lotus-pod",
+    "names": [
+      "鲜莲蓬",
+      "莲蓬",
+      "绿莲蓬",
+      "荷花莲蓬"
+    ],
+    "latin": "Nelumbo nucifera",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "硬梗防误吞 · 请高处摆放",
+    "riskNote": "ASPCA 主数据库未为荷花/莲蓬（Nelumbo nucifera）单列独立无毒词条，且坚硬莲子与粗梗存在宠物误吞呛咳或梗阻风险，Flora 按保守原则请高处摆放。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "persimmon-branch",
+    "names": [
+      "柿子枝",
+      "观果柿子枝",
+      "甜柿枝",
+      "小柿子切枝"
+    ],
+    "latin": "Diospyros kaki",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "防误食果核 · 请高处摆放",
+    "riskNote": "ASPCA 主数据库未将柿属列为独立无毒白名单，且柿子核与硬果蒂被宠物误吞易导致消化道梗阻或肠胃不适，Flora 按保守原则请高处摆放。",
     "source": "ASPCA"
   }
 ]
