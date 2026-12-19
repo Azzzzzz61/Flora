@@ -10,6 +10,7 @@ import { FEATURES, type SeasonKey } from './features';
  */
 export const BRAND_ASSETS = {
   icon: '/assets/brand/flora-icon.png',
+  iconMono: '/assets/brand/flora-icon-mono.png',
   wordmarkCn: '/assets/brand/flora-wordmark-cn.png',
   wordmarkEn: '/assets/brand/flora-wordmark-en.png',
 } as const;

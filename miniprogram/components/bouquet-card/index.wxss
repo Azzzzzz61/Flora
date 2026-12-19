@@ -21,6 +21,7 @@
 
 /* 视觉红线：纯中性 #F6F6F8 棚拍底，严禁粉色图底 */
 .bouquet-media {
+  position: relative;
   width: 100%;
   aspect-ratio: 1;
   background-color: var(--surface-warm);

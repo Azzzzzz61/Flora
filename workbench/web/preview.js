@@ -538,6 +538,11 @@ function renderSpeciesMonths(species, currentMonth) {
     .join('');
 }
 
+function renderBrandWatermark(variant = 'md', extraClass = '') {
+  const cls = ['pv-wm', variant === 'sm' ? 'pv-wm-sm' : 'pv-wm-md', extraClass].filter(Boolean).join(' ');
+  return `<span class="${cls}" aria-hidden="true"><img class="pv-wm-ico" src="/brand/flora-icon-mono.png" alt="" draggable="false"><img class="pv-wm-en" src="/brand/flora-wordmark-en.png" alt="" draggable="false"></span>`;
+}
+
 function renderDetail(model, ui) {
   const assets = model.assets || {};
   const heroImage = assets.cover
@@ -554,6 +559,7 @@ function renderDetail(model, ui) {
     <div class="pv pv-detail">
       <div class="pv-detail-hero">
         ${heroImage}
+        ${assets.cover ? renderBrandWatermark('md', 'pv-wm-detail') : ''}
         <button type="button" class="pv-back" data-action="preview-back" aria-label="返回">‹</button>
         <div class="pv-capsule" aria-hidden="true">
           <span class="pv-capsule-dots">•••</span>
@@ -599,6 +605,7 @@ function renderShelfCard(data, { current, bind }) {
     <article class="pv-shelf-card ${current ? 'current' : ''}">
       <div class="pv-shelf-media">
         ${image}
+        ${data.coverUrl ? renderBrandWatermark('sm') : ''}
         ${current ? '<span class="pv-shelf-current-tag">当前审片</span>' : ''}
       </div>
       <div class="pv-shelf-info">
@@ -671,6 +678,7 @@ function renderRecipeCard(model) {
                 : `<span class="pv-thumb-placeholder" aria-hidden="true">${LEAF_SVG}</span>`
             }
             <span class="pv-pic-tag">成品参考</span>
+            ${assets.cover ? renderBrandWatermark('md', 'pv-wm-card') : ''}
           </div>
         </div>
         <div class="pv-ticket-content">
@@ -782,7 +790,7 @@ function renderSpecies(model, ui) {
         <span class="pv-nav-title" data-pv="species-page-title">${title}</span>
       </div>
       <div class="pv-species-body">
-        <div class="pv-specimen-box is-pure-white">${specimen}</div>
+        <div class="pv-specimen-box is-pure-white">${specimen}${hasImage ? renderBrandWatermark('md', 'pv-wm-species') : ''}</div>
         <div class="pv-species-head">
           <div class="pv-species-name" data-pv="species-name">${escapeHtml(sp.name)}</div>
           <div class="pv-species-latin" data-pv="species-latin">${escapeHtml(sp.latin)}</div>

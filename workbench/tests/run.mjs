@@ -924,6 +924,12 @@ async function main() {
         '本机存在 960px 高清母版时，工作台标本图应优先选用高清母版',
       );
     }
+    const brandMonoRes = await fetch(`${app.url}/brand/flora-icon-mono.png`);
+    checkEqual(brandMonoRes.status, 200, 'GET /brand/flora-icon-mono.png 应返回 200');
+    check((brandMonoRes.headers.get('content-type') || '').startsWith('image/png'), '单色品牌角标应返回 image/png');
+    const brandEnRes = await fetch(`${app.url}/brand/flora-wordmark-en.png`);
+    checkEqual(brandEnRes.status, 200, 'GET /brand/flora-wordmark-en.png 应返回 200');
+    check((brandEnRes.headers.get('content-type') || '').startsWith('image/png'), 'Flora 艺术英文应返回 image/png');
     info(`品牌图标 PNG ${brandBytes.length} bytes；花材库预加载 ${speciesRes.body.counts.total} 种（44 小程序 + 83 母库 = 127）`);
 
     // 旧版物种库（仅含人工修改过的 1 条记录）增量同步到 127 款基准花材，且不覆盖用户修改

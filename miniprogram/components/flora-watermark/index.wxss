@@ -1,0 +1,46 @@
+:host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.flora-wm {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.18;
+  pointer-events: none;
+}
+
+.flora-wm-ico {
+  height: 18px;
+  width: 18px;
+  display: block;
+}
+
+.flora-wm-en {
+  height: 14px;
+  width: 34px;
+  display: block;
+  transform: translateY(1px);
+}
+
+.flora-wm-sm {
+  right: 8px;
+  bottom: 7px;
+  gap: 3px;
+}
+
+.flora-wm-sm .flora-wm-ico {
+  height: 13px;
+  width: 13px;
+}
+
+.flora-wm-sm .flora-wm-en {
+  height: 10px;
+  width: 24px;
+}

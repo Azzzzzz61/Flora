@@ -24,6 +24,7 @@
         <view class="photo-box photo-cover">
           <image class="photo-img" src="{{coverUrl}}" mode="aspectFill" aria-label="{{recipe.name}}成品参考" />
           <text class="pic-tag">成品参考</text>
+          <flora-watermark size="md" offsetBottom="{{8}}" offsetRight="{{10}}" />
         </view>
       </view>
 

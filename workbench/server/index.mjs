@@ -992,7 +992,7 @@ function handleStatic(req, res, pathname, { config }) {
     }
   }
   serveStaticFile(req, res, target, config, {
-    cacheControl: path.extname(target) === '.html' ? 'no-cache' : 'public, max-age=300',
+    cacheControl: ['.html', '.css', '.js'].includes(path.extname(target)) ? 'no-cache' : 'public, max-age=300',
     rootDir: webDir,
   });
 }
@@ -1597,18 +1597,24 @@ function createRequestHandler({ store, speciesStore, config }) {
         handleCatalogFiles(req, res, pathname, { config });
         return;
       }
-      if (pathname === '/brand/flora-icon.png') {
+      const brandAssetMap = {
+        '/brand/flora-icon.png': 'flora-icon.png',
+        '/brand/flora-icon-mono.png': 'flora-icon-mono.png',
+        '/brand/flora-wordmark-en.png': 'flora-wordmark-en.png',
+        '/brand/flora-wordmark-cn.png': 'flora-wordmark-cn.png',
+      };
+      if (Object.prototype.hasOwnProperty.call(brandAssetMap, pathname)) {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           sendError(req, res, 405, '仅支持 GET / HEAD', config);
           return;
         }
         const brandDir = path.join(MINIPROGRAM_DIR, 'assets', 'brand');
-        const iconPath = path.join(brandDir, 'flora-icon.png');
-        if (!fs.existsSync(iconPath)) {
+        const assetPath = path.join(brandDir, brandAssetMap[pathname]);
+        if (!fs.existsSync(assetPath)) {
           sendError(req, res, 404, '品牌图标不存在', config);
           return;
         }
-        serveStaticFile(req, res, iconPath, config, {
+        serveStaticFile(req, res, assetPath, config, {
           cacheControl: 'public, max-age=300',
           rootDir: brandDir,
         });

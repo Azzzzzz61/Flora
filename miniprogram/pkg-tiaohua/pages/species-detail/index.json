@@ -1,5 +1,6 @@
 {
   "usingComponents": {
-    "top-nav": "/components/top-nav/index"
+    "top-nav": "/components/top-nav/index",
+    "flora-watermark": "/components/flora-watermark/index"
   }
 }

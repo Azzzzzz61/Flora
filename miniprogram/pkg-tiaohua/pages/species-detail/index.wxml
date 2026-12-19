@@ -5,6 +5,7 @@
     <view class="specimen-box" bindtap="onPreviewSpecimen" aria-role="button"
       aria-label="预览{{species.name}}标本大图">
       <image class="specimen-img" src="{{imageUrl}}" mode="aspectFit" />
+      <flora-watermark size="md" offsetBottom="{{10}}" offsetRight="{{12}}" />
     </view>
 
     <view class="wiki-head">

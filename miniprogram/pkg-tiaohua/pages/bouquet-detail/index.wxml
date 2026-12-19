@@ -15,6 +15,7 @@
       <view class="hero-frame hero-frame-cover" bindtap="onPreview"
         aria-role="button" aria-label="预览{{bouquet.name}}成品大图">
         <image class="hero-img" src="{{coverUrl}}" mode="aspectFill" />
+        <flora-watermark size="md" offsetBottom="{{32}}" offsetRight="{{14}}" />
       </view>
     </view>
 

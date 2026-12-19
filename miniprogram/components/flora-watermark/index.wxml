@@ -1,0 +1,8 @@
+<view
+  class="flora-wm flora-wm-{{size === 'sm' ? 'sm' : 'md'}}"
+  style="{{offsetBottom >= 0 ? 'bottom:' + offsetBottom + 'px;' : ''}}{{offsetRight >= 0 ? 'right:' + offsetRight + 'px;' : ''}}"
+  aria-hidden="true"
+>
+  <image class="flora-wm-ico" src="{{iconMono}}" mode="heightFix" />
+  <image class="flora-wm-en" src="{{wordmarkEn}}" mode="heightFix" />
+</view>

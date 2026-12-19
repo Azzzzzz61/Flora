@@ -43,12 +43,14 @@ export interface RecipeCanvasExportResult {
 export function getRecipeCardImageUrls(recipe: BouquetRecipeCard): {
   readonly coverUrl: string;
   readonly brandIconUrl: string;
+  readonly brandIconMonoUrl: string;
   readonly wordmarkCnUrl: string;
   readonly wordmarkEnUrl: string;
 } {
   return {
     coverUrl: resolveMediaUrl(recipe.coverImageKey),
     brandIconUrl: resolveMediaUrl(BRAND_ASSETS.icon),
+    brandIconMonoUrl: resolveMediaUrl(BRAND_ASSETS.iconMono),
     wordmarkCnUrl: resolveMediaUrl(BRAND_ASSETS.wordmarkCn),
     wordmarkEnUrl: resolveMediaUrl(BRAND_ASSETS.wordmarkEn),
   };
@@ -158,7 +160,16 @@ function coverImage(ctx: Context, image: Photo, x: number, y: number, w: number,
   ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 
-function photoBox(ctx: Context, image: Photo | null, x: number, y: number, w: number, h: number) {
+function photoBox(
+  ctx: Context,
+  image: Photo | null,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  wmIcon?: Photo | null,
+  wmEn?: Photo | null,
+) {
   ctx.save();
   box(ctx, x, y, w, h, 10, colors.surfaceSubtle);
   ctx.clip();
@@ -169,6 +180,25 @@ function photoBox(ctx: Context, image: Photo | null, x: number, y: number, w: nu
   ctx.font = '11px sans-serif';
   ctx.fillStyle = colors.canvas;
   ctx.fillText('成品参考', x + 16, y + h - 24);
+  if (wmIcon || wmEn) {
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    const enH = 14;
+    const enW = wmEn ? (wmEn.width / wmEn.height) * enH : 0;
+    const icoH = 18;
+    const icoW = wmIcon ? (wmIcon.width / wmIcon.height) * icoH : 0;
+    const gap = wmIcon && wmEn ? 4 : 0;
+    const rightEdge = x + w - 10;
+    const bottomEdge = y + h - 8;
+    if (wmEn) {
+      fitImage(ctx, wmEn, rightEdge - enW, bottomEdge - enH, enW, enH);
+    }
+    if (wmIcon) {
+      const icoX = rightEdge - enW - gap - icoW;
+      fitImage(ctx, wmIcon, icoX, bottomEdge - icoH, icoW, icoH);
+    }
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -176,8 +206,8 @@ export async function renderRecipeCardToTempFile(
   canvas: WechatMiniprogram.Canvas, recipe: BouquetRecipeCard
 ): Promise<RecipeCanvasExportResult> {
   const urls = getRecipeCardImageUrls(recipe);
-  const [cover, icon, cn, en] = await Promise.all([
-    urls.coverUrl, urls.brandIconUrl, urls.wordmarkCnUrl, urls.wordmarkEnUrl,
+  const [cover, icon, iconMono, cn, en] = await Promise.all([
+    urls.coverUrl, urls.brandIconUrl, urls.brandIconMonoUrl, urls.wordmarkCnUrl, urls.wordmarkEnUrl,
   ].map(url => loadImage(canvas, url)));
   if (!cover) throw new Error('花束卡图片加载失败');
 
@@ -212,7 +242,7 @@ export async function renderRecipeCardToTempFile(
   const photoW = inner;
   const photoH = 248;
   paint.push(() => {
-    photoBox(ctx, cover, left, photoY, photoW, photoH);
+    photoBox(ctx, cover, left, photoY, photoW, photoH, iconMono, en);
   });
 
   const titleY = photoY + photoH + 14;

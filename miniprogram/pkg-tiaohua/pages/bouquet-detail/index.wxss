@@ -100,6 +100,7 @@
 
 /* 成品首图：左右完全通栏铺满，零圆角零留白 */
 .hero-frame-cover {
+  position: relative;
   width: 100%;
   height: 100%;
   border-radius: 0;

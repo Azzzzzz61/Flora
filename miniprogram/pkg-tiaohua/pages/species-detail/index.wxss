@@ -7,6 +7,8 @@
 
 /* 居中画廊标本展台：272×244，内图 228×228，multiply 融入纯中性图底 */
 .specimen-box {
+  position: relative;
+  overflow: hidden;
   width: 272px;
   height: 244px;
   margin: 0 auto;

@@ -3207,17 +3207,17 @@ select:focus-visible {
   border: 1px solid #F2F0F5;
 }
 
-.pv-photo-box img {
+.pv-photo-box > img {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-.pv-photo-box.cover img {
+.pv-photo-box.cover > img {
   object-fit: cover;
 }
 
-.pv-photo-box.cutout img {
+.pv-photo-box.cutout > img {
   object-fit: contain;
 }
 
@@ -3393,7 +3393,7 @@ select:focus-visible {
   overflow: hidden;
 }
 
-.pv-specimen-box img {
+.pv-specimen-box > img {
   display: block;
   width: 228px;
   height: 228px;
@@ -5935,4 +5935,75 @@ select:focus-visible {
     animation: none;
     transition: none;
   }
+}
+
+/* 手机实时预览：18% 极浅单色右下角 Flora 品牌暗印（左侧成品原图保持纯图零水印） */
+.pv-specimen-box,
+.pv-shelf-media,
+.pv-detail-hero,
+.pv-photo-box {
+  position: relative;
+}
+
+.pv-wm {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.18;
+  pointer-events: none;
+  user-select: none;
+}
+
+.pv .pv-wm img.pv-wm-ico {
+  height: 18px;
+  width: 18px;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  display: block;
+}
+
+.pv .pv-wm img.pv-wm-en {
+  height: 14px;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  display: block;
+  transform: translateY(1px);
+}
+
+.pv .pv-wm.pv-wm-sm {
+  right: 8px;
+  bottom: 7px;
+  gap: 3px;
+}
+
+.pv .pv-wm.pv-wm-sm img.pv-wm-ico {
+  height: 13px;
+  width: 13px;
+}
+
+.pv .pv-wm.pv-wm-sm img.pv-wm-en {
+  height: 10px;
+  width: auto;
+}
+
+.pv-wm-detail {
+  right: 14px;
+  bottom: 32px;
+}
+
+.pv-wm-card {
+  right: 10px;
+  bottom: 8px;
+}
+
+.pv-wm-species {
+  right: 12px;
+  bottom: 10px;
 }
