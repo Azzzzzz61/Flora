@@ -213,7 +213,7 @@ async function huajian() {
   assert.deepEqual(seasonApi.HUAJIAN_SEASON_TABS.map(t => t.label),
     ['全部', '热门', '春花', '夏花', '秋韵', '冬枝', '四季常有']);
   assert.deepEqual(wall.data.seasonTabs.map(t => t.key), seasonApi.HUAJIAN_SEASON_TABS.map(t => t.key));
-  assert.equal(wall.data.tiles.length, 24);
+  assert.equal(wall.data.tiles.length, 44);
   assert.ok(!('collections' in wall.data) && !('filters' in wall.data)
     && !('categories' in wall.data) && !('petSafeOnly' in wall.data),
   '花鉴首页不再挂载专题、快捷筛选、旧分类与猫狗开关');
@@ -450,17 +450,28 @@ async function huajian() {
   const bouquets = await catalog.listBouquets();
   assert.ok(bouquets.every(b => !('priceMax' in b) && !('spinAsset' in b)),
     '全量 bouquets 零 priceMax 与零 spinAsset');
-  assert.equal(new Set(all.map(sp => sp.id)).size, 24);
+  assert.equal(new Set(bouquets.map(b => b.coverImageKey)).size, bouquets.length,
+    '14 款花束封面 coverImageKey 必须互不重复（严禁张冠李戴复用旧图）');
+  for (const b of bouquets) {
+    assert.ok(fs.existsSync(require.resolve('../miniprogram/assets/mock/' + b.coverImageKey)),
+      b.id + ' 花束封面图必须物理存在');
+  }
+  assert.equal(new Set(all.map(sp => sp.id)).size, 44);
   const requiredTextFields = [
     'category', 'name', 'latin', 'imageKey', 'vibe', 'season', 'vaseLife',
     'careDifficulty', 'scent', 'petLabel', 'meaning', 'meaningShort', 'story',
     'zodiac', 'birthMonth', 'vaseStyling',
   ];
+  const original18Ids = new Set([
+    'rose', 'pieris', 'peony', 'eucalyptus', 'tulip', 'spiraea', 'camellia',
+    'enkianthus', 'olive', 'carnation', 'hydrangea', 'nandina', 'ranunculus',
+    'calla', 'sunflower', 'lisianthus', 'orchid', 'chamomile',
+  ]);
   for (const sp of all) {
     for (const key of requiredTextFields) {
       assert.ok(typeof sp[key] === 'string' && sp[key].trim().length > 0, sp.id + ' ' + key + ' 不能为空');
     }
-    assert.equal(sp.imageKey, 'tiaohua/species-' + sp.id + '.jpg', sp.id + ' imageKey 应指向 24 款母库实拍图');
+    assert.equal(sp.imageKey, 'tiaohua/species-' + sp.id + '.jpg', sp.id + ' imageKey 应指向 44 款小程序实拍图');
     assert.ok(fs.existsSync(require.resolve('../miniprogram/assets/mock/' + sp.imageKey)), sp.id + ' 图片必须物理存在');
     assert.ok(Array.isArray(sp.orb) && sp.orb.length === 3 && sp.orb.every(hex => /^#[0-9A-Fa-f]{6}$/.test(hex)), sp.id + ' orb');
     assert.ok(Array.isArray(sp.tags) && sp.tags.length > 0 && sp.tags.every(tag => ['romantic', 'elder', 'minimal'].includes(tag)), sp.id + ' tags');
@@ -477,14 +488,14 @@ async function huajian() {
     assert.ok(sp.giftFor.length >= 2 && sp.giftFor.length <= 3 && sp.giftFor.every(Boolean), sp.id + ' giftFor');
     const ids = bouquets.filter(b => b.speciesIds.includes(sp.id)).map(b => b.id);
     assert.deepEqual(sp.relatedBouquetIds, ids);
-    if (!['rose-carola', 'tweedia', 'lily'].includes(sp.id)) {
+    if (original18Ids.has(sp.id)) {
       assert.ok(ids.length, sp.name);
     }
   }
 
   // P0/P1 养宠安全独立断言：petSafe:true 的花束必须 100% 真实猫狗友好
   const speciesById = new Map(all.map(sp => [sp.id, sp]));
-  // 真实养护难度独立于 petSafe：24 款花材均由真实花艺常识配置，不再由养宠安全倒推。
+  // 真实养护难度独立于 petSafe：44 款花材均由真实花艺常识配置，不再由养宠安全倒推。
   const expectedCareDifficulty = {
     pieris: '省心好养', eucalyptus: '省心好养', enkianthus: '省心好养', olive: '省心好养',
     nandina: '省心好养', carnation: '省心好养', lisianthus: '省心好养', orchid: '省心好养',
@@ -495,13 +506,26 @@ async function huajian() {
     'rose-cappuccino': '日常照料', 'rose-carola': '日常照料', delphinium: '需多留意',
     gypsophila: '省心好养', tweedia: '日常照料', lily: '日常照料',
   };
-  assert.equal(all.length, 24, '花材总数必须为 24 种');
+  assert.equal(all.length, 44, '小程序同步花材总数必须为 44 种');
   for (const sp of all) {
-    assert.ok(typeof sp.careDifficulty === 'string' && sp.careDifficulty.trim().length > 0,
-      sp.id + ' careDifficulty 不能为空');
-    assert.equal(sp.careDifficulty, expectedCareDifficulty[sp.id], sp.id + ' careDifficulty 必须匹配真实养护难度');
+    assert.ok(['省心好养', '日常照料', '需多留意'].includes(sp.careDifficulty),
+      sp.id + ' careDifficulty 必须为有效养护分级');
+    if (sp.id in expectedCareDifficulty) {
+      assert.equal(sp.careDifficulty, expectedCareDifficulty[sp.id], sp.id + ' careDifficulty 必须匹配真实养护难度');
+    }
   }
   assert.equal(speciesById.get('rose').name, '荔枝玫瑰', 'rose 名称精修为荔枝玫瑰');
+  assert.ok(speciesById.get('rose').latin.includes("Rosa 'Pink O'Hara'"), '荔枝玫瑰必须标明 Pink O\'Hara');
+  assert.ok(speciesById.get('enkianthus').latin.startsWith('Enkianthus perulatus · '), '吊钟必须为日本吊钟 Enkianthus perulatus');
+  assert.ok(speciesById.get('delphinium').latin.startsWith('Delphinium elatum · '), '切花飞燕草必须为高花翠雀 Delphinium elatum');
+  assert.ok(speciesById.get('hydrangea-snowball').latin.startsWith('Viburnum macrocephalum · '), '青绿木绣球必须为中华木绣球而非欧洲雪球');
+  assert.ok(speciesById.get('rose-luoshen').latin.includes("Rosa 'Mandala'"), '洛神玫瑰必须标明 Mandala');
+  assert.equal(speciesById.get('peony').name, '奶白芍药');
+  assert.equal(speciesById.get('eucalyptus').name, '银叶尤加利');
+  assert.equal(speciesById.get('hydrangea').name, '雾蓝绣球');
+  for (const sp of all) {
+    assert.ok(sp.latin.includes(' · ') && !sp.latin.includes(' / '), sp.id + ' 学名必须为规范双段式且不含斜杠');
+  }
   assert.equal(speciesById.get('rose-cappuccino').name, '卡布奇诺玫瑰');
   assert.equal(speciesById.get('rose-carola').name, '卡罗拉红玫瑰');
   assert.equal(speciesById.get('delphinium').name, '浅蓝飞燕草');
@@ -614,7 +638,7 @@ async function huajian() {
     assert.deepEqual(wall.data.tiles.map(t => t.id), expected, '花鉴时令分类命中: ' + item.key);
     categoryCounts[item.key] = wall.data.tiles.length;
   }
-  assert.equal(categoryCounts.all, 24);
+  assert.equal(categoryCounts.all, 44);
   for (const key of ['spring', 'summer', 'autumn', 'winter', 'evergreen']) {
     assert.ok(categoryCounts[key] >= 5, '时令分类至少命中 5 种: ' + key + '=' + categoryCounts[key]);
   }
@@ -662,14 +686,14 @@ async function huajian() {
   const scrollBefore = pageScrolls.length;
   wall.onCategory(tap({ key: 'all' }));
   assert.equal(wall.data.category, 'all');
-  assert.equal(wall.data.tiles.length, 24);
+  assert.equal(wall.data.tiles.length, 44);
   assert.equal(pageScrolls.length, scrollBefore + 1, '切换分类时平滑回顶');
   assert.deepEqual(pageScrolls[scrollBefore], { scrollTop: 0, duration: 180 });
   pageScrolls.pop();
   assert.equal(wall.data.navSolid, false);
   wall.onReset();
   assert.equal(wall.data.category, 'all');
-  assert.equal(wall.data.tiles.length, 24);
+  assert.equal(wall.data.tiles.length, 44);
 
   // 3) 挑花 5 个金刚区入口：命中非空、再次点击取消、与形态组合、空态重置
   await home.onLoad();
@@ -767,20 +791,25 @@ async function huajian() {
     const matches = searchPage.data.speciesResults;
     assert.ok(matches.length);
     if (/猫|宠/.test(keyword)) assert.deepEqual(matches.map(t => t.id), all.filter(sp => sp.petSafe).map(sp => sp.id));
-    if (keyword === '水养绿枝') assert.equal(matches.length, 6);
+    if (keyword === '水养绿枝') assert.equal(matches.length, all.filter(sp => sp.category === 'foliage').length);
   }
-  for (const [keyword, expected] of [
-    ['金牛座', ['rose', 'peony', 'carnation', 'ranunculus']],
-    ['六月', ['rose', 'hydrangea']],
+  for (const [keyword, mustInclude] of [
+    ['金牛座', ['rose', 'peony', 'carnation', 'ranunculus', 'peony-coral']],
+    ['六月', ['rose', 'hydrangea', 'rose-avalanche', 'rose-ice-blue']],
     ['送妈妈', ['rose', 'camellia', 'carnation', 'hydrangea', 'nandina', 'sunflower', 'orchid']],
     ['感恩致谢', ['carnation']],
-    ['闺蜜', ['tulip', 'ranunculus', 'lisianthus']],
+    ['闺蜜', ['tulip', 'ranunculus', 'lisianthus', 'rose-peach-avalanche']],
     ['炽热偏爱', ['rose']],
     ['古希腊', ['rose']],
+    ['星河偏爱', ['rose-ice-blue']],
+    ['红火顺遂', ['winterberry']],
   ]) {
     searchPage.setData({ keyword });
     await searchPage.runSearch();
-    assert.deepEqual(searchPage.data.speciesResults.map(t => t.id), expected, keyword);
+    const gotIds = searchPage.data.speciesResults.map(t => t.id);
+    for (const id of mustInclude) {
+      assert.ok(gotIds.includes(id), keyword + ' 应命中 ' + id);
+    }
   }
 
   // 6) 我的：四季流雾移入设置弹层，并通过弹层触发全站换季

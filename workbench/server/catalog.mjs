@@ -10,6 +10,30 @@ export const SPECIES_MASTERS_DIR = path.join(REPO_ROOT, 'workbench', 'data', 'sp
 export const SPECIES_MOCK_FILE = path.join(MINIPROGRAM_DIR, 'mock', 'species.ts');
 export const BOUQUETS_MOCK_FILE = path.join(MINIPROGRAM_DIR, 'mock', 'bouquets.ts');
 const PET_SAFETY_DB_FILE = path.join(REPO_ROOT, 'workbench', 'shared', 'pet-safety-db.json');
+const STUDIO_SPECIES_CATALOG_FILE = path.join(REPO_ROOT, 'workbench', 'shared', 'studio-species-catalog.json');
+
+function loadStudioCatalogData() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(STUDIO_SPECIES_CATALOG_FILE, 'utf8'));
+    return {
+      subGroupOverrides:
+        parsed && typeof parsed.subGroupOverrides === 'object' && parsed.subGroupOverrides
+          ? parsed.subGroupOverrides
+          : {},
+      species: Array.isArray(parsed?.species) ? parsed.species : [],
+    };
+  } catch {
+    return { subGroupOverrides: {}, species: [] };
+  }
+}
+
+function inferSubGroup(raw, overrides = {}) {
+  if (raw && typeof raw.subGroup === 'string' && raw.subGroup.trim()) return raw.subGroup.trim();
+  if (raw && typeof overrides[raw.id] === 'string') return overrides[raw.id];
+  if (raw?.category === 'foliage') return 'foliage-branch';
+  if (typeof raw?.id === 'string' && (raw.id === 'rose' || raw.id.startsWith('rose-'))) return 'rose';
+  return 'main';
+}
 
 function findMatchingBracket(source, openIndex, openChar, closeChar) {
   let depth = 0;
@@ -118,7 +142,7 @@ export function resolveSpeciesMasterPath(id) {
   }
 }
 
-function mapCatalogSpecies(raw) {
+function mapCatalogSpecies(raw, syncScope = 'miniprogram', subGroupOverrides = {}) {
   const imageKey = typeof raw.imageKey === 'string' ? raw.imageKey : '';
   const mockImagePath = imageKey ? path.join(ASSETS_MOCK_DIR, ...imageKey.split('/')) : '';
   const masterImagePath = resolveSpeciesMasterPath(raw.id);
@@ -126,6 +150,8 @@ function mapCatalogSpecies(raw) {
   const imagePath = masterImagePath || mockImagePath;
   return {
     ...raw,
+    subGroup: inferSubGroup(raw, subGroupOverrides),
+    syncScope: raw.syncScope || syncScope,
     imagePath,
     imageExists: Boolean(imagePath && fs.existsSync(imagePath)),
     mockImagePath,
@@ -138,10 +164,24 @@ function mapCatalogSpecies(raw) {
 
 function loadCatalog() {
   const source = fs.readFileSync(SPECIES_MOCK_FILE, 'utf8');
-  return parseSpeciesSource(source).map(mapCatalogSpecies);
+  const studioData = loadStudioCatalogData();
+  const mpSpecies = parseSpeciesSource(source).map((item) =>
+    mapCatalogSpecies(item, 'miniprogram', studioData.subGroupOverrides),
+  );
+  const mpIds = new Set(mpSpecies.map((item) => item.id));
+  const studioOnly = studioData.species
+    .filter((item) => item && typeof item.id === 'string' && !mpIds.has(item.id))
+    .map((item) => mapCatalogSpecies(item, 'studio-master', studioData.subGroupOverrides));
+  return [...mpSpecies, ...studioOnly];
 }
 
 export const CATALOG_SPECIES = Object.freeze(loadCatalog());
+export const MINIPROGRAM_SPECIES = Object.freeze(
+  CATALOG_SPECIES.filter((item) => item.syncScope === 'miniprogram'),
+);
+export const STUDIO_ONLY_SPECIES = Object.freeze(
+  CATALOG_SPECIES.filter((item) => item.syncScope === 'studio-master'),
+);
 export const FLORA_SPECIES = CATALOG_SPECIES;
 export const CATALOG_SPECIES_MAP = new Map(CATALOG_SPECIES.map((item) => [item.id, item]));
 
@@ -469,6 +509,8 @@ export function getCatalogSummary() {
     petSafe: item.petSafe,
     season: item.season,
     category: item.category,
+    subGroup: item.subGroup || (item.category === 'foliage' ? 'foliage-branch' : 'main'),
+    syncScope: item.syncScope || 'miniprogram',
   }));
 }
 

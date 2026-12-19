@@ -499,6 +499,124 @@ async function main() {
     check(conflictCheck.computedPetSafe === false, '物种字段冲突时 computedPetSafe 必须为 false');
     check(conflictCheck.riskySpecies.some((item) => item.riskLevel === 'conflict'), '冲突项应标记 riskLevel=conflict');
     check(conflictCheck.message.includes('冲突'), '冲突红灯文案应清晰说明字段冲突');
+    // 同种多色栽培款允许共享规范种名（不误判冲突），但跨种学名仍须严格拦截
+    const sameSpeciesPinkHydrangea = reconcilePetRecord(
+      'hydrangea-pink',
+      '浅粉绣球',
+      'Hydrangea macrophylla · 樱粉八仙花',
+      petDb,
+    );
+    check(
+      sameSpeciesPinkHydrangea.conflict === false &&
+        sameSpeciesPinkHydrangea.record?.id === 'hydrangea-pink' &&
+        sameSpeciesPinkHydrangea.record?.petSafe === false,
+      '同种多色浅粉绣球应精确命中自身且不误判冲突',
+    );
+    const crossSpeciesLatinConflict = reconcilePetRecord(
+      'hydrangea-pink',
+      '浅粉绣球',
+      "Rosa 'Carola' · 经典正红切花月季",
+      petDb,
+    );
+    check(
+      crossSpeciesLatinConflict.conflict === true && crossSpeciesLatinConflict.record === null,
+      '浅粉绣球混配玫瑰学名必须严格判定冲突',
+    );
+    const waxflowerRec = reconcilePetRecord('waxflower-pink', '澳洲蜡花（澳梅）', 'Chamelaucium uncinatum · 杰拉尔顿蜡花', petDb);
+    check(
+      waxflowerRec.conflict === false && waxflowerRec.record?.petSafe === true,
+      '澳洲蜡花（澳梅）应独立匹配且 ASPCA 猫狗安全',
+    );
+    const dianthusRec = reconcilePetRecord('dianthus-sweet-william', '相思梅', 'Dianthus barbatus · 切花石竹梅', petDb);
+    check(
+      dianthusRec.conflict === false && dianthusRec.record?.petSafe === false,
+      '石竹科相思梅应独立匹配且 ASPCA 标为对猫狗不安全',
+    );
+    // Codex P0/P1 安全红线回归：
+    // 1) 已登记安全 ID/名称 + 未登记剧毒学名（铁炮百合 / 苏铁）必须阻断，绝不放行
+    const roseWithLilyQa = runSpeciesAutoQa({
+      id: 'rose',
+      name: '玫瑰',
+      latin: 'Lilium longiflorum · 铁炮百合',
+      petSafe: true,
+    });
+    const roseWithLilyCheck = roseWithLilyQa.checks.find((item) => item.id === 'pet-safety.aspca');
+    check(
+      roseWithLilyCheck && roseWithLilyCheck.level === 'block' && roseWithLilyCheck.computedPetSafe === false,
+      'rose 配未登记学名 Lilium longiflorum 必须红灯阻断且 computedPetSafe=false',
+    );
+    const palmWithCycas = reconcilePetRecord('palm-leaf', '散尾葵叶', 'Cycas revoluta', petDb);
+    check(
+      palmWithCycas.conflict === true && palmWithCycas.record === null,
+      '散尾葵叶配未登记剧毒学名 Cycas revoluta 必须阻断',
+    );
+    // 2) 同规范学名集合内存在安全三元组分歧时，即使 speciesId/name 命中安全记录也必须先判全组冲突
+    const roseRecord = petDb.find((r) => r.id === 'rose');
+    const divergentGroup = reconcilePetRecord('rose', '玫瑰', roseRecord.latin, [
+      roseRecord,
+      { ...roseRecord, id: 'other-toxic-same-latin', names: [], catSafe: false, dogSafe: false, petSafe: false },
+    ]);
+    check(
+      divergentGroup.conflict === true && divergentGroup.record === null,
+      '同规范学名集合内安全属性分歧时必须先判冲突，不得仅凭 speciesId 返回安全记录',
+    );
+    // 3) Codex P1 畸形前导点号学名与非字符串学名（数组）在单花与花束审核中均必须阻断
+    const leadingDotSpeciesQa = runSpeciesAutoQa({
+      id: 'rose',
+      name: '玫瑰',
+      latin: '· Lilium longiflorum',
+      petSafe: true,
+    });
+    const leadingDotSpeciesCheck = leadingDotSpeciesQa.checks.find((item) => item.id === 'pet-safety.aspca');
+    check(
+      leadingDotSpeciesCheck &&
+        leadingDotSpeciesCheck.level === 'block' &&
+        leadingDotSpeciesCheck.computedPetSafe === false,
+      '畸形前导点号学名 "· Lilium longiflorum" 在单花审核必须红灯阻断',
+    );
+    const leadingDotBouquetQa = runAutoQA({
+      bouquet: { petSafe: true },
+      ingredients: [
+        {
+          role: 'main',
+          speciesId: 'rose',
+          name: '玫瑰',
+          latin: '· Lilium longiflorum',
+          quantity: '3 枝',
+          count: 3,
+          isNewSpecies: false,
+        },
+      ],
+      newSpecies: [],
+      sourceNote: '回归测试来源备注',
+      copyrightNote: '回归测试版权备注',
+    });
+    const leadingDotBouquetCheck = leadingDotBouquetQa.checks.find((item) => item.id === 'pet-safety.aspca');
+    check(
+      leadingDotBouquetCheck &&
+        leadingDotBouquetCheck.level === 'block' &&
+        leadingDotBouquetCheck.computedPetSafe === false,
+      '畸形前导点号学名 "· Lilium longiflorum" 在花束审核必须红灯阻断',
+    );
+    const nonStringLatinQa = runSpeciesAutoQa({
+      id: 'rose',
+      name: '玫瑰',
+      latin: ['Lilium longiflorum'],
+      petSafe: true,
+    });
+    const nonStringLatinCheck = nonStringLatinQa.checks.find((item) => item.id === 'pet-safety.aspca');
+    check(
+      nonStringLatinCheck && nonStringLatinCheck.level === 'block' && nonStringLatinCheck.computedPetSafe === false,
+      '非字符串学名数组 ["Lilium longiflorum"] 在单花审核必须红灯阻断',
+    );
+    const nonBoolGroup = reconcilePetRecord('rose', '玫瑰', roseRecord.latin, [
+      roseRecord,
+      { ...roseRecord, id: 'other-str-false', names: [], catSafe: 'false', dogSafe: true, petSafe: true },
+    ]);
+    check(
+      nonBoolGroup.conflict === true && nonBoolGroup.record === null,
+      '毒理库安全字段非严格布尔类型（如字符串 "false"）必须阻断，不得被 Boolean() 误判为 true',
+    );
     check(findPetRecord('rosa-unknown', '未知月季', 'Rosa unknown', petDb) === null, 'Rosa unknown 不得模糊命中 rose');
     check(findPetRecord('', '', 'Rosa unknown', petDb) === null, '仅凭 Rosa unknown 不得模糊命中 rose');
     const unknownQa = runAutoQA({
@@ -608,7 +726,7 @@ async function main() {
     );
     info('旧版 jobs.json 自动迁移无异常');
 
-    step('启动随机端口服务、校验品牌图标与花材库预加载 24 种');
+    step('启动随机端口服务、校验品牌图标与花材库预加载 109 种（44 小程序 + 65 母库）');
     app = await startServer({
       port: 0,
       dataDir,
@@ -630,9 +748,9 @@ async function main() {
     checkEqual(statusRes.status, 200, '/api/status 应返回 200');
     const status = statusRes.body;
     checkEqual(status.mode, 'demo', 'demo provider 应进入 demo 模式');
-    checkEqual(status.catalogCount, 24, '/api/status 应列出 Flora 现有 24 种花鉴词表');
-    checkEqual(status.catalog.length, 24, '/api/status catalog 长度应为 24');
-    check(status.speciesCount >= 24, '/api/status 应返回花材库数量');
+    checkEqual(status.catalogCount, 109, '/api/status 应列出 Flora 全量 109 种花鉴词表');
+    checkEqual(status.catalog.length, 109, '/api/status catalog 长度应为 109');
+    check(status.speciesCount >= 109, '/api/status 应返回花材库数量');
     check(status.hasVisionKey === true && status.hasImageKey === true, '状态应只暴露 hasVisionKey / hasImageKey 布尔值');
     assertNoSecrets(statusRes.text, '/api/status');
     const catalogIds = new Set(status.catalog.map((sp) => sp.id));
@@ -663,12 +781,29 @@ async function main() {
     checkEqual(speciesRes.status, 200, 'GET /api/species 应返回 200');
     check(Array.isArray(speciesRes.body.species) && Array.isArray(speciesRes.body.items), 'GET /api/species 应返回 species/items 数组');
     checkEqual(speciesRes.body.species.length, speciesRes.body.items.length, 'species 与 items 数量应一致');
-    check(Boolean(speciesRes.body.counts) && speciesRes.body.counts.floraBase === 24, '花材库应预加载 Flora 全部 24 种花材');
-    check(speciesRes.body.counts.total >= 24, '花材库总数应不少于 24');
+    check(Boolean(speciesRes.body.counts) && speciesRes.body.counts.floraBase === 109, '花材库应预加载 Flora 全量 109 种花材');
+    check(speciesRes.body.counts.total >= 109, '花材库总数应不少于 109');
     const speciesIds = new Set(speciesRes.body.items.map((item) => item.id));
     for (const id of FLORA_BASE_IDS) check(speciesIds.has(id), `花材库应预加载 ${id}`);
+    for (const id of ['rose-avalanche', 'rose-ice-blue', 'peony-coral', 'hydrangea-snowball', 'monstera', 'winterberry', 'sword-fern', 'protea-king', 'pussy-willow', 'waxflower-pink', 'dianthus-sweet-william']) {
+      check(speciesIds.has(id), `花材库 109 款应包含 ${id}`);
+    }
+    const mpSynced = speciesRes.body.items.filter((sp) => sp.syncScope === 'miniprogram');
+    const studioMasterOnly = speciesRes.body.items.filter((sp) => sp.syncScope === 'studio-master');
+    checkEqual(mpSynced.length, 44, '小程序同步花材应精准为 44 款');
+    checkEqual(studioMasterOnly.length, 65, '工作台母库专属花材应精准为 65 款');
     for (const item of speciesRes.body.items.filter((sp) => sp.origin === 'flora-base')) {
       checkEqual(item.status, 'published', `Flora 基础花材 ${item.id} 状态应为 published`);
+      check(['rose', 'main', 'filler', 'foliage-branch'].includes(item.subGroup), `${item.id} 应有合法 subGroup`);
+      check(item.latin.includes(' · ') && !item.latin.includes(' / '), `${item.id} 学名必须统一为双段式且不含斜杠`);
+      const petMatch = reconcilePetRecord(item.id, item.name, item.latin, petDb);
+      check(
+        !petMatch.conflict &&
+          Boolean(petMatch.record) &&
+          petMatch.record.petSafe === item.petSafe &&
+          petMatch.unmatchedFields.length === 0,
+        `${item.id} 必须与 ASPCA 毒理库三字段全对齐且零未匹配字段`,
+      );
       for (const field of [
         'category',
         'name',
@@ -709,10 +844,10 @@ async function main() {
     const lilyItem = speciesRes.body.items.find((item) => item.id === 'lily');
     checkEqual(lilyItem.petSafe, false, 'lily 必须标记为 petSafe=false');
     check(
-      speciesRes.body.items.filter((item) => item.origin === 'flora-base').length === 24,
-      '花材库预加载的 Flora 基准花材应为 24 种',
+      speciesRes.body.items.filter((item) => item.origin === 'flora-base').length === 109,
+      '花材库预加载的 Flora 基准花材应为 109 种',
     );
-    check(speciesRes.body.counts.published >= 24, '花材库 counts 应统计 published 状态');
+    check(speciesRes.body.counts.published >= 109, '花材库 counts 应统计 published 状态');
     assertNoSecrets(speciesRes.text, 'GET /api/species');
 
     const roseRes = await requestJson(app.url, '/api/species/rose');
@@ -735,9 +870,9 @@ async function main() {
         '本机存在 960px 高清母版时，工作台标本图应优先选用高清母版',
       );
     }
-    info(`品牌图标 PNG ${brandBytes.length} bytes；花材库预加载 ${speciesRes.body.counts.total} 种（Flora 基础 24）`);
+    info(`品牌图标 PNG ${brandBytes.length} bytes；花材库预加载 ${speciesRes.body.counts.total} 种（44 小程序 + 65 母库 = 109）`);
 
-    // 旧版物种库（仅含人工修改过的 1 条记录）增量同步到 24 款基准花材，且不覆盖用户修改
+    // 旧版物种库（仅含人工修改过的 1 条记录）增量同步到 109 款基准花材，且不覆盖用户修改
     const legacySpeciesDataDir = path.join(tempRoot, 'legacy-species-data');
     fs.mkdirSync(path.join(legacySpeciesDataDir, 'species'), { recursive: true });
     fs.writeFileSync(
@@ -763,7 +898,7 @@ async function main() {
     });
     legacySpeciesStore.init();
     const legacySpeciesList = legacySpeciesStore.listSpecies();
-    checkEqual(legacySpeciesList.length, 24, '旧版 species.json 应自动增量补齐到 24 款基准花材');
+    checkEqual(legacySpeciesList.length, 109, '旧版 species.json 应自动增量补齐到 109 款基准花材');
     checkEqual(
       legacySpeciesList.find((item) => item.id === 'rose').name,
       '我改过的荔枝玫瑰',
@@ -772,8 +907,8 @@ async function main() {
     const legacySpeciesIds = new Set(legacySpeciesList.map((item) => item.id));
     for (const id of FLORA_BASE_IDS) check(legacySpeciesIds.has(id), `增量同步后应含基准花材 ${id}`);
     check(
-      legacySpeciesList.filter((item) => item.origin === 'flora-base').length === 24,
-      '增量同步后 24 款基准花材 origin 均为 flora-base',
+      legacySpeciesList.filter((item) => item.origin === 'flora-base').length === 109,
+      '增量同步后 109 款基准花材 origin 均为 flora-base',
     );
 
     step('校验 Flora 14 款基准花束预加载与 3 个内置示例任务');

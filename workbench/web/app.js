@@ -62,11 +62,21 @@ const BOUQUET_GALLERY_FILTERS = Object.freeze([
   ['petSafe', '养宠友好'],
 ]);
 
+const SPECIES_SUBGROUP_LABELS = Object.freeze({
+  rose: '玫瑰',
+  main: '主花',
+  filler: '配花',
+  'foliage-branch': '叶枝果材',
+});
+
 const SPECIES_GALLERY_FILTERS = Object.freeze([
   ['all', '全部'],
-  ['cut-flower', '鲜切花'],
-  ['foliage', '绿枝叶材'],
+  ['rose', '玫瑰'],
+  ['main', '主花'],
+  ['filler', '配花'],
+  ['foliage-branch', '叶枝果材'],
   ['petSafe', '养宠友好'],
+  ['miniprogram', '小程序已同步'],
 ]);
 
 const BOUQUET_QUICK_TAGS = Object.freeze([
@@ -337,9 +347,20 @@ function hasExportRecord(record) {
   return exportsList.length > 0;
 }
 
+function speciesSubGroupOf(sp) {
+  if (sp?.subGroup && SPECIES_SUBGROUP_LABELS[sp.subGroup]) return sp.subGroup;
+  if (sp?.category === 'foliage') return 'foliage-branch';
+  if (typeof sp?.id === 'string' && (sp.id === 'rose' || sp.id.startsWith('rose-'))) return 'rose';
+  return 'main';
+}
+
 function galleryBadgeLabel(record) {
   const version = publishedVersionOf(record);
-  if (record?.origin === 'flora-base' && !version) return 'Flora 基准';
+  if (record?.origin === 'flora-base' && !version) {
+    if (record?.syncScope === 'studio-master') return '母库待上云';
+    if (record?.syncScope === 'miniprogram') return '小程序已同步';
+    return 'Flora 基准';
+  }
   if (version > 0) return `v${version}`;
   return '已发布';
 }
@@ -347,7 +368,10 @@ function galleryBadgeLabel(record) {
 function detailPublishInfo(record) {
   const version = publishedVersionOf(record);
   if (record?.origin === 'flora-base' && !version) {
-    return { label: 'Flora 线上基准', kind: 'base', version: 0 };
+    if (record?.syncScope === 'studio-master') {
+      return { label: '母库高清（待上云解锁）', kind: 'base', version: 0 };
+    }
+    return { label: 'Flora 小程序已同步', kind: 'base', version: 0 };
   }
   if (version > 0) return { label: `已发布 v${version}`, kind: 'version', version };
   return { label: '已发布', kind: 'published', version: 0 };
@@ -2034,7 +2058,8 @@ function bouquetStemsSummary(job) {
 function seasonShortLabel(sp) {
   const season = typeof sp?.season === 'string' ? sp.season.trim() : '';
   if (!season) return '';
-  return season.split(/[·•|]/)[0].trim() || season;
+  const cleaned = season.replace(/[（(][^）)]*[）)]/g, '').trim();
+  return cleaned.split(/[·•|]/)[0].trim() || cleaned || season;
 }
 
 function matchesBouquetGalleryFilter(job, key) {
@@ -2049,7 +2074,11 @@ function matchesSpeciesGalleryFilter(sp, key) {
   if (key === 'all') return true;
   if (key === 'cut-flower') return sp.category !== 'foliage';
   if (key === 'foliage') return sp.category === 'foliage';
+  if (key === 'rose' || key === 'main' || key === 'filler' || key === 'foliage-branch') {
+    return speciesSubGroupOf(sp) === key;
+  }
   if (key === 'petSafe') return sp.petSafe === true;
+  if (key === 'miniprogram') return sp.syncScope === 'miniprogram';
   return true;
 }
 
@@ -2067,7 +2096,17 @@ function bouquetMatchesQuery(job, query) {
 
 function speciesMatchesGalleryQuery(sp, query) {
   if (!query) return true;
-  const parts = [sp?.name, sp?.latin, sp?.meaningShort, sp?.season, sp?.category];
+  const subLabel = SPECIES_SUBGROUP_LABELS[speciesSubGroupOf(sp)] || '';
+  const parts = [
+    sp?.name,
+    sp?.latin,
+    sp?.meaningShort,
+    sp?.vibe,
+    sp?.season,
+    sp?.category,
+    subLabel,
+    sp?.id,
+  ];
   return parts.filter(Boolean).join(' ').toLowerCase().includes(query);
 }
 
@@ -2117,24 +2156,26 @@ function renderSpeciesGalleryCard(sp) {
   const image = speciesSpecimenUrl(sp);
   const name = sp.name || '未命名花材';
   const meaning = sp.meaningShort || '清雅温柔';
-  const categoryLabel = sp.category === 'foliage' ? '绿枝叶材' : '鲜切花';
+  const subGroup = speciesSubGroupOf(sp);
+  const categoryLabel = SPECIES_SUBGROUP_LABELS[subGroup] || (sp.category === 'foliage' ? '叶枝果材' : '主花');
   const season = seasonShortLabel(sp);
   const petLabel = sp.petSafe === true ? '养宠友好' : '养宠留意';
+  const badgeClass = sp.syncScope === 'studio-master' && !publishedVersionOf(sp) ? 'gallery-badge is-studio' : 'gallery-badge';
   return `
     <button type="button" class="gallery-card" data-action="open-published" data-kind="species" data-id="${escapeAttr(sp.id)}" aria-label="查看已发布花材 ${escapeAttr(name)} 详情">
       <span class="gallery-media gallery-media-specimen">
         ${
           image
-            ? `<img src="${escapeAttr(image)}" alt="${escapeAttr(name)}" draggable="false">`
+            ? `<img src="${escapeAttr(image)}" alt="${escapeAttr(name)}" loading="lazy" decoding="async" draggable="false">`
             : `<span class="gallery-placeholder" aria-hidden="true">${LEAF_SVG}</span>`
         }
-        <span class="gallery-badge">${escapeHtml(galleryBadgeLabel(sp))}</span>
+        <span class="${badgeClass}">${escapeHtml(galleryBadgeLabel(sp))}</span>
       </span>
       <span class="gallery-body">
         <span class="gallery-name">${escapeHtml(name)}</span>
         <span class="gallery-meaning">${escapeHtml(meaning)}</span>
         <span class="gallery-tags">
-          <span class="gallery-tag is-form">${categoryLabel}</span>
+          <span class="gallery-tag is-form">${escapeHtml(categoryLabel)}</span>
           <span class="gallery-tag ${sp.petSafe === true ? 'is-lime' : 'is-warn'}">${petLabel}</span>
           ${season ? `<span class="gallery-tag is-form">${escapeHtml(season)}</span>` : ''}
         </span>
@@ -2146,11 +2187,15 @@ function renderGalleryGrid() {
   const grid = $('#galleryGrid');
   if (!grid) return;
   const items = galleryFilteredItems();
+  const isSpecies = state.mode === 'species';
+  const total = isSpecies ? publishedSpeciesList().length : publishedJobs().length;
+  const countEl = $('#galleryCount');
+  if (countEl) {
+    countEl.textContent = items.length === total ? String(total) : `${items.length} / ${total}`;
+  }
   if (!items.length) {
-    const isSpecies = state.mode === 'species';
     const gallery = currentGalleryState();
     const hasActiveFilter = gallery.filter !== 'all' || String(gallery.query || '').trim();
-    const total = isSpecies ? publishedSpeciesList().length : publishedJobs().length;
     grid.innerHTML = `<div class="gallery-empty">
       <h2>${hasActiveFilter ? '没有符合条件的已发布' + (isSpecies ? '花材' : '花束') : `还没有已发布${isSpecies ? '花材' : '花束'}`}</h2>
       <p>${
@@ -2188,18 +2233,25 @@ function renderGallery() {
   const title = isSpecies ? '已发布花材' : '已发布花束';
   const placeholder = isSpecies ? '搜花名 / 学名 / 花语…' : '搜花名 / 短名 / 花材 / 学名…';
   const filters = filterDefs
-    .map(
-      ([key, label]) =>
-        `<button type="button" class="gallery-filter ${gallery.filter === key ? 'active' : ''}" role="tab" aria-selected="${gallery.filter === key}" data-action="gallery-filter" data-filter="${escapeAttr(key)}">${escapeHtml(label)}</button>`,
-    )
+    .map(([key, label]) => {
+      const count = isSpecies
+        ? published.filter((sp) => matchesSpeciesGalleryFilter(sp, key)).length
+        : published.filter((job) => matchesBouquetGalleryFilter(job, key)).length;
+      const badge = key === 'all' ? '' : ` <span class="gallery-filter-count tabular">${count}</span>`;
+      return `<button type="button" class="gallery-filter ${gallery.filter === key ? 'active' : ''}" role="tab" aria-selected="${gallery.filter === key}" data-action="gallery-filter" data-filter="${escapeAttr(key)}">${escapeHtml(label)}${badge}</button>`;
+    })
     .join('');
   mount.hidden = false;
   mount.innerHTML = `
     <div class="gallery-top">
       <div class="gallery-head">
         <div class="gallery-head-text">
-          <h1 class="gallery-title">${title} <span class="gallery-count tabular">${published.length}</span></h1>
-          <p class="gallery-sub">含 Flora 线上基准与工作台发布，点击任意卡片查看详情或更新发布</p>
+          <h1 class="gallery-title">${title} <span class="gallery-count tabular" id="galleryCount">${published.length}</span></h1>
+          <p class="gallery-sub">${
+            isSpecies
+              ? '含小程序已同步花材与工作台高清母库（上云图床后一键全量放开），点击任意卡片查看详情'
+              : '含 Flora 线上基准与工作台发布，点击任意卡片查看详情或更新发布'
+          }</p>
         </div>
         <label class="gallery-search">
           <span class="gallery-search-ico" aria-hidden="true">⌕</span>

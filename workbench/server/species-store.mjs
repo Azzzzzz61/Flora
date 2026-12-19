@@ -49,6 +49,8 @@ const SPECIES_CONTENT_FIELDS = [
   'relatedBouquetIds',
   'longLasting',
   'shortMeta',
+  'subGroup',
+  'syncScope',
 ];
 
 /** 仅提取 FlowerSpecies 标准字段，避免把任务内路径或临时字段写入花材库 */
@@ -159,8 +161,10 @@ function buildFloraBaseRecord(catalogItem, now, existing = null) {
     {
       ...base,
       ...existing,
-      // 保留用户在花材库内的人工编辑，但仍强制使用花材库自有图片目录
+      // 保留用户在花材库内的人工编辑，但仍强制使用花材库自有图片目录，并同步最新分组与小程序同步标记
       origin: 'flora-base',
+      subGroup: existing.subGroup || base.subGroup,
+      syncScope: base.syncScope || existing.syncScope || 'miniprogram',
       media: { specimen: existing.media?.specimen || SPECIES_MEDIA_SPECIMEN },
       createdAt: existing.createdAt || base.createdAt,
       updatedAt: existing.updatedAt || base.updatedAt,

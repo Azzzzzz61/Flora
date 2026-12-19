@@ -1,0 +1,4570 @@
+{
+  "version": 1,
+  "description": "Flora Studio 109 款全量花店图鉴母库（此处为 65 款母库专属高清标本，另 44 款同步在 miniprogram/mock/species.ts）",
+  "subGroupOverrides": {
+    "rose": "rose",
+    "rose-cappuccino": "rose",
+    "rose-carola": "rose",
+    "peony": "main",
+    "tulip": "main",
+    "camellia": "main",
+    "carnation": "main",
+    "hydrangea": "main",
+    "ranunculus": "main",
+    "calla": "main",
+    "sunflower": "main",
+    "lisianthus": "main",
+    "orchid": "main",
+    "lily": "main",
+    "chamomile": "filler",
+    "delphinium": "filler",
+    "gypsophila": "filler",
+    "tweedia": "filler",
+    "pieris": "foliage-branch",
+    "eucalyptus": "foliage-branch",
+    "spiraea": "foliage-branch",
+    "enkianthus": "foliage-branch",
+    "olive": "foliage-branch",
+    "nandina": "foliage-branch",
+    "rose-avalanche": "rose",
+    "rose-peach-avalanche": "rose",
+    "rose-ice-blue": "rose",
+    "rose-luoshen": "rose",
+    "rose-diana": "rose",
+    "rose-aisha": "rose",
+    "rose-floyd": "rose",
+    "rose-black-magic": "rose",
+    "rose-manta": "rose",
+    "rose-ocean-song": "rose",
+    "rose-orange-babe": "rose",
+    "rose-cream-bubble": "rose",
+    "rose-carnival-bubble": "rose",
+    "rose-juliet": "rose",
+    "peony-coral": "main",
+    "peony-sarah": "main",
+    "tulip-yellow": "main",
+    "tulip-white": "main",
+    "tulip-caramel": "main",
+    "tulip-red": "main",
+    "hydrangea-snowball": "main",
+    "hydrangea-pink": "main",
+    "hydrangea-autumn": "main",
+    "lisianthus-green": "main",
+    "lisianthus-peach": "main",
+    "lisianthus-purple-edge": "main",
+    "carnation-red": "main",
+    "carnation-caramel": "main",
+    "carnation-spray-pink": "main",
+    "lily-sorbonne": "main",
+    "lily-roselily": "main",
+    "ranunculus-orange": "main",
+    "ranunculus-white": "main",
+    "orchid-pink": "main",
+    "calla-pink": "main",
+    "gerbera-cream": "main",
+    "mum-pingpong-white": "main",
+    "mum-pingpong-green": "main",
+    "daisy-marguerite": "main",
+    "freesia-yellow": "main",
+    "stock-purple": "main",
+    "stock-white": "main",
+    "hyacinth": "main",
+    "lily-of-the-valley": "main",
+    "anemone-panda": "main",
+    "dahlia-cafe": "main",
+    "protea-king": "main",
+    "sweet-pea-pink": "main",
+    "iris-blue": "main",
+    "gladiolus-pink": "main",
+    "narcissus": "main",
+    "oncidium-yellow": "main",
+    "astilbe-pink": "filler",
+    "lace-flower": "filler",
+    "trachelium": "filler",
+    "craspedia": "filler",
+    "limonium-purple": "filler",
+    "statice-blue": "filler",
+    "waxflower-pink": "filler",
+    "gypsophila-pink": "filler",
+    "scabiosa-blue": "filler",
+    "solidago": "filler",
+    "lagurus": "filler",
+    "lavender": "filler",
+    "eucalyptus-round": "foliage-branch",
+    "eucalyptus-willow": "foliage-branch",
+    "eucalyptus-seeded": "foliage-branch",
+    "dusty-miller": "foliage-branch",
+    "asparagus-plumosus": "foliage-branch",
+    "monstera": "foliage-branch",
+    "palm-leaf": "foliage-branch",
+    "philodendron-leaf": "foliage-branch",
+    "gardenia-leaf": "foliage-branch",
+    "dracaena-leaf": "foliage-branch",
+    "aglaia-leaf": "foliage-branch",
+    "snow-on-mountain": "foliage-branch",
+    "ivy-branch": "foliage-branch",
+    "sword-fern": "foliage-branch",
+    "winterberry": "foliage-branch",
+    "hypericum-red": "foliage-branch",
+    "hypericum-pink": "foliage-branch",
+    "crabapple-branch": "foliage-branch",
+    "red-maple": "foliage-branch",
+    "pussy-willow": "foliage-branch",
+    "dianthus-sweet-william": "filler"
+  },
+  "species": [
+    {
+      "id": "rose-aisha",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        2,
+        3,
+        4,
+        5,
+        9,
+        10,
+        11
+      ],
+      "buyingTips": [
+        "选花头硕大厚实、花心玫红饱和度高的 A 级枝，瓶插可稳开十天左右。"
+      ],
+      "rescueTips": [
+        "外瓣微微翻卷属于自然开品，不必剥瓣，及时补足清水即可。"
+      ],
+      "vaseStyling": "与卡布奇诺玫瑰、深绿栀子叶同插，自带复古油画肖像质感。",
+      "name": "艾莎玫瑰",
+      "latin": "Rosa 'Jumilia' · 朱米莉亚白底粉边月季",
+      "vibe": "法式油画粉",
+      "imageKey": "tiaohua/species-rose-aisha.jpg",
+      "orb": [
+        "#E58FA9",
+        "#F8E7EC",
+        "#6B9568"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 7–10 天",
+      "scent": "极淡清香",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "外瓣象牙奶白、花心渐变为油画玫粉，花瓣厚实耐放，是花店公认的“耐开实力派”。",
+      "meaningShort": "油画浪漫",
+      "story": "艾莎最迷人的地方在于内外双色的戏剧过渡：越往花心越热烈，外瓣却克制温柔，瓶插一周依然挺括如初。",
+      "zodiac": "狮子座 · 天秤座",
+      "birthMonth": "六月诞生花",
+      "giftFor": [
+        "油画风花束",
+        "纪念日",
+        "追求耐放"
+      ],
+      "careSteps": [
+        "厚瓣玫瑰需水足，醒花时水位淹至花颈下方 10cm。",
+        "去净水下叶片，每 2–3 天换水复剪。",
+        "保持阴凉散光，花瓣不易焦边。"
+      ],
+      "alternatives": [
+        {
+          "name": "弗洛伊德玫瑰",
+          "hex": "#D83B78"
+        },
+        {
+          "name": "黑魔术玫瑰",
+          "hex": "#7A1226"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "rose",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "rose-floyd",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选大花头、深玫红带微丝绒质感的直挺枝条，轻闻应有明显玫瑰甜香。"
+      ],
+      "rescueTips": [
+        "花头偏重易低头时适当剪短枝干 5cm，用窄口高瓶托住花颈。"
+      ],
+      "vaseStyling": "配白色蝴蝶兰或深绿龟背竹叶，大胆撞色极具摩登画廊感。",
+      "name": "弗洛伊德玫瑰",
+      "latin": "Rosa 'Pink Floyd' · 玫红高心切花月季",
+      "vibe": "明艳丝绒玫红",
+      "imageKey": "tiaohua/species-rose-floyd.jpg",
+      "orb": [
+        "#D83B78",
+        "#F7CADB",
+        "#5E8A5E"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 7–10 天",
+      "scent": "浓郁经典玫瑰香",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "饱满硕大的高饱和树莓玫红大花头，自带浓香与丝绒光泽，热烈自信、气场十足。",
+      "meaningShort": "热烈明艳",
+      "story": "以传奇摇滚乐队命名，弗洛伊德有着极高的辨识度——花头大、香气足、色泽明艳却绝不显俗，天生是焦点主角。",
+      "zodiac": "白羊座 · 狮子座",
+      "birthMonth": "六月诞生花",
+      "giftFor": [
+        "高调告白",
+        "庆功祝贺",
+        "明艳气场"
+      ],
+      "careSteps": [
+        "去净水下叶与多余底刺，斜剪 2cm 后深水醒花。",
+        "大花头耗水快，注意每日补水。",
+        "每 2 天换水并洗净瓶壁。"
+      ],
+      "alternatives": [
+        {
+          "name": "黑魔术玫瑰",
+          "hex": "#7A1226"
+        },
+        {
+          "name": "曼塔玫瑰",
+          "hex": "#B596A0"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "rose",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "rose-black-magic",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选外瓣暗黑丝绒感明显、花苞修长紧实的枝条，越开酒红层次越迷人。"
+      ],
+      "rescueTips": [
+        "花瓣略干时更新斜切口并深水静置，切勿向暗红丝绒花瓣喷水以免留水渍。"
+      ],
+      "vaseStyling": "搭深灰陶瓷瓶或暗铜花器，配北美冬青或红枫枝，电影感极强。",
+      "name": "黑魔术玫瑰",
+      "latin": "Rosa 'Black Magic' · 深丝绒黑红月季",
+      "vibe": "暗红丝绒",
+      "imageKey": "tiaohua/species-rose-black-magic.jpg",
+      "orb": [
+        "#7A1226",
+        "#C95A6B",
+        "#4B6B4A"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 7–10 天",
+      "scent": "淡雅木质玫瑰香",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic",
+        "minimal"
+      ],
+      "meaning": "深邃如勃艮第红酒与黑丝绒般的暗红花瓣，神秘而克制，象征独一无二的深情。",
+      "meaningShort": "深情神秘",
+      "story": "在柔光下黑魔术外瓣泛着近乎黑曜石般的丝绒暗影，花心却透出滚烫的酒红，是秋冬复古花束的绝佳压场主花。",
+      "zodiac": "天蝎座 · 摩羯座",
+      "birthMonth": "六月诞生花",
+      "giftFor": [
+        "深情告白",
+        "秋冬复古",
+        "送酷飒女生"
+      ],
+      "careSteps": [
+        "去水下叶，底部 45° 斜剪 2cm。",
+        "耐放性强，中水位清水养护即可。",
+        "每 2–3 天换水修根，避免阳光直射褪色。"
+      ],
+      "alternatives": [
+        {
+          "name": "曼塔玫瑰",
+          "hex": "#B596A0"
+        },
+        {
+          "name": "海洋之歌玫瑰",
+          "hex": "#C8A8D8"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "rose",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "rose-ocean-song",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": true,
+      "peakMonths": [
+        2,
+        3,
+        4,
+        5,
+        9,
+        10,
+        11
+      ],
+      "buyingTips": [
+        "选颜色呈透亮浅丁香紫、外瓣无灰暗斑点的鲜嫩花苞。"
+      ],
+      "rescueTips": [
+        "花头微软时更新剪口，用浸湿报纸拢住枝干深水醒花 3 小时。"
+      ],
+      "vaseStyling": "搭配浅紫紫罗兰与白蕾丝花，轻松插出法式紫色花园层次。",
+      "name": "海洋之歌玫瑰",
+      "latin": "Rosa 'Ocean Song' · 浅冷紫切花月季",
+      "vibe": "丁香浅紫",
+      "imageKey": "tiaohua/species-rose-ocean-song.jpg",
+      "orb": [
+        "#C8A8D8",
+        "#EFE2F5",
+        "#6E956C"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 6–8 天",
+      "scent": "淡雅花香",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic",
+        "minimal"
+      ],
+      "meaning": "柔和干净的丁香浅紫色，温柔神秘又不失优雅，是紫色系花束最稳妥的主力玫瑰。",
+      "meaningShort": "优雅守候",
+      "story": "像海风拂过薰衣草庄园的温柔浅紫，海洋之歌花型规整挺拔，无论单插还是搭配浅粉、奶白都仙气十足。",
+      "zodiac": "双鱼座 · 水瓶座",
+      "birthMonth": "六月诞生花",
+      "giftFor": [
+        "紫调控",
+        "送老师长辈",
+        "优雅浪漫"
+      ],
+      "careSteps": [
+        "去净水下叶片，斜剪 2cm 后高水位醒花。",
+        "每 2 天换清水并复剪 1cm。",
+        "放明亮散射光处，避免阳光直晒发白。"
+      ],
+      "alternatives": [
+        {
+          "name": "橙色芭比多头玫瑰",
+          "hex": "#F27B3B"
+        },
+        {
+          "name": "奶油泡泡多头玫瑰",
+          "hex": "#F9DFC9"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "rose",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "rose-carnival-bubble",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        3,
+        4,
+        5,
+        6,
+        9,
+        10,
+        11
+      ],
+      "buyingTips": [
+        "挑黄底透亮、红边清晰的饱满圆苞，开放后渐变层次极其吸睛。"
+      ],
+      "rescueTips": [
+        "小分枝偏软时可单独剪下插进迷你水培小瓶，照样再美五天。"
+      ],
+      "vaseStyling": "配落日橘洋牡丹和红色火龙珠，浓郁暖调果酱花束很有故事感。",
+      "name": "狂欢泡泡多头玫瑰",
+      "latin": "Rosa 'Fiesta Bubbles' · 红橙双色多头泡泡月季",
+      "vibe": "落日彩霞",
+      "imageKey": "tiaohua/species-rose-carnival-bubble.jpg",
+      "orb": [
+        "#F2A44D",
+        "#F26B5B",
+        "#6A9662"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 6–9 天",
+      "scent": "淡果香",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "鹅黄花心晕染落日绯红花边，圆滚滚的多头小包子像一场明媚热烈的夏日晚霞派对。",
+      "meaningShort": "热烈欢喜",
+      "story": "没有一朵狂欢泡泡的黄红晕染完全相同，放在一起热闹又灵动，特别适合庆祝每一个值得开心的小日子。",
+      "zodiac": "射手座 · 狮子座",
+      "birthMonth": "六月诞生花",
+      "giftFor": [
+        "庆生派对",
+        "祝贺升职",
+        "暖色桌花"
+      ],
+      "careSteps": [
+        "去水下叶，斜剪 2cm 后高水位醒花 3 小时。",
+        "花量多需水足，保持瓶水清澈。",
+        "每 2 天换水并修剪底部 1cm。"
+      ],
+      "alternatives": [
+        {
+          "name": "朱丽叶奥斯汀玫瑰",
+          "hex": "#F5B58B"
+        },
+        {
+          "name": "雪山白玫瑰",
+          "hex": "#F4F6F0"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "rose",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "rose-juliet",
+      "category": "cut-flower",
+      "careDifficulty": "需多留意",
+      "longLasting": false,
+      "peakMonths": [
+        3,
+        4,
+        5,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选外瓣圆润包拢、隐约能见四分莲座花心的 6 分开状态，盛放过程最惊艳。"
+      ],
+      "rescueTips": [
+        "花头重易低垂时适当剪短至 25–30cm 插入稳重瓷瓶，立刻舒展饱满。"
+      ],
+      "vaseStyling": "配奶油泡泡、浅粉香豌豆与垂坠常春藤，还原英式庄园手捧花。",
+      "name": "朱丽叶奥斯汀玫瑰",
+      "latin": "Rosa 'Ausjameson' · 大卫奥斯汀朱丽叶月季",
+      "vibe": "高定英伦",
+      "imageKey": "tiaohua/species-rose-juliet.jpg",
+      "orb": [
+        "#F5B58B",
+        "#FBE6D5",
+        "#688F63"
+      ],
+      "season": "春秋冬高端供应",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "清雅茶香",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "大卫奥斯汀传奇高定花园玫瑰，上百片杏桃色花瓣旋出经典四分莲座花心，奢华而温柔。",
+      "meaningShort": "挚爱传奇",
+      "story": "耗时十五年育成的朱丽叶是无数新娘梦寐以求的手捧主花，盛放时如丝绸折叠的英伦玫瑰心，极具古典油画贵气。",
+      "zodiac": "金牛座 · 天秤座",
+      "birthMonth": "六月诞生花",
+      "giftFor": [
+        "高定求婚",
+        "婚礼手捧",
+        "重要纪念日"
+      ],
+      "careSteps": [
+        "花园玫瑰花瓣极密，需深水醒花 4 小时并保持通风。",
+        "轻拿轻放防碰伤娇嫩内瓣，绝不向花头喷水。",
+        "每日检查水位，每 2 天换水并加入保鲜剂。"
+      ],
+      "alternatives": [
+        {
+          "name": "雪山白玫瑰",
+          "hex": "#F4F6F0"
+        },
+        {
+          "name": "蜜桃雪山玫瑰",
+          "hex": "#F6CEB8"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "rose",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "peony-sarah",
+      "category": "cut-flower",
+      "careDifficulty": "需多留意",
+      "longLasting": false,
+      "peakMonths": [
+        4,
+        5,
+        6
+      ],
+      "buyingTips": [
+        "选花苞偏圆、轻按有弹性且已显粉色的枝条，避免过紧发绿的铁蛋苞。"
+      ],
+      "rescueTips": [
+        "花头盛放过重时剪短至 28cm，用厚底宽口瓷瓶稳稳承托。"
+      ],
+      "vaseStyling": "配白芍药和浅蓝飞燕草，一秒还原法式油画五月花瓶。",
+      "name": "莎拉粉芍药",
+      "latin": "Paeonia lactiflora 'Sarah Bernhardt' · 莎拉伯恩哈特芍药",
+      "vibe": "法式甜粉花球",
+      "imageKey": "tiaohua/species-peony-sarah.jpg",
+      "orb": [
+        "#F3A9C2",
+        "#FBE3EC",
+        "#5E8D5B"
+      ],
+      "season": "春末限定 4–6 月",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "甜润古典玫瑰芍药香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic",
+        "elder"
+      ],
+      "meaning": "以法国传奇女演员命名的百年经典重瓣粉芍药，花头硕大蓬松如云朵，华丽又甜美。",
+      "meaningShort": "盛大甜梦",
+      "story": "自 1906 年诞生至今依然稳坐世界经典粉芍药宝座，层层银粉花瓣如舞裙般绽开，满室都是春末的蜜桃甜香。",
+      "zodiac": "金牛座 · 巨蟹座",
+      "birthMonth": "五月诞生花",
+      "giftFor": [
+        "五月生日",
+        "母亲节高配",
+        "法式浪漫"
+      ],
+      "careSteps": [
+        "去净水下叶，底部斜剪 2cm 深水醒花。",
+        "若花苞表面有蜜露黏连，用湿纸巾轻柔擦净。",
+        "每 2 天换清水洗瓶，花朵之间留出绽放空隙。"
+      ],
+      "alternatives": [
+        {
+          "name": "奶黄郁金香",
+          "hex": "#F8DC78"
+        },
+        {
+          "name": "纯白郁金香",
+          "hex": "#F7F7F4"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "tulip-white",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": false,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花苞修长紧实、底部微透浅奶绿的枝条，瓶插赏花期更长。"
+      ],
+      "rescueTips": [
+        "花头垂弯时用干净包装纸筒直立裹紧，浅凉水静置 3–4 小时即可回挺。"
+      ],
+      "vaseStyling": "5–10 枝同色纯白插于透明窄口高瓶，极简杂志封面即视感。",
+      "name": "纯白郁金香",
+      "latin": "Tulipa 'White Prince' · 白王子单瓣郁金香",
+      "vibe": "北欧极简",
+      "imageKey": "tiaohua/species-tulip-white.jpg",
+      "orb": [
+        "#F7F7F4",
+        "#E3EAE0",
+        "#6E9B6A"
+      ],
+      "season": "冬春赏花 11–4 月",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "淡雅清香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "像雕塑般干净纯粹的象牙白高脚杯花型，是极简家居与法式手捧花里最显气质的留白。",
+      "meaningShort": "纯粹高洁",
+      "story": "无需多余配花，几枝纯白郁金香插进透明玻璃瓶，随着日子推移弯出优雅的线条，就像一幅会呼吸的静物画。",
+      "zodiac": "水瓶座 · 处女座",
+      "birthMonth": "三月诞生花",
+      "giftFor": [
+        "极简家居",
+        "婚礼手捧",
+        "送知己"
+      ],
+      "careSteps": [
+        "浅水 3–5cm 凉水养护，避免茎部泡软。",
+        "底部平剪，远离暖气与成熟水果。",
+        "每 2 天换新凉水并擦洗花瓶内壁。"
+      ],
+      "alternatives": [
+        {
+          "name": "落日焦糖郁金香",
+          "hex": "#C97B56"
+        },
+        {
+          "name": "正红郁金香",
+          "hex": "#C92534"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "tulip-caramel",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": false,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        12
+      ],
+      "buyingTips": [
+        "重瓣品种花头较重，挑茎干粗壮挺直、外瓣泛古铜焦糖光泽的枝条。"
+      ],
+      "rescueTips": [
+        "茎弯时裹纸直立醒水 3 小时，必要时适当剪短至高脚杯瓶高度。"
+      ],
+      "vaseStyling": "配卡布奇诺玫瑰、复古焦糖康乃馨与尤加利果枝，油画氛围拉满。",
+      "name": "落日焦糖郁金香",
+      "latin": "Tulipa 'La Belle Epoque' · 美好年代重瓣郁金香",
+      "vibe": "复古油画",
+      "imageKey": "tiaohua/species-tulip-caramel.jpg",
+      "orb": [
+        "#C97B56",
+        "#E8C5A9",
+        "#6C8F66"
+      ],
+      "season": "冬春限定 12–4 月",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "淡雅甜香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "重瓣焦糖棕橘与复古奶茶粉交织，像十七世纪荷兰静物画里走出来的稀有郁金香。",
+      "meaningShort": "油画诗意",
+      "story": "打破人们对郁金香单瓣明艳的刻板印象，重瓣焦糖郁金香层叠如小牡丹，自带咖啡馆木质与晚霞的温柔质感。",
+      "zodiac": "摩羯座 · 天秤座",
+      "birthMonth": "三月诞生花",
+      "giftFor": [
+        "复古审美",
+        "咖啡馆陈列",
+        "特别礼物"
+      ],
+      "careSteps": [
+        "浅凉水 4–5cm 养护，切勿深水泡茎。",
+        "花头饱满偏重，建议用高一点的直筒瓶托住花颈。",
+        "每 2 天换凉水，放低温散光处开得更慢更久。"
+      ],
+      "alternatives": [
+        {
+          "name": "正红郁金香",
+          "hex": "#C92534"
+        },
+        {
+          "name": "青绿木绣球",
+          "hex": "#D8E8BC"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "tulip-red",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": false,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花苞收口紧致、红色醇厚发亮且茎干无软褶的枝条。"
+      ],
+      "rescueTips": [
+        "开放后花瓣外翻属正常现象，低温避光摆放可放慢盛开速度。"
+      ],
+      "vaseStyling": "单插于透明直筒或黑色哑光花瓶，红绿对比利落高级。",
+      "name": "正红郁金香",
+      "latin": "Tulipa 'Red Impression' · 红印象达尔文郁金香",
+      "vibe": "炽热经典",
+      "imageKey": "tiaohua/species-tulip-red.jpg",
+      "orb": [
+        "#C92534",
+        "#F4BDC2",
+        "#648F60"
+      ],
+      "season": "冬春赏花 11–4 月",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "极淡清香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "饱和纯正的朱红酒杯花型，利落直接、热忱浓烈，是表白与新春年宵最经典的一抹正红。",
+      "meaningShort": "热烈告白",
+      "story": "不靠繁复花瓣堆砌，正红郁金香只用流畅干净的线条和饱和朱红，就把“我喜欢你”说得坦荡又高级。",
+      "zodiac": "白羊座 · 天蝎座",
+      "birthMonth": "三月诞生花",
+      "giftFor": [
+        "炽热告白",
+        "新春年宵",
+        "情人节"
+      ],
+      "careSteps": [
+        "平剪茎底，瓶内浅凉水 3–5cm 即可。",
+        "避免高温暖气房直烤，凉爽环境花期长一倍。",
+        "每 2 天换新凉水。"
+      ],
+      "alternatives": [
+        {
+          "name": "青绿木绣球",
+          "hex": "#D8E8BC"
+        },
+        {
+          "name": "浅粉绣球",
+          "hex": "#F4B8CC"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "hydrangea-pink",
+      "category": "cut-flower",
+      "careDifficulty": "需多留意",
+      "longLasting": false,
+      "peakMonths": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "buyingTips": [
+        "选花瓣舒展挺括、手背轻触脆嫩有水分感的饱满大球。"
+      ],
+      "rescueTips": [
+        "整球打蔫时更新剪口，将整个花球倒扣泡进冷水里 1–2 小时即可快速喝饱水。"
+      ],
+      "vaseStyling": "配荔枝玫瑰和白洋桔梗，圆润松软的法式手捧花立刻成型。",
+      "name": "浅粉绣球",
+      "latin": "Hydrangea macrophylla · 樱粉八仙花",
+      "vibe": "法式蓬松雾粉",
+      "imageKey": "tiaohua/species-hydrangea-pink.jpg",
+      "orb": [
+        "#F4B8CC",
+        "#FCE8EF",
+        "#699464"
+      ],
+      "season": "春夏秋主力 4–10 月",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic",
+        "elder"
+      ],
+      "meaning": "团簇饱满的樱雾浅粉大花球，一枝就能撑起温柔丰盈的幸福感，象征圆满团聚。",
+      "meaningShort": "圆满温柔",
+      "story": "浅粉绣球像夏日傍晚最松软的棉花云，几十朵四瓣小花紧挨成圆，单插一枝就足够让房间充满法式浪漫。",
+      "zodiac": "巨蟹座 · 天秤座",
+      "birthMonth": "五月花材",
+      "giftFor": [
+        "表白加分",
+        "送妈妈",
+        "客厅桌花"
+      ],
+      "careSteps": [
+        "底部斜剪并十字劈开茎端 3cm，去掉泡水叶片与大部分多余侧叶。",
+        "绣球极喜水，保持高水位，早晚可轻喷细雾在花瓣上。",
+        "每 2 天换水并更新劈口。"
+      ],
+      "alternatives": [
+        {
+          "name": "秋色复古绣球",
+          "hex": "#A59B78"
+        },
+        {
+          "name": "浅绿洋桔梗",
+          "hex": "#CFE3B8"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "hydrangea-autumn",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "摸上去花瓣微厚带纸质感、青绿中透出复古玫红或古铜晕染的品质最高。"
+      ],
+      "rescueTips": [
+        "若花瓣略干脆，正是自然风干过程，静置不动即可定型。"
+      ],
+      "vaseStyling": "插进复古陶瓶或深色玻璃瓶，单枝就是美术馆级别的秋冬陈设。",
+      "name": "秋色复古绣球",
+      "latin": "Hydrangea macrophylla · 秋色古典八仙花",
+      "vibe": "莫兰迪古铜油画",
+      "imageKey": "tiaohua/species-hydrangea-autumn.jpg",
+      "orb": [
+        "#A59B78",
+        "#B87B7A",
+        "#5E7858"
+      ],
+      "season": "秋冬限定 9–12 月",
+      "vaseLife": "瓶插 10–14 天（可自然风干）",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal"
+      ],
+      "meaning": "经历霜露熟成后的秋色绣球，青绿、复古红与古铜色自然交融，厚实耐插还能风干留存一整年。",
+      "meaningShort": "岁月沉香",
+      "story": "秋色绣球不是凋谢，而是绣球最珍贵的“熟成时刻”——花瓣转厚发韧，像被秋阳烘焙过的莫兰迪油画，越放越有味道。",
+      "zodiac": "天蝎座 · 摩羯座",
+      "birthMonth": "秋日限定",
+      "giftFor": [
+        "油画审美",
+        "长久干花",
+        "乔迁玄关"
+      ],
+      "careSteps": [
+        "刚买回可先浅水插瓶 5–7 天，随后倒掉瓶水让它原地自然风干成永生质感干花。",
+        "切勿频繁向秋色绣球喷水，以免潮湿发霉。",
+        "放干燥通风避直晒处可赏色半年以上。"
+      ],
+      "alternatives": [
+        {
+          "name": "浅绿洋桔梗",
+          "hex": "#CFE3B8"
+        },
+        {
+          "name": "香槟粉洋桔梗",
+          "hex": "#F3C9B8"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "lisianthus-peach",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "buyingTips": [
+        "挑重瓣波浪边厚实、花心暖杏色明显的重瓣品种，开起来酷似花园玫瑰。"
+      ],
+      "rescueTips": [
+        "分枝软垂时剪下短枝插进小口香薰瓶，立即可恢复挺立。"
+      ],
+      "vaseStyling": "与蜜桃雪山玫瑰、奶油泡泡同插，整瓶都是暖绒绒的香槟奶霜感。",
+      "name": "香槟粉洋桔梗",
+      "latin": "Eustoma grandiflorum 'Rosanne' · 香槟杏粉洋桔梗",
+      "vibe": "奶油杏粉",
+      "imageKey": "tiaohua/species-lisianthus-peach.jpg",
+      "orb": [
+        "#F3C9B8",
+        "#FCEEE8",
+        "#759B70"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 7–10 天",
+      "scent": "无明显香味",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic",
+        "elder"
+      ],
+      "meaning": "暖调奶油香槟与腮红杏粉融合，温柔似丝绸褶裙，既能做玫瑰平替又能柔和整束层次。",
+      "meaningShort": "丝绸温柔",
+      "story": "比玫瑰更轻盈、比康乃馨更仙气，香槟粉洋桔梗自带柔焦磨皮感，是法式奶油花束里最讨喜的秘密武器。",
+      "zodiac": "天秤座 · 双鱼座",
+      "birthMonth": "四季常驻花",
+      "giftFor": [
+        "养宠好友",
+        "闺蜜礼盒",
+        "温柔日常"
+      ],
+      "careSteps": [
+        "去水下叶，底部斜剪 2cm 后放中水位。",
+        "每 2–3 天换清水并剪去 1cm 茎底。",
+        "放散射光处，远离直吹空调。"
+      ],
+      "alternatives": [
+        {
+          "name": "紫边洋桔梗",
+          "hex": "#8E64B8"
+        },
+        {
+          "name": "正红康乃馨",
+          "hex": "#C8283B"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "lisianthus-purple-edge",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "buyingTips": [
+        "选白色底瓣干净、紫蓝镶边线条分明的枝条，重瓣比单瓣更显精致。"
+      ],
+      "rescueTips": [
+        "小花苞发软时修剪底茎 2cm 换清水，通常数小时即可回弹。"
+      ],
+      "vaseStyling": "配海洋之歌玫瑰或白马蹄莲，清雅紫白配色很有艺术感。",
+      "name": "紫边洋桔梗",
+      "latin": "Eustoma grandiflorum · 紫边白瓣洋桔梗",
+      "vibe": "水墨镶边",
+      "imageKey": "tiaohua/species-lisianthus-purple-edge.jpg",
+      "orb": [
+        "#8E64B8",
+        "#F2EDF8",
+        "#6B946B"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 7–10 天",
+      "scent": "无明显香味",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "纯白波浪花瓣边缘轻描一圈蓝紫水墨镶边，清雅灵动，极有高级插画与国风韵味。",
+      "meaningShort": "水墨清雅",
+      "story": "像宣纸边缘轻轻洇开的一笔紫青水彩，紫边洋桔梗辨识度极高，哪怕只添两枝就能让整瓶花瞬间有了灵气。",
+      "zodiac": "水瓶座 · 处女座",
+      "birthMonth": "四季常驻花",
+      "giftFor": [
+        "养宠家庭",
+        "送老师长辈",
+        "清雅审美"
+      ],
+      "careSteps": [
+        "去水下叶，斜剪 2cm 放中水位。",
+        "每 2–3 天换水洗瓶，剪去凋谢单朵。",
+        "保持通风阴凉，花色更清亮。"
+      ],
+      "alternatives": [
+        {
+          "name": "正红康乃馨",
+          "hex": "#C8283B"
+        },
+        {
+          "name": "复古焦糖康乃馨",
+          "hex": "#B57E64"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "carnation-red",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花萼完整不裂、花瓣层叠紧实饱满、茎节硬朗的鲜枝。"
+      ],
+      "rescueTips": [
+        "康乃馨极怕成熟水果释放的乙烯，务必远离果盘摆放。"
+      ],
+      "vaseStyling": "配白满天星和绿栀子叶，大气端庄，长辈一看就欢喜。",
+      "name": "正红康乃馨",
+      "latin": "Dianthus caryophyllus · 正红香石竹",
+      "vibe": "经典敬爱",
+      "imageKey": "tiaohua/species-carnation-red.jpg",
+      "orb": [
+        "#C8283B",
+        "#F4C3C9",
+        "#6C9476"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 10–14 天",
+      "scent": "微辛甜丁香花香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "elder",
+        "romantic"
+      ],
+      "meaning": "热烈端庄的正红色锯齿重瓣，超长花期稳开两周，是母亲节、教师节与探望长辈最体面的选择。",
+      "meaningShort": "安康敬爱",
+      "story": "从不娇气也不易凋零，正红康乃馨用整整两周的稳重盛放，把对父母师长的感恩与祝福安安静静留在桌上。",
+      "zodiac": "摩羯座 · 巨蟹座",
+      "birthMonth": "一月诞生花",
+      "giftFor": [
+        "母亲节",
+        "送长辈老师",
+        "新年敬贺"
+      ],
+      "careSteps": [
+        "剪切口务必避开茎节，从两节中间 45° 斜剪更易吸水。",
+        "中浅水位养护，避免叶片泡水。",
+        "每 3 天换水修根，极耐放。"
+      ],
+      "alternatives": [
+        {
+          "name": "复古焦糖康乃馨",
+          "hex": "#B57E64"
+        },
+        {
+          "name": "浅粉多头康乃馨",
+          "hex": "#F4B6C7"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "carnation-caramel",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选奶咖与肉桂粉自然过渡、花心饱满不干瘪的进口/优级切花。"
+      ],
+      "rescueTips": [
+        "外瓣边缘干燥时轻摘外层 1–2 片并复剪茎节间切口即可继续绽放。"
+      ],
+      "vaseStyling": "与卡布奇诺玫瑰、曼塔玫瑰、圆叶尤加利绝配，整束温柔又耐看。",
+      "name": "复古焦糖康乃馨",
+      "latin": "Dianthus caryophyllus 'Caramel' · 焦糖复古香石竹",
+      "vibe": "法式摩卡",
+      "imageKey": "tiaohua/species-carnation-caramel.jpg",
+      "orb": [
+        "#B57E64",
+        "#E6D1C6",
+        "#698B74"
+      ],
+      "season": "四季供应 · 秋冬爆款",
+      "vaseLife": "瓶插 10–14 天",
+      "scent": "淡雅丁香清香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "elder"
+      ],
+      "meaning": "彻底颠覆传统康乃馨印象的复古摩卡焦糖色，自带高级拿铁氛围，超耐放又极其时髦。",
+      "meaningShort": "摩卡温柔",
+      "story": "越来越多年轻人爱上康乃馨，正是从复古焦糖色开始的——既有两周超长花期的实用，又有巴黎花店的高级灰度。",
+      "zodiac": "摩羯座 · 天秤座",
+      "birthMonth": "一月诞生花",
+      "giftFor": [
+        "时尚长辈",
+        "复古桌花",
+        "咖啡馆陈列"
+      ],
+      "careSteps": [
+        "从茎节中间斜剪 2cm，去净水下叶片。",
+        "中浅清水养护，每 3 天换水一次。",
+        "远离水果乙烯与暖气直吹。"
+      ],
+      "alternatives": [
+        {
+          "name": "浅粉多头康乃馨",
+          "hex": "#F4B6C7"
+        },
+        {
+          "name": "粉色索蚌百合",
+          "hex": "#E87FA2"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "carnation-spray-pink",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选每枝带 3 朵以上已露粉色的花头和多个饱满小苞的枝条。"
+      ],
+      "rescueTips": [
+        "水位过深易让节部发软，保持瓶底 1/3 清凉浅水最稳。"
+      ],
+      "vaseStyling": "与荔枝玫瑰、洋甘菊随意混插在奶白瓷罐里，自然田园风超耐看。",
+      "name": "浅粉多头康乃馨",
+      "latin": "Dianthus caryophyllus · 浅粉多头香石竹",
+      "vibe": "轻盈小碎花",
+      "imageKey": "tiaohua/species-carnation-spray-pink.jpg",
+      "orb": [
+        "#F4B6C7",
+        "#FCE8EE",
+        "#6E947A"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 10–14 天",
+      "scent": "淡甜花香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic",
+        "elder"
+      ],
+      "meaning": "一枝绽放 4–6 朵迷你锯齿浅粉小花，轻盈灵动又超耐插，是最实用的温柔填缝花材。",
+      "meaningShort": "细水长流",
+      "story": "单头康乃馨端庄，多头小康则多了几分少女的俏皮轻盈，一枝接力开放两周，是居家桌花的性价比之王。",
+      "zodiac": "巨蟹座 · 双鱼座",
+      "birthMonth": "一月诞生花",
+      "giftFor": [
+        "居家常备",
+        "送妈妈闺蜜",
+        "温柔混搭"
+      ],
+      "careSteps": [
+        "避开茎节从节间斜剪，去净水下叶。",
+        "中浅清水每 3 天换一次，远离成熟水果。",
+        "枯萎的单朵小花可单独剪掉。"
+      ],
+      "alternatives": [
+        {
+          "name": "粉色索蚌百合",
+          "hex": "#E87FA2"
+        },
+        {
+          "name": "重瓣粉玫瑰百合",
+          "hex": "#F3A2BE"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "lily-roselily",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花苞圆胖饱满、外瓣已显淡粉的重瓣枝条，每朵花开放时间比单瓣更持久。"
+      ],
+      "rescueTips": [
+        "最顶上小花苞若长期不开，可适当滴入鲜花保鲜液补充糖分。"
+      ],
+      "vaseStyling": "单品种插在素白磨砂陶瓷高瓶中，温柔大气，毫不老气。",
+      "name": "重瓣粉玫瑰百合",
+      "latin": "Lilium 'Roselily' · 无花粉重瓣东方百合",
+      "vibe": "无花粉重瓣仙气",
+      "imageKey": "tiaohua/species-lily-roselily.jpg",
+      "orb": [
+        "#F3A2BE",
+        "#FCE4ED",
+        "#5E8E5A"
+      ],
+      "season": "四季供应 · 春夏秋冬皆有",
+      "vaseLife": "瓶插 8–12 天",
+      "scent": "清雅淡甜香（不冲鼻）",
+      "petSafe": false,
+      "petLabel": "对猫剧毒 · 养猫家庭严禁摆放",
+      "tags": [
+        "romantic",
+        "elder"
+      ],
+      "meaning": "自带 18–20 片层叠粉白花瓣的莲花重瓣百合，天生无花粉、香气柔和淡雅，颜值与体面双在线。",
+      "meaningShort": "莲华重瓣",
+      "story": "如果觉得传统百合香味太冲或怕蹭花药，重瓣玫瑰百合就是高级升级版——层层叠叠像柔粉莲花，自带温柔仙气。",
+      "zodiac": "双鱼座 · 天秤座",
+      "birthMonth": "五月诞生花",
+      "giftFor": [
+        "精致送礼",
+        "优雅长辈",
+        "无猫家庭"
+      ],
+      "careSteps": [
+        "无需摘花粉，去净水下叶片后斜剪 2cm 深水醒花。",
+        "每 2–3 天换清水并复剪 1cm。",
+        "放明亮散射光处，花苞会逐朵盛开。"
+      ],
+      "alternatives": [
+        {
+          "name": "落日橘洋牡丹",
+          "hex": "#F4833B"
+        },
+        {
+          "name": "奶白洋牡丹",
+          "hex": "#F8F7F2"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "ranunculus-orange",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花头层数密、中空花茎挺直不发软且无折痕的枝条。"
+      ],
+      "rescueTips": [
+        "花颈较软打弯时可将细花艺铁丝或竹签轻托，或剪短插进矮口杯瓶。"
+      ],
+      "vaseStyling": "配橙色芭比多头玫瑰、奶黄郁金香与尤加利，明艳橘调极出片。",
+      "name": "落日橘洋牡丹",
+      "latin": "Ranunculus asiaticus · 亮橘重瓣花毛茛",
+      "vibe": "炽热奶油橘",
+      "imageKey": "tiaohua/species-ranunculus-orange.jpg",
+      "orb": [
+        "#F4833B",
+        "#FDE1CC",
+        "#6E9A5E"
+      ],
+      "season": "冬春限定 11–4 月",
+      "vaseLife": "瓶插 6–9 天",
+      "scent": "极淡青草香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "上百片薄如蝉翼的橘子汽水花瓣紧紧旋绕，明艳热烈又透着奶油光，秋冬寒意里的一团小太阳。",
+      "meaningShort": "明媚炽热",
+      "story": "落日橘洋牡丹像揉碎了的夕阳彩纸，哪怕只拿三五枝插在白桌角，整个冬天的房间都会被照暖。",
+      "zodiac": "射手座 · 白羊座",
+      "birthMonth": "冬春限定花",
+      "giftFor": [
+        "暖冬礼物",
+        "闺蜜打气",
+        "多巴胺桌花"
+      ],
+      "careSteps": [
+        "花茎中空怕泡烂，瓶内保持 5–8cm 中浅清水即可。",
+        "底部平剪，去净水下叶片。",
+        "每 2 天换水并剪去发滑的底端 1cm。"
+      ],
+      "alternatives": [
+        {
+          "name": "奶白洋牡丹",
+          "hex": "#F8F7F2"
+        },
+        {
+          "name": "浅粉蝴蝶兰",
+          "hex": "#F6C6D6"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "ranunculus-white",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选绿心紧实、外瓣洁白无褐边且花茎坚挺饱满的枝条。"
+      ],
+      "rescueTips": [
+        "茎端发软时向上剪到硬挺处，换凉水放矮瓶中照样清爽好看。"
+      ],
+      "vaseStyling": "配白瓣黑心银莲花、雪柳和圆叶尤加利，法式清新花艺教科书。",
+      "name": "奶白洋牡丹",
+      "latin": "Ranunculus asiaticus · 奶白重瓣花毛茛",
+      "vibe": "法式奶白绿心",
+      "imageKey": "tiaohua/species-ranunculus-white.jpg",
+      "orb": [
+        "#F8F7F2",
+        "#DCE8CE",
+        "#6A9760"
+      ],
+      "season": "冬春限定 11–4 月",
+      "vaseLife": "瓶插 6–9 天",
+      "scent": "极淡清香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "柔白薄纱般层叠花瓣裹着一颗清新嫩绿小花心，纯净仙气，是新娘手捧与极简白绿的挚爱。",
+      "meaningShort": "纯净灵动",
+      "story": "奶白洋牡丹自带轻盈空气感，细长微弯的茎干托起圆润白玉花球，就像春天里刚吹出的奶油云朵。",
+      "zodiac": "双鱼座 · 处女座",
+      "birthMonth": "冬春限定花",
+      "giftFor": [
+        "法式婚礼",
+        "纯白极简",
+        "春季桌花"
+      ],
+      "careSteps": [
+        "浅水 5–8cm 养护，防止中空花茎泡烂。",
+        "平剪茎底，每 2 天换新凉水并洗瓶。",
+        "避免高温暖气直吹。"
+      ],
+      "alternatives": [
+        {
+          "name": "浅粉蝴蝶兰",
+          "hex": "#F6C6D6"
+        },
+        {
+          "name": "粉色马蹄莲",
+          "hex": "#E99CB6"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "orchid-pink",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花瓣厚实挺括、顶部保留 1–2 个圆鼓未开花苞的鲜切花梗。"
+      ],
+      "rescueTips": [
+        "室温偏低时移至 18–25℃ 温暖明亮处，可保持半月如新。"
+      ],
+      "vaseStyling": "1–2 枝斜插在浅灰石纹高瓶中，无需多余装饰就极具艺术展气质。",
+      "name": "浅粉蝴蝶兰",
+      "latin": "Phalaenopsis hybrida · 浅粉大花蝴蝶兰",
+      "vibe": "柔粉高定兰韵",
+      "imageKey": "tiaohua/species-orchid-pink.jpg",
+      "orb": [
+        "#F6C6D6",
+        "#FDEEF3",
+        "#679361"
+      ],
+      "season": "四季高端供应",
+      "vaseLife": "瓶插 12–18 天",
+      "scent": "无明显香味",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic",
+        "elder"
+      ],
+      "meaning": "如水彩腮红般轻柔的浅粉蝶翼花序，超长瓶插期可达半月，兼具东方优雅与现代高定感。",
+      "meaningShort": "优雅鸿运",
+      "story": "浅粉蝴蝶兰既有白兰的仙气，又添了一层温润的樱花红晕，一枝垂弧自然舒展，放在客厅立刻提亮全屋格调。",
+      "zodiac": "天秤座 · 金牛座",
+      "birthMonth": "四季高定花",
+      "giftFor": [
+        "养宠家庭",
+        "送贵宾长辈",
+        "高定花礼"
+      ],
+      "careSteps": [
+        "切花蝴蝶兰带保湿管时可拆管斜剪 1cm，插入中浅水位清水。",
+        "每 3 天换水洗瓶，避开冷风直吹与零下低温。",
+        "花瓣极耐放，切勿直接喷水防生水斑。"
+      ],
+      "alternatives": [
+        {
+          "name": "粉色马蹄莲",
+          "hex": "#E99CB6"
+        },
+        {
+          "name": "奶油粉非洲菊",
+          "hex": "#F5BFC8"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "calla-pink",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "buyingTips": [
+        "选佛焰苞挺括紧实、肉质花茎清爽不发滑的彩色迷你马蹄莲。"
+      ],
+      "rescueTips": [
+        "底部切口略微卷裂或发滑时，向上平剪 2cm 换浅凉水即可。"
+      ],
+      "vaseStyling": "配白马蹄莲和浅粉蝴蝶兰，极简流线型架构美到失语。",
+      "name": "粉色马蹄莲",
+      "latin": "Zantedeschia rehmannii · 红苞彩色马蹄莲",
+      "vibe": "极简雕塑粉",
+      "imageKey": "tiaohua/species-calla-pink.jpg",
+      "orb": [
+        "#E99CB6",
+        "#FCE5ED",
+        "#6B9662"
+      ],
+      "season": "春夏秋主力 3–10 月",
+      "vaseLife": "瓶插 7–10 天",
+      "scent": "淡雅清香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "比白马蹄莲更娇俏灵动的樱花粉雕塑佛焰苞，线条利落摩登，自带法式轻奢辨识度。",
+      "meaningShort": "娇俏摩登",
+      "story": "单瓣卷曲的粉色马蹄莲自带高级光泽，不繁琐也不甜腻，两三枝放进玻璃瓶就有画廊装置的利落感。",
+      "zodiac": "天秤座 · 水瓶座",
+      "birthMonth": "春夏限定花",
+      "giftFor": [
+        "时尚闺蜜",
+        "摩登花束",
+        "极简办公桌"
+      ],
+      "careSteps": [
+        "肉质茎极怕深水腐烂，瓶内仅放 3–5cm 浅水即可。",
+        "底部平剪，每 2 天换凉水并洗净粘液。",
+        "放散光阴凉处可稳定盛开一周以上。"
+      ],
+      "alternatives": [
+        {
+          "name": "奶油粉非洲菊",
+          "hex": "#F5BFC8"
+        },
+        {
+          "name": "白色乒乓菊",
+          "hex": "#F7F7F5"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "mum-pingpong-white",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选圆球紧实饱满、花瓣洁白无焦尖、茎叶翠绿的新鲜枝条。"
+      ],
+      "rescueTips": [
+        "几乎不易枯萎，只需保持瓶水清澈防根部发臭即可。"
+      ],
+      "vaseStyling": "与绿色乒乓菊、洋甘菊混插，清脆软萌像夏日冰激凌球。",
+      "name": "白色乒乓菊",
+      "latin": "Chrysanthemum × morifolium · 白色圆球菊",
+      "vibe": "软萌雪球",
+      "imageKey": "tiaohua/species-mum-pingpong-white.jpg",
+      "orb": [
+        "#F7F7F5",
+        "#E6EEE2",
+        "#64925E"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 12–18 天",
+      "scent": "淡雅菊花青草香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "圆滚滚如雪白毛线球般的可爱造型，瓶插能稳稳陪伴半个多月，寓意团圆圆满。",
+      "meaningShort": "圆满软萌",
+      "story": "乒乓菊有着近乎完美的几何圆球花头，软糯洁白又极度耐放，是韩式可爱花束和超长待机桌花的常驻明星。",
+      "zodiac": "金牛座 · 巨蟹座",
+      "birthMonth": "十一月诞生花",
+      "giftFor": [
+        "懒人桌花",
+        "可爱少女心",
+        "长久陪伴"
+      ],
+      "careSteps": [
+        "去净水下叶片，底部斜剪 2cm 后中水位养护。",
+        "乒乓菊极耐放，每 3 天换水洗瓶即可连赏两周以上。",
+        "避免花球沾水发霉。"
+      ],
+      "alternatives": [
+        {
+          "name": "绿色乒乓菊",
+          "hex": "#BFE27B"
+        },
+        {
+          "name": "白色多头小雏菊",
+          "hex": "#FBFBF8"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "daisy-marguerite",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花心翠绿发紧、白瓣平展不反卷的多头枝条，瓶插期极长。"
+      ],
+      "rescueTips": [
+        "小分枝若个别折损，剪下直接插迷你药瓶也超可爱。"
+      ],
+      "vaseStyling": "配向日葵、奶黄郁金香或单插透明玻璃瓶，满满韩系清新感。",
+      "name": "白色多头小雏菊",
+      "latin": "Chrysanthemum × morifolium 'Bacardi' · 巴卡迪白色多头雏菊",
+      "vibe": "森系田园",
+      "imageKey": "tiaohua/species-daisy-marguerite.jpg",
+      "orb": [
+        "#FBFBF8",
+        "#F2DF7B",
+        "#61905A"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 10–14 天",
+      "scent": "清新菊草香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "一枝满开清爽白瓣黄绿心的小雏菊，比洋甘菊更挺括耐插，自带北欧田园的纯净朝气。",
+      "meaningShort": "纯粹欢喜",
+      "story": "白瓣金心的小雏菊就像阳光下的一首轻快小诗，耐插两周依然精神抖擞，让花束瞬间有了“刚从山野采回来”的鲜活。",
+      "zodiac": "双子座 · 白羊座",
+      "birthMonth": "四月诞生花",
+      "giftFor": [
+        "森系闺蜜",
+        "日常桌花",
+        "毕业花束"
+      ],
+      "careSteps": [
+        "菊叶泡水易臭，务必彻底摘净水位以下叶片。",
+        "斜剪 2cm 后放中水位清水。",
+        "每 3 天换水洗瓶。"
+      ],
+      "alternatives": [
+        {
+          "name": "奶黄小苍兰",
+          "hex": "#F8E185"
+        },
+        {
+          "name": "浅紫紫罗兰",
+          "hex": "#C9A4DB"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "stock-purple",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": false,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花穗下半部重瓣密集开放、顶部仍留饱满紫苞且叶子不发黄的鲜枝。"
+      ],
+      "rescueTips": [
+        "水变浑发味时立刻彻底洗瓶，剪去发滑茎底 3cm 换清水并加 1 滴漂白水抑菌。"
+      ],
+      "vaseStyling": "配海洋之歌玫瑰、白蕾丝花插于高瓶，高低错落极显法式自然风。",
+      "name": "浅紫紫罗兰",
+      "latin": "Matthiola incana · 浅紫桂竹香",
+      "vibe": "浓郁法式香穗",
+      "imageKey": "tiaohua/species-stock-purple.jpg",
+      "orb": [
+        "#C9A4DB",
+        "#F1E5F7",
+        "#7A9978"
+      ],
+      "season": "冬春主力 11–5 月",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "浓郁甜美丁香花香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "毛绒绒直立舒展的浅紫重瓣花穗，一进门就能闻见温柔甜香，最擅长拉高花束的法式线条。",
+      "meaningShort": "永恒芬芳",
+      "story": "花店里的紫罗兰并非盆栽非洲堇，而是高挑香甜的切花花穗，像一支柔软的薰衣草紫绒羽，把春夜香气带进家门。",
+      "zodiac": "双鱼座 · 金牛座",
+      "birthMonth": "二月诞生花",
+      "giftFor": [
+        "法式花束",
+        "香氛爱好者",
+        "春季浪漫"
+      ],
+      "careSteps": [
+        "紫罗兰茎叶易浑水，水位线以下叶片务必全部清干净！",
+        "每 1–2 天勤换清水并洗瓶，斜剪 1cm。",
+        "保持通风阴凉，及时摘掉最底端枯瓣。"
+      ],
+      "alternatives": [
+        {
+          "name": "奶白紫罗兰",
+          "hex": "#F7F5EE"
+        },
+        {
+          "name": "淡蓝风信子",
+          "hex": "#99B6E5"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "stock-white",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": false,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花瓣洁白不发灰、毛绒灰绿叶片鲜嫩挺括的枝条。"
+      ],
+      "rescueTips": [
+        "花穗底部开始掉瓣时轻轻摘净，上半段仍可清爽再赏 3 天。"
+      ],
+      "vaseStyling": "配雪山白玫瑰、白洋牡丹与银叶尤加利，香气扑鼻的法式白绿瓶插。",
+      "name": "奶白紫罗兰",
+      "latin": "Matthiola incana · 奶白桂竹香",
+      "vibe": "香甜奶油花穗",
+      "imageKey": "tiaohua/species-stock-white.jpg",
+      "orb": [
+        "#F7F5EE",
+        "#E7ECE3",
+        "#7A9978"
+      ],
+      "season": "冬春主力 11–5 月",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "浓郁清甜花香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "如雪白奶油绒棒般蓬松香甜的直立花穗，给白绿花束增添温柔纵向线条与高级香气。",
+      "meaningShort": "纯粹清香",
+      "story": "比起鲜亮的配色，奶白紫罗兰有一种不动声色的贵族感——柔白花瓣层层抱拢，香气却热烈迷人。",
+      "zodiac": "处女座 · 水瓶座",
+      "birthMonth": "二月诞生花",
+      "giftFor": [
+        "白绿花束",
+        "新居闻香",
+        "高级极简"
+      ],
+      "careSteps": [
+        "彻底清除水下所有叶片防浑水，斜剪 2cm 后放中水位。",
+        "勤换水（每 1–2 天一次）是养好紫罗兰的秘诀。",
+        "避开高温闷热。"
+      ],
+      "alternatives": [
+        {
+          "name": "淡蓝风信子",
+          "hex": "#99B6E5"
+        },
+        {
+          "name": "铃兰",
+          "hex": "#F9FAF7"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "hyacinth",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": false,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        12
+      ],
+      "buyingTips": [
+        "选花序紧凑如玉米棒、底部微微露出嫩白球根基部、星形小花半开的鲜枝。"
+      ],
+      "rescueTips": [
+        "切口发滑时用冷水冲净粘液，换极浅凉水并放在 15–20℃ 阴凉处。"
+      ],
+      "vaseStyling": "配白郁金香、浅蓝飞燕草，冬日北欧桌花清冽又芬芳。",
+      "name": "淡蓝风信子",
+      "latin": "Hyacinthus orientalis 'Delft Blue' · 代尔夫特蓝风信子",
+      "vibe": "冬春蓝雾浓香",
+      "imageKey": "tiaohua/species-hyacinth.jpg",
+      "orb": [
+        "#99B6E5",
+        "#E3ECF9",
+        "#5F8F5B"
+      ],
+      "season": "冬春限定 12–3 月",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "极浓郁甜润水生花香",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "密密匝匝缀满星形蓝紫小花的球根香棒，一枝满室幽香，是冬末迎接春风的信号花。",
+      "meaningShort": "重逢喜悦",
+      "story": "风信子切花通常保留最底端一点白嫩鳞茎底座，这正是它持续喝水的秘诀，在浅水里也能稳稳开成一串蓝宝石星辰。",
+      "zodiac": "水瓶座 · 双鱼座",
+      "birthMonth": "冬春球根花",
+      "giftFor": [
+        "迎春仪式",
+        "蓝色控",
+        "书房玄关"
+      ],
+      "careSteps": [
+        "切勿把底部白色基盘完全剪掉，保留基部轻刮微切即可，否则极易裂茎失水！",
+        "极浅凉水 3cm 养护，每 2 天换水。",
+        "香味浓烈，建议放客厅通风处。"
+      ],
+      "alternatives": [
+        {
+          "name": "铃兰",
+          "hex": "#F9FAF7"
+        },
+        {
+          "name": "白瓣黑心银莲花",
+          "hex": "#F6F6F4"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "anemone-panda",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": false,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        12
+      ],
+      "buyingTips": [
+        "选白色花瓣饱满舒展、中心黑紫花蕊深邃立挺、茎干无软弯的枝条。"
+      ],
+      "rescueTips": [
+        "茎干偏软打弯时适当剪短 4cm，用窄口瓶扶直即可。"
+      ],
+      "vaseStyling": "配奶白洋牡丹、纯白郁金香与黑绿龟背竹，摩登高定感拉满。",
+      "name": "白瓣黑心银莲花",
+      "latin": "Anemone coronaria 'Mistral Plus White' · 熊猫黑心银莲花",
+      "vibe": "法式撞色摩登",
+      "imageKey": "tiaohua/species-anemone-panda.jpg",
+      "orb": [
+        "#F6F6F4",
+        "#262134",
+        "#638C5C"
+      ],
+      "season": "冬春限定 12–4 月",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "如丝绒纸雕般的纯白花瓣嵌着一颗深邃蓝黑瞳孔，法式花艺师最偏爱的摩登撞色主角。",
+      "meaningShort": "黑白摩登",
+      "story": "银莲花像一位眼神笃定的法国女孩，白天随阳光舒展、傍晚悄悄合拢，在一众温柔粉白花束中总能一眼抓人眼球。",
+      "zodiac": "水瓶座 · 天蝎座",
+      "birthMonth": "冬春限定花",
+      "giftFor": [
+        "时尚设计师",
+        "法式黑白极简",
+        "高级审美"
+      ],
+      "careSteps": [
+        "中空细茎喜浅水，瓶中留 5–7cm 清凉水即可。",
+        "底部平剪，每 2 天换凉水。",
+        "银莲花具感光闭合习性，傍晚合拢属鲜活表现。"
+      ],
+      "alternatives": [
+        {
+          "name": "奶咖大丽花",
+          "hex": "#E9CFC2"
+        },
+        {
+          "name": "帝王花",
+          "hex": "#E28A98"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "dahlia-cafe",
+      "category": "cut-flower",
+      "careDifficulty": "需多留意",
+      "longLasting": false,
+      "peakMonths": [
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "buyingTips": [
+        "选背部最外层花瓣依然坚挺不下垂、花心饱满不露黑芯的新鲜大花。"
+      ],
+      "rescueTips": [
+        "外瓣开始微蔫时轻摘最外圈老瓣，缩剪至矮瓶仍能优雅再撑两天。"
+      ],
+      "vaseStyling": "单枝插进圆肚陶瓶，或配卡布奇诺玫瑰、红枫枝，浓郁秋日画卷。",
+      "name": "奶咖大丽花",
+      "latin": "Dahlia 'Café au Lait' · 牛奶咖啡巨型大丽花",
+      "vibe": "奢华法式奶咖",
+      "imageKey": "tiaohua/species-dahlia-cafe.jpg",
+      "orb": [
+        "#E9CFC2",
+        "#F8EDE7",
+        "#678C5F"
+      ],
+      "season": "夏秋限定 7–11 月",
+      "vaseLife": "瓶插 4–6 天",
+      "scent": "极淡清香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic",
+        "minimal"
+      ],
+      "meaning": "大丽花界传奇名品“咖啡欧蕾”，盘状层叠的奶油拿铁微粉花瓣，如法式宫廷晚礼服般华美。",
+      "meaningShort": "华美大方",
+      "story": "从象牙白到温柔拿铁微粉，一朵盛放的咖啡欧蕾大丽花几乎有手掌大小，是秋日高定花礼绝对的视觉焦点。",
+      "zodiac": "天秤座 · 狮子座",
+      "birthMonth": "秋日顶流花",
+      "giftFor": [
+        "秋日婚礼",
+        "高定美学",
+        "惊艳大花"
+      ],
+      "careSteps": [
+        "空心大花耗水极快，切口斜剪 2cm 后先深水醒花 2 小时。",
+        "花期较短，建议每日换凉水并滴入少量保鲜剂。",
+        "放空调阴凉处避开直晒。"
+      ],
+      "alternatives": [
+        {
+          "name": "帝王花",
+          "hex": "#E28A98"
+        },
+        {
+          "name": "浅粉香豌豆",
+          "hex": "#F8BFD0"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "protea-king",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选苞片厚实饱满呈柔和珊瑚粉、中间绒芯洁白紧密、木质粗茎硬朗的进口大头枝。"
+      ],
+      "rescueTips": [
+        "叶片边缘微黑属自然氧化，摘除老叶完全不影响硕大花头的美观。"
+      ],
+      "vaseStyling": "1 枝独插在粗陶大瓶或黑石花器里，配两枝尤加利果枝即成高级空间焦点。",
+      "name": "帝王花",
+      "latin": "Protea cynaroides · 南非帝王花",
+      "vibe": "建筑感霸气高定",
+      "imageKey": "tiaohua/species-protea-king.jpg",
+      "orb": [
+        "#E28A98",
+        "#F6D9DD",
+        "#5E7C58"
+      ],
+      "season": "秋冬春高端供应 9–4 月",
+      "vaseLife": "瓶插 14–21 天（极佳干花）",
+      "scent": "淡雅木质清香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "elder"
+      ],
+      "meaning": "南非国花、百花之王，厚实粉绒苞片托起雪白绒芯，气场磅礴且能直接风干留存数年。",
+      "meaningShort": "王者风范",
+      "story": "帝王花无需柔弱讨好，它天生带着建筑雕塑般的力量感，鲜插三周不谢，倒挂风干后更像一件永不褪色的艺术品。",
+      "zodiac": "狮子座 · 摩羯座",
+      "birthMonth": "秋冬高定花",
+      "giftFor": [
+        "开业升迁",
+        "送男士领导",
+        "极简空间雕塑"
+      ],
+      "careSteps": [
+        "去净水下厚叶，木质粗茎底部斜剪 3cm 插入厚重高瓶中水位。",
+        "每 3–4 天换水洗瓶，鲜赏 2–3 周毫无压力。",
+        "想做干花时直接倒挂在阴凉通风处 2 周即可永久收藏。"
+      ],
+      "alternatives": [
+        {
+          "name": "浅粉香豌豆",
+          "hex": "#F8BFD0"
+        },
+        {
+          "name": "紫蓝鸢尾",
+          "hex": "#5C68C8"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "sweet-pea-pink",
+      "category": "cut-flower",
+      "careDifficulty": "需多留意",
+      "longLasting": false,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        12
+      ],
+      "buyingTips": [
+        "选每枝带 3–5 朵半透明舒展蝶瓣、底部花朵未发透明褶皱的鲜嫩枝条。"
+      ],
+      "rescueTips": [
+        "最底端花朵发软微蔫时轻轻摘掉，上部花苞仍可清爽盛放。"
+      ],
+      "vaseStyling": "挑高插在玫瑰和洋牡丹之上，让“小蝴蝶”飞出花束轮廓最显高级。",
+      "name": "浅粉香豌豆",
+      "latin": "Lathyrus odoratus · 浅粉香豌豆",
+      "vibe": "蝴蝶振翅仙气",
+      "imageKey": "tiaohua/species-sweet-pea-pink.jpg",
+      "orb": [
+        "#F8BFD0",
+        "#FDECF2",
+        "#7BA56E"
+      ],
+      "season": "冬春限定 12–4 月",
+      "vaseLife": "瓶插 4–6 天",
+      "scent": "高级蜂蜜果香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "像数只半透明浅粉蝴蝶停在青绿细茎上，花瓣自带蕾丝微皱与温柔蜜香，仙气值拉满。",
+      "meaningShort": "轻盈欢愉",
+      "story": "日本与法式高定花艺最爱的灵动精灵，香豌豆的每一片花瓣都薄如蝉翼，微风一过就像要振翅飞出花瓶。",
+      "zodiac": "双鱼座 · 双子座",
+      "birthMonth": "四月诞生花",
+      "giftFor": [
+        "高定法式风",
+        "浪漫手捧",
+        "闻香小确幸"
+      ],
+      "careSteps": [
+        "纤细茎干中浅凉水养护，水位 5–8cm 即可。",
+        "每日或隔日换凉水，绝不可放空调热风或成熟水果旁。",
+        "绝不向薄纱花瓣喷水。"
+      ],
+      "alternatives": [
+        {
+          "name": "紫蓝鸢尾",
+          "hex": "#5C68C8"
+        },
+        {
+          "name": "浅粉剑兰",
+          "hex": "#F4A9BE"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "iris-blue",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": false,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花苞刚露出 2–3cm 饱满满蓝紫色、剑叶翠绿紧实的鲜枝，回家亲眼见证绽放。"
+      ],
+      "rescueTips": [
+        "买回偏生迟迟不开时，可用微温水轻冲切口并放明亮温暖处促开。"
+      ],
+      "vaseStyling": "配奶黄郁金香或浅黄跳舞兰，经典梵高黄蓝撞色惊艳绝伦。",
+      "name": "紫蓝鸢尾",
+      "latin": "Iris × hollandica 'Blue Magic' · 蓝魔荷兰鸢尾",
+      "vibe": "梵高油画蓝紫",
+      "imageKey": "tiaohua/species-iris-blue.jpg",
+      "orb": [
+        "#5C68C8",
+        "#E1E4F8",
+        "#5E8E5A"
+      ],
+      "season": "冬春主力 11–5 月",
+      "vaseLife": "瓶插 4–6 天",
+      "scent": "淡雅冷香",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "梵高画布上最深邃的钴蓝紫蝶瓣，垂瓣中央点缀一抹亮金火焰，高洁而富有艺术生命力。",
+      "meaningShort": "爱的信使",
+      "story": "希腊神话里连接天地彩虹的女神之花，买回时像一支笔直的蓝紫毛笔，只需一夜便在瓶中舒展出惊艳双翼。",
+      "zodiac": "水瓶座 · 射手座",
+      "birthMonth": "二月诞生花",
+      "giftFor": [
+        "艺术审美",
+        "送男生/友人",
+        "油画桌花"
+      ],
+      "careSteps": [
+        "斜剪 2cm，放中浅清水醒花。",
+        "喜凉爽散光，放窗边清晨常会悄悄舒展。",
+        "每 2 天换水并修剪底端 1cm。"
+      ],
+      "alternatives": [
+        {
+          "name": "浅粉剑兰",
+          "hex": "#F4A9BE"
+        },
+        {
+          "name": "中国水仙",
+          "hex": "#FAF9F4"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "gladiolus-pink",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "buyingTips": [
+        "选最下方 1–2 朵刚吐露粉瓣、上方满排青绿紧实花苞的修长直枝。"
+      ],
+      "rescueTips": [
+        "花穗偏高易倾倒，务必选用重心稳重的高瓶承托。"
+      ],
+      "vaseStyling": "3–5 枝独插高口透明圆柱瓶，线条修长利落，极具客厅雕塑感。",
+      "name": "浅粉剑兰",
+      "latin": "Gladiolus × hortulanus · 浅粉唐菖蒲",
+      "vibe": "舒展节节高",
+      "imageKey": "tiaohua/species-gladiolus-pink.jpg",
+      "orb": [
+        "#F4A9BE",
+        "#FCE7EE",
+        "#5D8E58"
+      ],
+      "season": "春夏秋主力 4–10 月",
+      "vaseLife": "瓶插 8–12 天",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "elder",
+        "romantic"
+      ],
+      "meaning": "修长挺拔的柔粉剑状花穗由下而上接力盛放，寓意“步步高升、节节顺遂”，大气又不失温柔。",
+      "meaningShort": "步步高升",
+      "story": "如今的浅粉与奶油色剑兰彻底摆脱了老派印象，单插进修长落地瓶或玻璃缸里，极具现代东方空间气度。",
+      "zodiac": "狮子座 · 处女座",
+      "birthMonth": "八月诞生花",
+      "giftFor": [
+        "升职乔迁",
+        "探望长辈",
+        "客厅大瓶插"
+      ],
+      "careSteps": [
+        "去净水下包裹叶，底部斜剪 2cm 插入厚重高瓶深水养护。",
+        "轻轻掐掉最顶端 2 个极小的绿苞，能让下面每一朵大花都开得饱满！",
+        "底部谢掉的花朵随手摘除，可接力赏花十天以上。"
+      ],
+      "alternatives": [
+        {
+          "name": "中国水仙",
+          "hex": "#FAF9F4"
+        },
+        {
+          "name": "浅黄跳舞兰",
+          "hex": "#F5D149"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "narcissus",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": false,
+      "peakMonths": [
+        1,
+        2,
+        12
+      ],
+      "buyingTips": [
+        "选花梗脆挺、顶端佛焰苞已撑裂露出 4–6 颗饱满花蕾的鲜切水仙。"
+      ],
+      "rescueTips": [
+        "混插前务必提前单泡一晚且不要再复剪水仙切口。"
+      ],
+      "vaseStyling": "配一枝南天竹或独插青瓷小瓶摆在茶席，中式雅韵一步到位。",
+      "name": "中国水仙",
+      "latin": "Narcissus tazetta var. chinensis · 漳州水仙",
+      "vibe": "年宵清雅暗香",
+      "imageKey": "tiaohua/species-narcissus.jpg",
+      "orb": [
+        "#FAF9F4",
+        "#F3CE4B",
+        "#58865A"
+      ],
+      "season": "冬季年宵限定 12–2 月",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "清冽经典水仙冷香",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "minimal",
+        "elder"
+      ],
+      "meaning": "六片素白花瓣托着一盏明黄金杯，“金盏银台”自带岁朝清供的书卷气与新年清香。",
+      "meaningShort": "岁朝清供",
+      "story": "寒冬腊月里窗台一抹水仙香，是中国人骨子里的年味记忆——素净、克制，却把整个新春的吉祥都藏进清芬里。",
+      "zodiac": "摩羯座 · 水瓶座",
+      "birthMonth": "十二月诞生花",
+      "giftFor": [
+        "新春年宵",
+        "书房茶席",
+        "送长辈"
+      ],
+      "careSteps": [
+        "水仙切口会分泌粘液，**切忌直接和其他鲜花混插**（粘液会堵死其他花导管），需先单瓶清水泡 24 小时排尽粘液！",
+        "浅凉水 4–5cm 单独清供最雅致。",
+        "每 2 天换新凉水。"
+      ],
+      "alternatives": [
+        {
+          "name": "浅黄跳舞兰",
+          "hex": "#F5D149"
+        },
+        {
+          "name": "落日珊瑚芍药",
+          "hex": "#F28B72"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "oncidium-yellow",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选分枝舒展、柠檬黄小花饱满鲜亮、顶部仍有细碎小苞的新鲜花梗。"
+      ],
+      "rescueTips": [
+        "最先枯黄的零星小花轻轻摘掉，整体轻盈线条依然美貌。"
+      ],
+      "vaseStyling": "配紫蓝鸢尾、白马蹄莲或单独 3 枝斜插在黑陶细口瓶，高级禅意立现。",
+      "name": "浅黄跳舞兰",
+      "latin": "Oncidesa Gower Ramsey · 柠檬黄文心兰",
+      "vibe": "金蝶翩跹",
+      "imageKey": "tiaohua/species-oncidium-yellow.jpg",
+      "orb": [
+        "#F5D149",
+        "#FCF2C4",
+        "#6E965F"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 10–14 天",
+      "scent": "无明显香味",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "minimal",
+        "elder"
+      ],
+      "meaning": "纤细轻盈的分枝上缀满数十只明黄裙摆的小舞者，飘逸灵动、花期超长且对猫狗友好。",
+      "meaningShort": "灵动欣喜",
+      "story": "每一朵文心兰都像穿着明黄蓬蓬裙起舞的小精灵，插进花束立刻打破呆板圆润感，赋予作品跳跃的东方线条。",
+      "zodiac": "射手座 · 双子座",
+      "birthMonth": "四季线条兰",
+      "giftFor": [
+        "养宠家庭",
+        "中式/日式插花",
+        "乔迁提亮"
+      ],
+      "careSteps": [
+        "斜剪 2cm，放中水位清水养护。",
+        "极耐插，每 3 天换水并洗瓶，能稳赏两周左右。",
+        "避开冷风直吹与空调口。"
+      ],
+      "alternatives": [
+        {
+          "name": "落日珊瑚芍药",
+          "hex": "#F28B72"
+        },
+        {
+          "name": "莎拉粉芍药",
+          "hex": "#F3A9C2"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "main",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "lace-flower",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选白色伞形花序舒展洁白、茎干挺直不软垂的鲜枝。"
+      ],
+      "rescueTips": [
+        "花伞轻垂时用纸拢直，剪根深水静置数小时即可重新撑开。"
+      ],
+      "vaseStyling": "配奶白洋牡丹、浅蓝飞燕草与荔枝玫瑰，森系高级感满分。",
+      "name": "白色蕾丝花",
+      "latin": "Ammi majus · 大阿米芹",
+      "vibe": "法式复古蕾丝",
+      "imageKey": "tiaohua/species-lace-flower.jpg",
+      "orb": [
+        "#F8F9F4",
+        "#E5EFE0",
+        "#67935F"
+      ],
+      "season": "春秋冬主力 11–6 月",
+      "vaseLife": "瓶插 6–9 天",
+      "scent": "淡雅青草香",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "romantic",
+        "minimal"
+      ],
+      "meaning": "数百朵针尖大小的纯白碎花撑成精致蕾丝花伞，比满天星更显法式高级与田园空气感。",
+      "meaningShort": "法式轻盈",
+      "story": "像古董婚纱裙摆剪下的一片手工蕾丝，白色蕾丝花能让再厚重的大花束也立刻透气灵动起来。",
+      "zodiac": "双子座 · 天秤座",
+      "birthMonth": "春日仙气配花",
+      "giftFor": [
+        "森系花束",
+        "法式手捧",
+        "田园桌花"
+      ],
+      "careSteps": [
+        "去净水下细叶，斜剪 2cm 后高水位醒花 3 小时。",
+        "耗水量较大，日常保持瓶身一半水位。",
+        "每 2 天换水并修剪底端 1cm。"
+      ],
+      "alternatives": [
+        {
+          "name": "浅蓝翠珠花",
+          "hex": "#99AEE2"
+        },
+        {
+          "name": "黄金球",
+          "hex": "#F2C32B"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "trachelium",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": true,
+      "peakMonths": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "buyingTips": [
+        "选花盘饱满密实、浅蓝紫绒雾感均匀且茎叶硬朗的鲜枝。"
+      ],
+      "rescueTips": [
+        "花头略软时更新斜切口并深水醒花 2 小时。"
+      ],
+      "vaseStyling": "配碎冰蓝玫瑰、浅蓝绣球和银叶尤加利，清冷蓝调层次拉满。",
+      "name": "浅蓝翠珠花",
+      "latin": "Trachelium caeruleum · 夕雾草",
+      "vibe": "星尘蓝雾",
+      "imageKey": "tiaohua/species-trachelium.jpg",
+      "orb": [
+        "#99AEE2",
+        "#E5ECFA",
+        "#5E8A5E"
+      ],
+      "season": "春夏秋主力 4–10 月",
+      "vaseLife": "瓶插 7–10 天",
+      "scent": "淡雅清香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "毛茸茸如蓝雾星尘的伞状小花盘，似微缩绣球般精致柔和，是蓝紫系花束的灵魂点缀。",
+      "meaningShort": "星尘静谧",
+      "story": "凑近看，翠珠花每一朵极细小花蕾都吐出纤长花丝，在光线下泛起一层梦幻蓝雾，低调却极富质感。",
+      "zodiac": "水瓶座 · 处女座",
+      "birthMonth": "夏秋清冷配花",
+      "giftFor": [
+        "蓝白花束",
+        "清冷极简",
+        "高级层次"
+      ],
+      "careSteps": [
+        "去净水下叶片，斜剪 2cm 后高水位醒花。",
+        "喜洁净水源，每 2 天换水并洗瓶。",
+        "切勿向细密花盘喷水防闷腐。"
+      ],
+      "alternatives": [
+        {
+          "name": "黄金球",
+          "hex": "#F2C32B"
+        },
+        {
+          "name": "紫色情人草",
+          "hex": "#B89AD4"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "craspedia",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选圆球紧实饱满呈明黄色、银灰细茎笔直不折断的枝条。"
+      ],
+      "rescueTips": [
+        "茎干偏软时剪短干插在迷你细口瓷瓶中永不垂头。"
+      ],
+      "vaseStyling": "配橙色芭比多头玫瑰、银叶尤加利或干插在透明实验室量筒瓶里，超有设计感。",
+      "name": "黄金球",
+      "latin": "Craspedia globosa · 澳洲黄金球",
+      "vibe": "永不褪色小太阳",
+      "imageKey": "tiaohua/species-craspedia.jpg",
+      "orb": [
+        "#F2C32B",
+        "#FCF1C4",
+        "#7C9776"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 14 天+（永久干花）",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal"
+      ],
+      "meaning": "笔直纤细的银绿茎顶着一颗明黄绒感小圆球，既俏皮又极简，放干了也一模一样永不褪色。",
+      "meaningShort": "明媚常在",
+      "story": "黄金球是花艺界最百搭的“几何标点”，哪怕放进无水空瓶里做成干花，亮黄色也能稳稳陪你一整年。",
+      "zodiac": "双子座 · 射手座",
+      "birthMonth": "四季干鲜皆宜",
+      "giftFor": [
+        "送男生",
+        "极简办公桌",
+        "永久纪念"
+      ],
+      "careSteps": [
+        "极耐旱，浅水 3–5cm 插瓶即可，水深反易泡烂细茎。",
+        "想留永久干花？直接无水插进干瓶，阴凉处风干即定型！",
+        "避开潮湿卫生间以防受潮。"
+      ],
+      "alternatives": [
+        {
+          "name": "紫色情人草",
+          "hex": "#B89AD4"
+        },
+        {
+          "name": "蓝紫勿忘我",
+          "hex": "#7A68C8"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "limonium-purple",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选分枝蓬松、浅紫小花清亮且无霉味的鲜干两用枝条。"
+      ],
+      "rescueTips": [
+        "本就是极佳干花材，失水后质感更显复古轻盈。"
+      ],
+      "vaseStyling": "配海洋之歌玫瑰、洋桔梗和向日葵，温柔丰盈且对猫狗友好。",
+      "name": "紫色情人草",
+      "latin": "Limonium caspia · 里海补血草",
+      "vibe": "轻雾不凋碎花",
+      "imageKey": "tiaohua/species-limonium-purple.jpg",
+      "orb": [
+        "#B89AD4",
+        "#EDE3F5",
+        "#6E916A"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 14 天+（天然干花）",
+      "scent": "淡雅干草香",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "蓬松细碎如紫雾星尘的补血草花枝，含水极低、自然风干不变色，号称“永不凋谢的陪伴”。",
+      "meaningShort": "长情守候",
+      "story": "从鲜花时代走到干花时代，情人草用细密的淡紫星点把大主花的间隙温柔填满，鲜花谢后它依然如初。",
+      "zodiac": "双鱼座 · 金牛座",
+      "birthMonth": "四季经典配花",
+      "giftFor": [
+        "养宠家庭",
+        "干花收藏",
+        "温柔伴手"
+      ],
+      "careSteps": [
+        "浅水 4–5cm 养护即可，或者直接无水风干成干花。",
+        "切勿给花枝喷水，保持干燥不发霉。",
+        "放通风避直晒处。"
+      ],
+      "alternatives": [
+        {
+          "name": "蓝紫勿忘我",
+          "hex": "#7A68C8"
+        },
+        {
+          "name": "相思梅",
+          "hex": "#E99CB8"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "statice-blue",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选蓝紫色纸质花萼饱满亮泽、白芯清晰且枝条不折断的鲜枝。"
+      ],
+      "rescueTips": [
+        "白色小花心脱落后，蓝紫纸质花萼依然鲜艳完整，正是天然干花状态。"
+      ],
+      "vaseStyling": "配向日葵、白色满天星或干插牛皮纸束，青春怀旧感十足。",
+      "name": "蓝紫勿忘我",
+      "latin": "Limonium sinuatum · 星辰花补血草",
+      "vibe": "纸质永生蓝紫",
+      "imageKey": "tiaohua/species-statice-blue.jpg",
+      "orb": [
+        "#7A68C8",
+        "#E2DEF6",
+        "#678E64"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 14 天+（天然干花）",
+      "scent": "极淡干草香",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic",
+        "elder"
+      ],
+      "meaning": "清脆纸质蓝紫花萼裹着米白小花心，干后色泽依旧鲜艳如初，是“请记住我”的经典信物。",
+      "meaningShort": "念念不忘",
+      "story": "一束花最终总会凋零，但掺在里面的几枝勿忘我能安安静静风干在书架上，替你把那天的心意留存很久。",
+      "zodiac": "水瓶座 · 双鱼座",
+      "birthMonth": "四季经典干花",
+      "giftFor": [
+        "毕业留念",
+        "养宠家庭",
+        "长久纪念"
+      ],
+      "careSteps": [
+        "浅水 4–5cm 插瓶，或倒挂在通风阴凉处自然风干成永久干花。",
+        "每 3 天换水，保持茎底干爽。",
+        "远离潮湿环境防霉。"
+      ],
+      "alternatives": [
+        {
+          "name": "相思梅",
+          "hex": "#E99CB8"
+        },
+        {
+          "name": "粉色满天星",
+          "hex": "#F8BDD0"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "waxflower-pink",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花苞饱满、轻摇不易大量掉花粒的新鲜枝条，针叶翠绿不发黄。"
+      ],
+      "rescueTips": [
+        "水下针叶一定要摘净，避免泡水发浑。"
+      ],
+      "vaseStyling": "配荔枝玫瑰、雪柳或独插在粗陶细口瓶，自带“疏影横斜”的梅枝韵味。",
+      "name": "澳洲蜡花（澳梅）",
+      "latin": "Chamelaucium uncinatum · 杰拉尔顿蜡花",
+      "vibe": "蜡质星花",
+      "imageKey": "tiaohua/species-waxflower-pink.jpg",
+      "orb": [
+        "#E99CB8",
+        "#FCE6EE",
+        "#5D8759"
+      ],
+      "season": "冬春主力 11–5 月",
+      "vaseLife": "瓶插 10–14 天",
+      "scent": "清新柑橘松木香",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic",
+        "minimal"
+      ],
+      "meaning": "自带柑橘草木清香的细针叶与蜡质五瓣星花，极耐水养，是高级自然风花束的定调配花。",
+      "meaningShort": "细水长流",
+      "story": "原产西澳大利亚的杰拉尔顿蜡花，因花瓣泛着温和蜡光得名「澳梅」。细枝揉过自带柑橘木香，在花束里不动声色地托起空气感。",
+      "zodiac": "金牛座 · 摩羯座",
+      "birthMonth": "冬春木本配花",
+      "giftFor": [
+        "养宠家庭",
+        "国风花束",
+        "长久耐放"
+      ],
+      "careSteps": [
+        "木本细枝，底端斜剪并轻砸或十字剖口 1cm，有助于吸水。",
+        "高水位养护并清理落入水中的针叶，瓶插可保持 10–14 天。",
+        "花后倒挂阴干也能保留星点干花姿态。"
+      ],
+      "alternatives": [
+        {
+          "name": "粉色满天星",
+          "hex": "#F8BDD0"
+        },
+        {
+          "name": "浅紫蓝盆花",
+          "hex": "#B2A7DF"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "dianthus-sweet-william",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        3,
+        4,
+        5,
+        6,
+        9,
+        10,
+        11
+      ],
+      "buyingTips": [
+        "选花盘蓬松、外圈半开内圈带饱满花苞的枝条，宽叶翠绿无发黄软塌。"
+      ],
+      "rescueTips": [
+        "剪去底部发滑茎段，疏掉水线以下全部叶片，加清凉水深水醒花。"
+      ],
+      "vaseStyling": "适合做花束填充或单插小口玻璃瓶，自带温柔碎花田园感。",
+      "name": "相思梅",
+      "latin": "Dianthus barbatus · 切花石竹梅",
+      "vibe": "碎花团簇",
+      "imageKey": "tiaohua/species-dianthus-sweet-william.jpg",
+      "orb": [
+        "#E8A0B8",
+        "#F8DCE6",
+        "#668A58"
+      ],
+      "season": "春秋冬三季常供",
+      "vaseLife": "瓶插 10–14 天",
+      "scent": "淡雅微甜丁香调",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic",
+        "longLasting"
+      ],
+      "meaning": "细碎平展的锯齿小花挤成一团温柔粉云，耐插百搭，是国内花店最经典的石竹科配花。",
+      "meaningShort": "思念入微",
+      "story": "花店口中的「相思梅」其实是石竹科的切花石竹梅（须苞石竹）。一茎之上开出数十朵带细密锯齿边的小星花，与针叶的澳洲蜡花全然不同。",
+      "zodiac": "双鱼座 · 巨蟹座",
+      "birthMonth": "五月伴手配花",
+      "giftFor": [
+        "闺蜜日常",
+        "表达思念",
+        "法式混搭花束"
+      ],
+      "careSteps": [
+        "相思梅枝叶较密，务必剥净水位线以下的所有宽叶片，防止泡水发臭。",
+        "底部 45° 斜剪，常规中水位养护，每 2–3 天换清水一次即可。",
+        "极耐瓶插，常与玫瑰、洋桔梗同瓶时最后凋谢，单拎出来也能再赏一周。"
+      ],
+      "alternatives": [],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "gypsophila-pink",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花粒饱满圆润、浅樱粉晕染均匀且无潮湿异味的优质重瓣枝条。"
+      ],
+      "rescueTips": [
+        "略微干燥正是自然转干花的阶段，直接干插在玻璃瓶中同样唯美。"
+      ],
+      "vaseStyling": "配戴安娜玫瑰、白洋桔梗，或一大把纯粉满天星配雾面奶白纸包装。",
+      "name": "粉色满天星",
+      "latin": "Gypsophila paniculata · 浅粉圆锥石头花",
+      "vibe": "少女雾粉星海",
+      "imageKey": "tiaohua/species-gypsophila-pink.jpg",
+      "orb": [
+        "#F8BDD0",
+        "#FDECF2",
+        "#709870"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 10–14 天（可做干花）",
+      "scent": "淡微甜草香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "如樱花雾霭般蓬松轻软的樱粉色重瓣满天星，单束成云、混搭柔光，还能风干久藏。",
+      "meaningShort": "粉色星海",
+      "story": "无论是作为白玫瑰身边的柔粉星云，还是独自蓬松成一整个粉色云团，粉满天星都把少女心写得轻盈不甜腻。",
+      "zodiac": "双鱼座 · 巨蟹座",
+      "birthMonth": "四季人气配花",
+      "giftFor": [
+        "表白惊喜",
+        "闺蜜礼束",
+        "干花纪念"
+      ],
+      "careSteps": [
+        "浅水 4–5cm 插瓶即可，切勿泡深水以免茎干发软发味。",
+        "想变永久干花时直接倒挂在通风处 5–7 天即可定型。",
+        "避免喷水受潮。"
+      ],
+      "alternatives": [
+        {
+          "name": "浅紫蓝盆花",
+          "hex": "#B2A7DF"
+        },
+        {
+          "name": "黄莺",
+          "hex": "#F0D146"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "scabiosa-blue",
+      "category": "cut-flower",
+      "careDifficulty": "日常照料",
+      "longLasting": false,
+      "peakMonths": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "buyingTips": [
+        "选花瓣舒展轻薄、中间针垫花蕊未发暗且细茎脆挺的鲜枝。"
+      ],
+      "rescueTips": [
+        "茎干偏软打弯时斜剪 2cm 用冷湿纸包裹直立深水醒花 2 小时。"
+      ],
+      "vaseStyling": "跳高插在洋桔梗、玫瑰与白蕾丝花之间，猫狗友好又极具法式呼吸感。",
+      "name": "浅紫蓝盆花",
+      "latin": "Scabiosa caucasica 'Fama' · 高加索松虫草",
+      "vibe": "法式灵动小精灵",
+      "imageKey": "tiaohua/species-scabiosa-blue.jpg",
+      "orb": [
+        "#B2A7DF",
+        "#ECE9F8",
+        "#6B9663"
+      ],
+      "season": "春夏秋主力 4–10 月",
+      "vaseLife": "瓶插 5–7 天",
+      "scent": "淡雅甜香",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "romantic",
+        "minimal"
+      ],
+      "meaning": "纤细轻盈的长茎顶着一朵毛绒针垫般的淡蓝紫蕾丝小花，高定自然风花束的灵魂跳点。",
+      "meaningShort": "灵动浪漫",
+      "story": "蓝盆花天生带着“轻轻摇曳”的松弛感，法式花艺师总爱让它比主花高出半头，仿佛微风拂过的田野剪影。",
+      "zodiac": "双子座 · 水瓶座",
+      "birthMonth": "春夏法式花材",
+      "giftFor": [
+        "养宠家庭",
+        "自然风花束",
+        "法式美学"
+      ],
+      "careSteps": [
+        "去净水下叶片，斜剪 2cm 放中浅清水。",
+        "细茎偏软，建议放凉爽处并每 2 天换水。",
+        "可与高瓶主花互相依托防垂头。"
+      ],
+      "alternatives": [
+        {
+          "name": "黄莺",
+          "hex": "#F0D146"
+        },
+        {
+          "name": "兔尾草",
+          "hex": "#EFE7D8"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "solidago",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选花序呈清爽鹅黄、底部一半刚开且上部仍有青黄小蕾的新鲜枝条。"
+      ],
+      "rescueTips": [
+        "失水微垂时复剪底端 2cm 深水醒花很快即可恢复精神。"
+      ],
+      "vaseStyling": "配卡罗拉红玫瑰、向日葵或康乃馨，热热闹闹很显诚意。",
+      "name": "黄莺",
+      "latin": "Solidago canadensis · 加拿大一枝黄花",
+      "vibe": "明快碎金星芒",
+      "imageKey": "tiaohua/species-solidago.jpg",
+      "orb": [
+        "#F0D146",
+        "#FAF3C9",
+        "#618C59"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 7–10 天",
+      "scent": "淡草木香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "elder"
+      ],
+      "meaning": "枝头绽满密密细碎鹅黄小花的经典黄金配角，蓬松提亮、生机勃勃，最擅长衬托红粉主花。",
+      "meaningShort": "生机明朗",
+      "story": "走进任何一家花店都少不了黄莺的身影，那一片蓬松轻快的嫩黄星点，总能把花束的鲜活感与层次立刻撑起来。",
+      "zodiac": "白羊座 · 射手座",
+      "birthMonth": "四季经典配花",
+      "giftFor": [
+        "经典花束",
+        "开业探望",
+        "明亮配色"
+      ],
+      "careSteps": [
+        "去净水位以下所有细叶，底部斜剪 2cm。",
+        "生命力强，中水位清水每 2–3 天换一次即可。",
+        "避免落粉沾湿桌面。"
+      ],
+      "alternatives": [
+        {
+          "name": "兔尾草",
+          "hex": "#EFE7D8"
+        },
+        {
+          "name": "紫色薰衣草",
+          "hex": "#8E74BE"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "lagurus",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "buyingTips": [
+        "选绒穗圆胖蓬松、自然奶白或淡青色泽、细杆挺直不折的枝条。"
+      ],
+      "rescueTips": [
+        "若绒穗压扁，用吹风机冷风轻吹几秒即可重新蓬松。"
+      ],
+      "vaseStyling": "配奶油泡泡多头玫瑰、卡布奇诺玫瑰与尤加利，软糯秋日奶茶感。",
+      "name": "兔尾草",
+      "latin": "Lagurus ovatus · 禾本科兔尾草",
+      "vibe": "毛茸茸奶油软萌",
+      "imageKey": "tiaohua/species-lagurus.jpg",
+      "orb": [
+        "#EFE7D8",
+        "#FAF6EE",
+        "#8CA37A"
+      ],
+      "season": "四季干鲜皆宜",
+      "vaseLife": "鲜插 10 天 / 干花 1 年+",
+      "scent": "淡麦田干草香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "毛茸茸如小白兔尾巴般的奶油圆绒穗，摸起来软糯治愈，是韩式奶油风与干花插瓶的超人气点缀。",
+      "meaningShort": "软萌治愈",
+      "story": "带着阳光麦田的松软温柔，兔尾草让鲜花束多了一份毛绒触感，即便鲜花谢了也能把兔尾草抽出来做成迷你干花瓶。",
+      "zodiac": "巨蟹座 · 金牛座",
+      "birthMonth": "四季软萌草材",
+      "giftFor": [
+        "韩式奶油风",
+        "桌面干花",
+        "送萌系好友"
+      ],
+      "careSteps": [
+        "鲜品浅水养护或直接无水干插即可永久保存。",
+        "切勿让毛绒穗沾水，以免结块失蓬松。",
+        "放干燥明亮处最不易受潮。"
+      ],
+      "alternatives": [
+        {
+          "name": "紫色薰衣草",
+          "hex": "#8E74BE"
+        },
+        {
+          "name": "浅粉落新妇",
+          "hex": "#F4B8CC"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "lavender",
+      "category": "cut-flower",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        5,
+        6,
+        7,
+        8
+      ],
+      "buyingTips": [
+        "选花穗饱满呈深蓝紫、轻抚即散出清新自然香气的鲜枝。"
+      ],
+      "rescueTips": [
+        "零星干花粒掉落属正常现象，可装入纱布香囊放进衣柜。"
+      ],
+      "vaseStyling": "配白玫瑰、洋甘菊与橄榄枝，扑面而来的南法庄园松弛感。",
+      "name": "紫色薰衣草",
+      "latin": "Lavandula angustifolia · 狭叶薰衣草",
+      "vibe": "南法安神幽香",
+      "imageKey": "tiaohua/species-lavender.jpg",
+      "orb": [
+        "#8E74BE",
+        "#E7E0F4",
+        "#748E78"
+      ],
+      "season": "春夏鲜切 5–8 月（全年干鲜）",
+      "vaseLife": "鲜插 7 天 / 干花 1 年+",
+      "scent": "经典舒缓草本薰衣草香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "修长灰绿细杆顶着一串深邃蓝紫香穗，自带南法普罗旺斯的安神草木芳华，干后香气犹存。",
+      "meaningShort": "等待爱情",
+      "story": "鲜切薰衣草比干花多了一分清甜水润，在瓶中慢慢自然风干成复古蓝紫，把整个夏天的微风留在了窗边。",
+      "zodiac": "双子座 · 处女座",
+      "birthMonth": "盛夏香草花",
+      "giftFor": [
+        "助眠书桌",
+        "复古干花",
+        "南法田园风"
+      ],
+      "careSteps": [
+        "极浅清水 3–4cm 养护，水多易烂茎。",
+        "挂于通风阴凉处倒悬 1 周即成高品质香氛干花。",
+        "切勿给花穗喷水。"
+      ],
+      "alternatives": [
+        {
+          "name": "浅粉落新妇",
+          "hex": "#F4B8CC"
+        },
+        {
+          "name": "白色蕾丝花",
+          "hex": "#F8F9F4"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "filler",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "eucalyptus-round",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选叶片圆润硕大、表面天然灰白粉霜完整、折枝有清凉桉香的鲜枝。"
+      ],
+      "rescueTips": [
+        "叶片微卷干脆属正常转干叶过程，不必丢弃，依旧很耐看。"
+      ],
+      "vaseStyling": "3–5 枝独插在磨砂玻璃高瓶里，就能让客厅瞬间多一份清冷北欧气。",
+      "name": "圆叶尤加利",
+      "latin": "Eucalyptus polyanthemos · 银元圆叶桉",
+      "vibe": "北欧灰绿圆叶",
+      "imageKey": "tiaohua/species-eucalyptus-round.jpg",
+      "orb": [
+        "#8FA99E",
+        "#E3ECE8",
+        "#5B7D72"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "水养 2–3 周（可自然风干）",
+      "scent": "清冽舒畅桉树薄荷木香",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "minimal"
+      ],
+      "meaning": "叶片如一枚枚镀着白霜的灰绿圆币，线条舒展大气，比银叶尤加利更显现代北欧画廊感。",
+      "meaningShort": "清冷从容",
+      "story": "圆叶尤加利自带柔和莫兰迪灰绿滤镜，水养清香两三周后，抽干水分还能变身不掉叶的高级干叶。",
+      "zodiac": "摩羯座 · 水瓶座",
+      "birthMonth": "四季常青枝",
+      "giftFor": [
+        "极简家居",
+        "现代花束",
+        "书房清供"
+      ],
+      "careSteps": [
+        "去净水下叶片，木质枝底 45° 斜剪 2cm。",
+        "中水位清水养护，每 3 天换水洗瓶。",
+        "喜欢干叶可直接后期断水自然风干。"
+      ],
+      "alternatives": [
+        {
+          "name": "细叶长叶尤加利",
+          "hex": "#84A28F"
+        },
+        {
+          "name": "尤加利果枝",
+          "hex": "#8F9E8B"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "eucalyptus-willow",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选细叶丰茂、枝梢嫩红带灰绿、轻晃不落叶的新鲜枝条。"
+      ],
+      "rescueTips": [
+        "顶端极嫩枝梢略微打蔫时剪去 2cm 嫩尖，其余老熟细叶能继续保持两周挺括。"
+      ],
+      "vaseStyling": "配荔枝玫瑰、洋牡丹与浅粉落新妇，温柔垂坠线条美感极强。",
+      "name": "细叶尤加利",
+      "latin": "Eucalyptus nicholii · 柳叶窄叶桉",
+      "vibe": "飘逸柳叶线感",
+      "imageKey": "tiaohua/species-eucalyptus-willow.jpg",
+      "orb": [
+        "#84A28F",
+        "#E2EDE6",
+        "#567966"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "水养 2–3 周",
+      "scent": "柔和清爽薄荷木香",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "minimal",
+        "romantic"
+      ],
+      "meaning": "纤细修长如柳叶般自然垂坠的灰绿枝叶，给韩式与法式自然风花束勾勒轻盈飘逸的动感弧线。",
+      "meaningShort": "轻盈飘逸",
+      "story": "如果说圆叶尤加利是安静的北欧雕塑，细叶尤加利就是微风里的飘带，轻轻探出花束边缘，让整体瞬间鲜活。",
+      "zodiac": "双子座 · 水瓶座",
+      "birthMonth": "四季常青枝",
+      "giftFor": [
+        "自然风手捧",
+        "法式线条",
+        "日常配叶"
+      ],
+      "careSteps": [
+        "去净泡水细叶，斜剪枝底 2cm 入中水位清水。",
+        "每 3 天换水洗瓶，避开空调暖风直吹。",
+        "可自然风干保留垂坠线条。"
+      ],
+      "alternatives": [
+        {
+          "name": "尤加利果枝",
+          "hex": "#8F9E8B"
+        },
+        {
+          "name": "银叶菊",
+          "hex": "#CFD6D3"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "eucalyptus-seeded",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选果串沉甸饱满、果壳呈粉白灰绿且叶片完整的新鲜枝条。"
+      ],
+      "rescueTips": [
+        "果枝偏重，插瓶时尽量选用稳重玻璃或陶罐。"
+      ],
+      "vaseStyling": "配卡布奇诺玫瑰、秋色绣球和焦糖康乃馨，电影感复古大片一键达成。",
+      "name": "尤加利果枝",
+      "latin": "Eucalyptus polyanthemos · 带果银元桉枝",
+      "vibe": "复古灰绿挂果",
+      "imageKey": "tiaohua/species-eucalyptus-seeded.jpg",
+      "orb": [
+        "#8F9E8B",
+        "#E5EAE2",
+        "#5A6D57"
+      ],
+      "season": "秋冬春主力 9–4 月",
+      "vaseLife": "水养 2–4 周（可永存干果）",
+      "scent": "浓郁清新木质桉香",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "minimal"
+      ],
+      "meaning": "灰绿叶片下垂坠着一串串精致小巧的哑光圆盘果实，高级复古又自带垂坠韵律感。",
+      "meaningShort": "沉静丰盈",
+      "story": "带果的尤加利枝比纯叶更有层次感，那一簇簇裹着白霜的青灰小铃铛果实，是秋冬复古花束的绝对灵魂。",
+      "zodiac": "摩羯座 · 天秤座",
+      "birthMonth": "秋冬质感果枝",
+      "giftFor": [
+        "复古油画束",
+        "秋冬桌花",
+        "长久干枝"
+      ],
+      "careSteps": [
+        "去净水下枝叶，斜剪木质切口后插中水位清水。",
+        "每 3–4 天换水，果枝极耐插。",
+        "后期无水静置可永久留存为复古干果枝。"
+      ],
+      "alternatives": [
+        {
+          "name": "银叶菊",
+          "hex": "#CFD6D3"
+        },
+        {
+          "name": "蓬莱松",
+          "hex": "#79AA6E"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "asparagus-plumosus",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选针叶翠绿蓬松、轻抖不掉黄渣、枝干韧性好的鲜切枝。"
+      ],
+      "rescueTips": [
+        "底部偶尔微黄的小簇直接剪掉，整枝依然郁郁葱葱。"
+      ],
+      "vaseStyling": "配白色蝴蝶兰、红康乃馨或单枝插入素白细口瓷瓶，雅致耐看。",
+      "name": "蓬莱松",
+      "latin": "Asparagus densiflorus 'Myriocladus' · 绣球松叶材",
+      "vibe": "云雾松针东方意境",
+      "imageKey": "tiaohua/species-asparagus-plumosus.jpg",
+      "orb": [
+        "#79AA6E",
+        "#E3EFE0",
+        "#4A7A44"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "水养 10–14 天",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "minimal",
+        "elder"
+      ],
+      "meaning": "团簇轻盈如云雾青松的翠绿羽毛枝叶，自带东方山水松韵与空气蓬松感，耐养两周不枯。",
+      "meaningShort": "青松如云",
+      "story": "蓬莱松既有古松的苍翠气韵，又像一团团毛茸茸的绿雾，既能为现代花束垫出轻盈空间，也能单枝插出禅意茶席。",
+      "zodiac": "摩羯座 · 处女座",
+      "birthMonth": "四季常青叶",
+      "giftFor": [
+        "东方禅意",
+        "花束打底",
+        "长辈花礼"
+      ],
+      "careSteps": [
+        "去掉水下细枝，斜剪 2cm 插入中水位清水。",
+        "每 3 天换水，放散射光处保持叶色青翠。",
+        "避开直晒高温以防针叶发黄掉落。"
+      ],
+      "alternatives": [
+        {
+          "name": "龟背竹叶",
+          "hex": "#437B46"
+        },
+        {
+          "name": "散尾葵叶",
+          "hex": "#5C9352"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "monstera",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选裂口对称舒展、叶面深绿有健康自然光泽、叶缘无焦黑磕伤的成熟叶。"
+      ],
+      "rescueTips": [
+        "叶柄底端发滑时剪去 2cm 并洗净瓶壁即可。"
+      ],
+      "vaseStyling": "1–2 片独插大肚透明玻璃瓶，或衬在白色蝴蝶兰、帝王花背后极其大气。",
+      "name": "龟背竹叶",
+      "latin": "Monstera deliciosa · 天南星科龟背竹",
+      "vibe": "热带建筑大叶",
+      "imageKey": "tiaohua/species-monstera.jpg",
+      "orb": [
+        "#437B46",
+        "#D9EAD9",
+        "#2A552D"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "水养 3–6 周",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "minimal",
+        "elder"
+      ],
+      "meaning": "油亮深绿、天然开背裂孔的巨幅热带雕塑叶，一叶成景，水养可稳稳青翠一个多月。",
+      "meaningShort": "健康长青",
+      "story": "哪怕一朵花都不加，单把一片油亮开背的龟背竹叶插进透明玻璃缸，客厅立刻多了一抹高级热带美术馆气息。",
+      "zodiac": "金牛座 · 狮子座",
+      "birthMonth": "四季常青大叶",
+      "giftFor": [
+        "乔迁新居",
+        "极简客厅",
+        "开业花篮"
+      ],
+      "careSteps": [
+        "底部斜剪 2cm 插入深水位透明大瓶。",
+        "每周换一次清水并用软湿布轻拭叶面灰尘，叶色会一直油亮如新。",
+        "放散射光处，常能生根水培数月。"
+      ],
+      "alternatives": [
+        {
+          "name": "散尾葵叶",
+          "hex": "#5C9352"
+        },
+        {
+          "name": "春羽叶",
+          "hex": "#48844B"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "palm-leaf",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选羽叶翠绿舒展、叶尖无干枯发黄、中肋硬挺有弹性的鲜切叶。"
+      ],
+      "rescueTips": [
+        "个别发黄叶尖用剪刀顺着自然叶型斜修掉即可恢复整洁。"
+      ],
+      "vaseStyling": "配向日葵、白色洋桔梗或蝴蝶兰，清爽热带且 100% 养宠友好。",
+      "name": "散尾葵叶",
+      "latin": "Dypsis lutescens · 黄椰子羽叶",
+      "vibe": "舒展热带羽叶",
+      "imageKey": "tiaohua/species-palm-leaf.jpg",
+      "orb": [
+        "#5C9352",
+        "#DFEDDC",
+        "#3E6E37"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "水养 2–3 周",
+      "scent": "无明显香味",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "minimal",
+        "elder"
+      ],
+      "meaning": "如翠绿孔雀羽扇般放射舒展的羽状大叶，自带清爽度假氛围，且对猫狗完全友好。",
+      "meaningShort": "舒展自在",
+      "story": "散尾葵叶是最经典的空间骨架切叶，轻轻一插就能把花瓶或花束的气场撑开，养宠家庭也能安心打造南国绿洲。",
+      "zodiac": "射手座 · 狮子座",
+      "birthMonth": "四季常青大叶",
+      "giftFor": [
+        "养宠家庭",
+        "开业庆典",
+        "夏日度假风"
+      ],
+      "careSteps": [
+        "叶柄斜剪 2cm 插入高水位稳重花瓶。",
+        "每 3–4 天换清水，干燥季节可偶尔给羽叶喷轻雾保湿。",
+        "避开暖气直吹防叶尖发焦。"
+      ],
+      "alternatives": [
+        {
+          "name": "春羽叶",
+          "hex": "#48844B"
+        },
+        {
+          "name": "栀子叶",
+          "hex": "#3F7C46"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "philodendron-leaf",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选叶面厚实油绿、波浪裂片边缘完整无黑斑、粗柄清脆的鲜叶。"
+      ],
+      "rescueTips": [
+        "柄底微滑时剪去 2cm 换清水即可。"
+      ],
+      "vaseStyling": "单插 2 片在透明圆柱大瓶，或搭配帝王花、马蹄莲打造建筑感现代花艺。",
+      "name": "春羽叶",
+      "latin": "Thaumatophyllum bipinnatifidum · 裂叶喜林芋",
+      "vibe": "波浪深裂热带叶",
+      "imageKey": "tiaohua/species-philodendron-leaf.jpg",
+      "orb": [
+        "#48844B",
+        "#DBEBD9",
+        "#2E5E31"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "水养 2–4 周",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "minimal"
+      ],
+      "meaning": "比龟背竹更具波浪动感的深羽裂翠绿大叶，层次丰盈、极耐水养，现代极简绿植插瓶挚爱。",
+      "meaningShort": "生机舒展",
+      "story": "春羽的波浪锯齿裂片像展开的绿色双翼，既有热带雨林的松弛张力，又有雕塑般的建筑光影。",
+      "zodiac": "白羊座 · 狮子座",
+      "birthMonth": "四季常青大叶",
+      "giftFor": [
+        "现代家居",
+        "艺术空间",
+        "大花束底衬"
+      ],
+      "careSteps": [
+        "叶柄斜剪 2cm 插入深水玻璃瓶。",
+        "每 4–5 天换水洗瓶，湿布擦叶更显青翠。",
+        "放明亮散射光处可水养近一个月。"
+      ],
+      "alternatives": [
+        {
+          "name": "栀子叶",
+          "hex": "#3F7C46"
+        },
+        {
+          "name": "巴西叶",
+          "hex": "#4B8548"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "gardenia-leaf",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选叶片革质油亮、深绿无黄斑、木质小枝结实的鲜枝。"
+      ],
+      "rescueTips": [
+        "水下叶务必清理干净防止泡烂发浑。"
+      ],
+      "vaseStyling": "几乎与所有玫瑰、百合、康乃馨皆百搭，是最可靠的深绿背景底色。",
+      "name": "栀子叶",
+      "latin": "Gardenia jasminoides · 茜草科栀子切叶",
+      "vibe": "油亮百搭切叶之王",
+      "imageKey": "tiaohua/species-gardenia-leaf.jpg",
+      "orb": [
+        "#3F7C46",
+        "#D7EAD8",
+        "#29572E"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "水养 2–4 周",
+      "scent": "淡青叶清香",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "elder",
+        "minimal"
+      ],
+      "meaning": "叶面如打蜡般油亮深绿、脉络分明、四季常青，是花店使用率最高的“全能切叶之王”。",
+      "meaningShort": "常青衬托",
+      "story": "无论是热烈红玫瑰、温馨康乃馨还是法式花盒，只要用油亮挺括的栀子叶托底，主花的色彩立刻被衬得明艳高级。",
+      "zodiac": "金牛座 · 摩羯座",
+      "birthMonth": "四季切叶标配",
+      "giftFor": [
+        "花束托底",
+        "长辈花礼",
+        "超长待机绿枝"
+      ],
+      "careSteps": [
+        "去净水下叶片，木质枝底斜剪 2cm。",
+        "生命力极强，每 3–4 天换水，常能稳定水养三四周。",
+        "可轻喷雾保持叶面清亮。"
+      ],
+      "alternatives": [
+        {
+          "name": "巴西叶",
+          "hex": "#4B8548"
+        },
+        {
+          "name": "米兰叶",
+          "hex": "#5C9254"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "dracaena-leaf",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选叶片光洁翠绿、中脉挺括有韧性、边缘无撕裂干焦的新鲜长叶。"
+      ],
+      "rescueTips": [
+        "叶面沾灰用湿巾一擦立刻恢复油绿。"
+      ],
+      "vaseStyling": "绕透明圆缸内壁贴成绿环，再插白色玫瑰或向日葵，高级花艺技巧立刻学会。",
+      "name": "巴西叶",
+      "latin": "Dracaena fragrans · 香龙血树切叶",
+      "vibe": "柔韧光亮造型叶",
+      "imageKey": "tiaohua/species-dracaena-leaf.jpg",
+      "orb": [
+        "#4B8548",
+        "#DCECD9",
+        "#2E5B2D"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "水养 3–5 周",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "minimal",
+        "elder"
+      ],
+      "meaning": "狭长光亮、柔韧耐折的革质绿叶，花艺师最爱用它卷环围边、遮瓶口或做现代线条造型。",
+      "meaningShort": "利落百变",
+      "story": "巴西叶像花艺师手中的绿色丝带——既可笔直衬托大气花束，也能绕瓶内壁卷成清爽绿圈，藏住凌乱花茎。",
+      "zodiac": "摩羯座 · 处女座",
+      "birthMonth": "四季架构叶材",
+      "giftFor": [
+        "花瓶卷叶技巧",
+        "现代架构",
+        "开业花篮"
+      ],
+      "careSteps": [
+        "极耐旱耐插，底部斜剪 2cm 插入清水即可。",
+        "想卷进透明玻璃瓶内壁做“隐藏花茎”装饰时，顺着叶脉轻卷入瓶即可，泡水三周都不腐。",
+        "每周换清水。"
+      ],
+      "alternatives": [
+        {
+          "name": "米兰叶",
+          "hex": "#5C9254"
+        },
+        {
+          "name": "高山积雪",
+          "hex": "#E5F0E3"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "aglaia-leaf",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选叶片浓密发亮、嫩枝不发蔫、叶背干净无虫斑的新鲜枝条。"
+      ],
+      "rescueTips": [
+        "底端个别发黄老叶随手摘掉即可。"
+      ],
+      "vaseStyling": "配戴安娜玫瑰、小雏菊和满天星，蓬松清新的日常花店标配。",
+      "name": "米兰叶",
+      "latin": "Aglaia odorata · 楝科米仔兰叶",
+      "vibe": "温润翠绿细叶",
+      "imageKey": "tiaohua/species-aglaia-leaf.jpg",
+      "orb": [
+        "#5C9254",
+        "#E0EEE0",
+        "#3C6D37"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "水养 10–14 天",
+      "scent": "极淡清草木香",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic",
+        "elder"
+      ],
+      "meaning": "细密圆润的翠绿羽状小叶丛，质地温润细腻，最擅长柔和花束边缘与填补主花间隙。",
+      "meaningShort": "细腻温润",
+      "story": "比起大叶的凌厉，米兰叶像一丛乖巧灵动的细碎翡翠，把大朵玫瑰和康乃馨过渡得自然又饱满。",
+      "zodiac": "巨蟹座 · 金牛座",
+      "birthMonth": "四季常青细叶",
+      "giftFor": [
+        "小清新花束",
+        "花盒过渡",
+        "居家插瓶"
+      ],
+      "careSteps": [
+        "去净水下小叶，木质细枝斜剪 2cm 插入中水位清水。",
+        "每 3 天换水洗瓶，放散射光处。",
+        "极耐放且不易浑水。"
+      ],
+      "alternatives": [
+        {
+          "name": "高山积雪",
+          "hex": "#E5F0E3"
+        },
+        {
+          "name": "常春藤枝",
+          "hex": "#4B7E49"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "snow-on-mountain",
+      "category": "foliage",
+      "careDifficulty": "日常照料",
+      "longLasting": true,
+      "peakMonths": [
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "buyingTips": [
+        "选顶端白边比例大、洁白清爽、茎干挺立不萎蔫的新鲜枝条。"
+      ],
+      "rescueTips": [
+        "止住乳汁导管才不会堵塞，热水烫切口 10 秒后放凉水醒花立刻硬挺。"
+      ],
+      "vaseStyling": "配雪山白玫瑰、浅绿洋桔梗和青绿木绣球，盛夏最清凉的雪山氛围。",
+      "name": "高山积雪",
+      "latin": "Euphorbia marginata · 银边翠初雪草",
+      "vibe": "白边绿叶清凉感",
+      "imageKey": "tiaohua/species-snow-on-mountain.jpg",
+      "orb": [
+        "#E5F0E3",
+        "#F8FAF7",
+        "#5E925B"
+      ],
+      "season": "夏秋主力 6–10 月",
+      "vaseLife": "瓶插 7–10 天",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "乳汁有毒 · 避开宠物与皮肤",
+      "tags": [
+        "minimal"
+      ],
+      "meaning": "翠绿叶片顶端自带天然雪白镶边，宛如盛夏里一抹覆雪山巅，视觉瞬间降温 5 度。",
+      "meaningShort": "清凉覆雪",
+      "story": "明明是盛夏热烈的季节，高山积雪却在翠绿枝头长出清爽雪白滚边，在白绿花束里辨识度与高级感双绝。",
+      "zodiac": "水瓶座 · 处女座",
+      "birthMonth": "盛夏降温叶材",
+      "giftFor": [
+        "夏日白绿束",
+        "视觉降温",
+        "高级森系"
+      ],
+      "careSteps": [
+        "**修剪注意**：大戟科切口会流出白色乳汁，修剪后立刻用**微烫热水浸切口 10 秒或冷水冲净止汁**，并洗净双手防皮肤过敏！",
+        "去水下叶，中水位清水养护。",
+        "每 2 天换水，尽量减少频繁重剪。"
+      ],
+      "alternatives": [
+        {
+          "name": "常春藤枝",
+          "hex": "#4B7E49"
+        },
+        {
+          "name": "排草",
+          "hex": "#5B9453"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "ivy-branch",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选叶片深绿清晰带浅绿叶脉、藤条柔韧不干枯的新鲜垂枝。"
+      ],
+      "rescueTips": [
+        "嫩尖轻微发软时剪去 2cm 嫩梢即可，成熟叶片极度耐放。"
+      ],
+      "vaseStyling": "配朱丽叶玫瑰、白芍药或单枝垂挂在奶白窄口瓶，古典油画即视感。",
+      "name": "常春藤枝",
+      "latin": "Hedera helix · 洋常春藤蔓",
+      "vibe": "法式垂坠藤蔓",
+      "imageKey": "tiaohua/species-ivy-branch.jpg",
+      "orb": [
+        "#4B7E49",
+        "#DAEADA",
+        "#2F5B2E"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "水养 2–4 周（易生根）",
+      "scent": "淡雅青叶香",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "romantic",
+        "minimal"
+      ],
+      "meaning": "自然垂坠的掌状心形深绿小叶藤蔓，赋予新娘手捧与古典花瓶如油画般的流动线条。",
+      "meaningShort": "忠贞长伴",
+      "story": "从维多利亚时代新娘手捧到现代自然风桌花，常春藤轻轻垂过花瓶口的那一道绿弧，永远是最迷人的灵动点睛。",
+      "zodiac": "金牛座 · 巨蟹座",
+      "birthMonth": "四季藤蔓叶",
+      "giftFor": [
+        "自然风手捧",
+        "婚礼垂坠",
+        "长久水培"
+      ],
+      "careSteps": [
+        "去净泡水叶片，斜剪 2cm 插入清水。",
+        "极易水养存活，每周换水甚至能长出洁白水培根长期观赏。",
+        "放明亮散光处。"
+      ],
+      "alternatives": [
+        {
+          "name": "排草",
+          "hex": "#5B9453"
+        },
+        {
+          "name": "北美冬青",
+          "hex": "#C9242B"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "sword-fern",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选羽叶翠绿饱满、排列整齐不脱落、中轴脆挺的鲜嫩蕨叶。"
+      ],
+      "rescueTips": [
+        "叶尖略微干卷时泡水整叶浸润 15 分钟即可重新舒展。"
+      ],
+      "vaseStyling": "配向日葵、玫瑰或小苍兰，清爽森系且对猫狗完全友好。",
+      "name": "排草",
+      "latin": "Nephrolepis exaltata · 肾蕨波士顿蕨叶",
+      "vibe": "森系整齐羽线",
+      "imageKey": "tiaohua/species-sword-fern.jpg",
+      "orb": [
+        "#5B9453",
+        "#E0EFE0",
+        "#3B6F35"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "水养 10–14 天",
+      "scent": "淡雅森林青草香",
+      "petSafe": true,
+      "petLabel": "对猫狗友好",
+      "tags": [
+        "minimal"
+      ],
+      "meaning": "昆明花市最常见的森系线叶配草，整齐排列的翠绿羽片挺拔飘逸，对猫狗安全友好。",
+      "meaningShort": "森系轻盈",
+      "story": "排草就像大自然精准裁出的绿色羽毛尺，斜插几枝在花束背后，瞬间拉出自然森系的轮廓与层次。",
+      "zodiac": "双子座 · 处女座",
+      "birthMonth": "四季森系配叶",
+      "giftFor": [
+        "养宠家庭",
+        "森系花束",
+        "日常插花打底"
+      ],
+      "careSteps": [
+        "去净水下底部小羽片，斜剪 2cm 放入中水位清水。",
+        "喜湿润，偶尔轻喷水雾叶色更青翠。",
+        "每 3 天换水，避开干燥热风。"
+      ],
+      "alternatives": [
+        {
+          "name": "北美冬青",
+          "hex": "#C9242B"
+        },
+        {
+          "name": "红色火龙珠",
+          "hex": "#C8323B"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "hypericum-red",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        9,
+        10,
+        11,
+        12
+      ],
+      "buyingTips": [
+        "选果粒红亮圆鼓、表皮紧绷无发黑皱纹且绿叶健康无锈斑的枝条。"
+      ],
+      "rescueTips": [
+        "叶片若先泛黄可直接全部摘掉，光留红果枝插瓶反而更摩登高级。"
+      ],
+      "vaseStyling": "配卡罗拉红玫瑰、黑魔术或尤加利，高级圣诞红绿配色立现。",
+      "name": "红色火龙珠",
+      "latin": "Hypericum × inodorum · 红果切花金丝桃",
+      "vibe": "漆红饱满果串",
+      "imageKey": "tiaohua/species-hypericum-red.jpg",
+      "orb": [
+        "#C8323B",
+        "#F5C7CA",
+        "#5A8554"
+      ],
+      "season": "四季稳定供应 · 秋冬最旺",
+      "vaseLife": "瓶插 10–14 天",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "elder",
+        "romantic"
+      ],
+      "meaning": "翠绿萼片托起一簇油亮饱满的朱红卵形小果，俗称“花店红豆”，喜庆点睛又极耐放。",
+      "meaningShort": "赤诚点睛",
+      "story": "红色火龙珠颗颗像打磨过的红玛瑙，混进玫瑰、康乃馨或秋冬花束里，瞬间增添丰硕饱满的质感与暖意。",
+      "zodiac": "狮子座 · 摩羯座",
+      "birthMonth": "四季点睛果材",
+      "giftFor": [
+        "秋冬花束",
+        "圣诞红绿",
+        "送长辈喜庆"
+      ],
+      "careSteps": [
+        "去净水下叶与发黄残叶，硬茎斜剪 2cm 入中水位清水。",
+        "每 3 天换水洗瓶，果串能稳定饱满两周。",
+        "避开高温直晒以防果皮发皱。"
+      ],
+      "alternatives": [
+        {
+          "name": "粉色火龙珠",
+          "hex": "#F2B5C0"
+        },
+        {
+          "name": "海棠果枝",
+          "hex": "#E26C48"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "hypericum-pink",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        2,
+        3,
+        4,
+        5,
+        9,
+        10,
+        11
+      ],
+      "buyingTips": [
+        "选果色呈透亮奶油桃粉、果皮紧致无碰伤褐斑的新鲜枝条。"
+      ],
+      "rescueTips": [
+        "剪短茎长能显著延缓果皮起皱。"
+      ],
+      "vaseStyling": "配荔枝玫瑰、奶油泡泡与白洋桔梗，少女感与质感兼备。",
+      "name": "粉色火龙珠",
+      "latin": "Hypericum × inodorum · 粉果切花金丝桃",
+      "vibe": "蜜桃糖果珠",
+      "imageKey": "tiaohua/species-hypericum-pink.jpg",
+      "orb": [
+        "#F2B5C0",
+        "#FDEAEF",
+        "#618B5B"
+      ],
+      "season": "四季稳定供应",
+      "vaseLife": "瓶插 10–14 天",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "romantic"
+      ],
+      "meaning": "嫩粉蜜桃色调的珠圆玉润小果串，甜美不俗，是法式粉调与温柔奶油花束的宝藏果材。",
+      "meaningShort": "甜美盈满",
+      "story": "像一串裹了糖霜的草莓牛奶软糖，粉色火龙珠为娇嫩的花瓣世界加入了圆润Q弹的果实肌理。",
+      "zodiac": "双鱼座 · 金牛座",
+      "birthMonth": "四季温柔果材",
+      "giftFor": [
+        "法式粉束",
+        "闺蜜礼盒",
+        "温柔层次"
+      ],
+      "careSteps": [
+        "去净水下叶，斜剪 2cm 插入中水位清水。",
+        "每 3 天换水洗瓶，避开高温暴晒。",
+        "底叶发黄可摘净，只保留顶部果串更精致。"
+      ],
+      "alternatives": [
+        {
+          "name": "海棠果枝",
+          "hex": "#E26C48"
+        },
+        {
+          "name": "红枫枝",
+          "hex": "#B84232"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "crabapple-branch",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "buyingTips": [
+        "选果蒂牢固不易一碰就掉、果皮橘红带微黄光泽的饱满鲜枝。"
+      ],
+      "rescueTips": [
+        "木枝较重，务必配厚底陶瓶或重玻璃瓶防倾翻。"
+      ],
+      "vaseStyling": "配红枫枝或单插在原木粗陶罐中，满满东方秋意美学。",
+      "name": "海棠果枝",
+      "latin": "Malus × micromalus · 西府海棠果枝",
+      "vibe": "秋日丰收暖果",
+      "imageKey": "tiaohua/species-crabapple-branch.jpg",
+      "orb": [
+        "#E26C48",
+        "#F8D4C5",
+        "#688557"
+      ],
+      "season": "秋季限定 8–11 月",
+      "vaseLife": "水养 2–4 周",
+      "scent": "淡雅微甜果香",
+      "petSafe": false,
+      "petLabel": "对猫狗有毒，请高处摆放",
+      "tags": [
+        "elder",
+        "minimal"
+      ],
+      "meaning": "细长木质枝条挂满一颗颗橙红透黄的小巧海棠果，自带硕果累累的秋日烟火气与中式画意。",
+      "meaningShort": "秋实丰盈",
+      "story": "入秋后放两枝海棠果在餐桌边，青黄向暖橘红自然过渡的小果子像迷你苹果，把整个丰收季的喜悦搬进家门。",
+      "zodiac": "天秤座 · 金牛座",
+      "birthMonth": "秋日限定果枝",
+      "giftFor": [
+        "秋日家饰",
+        "乔迁祝福",
+        "中式茶席"
+      ],
+      "careSteps": [
+        "硬木枝底斜剪并十字劈开 3cm 助吸水。",
+        "摘除多余叶片，既能防落叶又能突出红果线条美！",
+        "每 4 天换水洗瓶，水养可稳赏三四周。"
+      ],
+      "alternatives": [
+        {
+          "name": "红枫枝",
+          "hex": "#B84232"
+        },
+        {
+          "name": "银芽柳",
+          "hex": "#D8D5D0"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "red-maple",
+      "category": "foliage",
+      "careDifficulty": "日常照料",
+      "longLasting": true,
+      "peakMonths": [
+        9,
+        10,
+        11
+      ],
+      "buyingTips": [
+        "选叶片舒展薄透、边缘不焦卷、木质枝条柔韧有弧度的鲜枝。"
+      ],
+      "rescueTips": [
+        "叶片微卷缺水时，复剪并整枝在阴凉处深水静养一晚。"
+      ],
+      "vaseStyling": "配秋色复古绣球、海棠果枝或单枝清供在黑陶瓶里，高级侘寂感拉满。",
+      "name": "红枫枝",
+      "latin": "Acer palmatum 'Atropurpureum' · 红叶鸡爪槭",
+      "vibe": "晚秋霜叶禅意",
+      "imageKey": "tiaohua/species-red-maple.jpg",
+      "orb": [
+        "#B84232",
+        "#EED0C8",
+        "#6B584B"
+      ],
+      "season": "秋日限定 9–11 月",
+      "vaseLife": "水养 7–14 天",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "minimal"
+      ],
+      "meaning": "五至七裂如精致小掌的秋日红枫切枝，赤红、暖橘与微绿交织，自带东方侘寂与枯山水诗意。",
+      "meaningShort": "霜叶诗意",
+      "story": "不用奔赴京都或栖霞山，瓶中斜斜伸出的一枝鸡爪红枫，就足以让书房在秋风里慢下来。",
+      "zodiac": "天蝎座 · 天秤座",
+      "birthMonth": "秋日限定枝",
+      "giftFor": [
+        "东方茶席",
+        "秋日氛围",
+        "高阶花友"
+      ],
+      "careSteps": [
+        "木质切枝底端斜剪后十字劈开 3cm，立刻插深水醒枝。",
+        "叶薄易失水，远离空调风口与阳光直晒。",
+        "每 2–3 天换清水并可轻雾喷湿叶面。"
+      ],
+      "alternatives": [
+        {
+          "name": "银芽柳",
+          "hex": "#D8D5D0"
+        },
+        {
+          "name": "圆叶尤加利",
+          "hex": "#8FA99E"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    },
+    {
+      "id": "pussy-willow",
+      "category": "foliage",
+      "careDifficulty": "省心好养",
+      "longLasting": true,
+      "peakMonths": [
+        1,
+        2,
+        3,
+        12
+      ],
+      "buyingTips": [
+        "选原色银白绒芽饱满密实、轻轻拂过不散毛、红褐枝条自然修长的优级枝。"
+      ],
+      "rescueTips": [
+        "水养抽芽后会由毛绒变黄绿花絮，属自然生长；想保持软萌银芽请务必无水干插！"
+      ],
+      "vaseStyling": "与北美冬青同插高口素陶瓶，红果配银芽，高级又吉祥的新年绝配。",
+      "name": "银芽柳",
+      "latin": "Salix × leucopithecia · 东亚切花银芽柳",
+      "vibe": "新春软萌银芽",
+      "imageKey": "tiaohua/species-pussy-willow.jpg",
+      "orb": [
+        "#D8D5D0",
+        "#F4F2EF",
+        "#7D5C4C"
+      ],
+      "season": "冬春年宵限定 12–3 月",
+      "vaseLife": "干插半年+ / 水养 3–4 周",
+      "scent": "无明显香味",
+      "petSafe": false,
+      "petLabel": "养宠建议高处摆放",
+      "tags": [
+        "elder",
+        "minimal"
+      ],
+      "meaning": "细长红褐枝条上齐整冒出一颗颗如猫咪肉垫般软萌的银白毛绒芽，寓意“留银纳福、迎春报喜”。",
+      "meaningShort": "银芽报春",
+      "story": "比起人工染红染紫的年宵银柳，原色银芽柳自带东方水墨般的清贵与治愈触感，干插水养皆可陪伴整个冬春。",
+      "zodiac": "摩羯座 · 水瓶座",
+      "birthMonth": "新春迎春枝",
+      "giftFor": [
+        "新春年宵",
+        "极简国风",
+        "乔迁贺礼"
+      ],
+      "careSteps": [
+        "**干插最耐久**：直接放进无水干瓶中，毛绒银芽不会抽青变形，可从年前美到明年！",
+        "若想体验抽出嫩绿春芽，可浅水插瓶 2 周便会悄悄冒绿吐絮。",
+        "远离潮湿防霉。"
+      ],
+      "alternatives": [
+        {
+          "name": "圆叶尤加利",
+          "hex": "#8FA99E"
+        },
+        {
+          "name": "细叶长叶尤加利",
+          "hex": "#84A28F"
+        }
+      ],
+      "relatedBouquetIds": [],
+      "subGroup": "foliage-branch",
+      "syncScope": "studio-master"
+    }
+  ]
+}

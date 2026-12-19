@@ -38,6 +38,30 @@ function normalizeLatinKey(value) {
     .toLowerCase();
 }
 
+function recordLatinKeys(record) {
+  const keys = [];
+  if (record && typeof record.latin === 'string') {
+    const k = normalizeLatinKey(record.latin);
+    if (k) keys.push(k);
+  }
+  if (record && Array.isArray(record.latinAliases)) {
+    for (const alias of record.latinAliases) {
+      const k = normalizeLatinKey(alias);
+      if (k && !keys.includes(k)) keys.push(k);
+    }
+  }
+  return keys;
+}
+
+function safetyTupleEqual(a, b) {
+  const validA =
+    a && typeof a.catSafe === 'boolean' && typeof a.dogSafe === 'boolean' && typeof a.petSafe === 'boolean';
+  const validB =
+    b && typeof b.catSafe === 'boolean' && typeof b.dogSafe === 'boolean' && typeof b.petSafe === 'boolean';
+  if (!validA || !validB) return false;
+  return a.catSafe === b.catSafe && a.dogSafe === b.dogSafe && a.petSafe === b.petSafe;
+}
+
 function recordIsSafe(record) {
   return Boolean(
     record && record.catSafe === true && record.dogSafe === true && record.petSafe === true,
@@ -46,59 +70,97 @@ function recordIsSafe(record) {
 
 /**
  * 精确对齐 speciesId / name / latin 三个字段：
- * - 只接受精确物种 ID、登记中文别名或完整学名（去除 · 后缀后全等）；
- * - 任一字段命中不同物种记录即判定冲突，绝不回退到属名前缀模糊匹配。
+ * - 只接受精确物种 ID、登记中文别名或完整学名（去除 · 后缀后全等，含显式 latinAliases）；
+ * - 允许同一植物种下的不同花色栽培款共享标准种名（如 Hydrangea macrophylla），前提是 speciesId / name
+ *   命中的精确记录就在该学名的同种集合内且安全属性一致；
+ * - 任一字段指向不同物种记录、安全结论存在分歧、或传入了非空/畸形/非字符串未登记学名即判定冲突，绝不回退到属名前缀模糊匹配。
  */
 export function reconcilePetRecord(speciesId, name, latin, db = PET_SAFETY_DB) {
   const list = petDbList(db);
   const id = typeof speciesId === 'string' ? speciesId.trim() : '';
   const nm = typeof name === 'string' ? name.trim() : '';
+  const latinIsNonString = latin !== undefined && latin !== null && typeof latin !== 'string';
   const lt = typeof latin === 'string' ? latin.trim() : '';
+  const hasProvidedLatin = latinIsNonString || lt.length > 0;
+
+  const idRecord = id ? list.find((item) => item && item.id === id) || null : null;
+  const nameRecord = nm
+    ? list.find(
+        (item) =>
+          item &&
+          Array.isArray(item.names) &&
+          item.names.some((alias) => typeof alias === 'string' && alias === nm),
+      ) || null
+    : null;
+  const latinKey = !latinIsNonString && lt ? normalizeLatinKey(lt) : '';
+  const latinRecords = latinKey
+    ? list.filter((item) => item && recordLatinKeys(item).includes(latinKey))
+    : [];
+
+  const exactRecords = [];
+  if (idRecord) exactRecords.push(idRecord);
+  if (nameRecord && !exactRecords.includes(nameRecord)) exactRecords.push(nameRecord);
+
+  let latinResolvedRecord = null;
+  let latinSafetyConflict = false;
+  let unverifiedLatinConflict = false;
+  if (latinRecords.length > 0) {
+    // 红线：同规范学名集合内必须先验证全组安全三元组完全一致，绝不允许同种记录存在安全分歧
+    const first = latinRecords[0];
+    const groupSafetyConsistent = latinRecords.every((rec) => safetyTupleEqual(rec, first));
+    if (!groupSafetyConsistent) {
+      latinSafetyConflict = true;
+    } else if (exactRecords.length === 1 && latinRecords.includes(exactRecords[0])) {
+      latinResolvedRecord = exactRecords[0];
+    } else if (exactRecords.length === 0) {
+      latinResolvedRecord = first;
+    } else {
+      // speciesId/name 精确命中与 latin 命中的集合不相交 → 保留首个 latin 记录以触发冲突明细
+      latinResolvedRecord = first;
+    }
+  } else if (hasProvidedLatin && (exactRecords.length > 0 || latinIsNonString)) {
+    // 红线 P0/P1：显式传入了非空、前导点号畸形（如 "· Lilium longiflorum"）或非字符串学名且未收录于 ASPCA 毒理库，
+    // 绝不允许仅凭 speciesId / name 放行，必须拦截阻断！
+    unverifiedLatinConflict = true;
+  }
+
+  const latinDisplayValue = latinIsNonString ? JSON.stringify(latin) : lt;
   const fieldMatches = [];
-  if (id) {
-    fieldMatches.push({
-      field: 'speciesId',
-      value: id,
-      record: list.find((item) => item && item.id === id) || null,
-    });
-  }
-  if (nm) {
-    fieldMatches.push({
-      field: 'name',
-      value: nm,
-      record:
-        list.find(
-          (item) =>
-            item &&
-            Array.isArray(item.names) &&
-            item.names.some((alias) => typeof alias === 'string' && alias === nm),
-        ) || null,
-    });
-  }
-  if (lt) {
-    const latinKey = normalizeLatinKey(lt);
-    fieldMatches.push({
-      field: 'latin',
-      value: lt,
-      record: latinKey
-        ? list.find((item) => item && normalizeLatinKey(item.latin) === latinKey) || null
-        : null,
-    });
-  }
+  if (id) fieldMatches.push({ field: 'speciesId', value: id, record: idRecord });
+  if (nm) fieldMatches.push({ field: 'name', value: nm, record: nameRecord });
+  if (hasProvidedLatin) fieldMatches.push({ field: 'latin', value: latinDisplayValue, record: latinResolvedRecord });
+
   const records = [];
   for (const match of fieldMatches) {
     if (match.record && !records.includes(match.record)) records.push(match.record);
   }
-  const conflict = records.length > 1;
+  if (latinSafetyConflict) {
+    for (const rec of latinRecords) {
+      if (!records.includes(rec)) records.push(rec);
+    }
+  }
+
+  const conflict = records.length > 1 || latinSafetyConflict || unverifiedLatinConflict;
+  const matchedFields = fieldMatches
+    .filter((match) => match.record)
+    .map((match) => ({ field: match.field, value: match.value, recordId: match.record.id }));
+  if (latinSafetyConflict && hasProvidedLatin) {
+    for (const rec of latinRecords) {
+      matchedFields.push({ field: 'latin', value: latinDisplayValue, recordId: rec.id });
+    }
+  }
+  if (unverifiedLatinConflict && hasProvidedLatin) {
+    matchedFields.push({ field: 'latin', value: latinDisplayValue, recordId: 'UNKNOWN_UNVERIFIED_LATIN' });
+  }
+
   return {
     record: conflict ? null : records[0] || null,
     records,
     conflict,
-    matchedFields: fieldMatches
-      .filter((match) => match.record)
-      .map((match) => ({ field: match.field, value: match.value, recordId: match.record.id })),
+    unverifiedLatin: unverifiedLatinConflict,
+    matchedFields,
     unmatchedFields: fieldMatches
-      .filter((match) => match.value && !match.record)
+      .filter((match) => match.value && !match.record && !(match.field === 'latin' && latinSafetyConflict))
       .map((match) => ({ field: match.field, value: match.value })),
   };
 }

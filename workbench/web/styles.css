@@ -5396,6 +5396,17 @@ select:focus-visible {
   font-weight: 700;
 }
 
+.gallery-filter-count {
+  margin-left: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  opacity: 0.68;
+}
+
+.gallery-filter.active .gallery-filter-count {
+  opacity: 0.85;
+}
+
 .gallery-scroll {
   flex: 1;
   min-height: 0;
@@ -5508,6 +5519,12 @@ select:focus-visible {
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
+}
+
+.gallery-badge.is-studio {
+  background: rgba(242, 238, 255, 0.9);
+  border-color: rgba(91, 63, 217, 0.16);
+  color: #462FB8;
 }
 
 .gallery-exploded-badge {
