@@ -385,8 +385,9 @@ async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawN
     if (!ingredient) continue;
     const match =
       (ingredient.speciesId && getCatalogSpeciesById(ingredient.speciesId)) ||
-      findCatalogSpecies(ingredient.name) ||
-      findCatalogSpecies(ingredient.latin);
+      (!ingredient.speciesId && !ingredient.isNewSpecies
+        ? findCatalogSpecies(ingredient.name) || findCatalogSpecies(ingredient.latin)
+        : null);
     if (match) {
       ingredient.speciesId = match.id;
       ingredient.isNewSpecies = false;
@@ -823,7 +824,7 @@ function syncExistingIngredientAssets(job, jobDir, ingredients) {
       }
       continue;
     }
-    if (!getCatalogSpeciesById(ingredient.speciesId)) {
+    if (!ingredient.speciesId && !ingredient.isNewSpecies) {
       const match = findCatalogSpecies(ingredient.name) || findCatalogSpecies(ingredient.latin);
       if (match) {
         ingredient.speciesId = match.id;
