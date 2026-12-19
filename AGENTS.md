@@ -1,6 +1,6 @@
 # AGENTS.md — 芙洛拉 Flora 工程与设计最高守则
 
-> 本文件是 **Antigravity / Codex / DeepSeek** 及所有协作开发 Agent 在本仓库工作的最高规范；多模型协作分工与熔断机制默认遵循全局 Orca 三模型协同规范（v1.2，当前 Ultra 周期由 Antigravity Neon `xhigh` 主力编码、Codex 守红线轻审、DeepSeek 暂缓常规编码派单）。在修改任何代码或设计文件前，必须先遵循本守则，再查阅对应的单一事实来源（SSOT）。
+> 本文件是 **Antigravity / Codex / DeepSeek** 及所有协作开发 Agent 在本仓库工作的最高规范；多模型协作分工与熔断机制默认遵循全局 Orca 三模型协同规范（v1.3，当前 Ultra 周期由 Antigravity Neon `xhigh` 主力编码、Gemini Helium 快跑简单重复与批量活、Codex 守红线轻审、DeepSeek 暂缓常规编码派单）。在修改任何代码或设计文件前，必须先遵循本守则，再查阅对应的单一事实来源（SSOT）。
 
 ---
 
