@@ -1713,6 +1713,61 @@ async function main() {
     checkEqual(deferBlockedApprove.status, 400, '延迟补拍模式下触发毒理红灯时严禁批准导出');
     info('基准花束发布/撤回/v2 升级与待补单花延迟流程（含 ASPCA 硬门禁）均通过');
 
+    step('极简直传成品图与零白边输出校验（花束 + 单花）');
+    const directForm = new FormData();
+    directForm.append('coverImage', new Blob([imageBuffer], { type: 'image/jpeg' }), 'studio-finished.jpg');
+    directForm.append('nameHint', '测试直传手捧花');
+    directForm.append('authorCaption', 'Direct studio upload caption');
+    directForm.append(
+      'ingredients',
+      JSON.stringify([
+        { speciesId: 'rose', name: '荔枝玫瑰', role: 'main', countText: '5 枝' },
+        { speciesId: 'spiraea', name: '雪柳', role: 'foliage', countText: '2 枝' },
+      ]),
+    );
+    directForm.append(
+      'bouquet',
+      JSON.stringify({
+        name: '直传无白边测试手捧',
+        shortName: '直传测试束',
+        form: 'bouquet',
+        petSafe: true,
+      }),
+    );
+    const directRes = await requestJson(app.url, '/api/jobs', { method: 'POST', body: directForm });
+    checkEqual(directRes.status, 201, '直传 coverImage 创建花束应返回 201');
+    checkEqual(directRes.body.provenance?.image?.provider, 'direct-upload', '直传成品图 provenance 应标记 direct-upload');
+    checkEqual(directRes.body.referenceImages?.length || 0, 0, '未附原帖图时 referenceImages 应为空而不把成品图混入');
+    checkEqual(directRes.body.bouquet?.name, '直传无白边测试手捧', '预填花束名称应原样保留');
+    checkEqual(directRes.body.qa?.summary?.canApprove, true, '直传规范成品图与全安全花材应通过全部机器预审');
+    const directCoverAbs = path.join(dataDir, 'jobs', directRes.body.id, directRes.body.media.cover);
+    const directEdge = JSON.parse(
+      spawnSync(
+        'python3',
+        [
+          '-c',
+          'import json,sys; from PIL import Image; im=Image.open(sys.argv[1]).convert("RGB"); w,h=im.size; print(json.dumps({"w":w,"h":h,"c00":list(im.getpixel((0,0)))}))',
+          directCoverAbs,
+        ],
+        { encoding: 'utf8' },
+      ).stdout,
+    );
+    checkEqual(directEdge.w, 1200, '直传成品主图宽应为 1200');
+    checkEqual(directEdge.h, 1200, '直传成品主图高应为 1200');
+    check(directEdge.c00[0] < 238, `零白边输出不应在灰底成品图四角硬刷 #F6F6F8 白边（实测 ${directEdge.c00.join(',')}）`);
+
+    const directSpForm = new FormData();
+    directSpForm.append('specimenImage', new Blob([fs.readFileSync(MOCK_SPECIES_IMAGE)], { type: 'image/jpeg' }), 'specimen-finished.jpg');
+    directSpForm.append('nameHint', '重瓣洋桔梗直传测试');
+    directSpForm.append('category', 'cut-flower');
+    const directSpRes = await requestJson(app.url, '/api/species', { method: 'POST', body: directSpForm });
+    checkEqual(directSpRes.status, 201, '直传 specimenImage 新增单花应返回 201');
+    checkEqual(directSpRes.body.species?.provenance?.image?.provider, 'direct-upload', '单花直传 provenance 应标记 direct-upload');
+    const appJsText = fs.readFileSync(path.resolve(THIS_DIR, '..', 'web', 'app.js'), 'utf8');
+    check(!appJsText.includes('提前给模型的提示词'), '极简直传弹窗应已移除「提前给模型的提示词」文案');
+    check(!appJsText.includes('data-action="regen-cover"'), '极简直传主舞台应已移除花束「重抽」按钮');
+    info('极简直传成品图、零白边像素校验与前端按钮清理均通过');
+
     step('重启服务：基准花束幂等预加载且不覆盖用户修改');
     const totalJobsBeforeRestart = (await requestJson(app.url, '/api/jobs')).body.jobs.length;
     await app.close();

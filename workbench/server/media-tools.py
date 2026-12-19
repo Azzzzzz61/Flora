@@ -373,11 +373,28 @@ def cmd_normalize_cover(args):
     im = load_rgb(args.input, bg=STUDIO_BG)
     src_w, src_h = im.size
     ratio = src_w / src_h if src_h else 1.0
-    # 保留完整花束主体（不裁切花头与丝带），用外缘影棚墙面色调平滑延展消除生硬白边
-    padding = 0.05
-    adjusted = gentle_white_balance(im)
-    main = edge_extend_cover(adjusted, size=1200, padding_ratio=padding)
-    thumb = main.resize((600, 600), Image.Resampling.LANCZOS)
+    aspect = getattr(args, "aspect", "1:1") or "1:1"
+    if aspect == "3:4":
+        target_w, target_h = 1200, 1600
+        thumb_w, thumb_h = 600, 800
+    else:
+        aspect = "1:1"
+        target_w, target_h = 1200, 1200
+        thumb_w, thumb_h = 600, 600
+    target_ratio = target_w / float(target_h)
+    # 零白边、零羽化缩框、零色彩篡改：匹配画幅直接高质量等比缩放，非标准画幅居中满幅裁切
+    if abs(ratio - target_ratio) <= 0.025:
+        main = im.resize((target_w, target_h), Image.Resampling.LANCZOS)
+        fit_mode = "direct-resize"
+    else:
+        main = ImageOps.fit(
+            im,
+            (target_w, target_h),
+            method=Image.Resampling.LANCZOS,
+            centering=(0.5, 0.5),
+        )
+        fit_mode = "center-cover"
+    thumb = main.resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
     save_jpeg(main, args.out_main, quality=92, optimize=True, progressive=True, subsampling=0)
     save_jpeg(thumb, args.out_thumb, quality=90, optimize=True, progressive=True, subsampling=1)
     main_meta = image_meta(args.out_main)
@@ -389,18 +406,19 @@ def cmd_normalize_cover(args):
         "outMain": main_meta,
         "outThumb": thumb_meta,
         "outputs": {"main": main_meta, "thumb": thumb_meta},
-        "background": "#F6F6F8",
+        "aspect": aspect,
+        "background": "studio-clean",
         "source": {
             "width": src_w,
             "height": src_h,
             "ratio": round(ratio, 4),
-            "paddingRatio": padding,
-            "mode": "edge-extend",
+            "paddingRatio": 0.0,
+            "mode": fit_mode,
         },
-        "width": 1200,
-        "height": 1200,
-        "thumbWidth": 600,
-        "thumbHeight": 600,
+        "width": target_w,
+        "height": target_h,
+        "thumbWidth": thumb_w,
+        "thumbHeight": thumb_h,
         "bytes": main_meta["bytes"],
         "sha256": main_meta["sha256"],
     }
@@ -409,8 +427,21 @@ def cmd_normalize_cover(args):
 def cmd_normalize_specimen(args):
     im = load_rgb(args.input, bg=WHITE)
     src_w, src_h = im.size
-    adjusted = white_point_correct(gentle_white_balance(im))
-    out = fit_contain(adjusted, 960, 960, bg=WHITE, padding_ratio=0.055)
+    ratio = src_w / src_h if src_h else 1.0
+    corner = sample_corner_bg(im)
+    already_pure_square = (
+        abs(ratio - 1.0) <= 0.02
+        and corner is not None
+        and min(corner) >= 245
+        and (max(corner) - min(corner)) <= 8
+    )
+    if already_pure_square:
+        out = white_point_correct(im).resize((960, 960), Image.Resampling.LANCZOS)
+        fit_mode = "direct-square"
+    else:
+        adjusted = white_point_correct(gentle_white_balance(im))
+        out = fit_contain(adjusted, 960, 960, bg=WHITE, padding_ratio=0.04)
+        fit_mode = "contain-white"
     save_jpeg(out, args.out, quality=93, optimize=True, progressive=True, subsampling=0)
     meta = image_meta(args.out)
     return {
@@ -424,6 +455,7 @@ def cmd_normalize_specimen(args):
         "bytes": meta["bytes"],
         "sha256": meta["sha256"],
         "background": "#FFFFFF",
+        "mode": fit_mode,
         "source": {"width": src_w, "height": src_h},
     }
 
@@ -1251,7 +1283,7 @@ def edge_stats(im):
         chroma = mx - mn
         if mn >= 250:
             pure_white += 1
-        if lum >= 230 and chroma <= 18:
+        if lum >= 165 and chroma <= 26:
             light_neutral += 1
         if abs(r - 246) <= 16 and abs(g - 246) <= 16 and abs(b - 248) <= 16:
             studio += 1
@@ -1454,6 +1486,7 @@ def build_parser():
     p.add_argument("--input", required=True)
     p.add_argument("--out-main", required=True)
     p.add_argument("--out-thumb", required=True)
+    p.add_argument("--aspect", default="1:1", choices=["1:1", "3:4"])
 
     p = sub.add_parser("normalize-specimen")
     p.add_argument("--input", required=True)

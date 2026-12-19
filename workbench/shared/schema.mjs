@@ -159,12 +159,13 @@ function countFromIngredient(ingredient) {
   if (Number.isFinite(Number(ingredient?.count)) && Number(ingredient.count) > 0) {
     return Number(ingredient.count);
   }
-  const match = String(ingredient?.quantity || '').match(/\d+/);
+  const match = String(ingredient?.quantity || ingredient?.countText || '').match(/\d+/);
   return match ? Math.max(1, Number(match[0])) : 1;
 }
 
 function quantityFromIngredient(ingredient) {
   if (isNonEmptyString(ingredient?.quantity)) return ingredient.quantity.trim();
+  if (isNonEmptyString(ingredient?.countText)) return ingredient.countText.trim();
   return `${countFromIngredient(ingredient)} 枝`;
 }
 

@@ -469,7 +469,7 @@ function buildBouquetFromDraft(job, draft, ingredients, newSpecies) {
     toneLabel: String(draft.toneLabel || '柔粉奶白').trim(),
     badgeText: String(draft.badgeText || '应季主推').trim(),
     badgeTone,
-    sizeSpec: String(draft.sizeSpec || '中号 · 约 30×38cm').trim(),
+    sizeSpec: String(draft.sizeSpec || draft.sizeLabel || '中号 · 约 30×38cm').trim(),
     vaseLife: String(draft.vaseLife || '瓶插花期 5–7 天').trim(),
     dailyLight: draft.dailyLight === true,
     petSafe,
@@ -573,13 +573,16 @@ function updateProvenance(job, patch) {
   };
 }
 
-async function runNewJobPipeline(job, { store, config, jobDir, options = {}, seed = null, speciesStore = null }) {
+async function runNewJobPipeline(job, { store, config, jobDir, options = {}, seed = null, speciesStore = null, directCoverAbs = '', prefilled = null }) {
   ensureJobDirs(jobDir);
   const referenceAbs = (job.referenceImages || []).map((rel) => jobReadPath(jobDir, rel));
+  const analysisImages = directCoverAbs && fs.existsSync(directCoverAbs)
+    ? [directCoverAbs, ...referenceAbs]
+    : referenceAbs;
   let visionResult;
   try {
     visionResult = await visionAnalyze({
-      imagePaths: referenceAbs,
+      imagePaths: analysisImages,
       config,
       catalog: CATALOG_SPECIES,
       userPrompt: job.userPrompt || '',
@@ -593,6 +596,23 @@ async function runNewJobPipeline(job, { store, config, jobDir, options = {}, see
   if (seed?.draft) {
     draft = { ...draft, ...seed.draft };
     rawNewSpecies = seed.newSpecies || seed.draft.newSpecies || rawNewSpecies;
+  }
+  if (prefilled?.bouquet) {
+    draft = { ...draft, ...prefilled.bouquet };
+  }
+  if (prefilled?.ingredients) {
+    draft = { ...draft, ingredients: prefilled.ingredients };
+    rawNewSpecies = [];
+  }
+  if (prefilled?.nameHint && !prefilled?.bouquet?.name) {
+    const cleanName = String(prefilled.nameHint).trim().slice(0, 40);
+    if (cleanName) {
+      draft = {
+        ...draft,
+        name: cleanName,
+        shortName: Array.from(cleanName).slice(0, 10).join(''),
+      };
+    }
   }
   job.provenance.vision = { provider: visionResult.provider, model: visionResult.model };
   job.provenance.mode = visionResult.mode === 'live' ? 'live' : config.mode === 'live' ? 'live' : 'demo';
@@ -609,22 +629,31 @@ async function runNewJobPipeline(job, { store, config, jobDir, options = {}, see
   job.ingredients = ingredients;
   job.newSpecies = newSpecies;
 
-  // 1) 成品主图与缩略图（多角度参考图统一送入）
-  const firstRefAbs = referenceAbs[0];
-  if (!firstRefAbs || !fs.existsSync(firstRefAbs)) throw httpError('缺少可读取的参考图', 400);
+  // 1) 成品主图与缩略图：若用户已直传棚拍成品图则无白边原画幅直接标准化，否则回退生图通道
   const coverOut = jobPath(jobDir, job.media.cover);
   const thumbOut = jobPath(jobDir, job.media.coverThumb);
-  const coverResult = await generateCover({
-    config,
-    referencePath: firstRefAbs,
-    referencePaths: referenceAbs,
-    outMainPath: coverOut,
-    outThumbPath: thumbOut,
-    userPrompt: job.userPrompt || '',
-  });
-  job.provenance.image = { provider: coverResult.provider, model: coverResult.model };
-  job.provenance.mode = coverResult.mode === 'live' ? 'live' : job.provenance.mode;
-  appendHistory(job, 'generate-cover', `${coverResult.provider}/${coverResult.action}`);
+  if (directCoverAbs && fs.existsSync(directCoverAbs)) {
+    runMediaTool(
+      ['normalize-cover', '--input', directCoverAbs, '--out-main', coverOut, '--out-thumb', thumbOut],
+      { config },
+    );
+    job.provenance.image = { provider: 'direct-upload', model: 'studio-finished' };
+    appendHistory(job, 'direct-cover-upload', 'normalize-cover (zero-border)');
+  } else {
+    const firstRefAbs = referenceAbs[0];
+    if (!firstRefAbs || !fs.existsSync(firstRefAbs)) throw httpError('缺少可读取的成品图或参考图', 400);
+    const coverResult = await generateCover({
+      config,
+      referencePath: firstRefAbs,
+      referencePaths: referenceAbs,
+      outMainPath: coverOut,
+      outThumbPath: thumbOut,
+      userPrompt: job.userPrompt || '',
+    });
+    job.provenance.image = { provider: coverResult.provider, model: coverResult.model };
+    job.provenance.mode = coverResult.mode === 'live' ? 'live' : job.provenance.mode;
+    appendHistory(job, 'generate-cover', `${coverResult.provider}/${coverResult.action}`);
+  }
 
   // 2) 派生字段与草稿元数据（已移除爆炸拆解图）
   buildBouquetFromDraft(job, draft, ingredients, newSpecies);
@@ -660,9 +689,16 @@ function validateUploadImage(file, label = '参考图') {
  * 创建新任务并立即跑通完整流水线（同步返回完成结果）
  */
 export async function createJob({ store, config, input = {}, speciesStore = null }) {
-  const images = Array.isArray(input.images) ? input.images : [];
-  if (images.length < 1 || images.length > 12) throw httpError('请上传 1–12 张参考图', 400);
-  for (const image of images) validateUploadImage(image, '参考图');
+  const coverImage = input.coverImage || null;
+  const refInput = Array.isArray(input.referenceImages) ? input.referenceImages : [];
+  const legacyImages = Array.isArray(input.images) ? input.images : [];
+  const references = coverImage ? [...refInput, ...legacyImages] : legacyImages;
+  if (!coverImage && (references.length < 1 || references.length > 12)) {
+    throw httpError('请上传 1 张正面成品图（或 1–12 张参考图）', 400);
+  }
+  if (references.length > 12) throw httpError('原帖参考图最多上传 12 张', 400);
+  if (coverImage) validateUploadImage(coverImage, '正面成品图');
+  for (const image of references) validateUploadImage(image, '参考图');
   const userPrompt = normalizeUserPrompt(input.userPrompt ?? input.prompt ?? input.user_prompt);
   const authorCaption = normalizeUserPrompt(
     input.authorCaption ?? input.author_caption ?? input.sourceMeta?.authorCaption ?? '',
@@ -687,10 +723,24 @@ export async function createJob({ store, config, input = {}, speciesStore = null
   fs.rmSync(jobDir, { recursive: true, force: true });
   store.ensureJobDir(jobId);
   ensureJobDirs(jobDir);
-  // 写参考图
+  let directCoverAbs = '';
+  if (coverImage) {
+    const ext = extFromNameOrMime(coverImage.filename || coverImage.name, coverImage.mimeType);
+    const rel = `source/cover-upload${IMAGE_EXTS.has(ext) ? ext : '.jpg'}`;
+    directCoverAbs = writeJobFile(jobDir, rel, coverImage.buffer);
+    job.sourceFiles.push({
+      role: 'cover-upload',
+      name: path.basename(String(coverImage.filename || coverImage.name || rel)),
+      path: rel,
+      mimeType: coverImage.mimeType || mimeForExt(ext),
+      bytes: byteSize(coverImage.buffer),
+      sha256: sha256Buffer(coverImage.buffer),
+    });
+  }
+  // 写参考图（仅原帖对照图，不把成品图混进参考列表）
   const refs = [];
-  for (let i = 0; i < images.length; i += 1) {
-    const file = images[i];
+  for (let i = 0; i < references.length; i += 1) {
+    const file = references[i];
     const ext = extFromNameOrMime(file.filename || file.name, file.mimeType);
     const rel = `source/reference-${String(i + 1).padStart(2, '0')}${IMAGE_EXTS.has(ext) ? ext : '.jpg'}`;
     writeJobFile(jobDir, rel, file.buffer);
@@ -715,6 +765,12 @@ export async function createJob({ store, config, input = {}, speciesStore = null
       options: input.options || {},
       seed: input.seed || null,
       speciesStore,
+      directCoverAbs,
+      prefilled: {
+        nameHint: input.nameHint || '',
+        bouquet: input.prefilledBouquet || null,
+        ingredients: input.prefilledIngredients || null,
+      },
     });
     if (input.seed?.autoApprove) {
       await approveJob({
@@ -1633,23 +1689,30 @@ function applySpeciesQaStatus(record, qa) {
  */
 export async function createWorkbenchSpecies({ speciesStore, config, input = {} }) {
   if (!speciesStore) throw httpError('花材库未初始化', 500);
+  const specimenImage = input.specimenImage || null;
   const images = Array.isArray(input.referenceImages)
     ? input.referenceImages
     : Array.isArray(input.images)
       ? input.images
       : [];
-  if (images.length < 1 || images.length > 3) throw httpError('请上传 1–3 张单花参考图', 400);
+  if (!specimenImage && (images.length < 1 || images.length > 3)) {
+    throw httpError('请上传 1 张单花成品图（或 1–3 张单花参考图）', 400);
+  }
+  if (images.length > 3) throw httpError('单花参考图最多上传 3 张', 400);
+  if (specimenImage) validateUploadImage(specimenImage, '单花成品图');
   for (const image of images) validateUploadImage(image, '参考图');
   const nameHint = typeof input.nameHint === 'string' ? input.nameHint.trim().slice(0, 80) : '';
+  const latinHint = typeof input.latinHint === 'string' ? input.latinHint.trim().slice(0, 120) : '';
   const category = SPECIES_CATEGORIES.includes(input.category) ? input.category : '';
   const userPrompt = normalizeUserPrompt(input.userPrompt ?? input.prompt ?? input.user_prompt);
 
+  const visionFiles = specimenImage ? [specimenImage, ...images] : images;
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-species-vision-'));
   let extraction;
   try {
     const tempPaths = [];
-    for (let i = 0; i < images.length; i += 1) {
-      const file = images[i];
+    for (let i = 0; i < visionFiles.length; i += 1) {
+      const file = visionFiles[i];
       const ext = extFromNameOrMime(file.filename || file.name, file.mimeType);
       const safeExt = IMAGE_EXTS.has(ext) ? ext : '.jpg';
       const tempPath = path.join(tempDir, `reference-${i + 1}${safeExt}`);
@@ -1673,6 +1736,7 @@ export async function createWorkbenchSpecies({ speciesStore, config, input = {} 
   }
 
   const draft = extraction?.draft || {};
+  if (latinHint && !draft.latin) draft.latin = latinHint;
   let speciesId = String(draft.id || '').trim();
   if (!isValidSpeciesId(speciesId)) speciesId = slugifySpeciesId(draft.name || draft.id || nameHint || 'species');
   if (!isValidSpeciesId(speciesId)) speciesId = slugifySpeciesId(`${nameHint || 'species'}-${Date.now()}`);
@@ -1680,21 +1744,38 @@ export async function createWorkbenchSpecies({ speciesStore, config, input = {} 
   const catalogSp = getCatalogSpeciesById(speciesId);
   const speciesDir = speciesStore.ensureSpeciesDir(speciesId);
 
-  const refs = writeSpeciesReferenceImages({ speciesStore, speciesId, images });
-  const firstRefAbs = speciesStore.resolveSpeciesPath(speciesId, refs[0].path);
-
+  const refs = images.length > 0 ? writeSpeciesReferenceImages({ speciesStore, speciesId, images }) : [];
   const outAbs = speciesStore.resolveSpeciesPath(speciesId, SPECIES_MEDIA_SPECIMEN);
   fs.mkdirSync(path.dirname(outAbs), { recursive: true });
-  const specimenResult = await generateSpecimen({
-    config,
-    species: { ...draft, id: speciesId },
-    speciesId,
-    outPath: outAbs,
-    referencePath: firstRefAbs,
-    referencePaths: images.map((_, index) => speciesStore.resolveSpeciesPath(speciesId, refs[index].path)),
-    isNewSpecies: !catalogSp,
-    userPrompt,
-  });
+  let specimenResult;
+  if (specimenImage) {
+    const ext = extFromNameOrMime(specimenImage.filename || specimenImage.name, specimenImage.mimeType);
+    const safeExt = IMAGE_EXTS.has(ext) ? ext : '.jpg';
+    const rawUploadAbs = speciesStore.resolveSpeciesPath(speciesId, `source/specimen-upload${safeExt}`);
+    fs.mkdirSync(path.dirname(rawUploadAbs), { recursive: true });
+    fs.writeFileSync(rawUploadAbs, specimenImage.buffer);
+    const toolRes = runMediaTool(['normalize-specimen', '--input', rawUploadAbs, '--out', outAbs], { config });
+    specimenResult = {
+      ok: true,
+      action: 'direct-specimen-upload',
+      provider: 'direct-upload',
+      model: 'studio-finished',
+      mode: 'direct',
+      artifact: toolRes,
+    };
+  } else {
+    const firstRefAbs = speciesStore.resolveSpeciesPath(speciesId, refs[0].path);
+    specimenResult = await generateSpecimen({
+      config,
+      species: { ...draft, id: speciesId },
+      speciesId,
+      outPath: outAbs,
+      referencePath: firstRefAbs,
+      referencePaths: images.map((_, index) => speciesStore.resolveSpeciesPath(speciesId, refs[index].path)),
+      isNewSpecies: !catalogSp,
+      userPrompt,
+    });
+  }
 
   const content = pickSpeciesFields(draft);
   content.id = speciesId;

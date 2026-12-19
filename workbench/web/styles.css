@@ -4651,6 +4651,23 @@ select:focus-visible {
   text-overflow: ellipsis;
 }
 
+.pair-cover {
+  background: var(--surface-soft);
+}
+
+.pair-cover .pair-media {
+  padding: 0;
+  aspect-ratio: 1 / 1;
+}
+
+.pair-cover .pair-img.cover {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+  border-radius: 0;
+}
+
 .pair-media {
   flex: 1;
   min-height: 320px;
@@ -4670,7 +4687,7 @@ select:focus-visible {
 }
 
 .pair-img.cover {
-  object-fit: contain;
+  object-fit: cover;
 }
 
 .pair-reference .compare-ref-switch {
@@ -4905,9 +4922,101 @@ select:focus-visible {
 
 .species-editor-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: 22px;
+  grid-template-columns: 1fr;
+  gap: 18px;
   align-items: start;
+}
+
+/* 极简直传成品图主上传框 */
+.newjob-cover-zone {
+  position: relative;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 16px;
+  background: #FAF9FC;
+  transition: border-color 160ms ease, background-color 160ms ease;
+  overflow: hidden;
+}
+
+.newjob-cover-zone.is-drag-over {
+  border-color: var(--ink);
+  background: #F3EFFA;
+}
+
+.newjob-cover-zone.has-cover {
+  border-style: solid;
+  border-color: var(--line);
+  background: var(--surface-soft);
+}
+
+.cover-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+}
+
+.cover-preview-thumb {
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+}
+
+.cover-preview-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cover-preview-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cover-preview-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cover-preview-spec {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.cover-preview-spec.is-ok {
+  color: #156B40;
+}
+
+.cover-preview-spec.is-warn {
+  color: #875000;
+}
+
+.cover-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.newjob-dropzone.is-compact .dropzone-trigger {
+  padding: 14px 16px;
+  gap: 4px;
+}
+
+.newjob-dropzone.is-compact .dropzone-icon {
+  width: 30px;
+  height: 30px;
 }
 
 .species-encyclopedia-panel {

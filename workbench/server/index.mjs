@@ -283,74 +283,111 @@ function uploadFromObject(value, fallbackName, fallbackMime) {
   throw httpError('上传文件对象缺少 base64 数据', 400);
 }
 
-function parseMultipartJob(buffer, boundary) {
-  const { fields, files } = parseMultipart(buffer, boundary);
-  const images = [];
-  for (const file of files) {
-    const ext = path.extname(file.filename).toLowerCase();
-    if (
-      /images?|reference|photo|file|upload/i.test(file.field) ||
-      IMAGE_EXTS.has(ext) ||
-      /^image\//i.test(file.mimeType || '')
-    ) {
-      images.push(file);
+function parseOptionalJsonField(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === 'object') return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
     }
   }
-  let sourceMeta = null;
-  if (typeof fields.sourceMeta === 'string' && fields.sourceMeta.trim()) {
-    try { sourceMeta = JSON.parse(fields.sourceMeta); } catch { sourceMeta = null; }
+  return null;
+}
+
+function parseMultipartJob(buffer, boundary) {
+  const { fields, files } = parseMultipart(buffer, boundary);
+  let coverImage = null;
+  const referenceImages = [];
+  const legacyImages = [];
+  for (const file of files) {
+    const ext = path.extname(file.filename).toLowerCase();
+    const isImg =
+      /cover|images?|reference|photo|file|upload/i.test(file.field) ||
+      IMAGE_EXTS.has(ext) ||
+      /^image\//i.test(file.mimeType || '');
+    if (!isImg) continue;
+    if (/^(cover|coverImage|cover_image)$/i.test(file.field) && !coverImage) {
+      coverImage = file;
+    } else if (/^(referenceImages?|references|refImages?)$/i.test(file.field)) {
+      referenceImages.push(file);
+    } else {
+      legacyImages.push(file);
+    }
   }
+  const sourceMeta = parseOptionalJsonField(fields.sourceMeta);
+  const prefilledBouquet = parseOptionalJsonField(fields.bouquet);
+  const prefilledIngredients = parseOptionalJsonField(fields.ingredients);
   return {
     sourceNote: fields.sourceNote,
     copyrightNote: fields.copyrightNote,
+    nameHint: fields.nameHint ?? fields.referenceName ?? fields.bouquetName,
     userPrompt: fields.userPrompt ?? fields.prompt ?? fields.user_prompt,
     authorCaption: fields.authorCaption ?? fields.author_caption,
     sourceMeta,
+    prefilledBouquet: prefilledBouquet && typeof prefilledBouquet === 'object' && !Array.isArray(prefilledBouquet) ? prefilledBouquet : null,
+    prefilledIngredients: Array.isArray(prefilledIngredients) ? prefilledIngredients : null,
     options: {
       deferNewSpeciesSpecimens: fields.deferNewSpeciesSpecimens === 'true' || fields.deferNewSpeciesSpecimens === '1',
     },
-    images,
+    coverImage,
+    referenceImages,
+    images: legacyImages,
   };
 }
 
 function parseJsonJobInput(body) {
-  const images = [];
-  const collect = (value, fallbackPrefix) => {
+  let coverImage = null;
+  const referenceImages = [];
+  const legacyImages = [];
+  const collect = (target, value, fallbackPrefix) => {
     if (value === undefined || value === null) return;
     if (Array.isArray(value)) {
-      value.forEach((item, index) => collect(item, `${fallbackPrefix}-${index + 1}`));
+      value.forEach((item, index) => collect(target, item, `${fallbackPrefix}-${index + 1}`));
       return;
     }
-    images.push(uploadFromObject(value, `${fallbackPrefix}.jpg`, ''));
+    target.push(uploadFromObject(value, `${fallbackPrefix}.jpg`, ''));
   };
-  if (Array.isArray(body.images)) {
-    body.images.forEach((item, index) => collect(item, `image-${index + 1}`));
-  } else if (body.images !== undefined) {
-    collect(body.images, 'image-1');
+  if (body.coverImage !== undefined || body.cover !== undefined) {
+    coverImage = uploadFromObject(body.coverImage ?? body.cover, 'cover.jpg', '');
   }
-  for (const key of ['image', 'referenceImage', 'referenceImages', 'references', 'photos']) {
-    if (body[key] !== undefined) collect(body[key], `${key}-1`);
+  for (const key of ['referenceImage', 'referenceImages', 'references']) {
+    if (body[key] !== undefined) collect(referenceImages, body[key], `${key}-1`);
+  }
+  if (Array.isArray(body.images)) {
+    body.images.forEach((item, index) => collect(legacyImages, item, `image-${index + 1}`));
+  } else if (body.images !== undefined) {
+    collect(legacyImages, body.images, 'image-1');
+  }
+  for (const key of ['image', 'photos']) {
+    if (body[key] !== undefined) collect(legacyImages, body[key], `${key}-1`);
   }
   if (body.imageBase64 !== undefined) {
-    images.push(decodeBase64Upload(body.imageBase64, 'image-1.jpg', ''));
+    legacyImages.push(decodeBase64Upload(body.imageBase64, 'image-1.jpg', ''));
   }
   if (Array.isArray(body.files)) {
     for (const [index, item] of body.files.entries()) {
-      collect(item, `file-${index + 1}`);
+      collect(legacyImages, item, `file-${index + 1}`);
     }
   }
   return {
     sourceNote: body.sourceNote,
     copyrightNote: body.copyrightNote,
+    nameHint: body.nameHint ?? body.referenceName ?? body.bouquetName,
     userPrompt: body.userPrompt ?? body.prompt ?? body.user_prompt,
     authorCaption: body.authorCaption ?? body.author_caption,
     sourceMeta: body.sourceMeta ?? body.source_meta ?? null,
+    prefilledBouquet: body.bouquet && typeof body.bouquet === 'object' && !Array.isArray(body.bouquet) ? body.bouquet : null,
+    prefilledIngredients: Array.isArray(body.ingredients) ? body.ingredients : null,
     options: {
       deferNewSpeciesSpecimens: Boolean(
         body.deferNewSpeciesSpecimens ?? body.options?.deferNewSpeciesSpecimens,
       ),
     },
-    images,
+    coverImage,
+    referenceImages,
+    images: legacyImages,
   };
 }
 
@@ -405,20 +442,35 @@ function parseSpeciesInput(req, buffer) {
     const boundaryMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
     const boundary = boundaryMatch ? (boundaryMatch[1] || boundaryMatch[2] || '').trim() : '';
     const { fields, files } = parseMultipart(buffer, boundary);
-    const referenceImages = files.filter(
-      (file) =>
-        /image|reference|photo|file|upload/i.test(file.field) ||
+    let specimenImage = null;
+    const referenceImages = [];
+    for (const file of files) {
+      const isImg =
+        /specimen|image|reference|photo|file|upload/i.test(file.field) ||
         IMAGE_EXTS.has(path.extname(file.filename).toLowerCase()) ||
-        /^image\//i.test(file.mimeType || ''),
-    );
+        /^image\//i.test(file.mimeType || '');
+      if (!isImg) continue;
+      if (/^(specimen|specimenImage|specimen_image)$/i.test(file.field) && !specimenImage) {
+        specimenImage = file;
+      } else {
+        referenceImages.push(file);
+      }
+    }
     return {
+      specimenImage,
       referenceImages,
       nameHint: fields.nameHint ?? fields.name_hint ?? fields.name,
+      latinHint: fields.latin ?? fields.latinHint,
       category: fields.category,
+      sourceNote: fields.sourceNote,
       userPrompt: fields.userPrompt ?? fields.prompt ?? fields.user_prompt,
     };
   }
   const body = parseJsonBuffer(buffer);
+  let specimenImage = null;
+  if (body.specimenImage !== undefined || body.specimen !== undefined) {
+    specimenImage = uploadFromObject(body.specimenImage ?? body.specimen, 'specimen.jpg', '');
+  }
   const referenceImages = [];
   const collect = (value, fallbackPrefix) => {
     if (value === undefined || value === null) return;
@@ -435,9 +487,12 @@ function parseSpeciesInput(req, buffer) {
     if (body[key] !== undefined) collect(body[key], `${key}-1`);
   }
   return {
+    specimenImage,
     referenceImages,
     nameHint: body.nameHint ?? body.name_hint ?? body.name,
+    latinHint: body.latin ?? body.latinHint,
     category: body.category,
+    sourceNote: body.sourceNote,
     userPrompt: body.userPrompt ?? body.prompt ?? body.user_prompt,
   };
 }

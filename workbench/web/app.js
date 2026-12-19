@@ -124,26 +124,26 @@ const QA_PILL_BASE_SPECIES = Object.freeze({
 
 const BOUQUET_JOB_STEPS = [
   {
-    title: '上传素材',
-    pending: '待上传花束参考图',
+    title: '上传成品图与参考素材',
+    pending: '待上传正面成品图',
     active: (p) => `正在上传素材 ${Number(p?.uploadPercent) || 0}%`,
-    done: (nj) => `已上传 ${nj.images.length} 张花束参考图`,
+    done: (nj) => `已上传 1 张成品图${nj.images.length ? ` + ${nj.images.length} 张原帖参考图` : ''}`,
   },
   {
-    title: '视觉识花与新花建档',
+    title: '无白边标准输出',
     pending: '等待上传完成',
-    active: '正在识花并整理花材档案（含新花自动建档）…',
-    done: '已完成视觉识花与花鉴词表映射',
+    active: '正在按标准画幅无白边输出 1200×1200 主图与 600×600 缩略图…',
+    done: '已生成零白边 1200×1200 主图与 600×600 缩略图',
   },
   {
-    title: '正面影棚标准化',
-    pending: '等待识花完成',
-    active: '正在融合多角度参考图生成正面标准成品照…',
-    done: '已生成 1200×1200 正面标准影棚图与缩略图',
+    title: '识花建档与配方映射',
+    pending: '等待标准化完成',
+    active: '正在补全中文花束信息与 127 花材库映射…',
+    done: '已完成花束信息与花材叶材配方整理',
   },
   {
     title: '机器预审',
-    pending: '等待出图完成',
+    pending: '等待建档完成',
     active: '正在执行机器预审（画质 / Schema / ASPCA / 内容合规）…',
     done: '机器预审完成',
   },
@@ -151,26 +151,26 @@ const BOUQUET_JOB_STEPS = [
 
 const SPECIES_JOB_STEPS = [
   {
-    title: '上传参考图',
-    pending: '待上传单花 / 叶材参考图',
-    active: (p) => `正在上传参考图 ${Number(p?.uploadPercent) || 0}%`,
-    done: (nj) => `已上传 ${nj.images.length} 张单花 / 叶材参考图`,
+    title: '上传单花成品图',
+    pending: '待上传 960×960 纯白底单花图',
+    active: (p) => `正在上传素材 ${Number(p?.uploadPercent) || 0}%`,
+    done: (nj) => `已上传 1 张单花成品图${nj.images.length ? ` + ${nj.images.length} 张原图` : ''}`,
   },
   {
-    title: '识花与花鉴建档',
+    title: '标准化单花标本',
     pending: '等待上传完成',
-    active: '正在识花并整理花鉴百科档案…',
-    done: '已完成识花与花鉴字段整理',
-  },
-  {
-    title: '生成单花标本图',
-    pending: '等待识花完成',
-    active: '正在生成 960×960 纯白底标本图…',
+    active: '正在无白边标准化为 960×960 纯白底标本图…',
     done: '已生成 960×960 纯白底标准标本图',
   },
   {
+    title: '花鉴词条与毒理建档',
+    pending: '等待标准化完成',
+    active: '正在整理花鉴百科字段与 ASPCA 猫狗毒理校验…',
+    done: '已完成花鉴字段整理',
+  },
+  {
     title: '机器预审',
-    pending: '等待标本图完成',
+    pending: '等待建档完成',
     active: '正在执行单花预审（Schema / 白底 / ASPCA / 内容合规）…',
     done: '单花机器预审完成',
   },
@@ -211,8 +211,10 @@ const SPECIES_EDIT_KEYS = Object.freeze([
 function createEmptyNewJob(mode) {
   return {
     mode: mode === 'species' ? 'species' : 'bouquet',
+    cover: null,
     images: [],
     referenceName: '',
+    latin: '',
     sourceNote: '',
     userPrompt: '',
     authorCaption: '',
@@ -867,7 +869,6 @@ function renderStage() {
 }
 
 function stagePairHTML(job, assets) {
-  const busyRegen = Boolean(state.busy['regen-cover']);
   const busyReplace = Boolean(state.busy['replace-cover']);
   const refs = assets.references || [];
   let index = Number.isInteger(state.compareRefIndex) ? state.compareRefIndex : 0;
@@ -896,11 +897,10 @@ function stagePairHTML(job, assets) {
           ${
             assets.cover
               ? `<img class="pair-img cover" src="${escapeAttr(assets.cover)}" alt="${escapeAttr(job.bouquet?.name || '花束成品')}" draggable="false">`
-              : '<div class="pair-empty">暂未生成花束成品图</div>'
+              : '<div class="pair-empty">暂未上传花束成品图</div>'
           }
         </div>
         <div class="pair-tools">
-          <button type="button" class="pair-tool" data-action="regen-cover" ${busyRegen ? 'disabled' : ''}>${busyRegen ? '重抽中…' : '重抽'}</button>
           <input type="file" id="coverReplaceInput" class="sr-only" accept="image/*" data-upload="cover" ${busyReplace ? 'disabled' : ''}>
           <label for="coverReplaceInput" class="pair-tool ${busyReplace ? 'is-disabled' : ''}">${busyReplace ? '替换中…' : '本地替换'}</label>
         </div>
@@ -912,9 +912,9 @@ function stagePairHTML(job, assets) {
             referenceUrl
               ? `<img class="pair-img contain" src="${escapeAttr(referenceUrl)}" alt="原帖参考图" draggable="false">`
               : `<div class="pair-empty-card">
-                  <span class="pair-empty-kicker">${job.origin === 'flora-base' ? 'Flora 线上基准' : '无原图'}</span>
+                  <span class="pair-empty-kicker">${job.origin === 'flora-base' ? 'Flora 线上基准' : '未附原图'}</span>
                   <div class="pair-empty-title">暂无原帖多角度参考图</div>
-                  <p class="pair-empty-desc">新建花束或从 Ins 博主帖子批量采集后，这里会并排显示全部轮播原图方便逐张比对。</p>
+                  <p class="pair-empty-desc">创建花束时可在次框顺手附带 Ins 原帖多角度照片，方便审片时左右逐张核对花材与还原度。</p>
                 </div>`
           }
         </div>
@@ -979,7 +979,6 @@ function renderSpeciesStage(mount) {
     mount.innerHTML = speciesCompareHTML(sp);
     return;
   }
-  const busyRegen = Boolean(state.busy[`species-regen:${sp.id}`]);
   const busyReplace = Boolean(state.busy[`species-replace:${sp.id}`]);
   mount.innerHTML = `
     <section class="stage-specimen" aria-label="单花标本审片舞台">
@@ -992,7 +991,6 @@ function renderSpeciesStage(mount) {
           }
         </div>
         <div class="specimen-tools">
-          <button type="button" class="stage-tool" data-action="species-regenerate" data-species-id="${escapeAttr(sp.id)}" ${busyRegen ? 'disabled' : ''}>${busyRegen ? '重抽中…' : '重抽单花图'}</button>
           <input type="file" id="speciesReplaceInput" class="sr-only" accept="image/*" data-upload="species-specimen" data-species-id="${escapeAttr(sp.id)}" ${busyReplace ? 'disabled' : ''}>
           <label for="speciesReplaceInput" class="stage-tool ${busyReplace ? 'is-disabled' : ''}">${busyReplace ? '替换中…' : '本地替换'}</label>
         </div>
@@ -1031,13 +1029,10 @@ function speciesCompareHTML(sp) {
           <span class="compare-label">原始参考图</span>
           <div class="compare-empty-hint">
             <div class="compare-empty-title">Flora 预加载基础款暂无上传参考图</div>
-            <p class="compare-empty-desc">可上传参考图直接标准化重制为 960×960 纯白标本图，或本地替换 / 重抽单花图。</p>
+            <p class="compare-empty-desc">可直接本地替换 960×960 纯白单花成品图，或上传原图参考。</p>
             <div class="compare-empty-actions">
-              <input type="file" id="speciesRemakeInput" class="sr-only" accept="image/*" data-upload="species-remake" data-species-id="${escapeAttr(sp.id)}" ${busyRemake ? 'disabled' : ''}>
-              <label for="speciesRemakeInput" class="pair-tool ${busyRemake ? 'is-disabled' : ''}">${busyRemake ? '重制中…' : '上传参考图重制'}</label>
               <input type="file" id="speciesCompareReplaceInput" class="sr-only" accept="image/*" data-upload="species-specimen" data-species-id="${escapeAttr(sp.id)}" ${busyReplace ? 'disabled' : ''}>
-              <label for="speciesCompareReplaceInput" class="pair-tool ${busyReplace ? 'is-disabled' : ''}">${busyReplace ? '替换中…' : '本地替换'}</label>
-              <button type="button" class="pair-tool" data-action="species-regenerate" data-species-id="${escapeAttr(sp.id)}">重抽单花图</button>
+              <label for="speciesCompareReplaceInput" class="pair-tool ${busyReplace ? 'is-disabled' : ''}">${busyReplace ? '替换中…' : '本地替换成品图'}</label>
             </div>
           </div>
         </figure>`;
@@ -1303,9 +1298,8 @@ function renderNewSpeciesCard(job, sp, index, assets) {
             : '<span class="ns-thumb-empty">暂无标本图</span>'
         }</div>
         <div class="ns-media-actions">
-          <button type="button" class="mini-btn" data-action="new-species-regenerate" data-species-id="${escapeAttr(id)}" ${busyRegen ? 'disabled' : ''}>${busyRegen ? '重抽中…' : '重抽单花图'}</button>
           <input type="file" id="speciesReplace-${escapeAttr(id)}" class="sr-only" accept="image/*" data-upload="specimen" data-species-id="${escapeAttr(id)}" ${busyReplace ? 'disabled' : ''}>
-          <label for="speciesReplace-${escapeAttr(id)}" class="mini-btn ${busyReplace ? 'is-disabled' : ''}">${busyReplace ? '替换中…' : '替换'}</label>
+          <label for="speciesReplace-${escapeAttr(id)}" class="mini-btn ${busyReplace ? 'is-disabled' : ''}">${busyReplace ? '上传中…' : '本地上传单花图'}</label>
         </div>
       </div>
       <div class="ns-body">
@@ -1501,18 +1495,6 @@ function renderEditor() {
             </div>
             <textarea class="reason-input" data-edit="bouquet.aiReason" rows="3" placeholder="一句克制、有画面感的推荐理由…">${escapeHtml(bouquet.aiReason || '')}</textarea>
             <div class="greeting-divider"></div>
-            <details class="prompt-details" open>
-              <summary class="prompt-summary">
-                <span class="greeting-title is-sub">创建提示词 <em>userPrompt</em></span>
-                <span class="greeting-hint">修改后可点重抽生效</span>
-              </summary>
-              <textarea class="reason-input prompt-input" data-edit="job.userPrompt" rows="3" placeholder="描述需要保留与去除的元素，以及 Flora 影棚标准要求…">${escapeHtml(job.userPrompt || '')}</textarea>
-              <div class="prompt-actions">
-                <span class="prompt-note">提示词随任务自动保存</span>
-                <button type="button" class="mini-btn is-primary" data-action="regen-cover">用此提示词重抽成品</button>
-              </div>
-            </details>
-            <div class="greeting-divider"></div>
             <details class="prompt-details" ${job.authorCaption || job.sourceMeta?.postUrl ? 'open' : ''}>
               <summary class="prompt-summary">
                 <span class="greeting-title is-sub">原帖作者文案 <em>仅内部参考</em></span>
@@ -1646,19 +1628,6 @@ function renderSpeciesEditor(mount) {
               <span class="field-label">养护 3 步 <em>每行一步，至少 3 步</em></span>
               <textarea class="field-input field-textarea" rows="3" data-species-edit="careSteps" placeholder="醒花、换水、摆放要点…">${escapeHtml(careText)}</textarea>
             </label>
-          </div>
-        </div>
-        <div class="species-prompt-panel">
-          <div class="prompt-card">
-            <div class="greeting-head">
-              <span class="greeting-title"><span class="greeting-ico" aria-hidden="true">✎</span>创建提示词</span>
-              <span class="greeting-hint">修改后点「重抽单花图」生效</span>
-            </div>
-            <textarea class="prompt-input" data-species-edit="userPrompt" rows="6" placeholder="描述保留 / 去除与纯白无影影棚底要求…">${escapeHtml(sp.userPrompt || '')}</textarea>
-            <div class="prompt-actions">
-              <span class="prompt-note">提示词随花材词条自动保存</span>
-              <button type="button" class="mini-btn is-primary" data-action="species-regenerate" data-species-id="${escapeAttr(sp.id)}">用此提示词重抽单花图</button>
-            </div>
           </div>
         </div>
       </div>
@@ -4107,6 +4076,7 @@ function stopNewJobTimer() {
 function resetNewJobState(mode) {
   stopNewJobTimer();
   const previous = state.newJob;
+  if (previous?.cover?.url) URL.revokeObjectURL(previous.cover.url);
   if (previous && Array.isArray(previous.images)) {
     for (const item of previous.images) {
       if (item && item.url) URL.revokeObjectURL(item.url);
@@ -4136,6 +4106,42 @@ function isImageFile(file) {
 
 function newJobMaxImages(nj = state.newJob) {
   return nj.mode === 'species' ? MAX_SPECIES_IMAGES : MAX_BOUQUET_IMAGES;
+}
+
+function ingestNewJobCover(fileList) {
+  const current = state.newJob;
+  if (state.modal?.type !== 'new-job' || current.phase !== 'form' || current.submitting) return;
+  const files = Array.from(fileList || []).filter(isImageFile);
+  if (!files.length) {
+    current.notice = '请上传 JPG / PNG / WebP 格式的成品图。';
+    renderModal();
+    return;
+  }
+  const file = files[0];
+  if (current.cover?.url) URL.revokeObjectURL(current.cover.url);
+  const url = URL.createObjectURL(file);
+  const entry = { file, url, width: 0, height: 0 };
+  current.cover = entry;
+  current.notice = '';
+  current.error = '';
+  const probe = new Image();
+  probe.onload = () => {
+    if (state.newJob.cover === entry) {
+      entry.width = probe.naturalWidth || 0;
+      entry.height = probe.naturalHeight || 0;
+      if (state.modal?.type === 'new-job' && state.newJob.phase === 'form') renderModal();
+    }
+  };
+  probe.src = url;
+  renderModal();
+}
+
+function removeNewJobCover() {
+  const current = state.newJob;
+  if (current.cover?.url) URL.revokeObjectURL(current.cover.url);
+  current.cover = null;
+  current.notice = '';
+  renderModal();
 }
 
 function ingestNewJobFiles(fileList) {
@@ -4175,19 +4181,25 @@ function handleQueueFiles(fileList) {
   if (!files.length) return;
   const images = files.filter(isImageFile);
   if (!images.length) {
-    toast('仅支持拖入花束或单花 / 叶材参考图（JPG / PNG / WebP）', 'error');
+    toast('仅支持拖入花束或单花成品图（JPG / PNG / WebP）', 'error');
     return;
   }
   if (state.modal?.type === 'new-job') {
     if (state.newJob.phase === 'form' && !state.newJob.submitting) {
-      ingestNewJobFiles(images);
+      if (!state.newJob.cover) {
+        ingestNewJobCover([images[0]]);
+        if (images.length > 1) ingestNewJobFiles(images.slice(1));
+      } else {
+        ingestNewJobFiles(images);
+      }
       return;
     }
     if (isNewJobModalLocked()) return;
   }
   resetNewJobState(state.mode);
   state.modal = { type: 'new-job' };
-  ingestNewJobFiles(images);
+  ingestNewJobCover([images[0]]);
+  if (images.length > 1) ingestNewJobFiles(images.slice(1));
   focusModal();
 }
 
@@ -4200,14 +4212,22 @@ function removeNewJobImage(index) {
   renderModal();
 }
 
-function quickTagsForMode(mode) {
-  return mode === 'species' ? SPECIES_QUICK_TAGS : BOUQUET_QUICK_TAGS;
-}
-
-function newJobPromptPlaceholder(mode) {
-  return mode === 'species'
-    ? '如：完整单枝带 2–3 片自然绿叶，保留真实花瓣褶皱，纯白无影影棚底'
-    : '如：保留浅粉荔枝玫瑰与奶白雾面纸包装，去掉画面里的手和杂乱桌面，不要加未出现的花材';
+function coverSpecHint(cover, isSpecies) {
+  if (!cover || !cover.width || !cover.height) {
+    return { text: isSpecies ? '输出 960×960 纯白底 sRGB JPEG（零白边）' : '输出 1200×1200 + 600×600 sRGB JPEG（零白边）', ok: true };
+  }
+  const ratio = cover.width / cover.height;
+  const isSquare = Math.abs(ratio - 1) <= 0.025;
+  if (isSquare) {
+    return {
+      text: `${cover.width}×${cover.height} · 1:1 比例匹配，将无损直出 ${isSpecies ? '960×960' : '1200×1200'}（零白边）`,
+      ok: true,
+    };
+  }
+  return {
+    text: `${cover.width}×${cover.height} · 非 1:1，将居中满幅适配为 ${isSpecies ? '960×960 纯白标本' : '1200×1200 零白边主图'}`,
+    ok: false,
+  };
 }
 
 function renderNewJobFormHTML() {
@@ -4216,8 +4236,26 @@ function renderNewJobFormHTML() {
   const maxImages = newJobMaxImages(nj);
   const title = isSpecies ? '新增单花 / 叶材' : '创建新花束';
   const sub = isSpecies
-    ? '上传 1–3 张单花 / 叶材参考图并提前写下提示词，自动完成识花建档、960×960 纯白标本图与单花预审，完成后自动切换到新建花材。'
-    : '上传 1–12 张花束多角度参考图并附原帖作者文案/提示词，自动完成识花建档、正面影棚标准化与机器预审，完成后自动切换到新建花束。';
+    ? '直接上传在生图模型中做好的 960×960 纯白底单花成品图，原画幅无白边入库并自动完成单花预审。'
+    : '直接上传做好的正面棚拍成品图（零白边输出 1200×1200 / 600×600），可选附带原帖多角度图与文案供审片对照。';
+  const spec = coverSpecHint(nj.cover, isSpecies);
+  const coverZoneHtml = nj.cover
+    ? `<div class="cover-preview-wrap">
+        <div class="cover-preview-thumb"><img src="${escapeAttr(nj.cover.url)}" alt="${escapeAttr(nj.cover.file.name || '成品图')}"></div>
+        <div class="cover-preview-meta">
+          <div class="cover-preview-name">${escapeHtml(nj.cover.file.name || '成品图')}</div>
+          <div class="cover-preview-spec ${spec.ok ? 'is-ok' : 'is-warn'}">${escapeHtml(spec.text)}</div>
+          <div class="cover-preview-actions">
+            <label for="newJobCoverInput" class="mini-btn">更换成品图</label>
+            <button type="button" class="mini-btn" data-action="new-job-remove-cover">移除</button>
+          </div>
+        </div>
+      </div>`
+    : `<label for="newJobCoverInput" class="dropzone-trigger">
+        <span class="dropzone-icon" aria-hidden="true">${UPLOAD_SVG}</span>
+        <span class="dropzone-title">${isSpecies ? '点击选择或拖入单花纯白成品图' : '点击选择或拖入做好的正面成品图'}</span>
+        <span class="dropzone-sub">${isSpecies ? '推荐 960×960 或 1:1 纯白底 JPG / PNG / WebP（1 张，零白边直出）' : '推荐 1:1 棚拍成品图 JPG / PNG / WebP（1 张，零白边直出 1200×1200）'}</span>
+      </label>`;
   const imagesHtml = nj.images
     .map(
       (item, index) => `
@@ -4227,14 +4265,6 @@ function renderNewJobFormHTML() {
         <span class="thumb-name">${escapeHtml(item.file.name || '参考图')}</span>
       </div>`,
     )
-    .join('');
-  const tags = quickTagsForMode(nj.mode);
-  const promptValue = String(nj.userPrompt || '');
-  const tagsHtml = tags
-    .map((tag) => {
-      const active = promptValue.includes(tag);
-      return `<button type="button" class="quick-tag ${active ? 'is-active' : ''}" data-action="new-quick-tag" data-tag="${escapeAttr(tag)}" aria-pressed="${active}">+ ${escapeHtml(tag)}</button>`;
-    })
     .join('');
   return `
     <div class="modal-backdrop">
@@ -4249,41 +4279,53 @@ function renderNewJobFormHTML() {
         <div class="modal-body new-job-body">
           <div class="form-section">
             <div class="section-row">
-              <span class="field-label">${isSpecies ? '单花 / 叶材参考图 <em>1–3 张，必选</em>' : '花束参考图 <em>1–12 张，必选</em>'}</span>
+              <span class="field-label">${isSpecies ? '单花纯白成品图 <em>1 张，必选</em>' : '正面成品图 <em>1 张，必选 · 零白边直出</em>'}</span>
+              <span class="section-count tabular">${nj.cover ? '1/1' : '0/1'}</span>
+            </div>
+            <div class="newjob-cover-zone ${nj.cover ? 'has-cover' : ''}" data-drop="new-job-cover">
+              <input type="file" id="newJobCoverInput" class="sr-only" accept="image/*,.jpg,.jpeg,.png,.webp" data-new-cover>
+              ${coverZoneHtml}
+            </div>
+          </div>
+          <div class="form-section">
+            <div class="section-row">
+              <span class="field-label">${isSpecies ? '原始实拍参考图 <em>可选 · 0–3 张对照用</em>' : '原帖多角度参考图 <em>可选 · 0–12 张审片对照用</em>'}</span>
               <span class="section-count tabular">${nj.images.length}/${maxImages}</span>
             </div>
-            <div class="newjob-dropzone ${nj.images.length ? 'has-files' : ''}" data-drop="new-job">
+            <div class="newjob-dropzone is-compact ${nj.images.length ? 'has-files' : ''}" data-drop="new-job">
               <input type="file" id="newJobImagesInput" class="sr-only" accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.bmp" multiple data-new-images>
               <label for="newJobImagesInput" class="dropzone-trigger">
                 <span class="dropzone-icon" aria-hidden="true">${UPLOAD_SVG}</span>
-                <span class="dropzone-title">${nj.images.length ? (isSpecies ? '继续添加单花 / 叶材图片' : '继续添加花束图片') : (isSpecies ? '点击选择或拖入单花 / 叶材参考图' : '点击选择或拖入花束参考图')}</span>
-                <span class="dropzone-sub">支持 JPG / PNG / WebP，可一次多选，最多 ${maxImages} 张</span>
+                <span class="dropzone-title">${nj.images.length ? '继续添加原帖对照图' : (isSpecies ? '可选：附带原图对照（不传也可直接入库）' : '可选：附带 Ins 原帖多图放右侧对照（不传也可直接入库）')}</span>
+                <span class="dropzone-sub">支持 JPG / PNG / WebP，最多 ${maxImages} 张</span>
               </label>
               ${imagesHtml ? `<div class="newjob-thumbs">${imagesHtml}</div>` : ''}
             </div>
           </div>
           <div class="form-section">
-            <div class="section-row">
-              <span class="field-label">提前给模型的提示词 / 补充要求 <em>推荐填写 · 防止歧义</em></span>
-            </div>
-            <textarea id="newJobPrompt" class="field-input prompt-textarea" rows="3" data-new-field="userPrompt" placeholder="${escapeAttr(newJobPromptPlaceholder(nj.mode))}">${escapeHtml(promptValue)}</textarea>
-            <div class="quick-tags" role="group" aria-label="快捷防歧义标签">${tagsHtml}</div>
-            <p class="prompt-note">点击快捷标签一键追加到提示词，已点中高亮、再次点击可取消；提示词会随任务保存并用于生成重抽。</p>
-          </div>
-          <div class="form-section">
             <div class="form-grid-2">
               <label class="form-field">
-                <span class="field-label">参考花名 <em>可选</em></span>
-                <input type="text" class="field-input" data-new-field="referenceName" value="${escapeAttr(nj.referenceName || '')}" placeholder="${isSpecies ? '如 栀子花 / 银叶菊' : '如 春日荔枝玫瑰手捧参考'}">
+                <span class="field-label">${isSpecies ? '花材中文名 <em>推荐填写</em>' : '花束名称 <em>可选</em>'}</span>
+                <input type="text" class="field-input" data-new-field="referenceName" value="${escapeAttr(nj.referenceName || '')}" placeholder="${isSpecies ? '如 重瓣粉玫瑰百合 / 银叶菊' : '如 重瓣粉百合小兔手捧'}">
               </label>
-              <label class="form-field">
-                <span class="field-label">来源备注 <em>可选</em></span>
-                <input type="text" class="field-input" data-new-field="sourceNote" value="${escapeAttr(nj.sourceNote || '')}" placeholder="${isSpecies ? '如 门店实拍，已获授权' : '如 Ins @aliceflower.sg 原帖采集'}">
-              </label>
+              ${
+                isSpecies
+                  ? `<label class="form-field">
+                      <span class="field-label">拉丁学名 <em>可选</em></span>
+                      <input type="text" class="field-input" data-new-field="latin" value="${escapeAttr(nj.latin || '')}" placeholder="如 Lilium 'Roselily'">
+                    </label>`
+                  : `<label class="form-field">
+                      <span class="field-label">来源备注 <em>可选</em></span>
+                      <input type="text" class="field-input" data-new-field="sourceNote" value="${escapeAttr(nj.sourceNote || '')}" placeholder="如 Ins @aliceflower.sg 原帖采集">
+                    </label>`
+              }
             </div>
             ${
               isSpecies
-                ? ''
+                ? `<label class="form-field" style="margin-top:10px;">
+                    <span class="field-label">来源备注 <em>可选</em></span>
+                    <input type="text" class="field-input" data-new-field="sourceNote" value="${escapeAttr(nj.sourceNote || '')}" placeholder="如 Nano Banana 3 标准棚拍直出">
+                  </label>`
                 : `<label class="form-field" style="margin-top:10px;">
                     <span class="field-label">原帖作者文案 <em>可选 · 仅内部参考</em></span>
                     <textarea class="field-input" rows="2" data-new-field="authorCaption" placeholder="粘贴原帖作者配文、花材说明或标签，帮助更准确补全中文花束信息…">${escapeHtml(nj.authorCaption || '')}</textarea>
@@ -4294,9 +4336,9 @@ function renderNewJobFormHTML() {
           ${nj.error ? `<div class="form-error" role="alert">${escapeHtml(nj.error)}</div>` : ''}
         </div>
         <div class="modal-foot">
-          <span class="modal-foot-hint">提交后自动跑通完整流程并选中新任务</span>
+          <span class="modal-foot-hint">提交后零白边标准化输出并自动跑通机器预审</span>
           <button type="button" class="btn-ghost" data-action="close-modal">取消</button>
-          <button type="button" class="btn-primary" data-action="new-job-submit">${isSpecies ? '开始生成单花标本图' : '开始创建花束'}</button>
+          <button type="button" class="btn-primary" data-action="new-job-submit">${isSpecies ? '入库单花标本' : '开始入库预审'}</button>
         </div>
       </div>
     </div>`;
@@ -4484,31 +4526,37 @@ function submitNewJob() {
   if (nj.submitting || nj.phase !== 'form') return;
   const isSpecies = nj.mode === 'species';
   const maxImages = newJobMaxImages(nj);
-  if (nj.images.length < 1 || nj.images.length > maxImages) {
+  if (!nj.cover || !nj.cover.file) {
     nj.error = isSpecies
-      ? '请上传 1–3 张单花 / 叶材参考图（支持 JPG / PNG / WebP）'
-      : `请上传 1–${maxImages} 张花束参考图（支持 JPG / PNG / WebP）`;
+      ? '请先上传 1 张做好的单花纯白成品图（JPG / PNG / WebP）'
+      : '请先上传 1 张做好的正面棚拍成品图（JPG / PNG / WebP）';
+    renderModal();
+    return;
+  }
+  if (nj.images.length > maxImages) {
+    nj.error = `原帖参考图最多上传 ${maxImages} 张`;
     renderModal();
     return;
   }
   const referenceName = String(nj.referenceName || '').trim();
+  const latin = String(nj.latin || '').trim();
   const sourceNote = String(nj.sourceNote || '').trim();
-  const userPrompt = String(nj.userPrompt || '').trim();
   const authorCaption = String(nj.authorCaption || '').trim();
   const form = new FormData();
   let endpoint = '/api/jobs';
   if (isSpecies) {
     endpoint = '/api/species';
+    form.append('specimenImage', nj.cover.file, nj.cover.file.name || 'specimen.jpg');
     if (referenceName) form.append('nameHint', referenceName);
-    if (userPrompt) form.append('userPrompt', userPrompt);
+    if (latin) form.append('latin', latin);
     if (sourceNote) form.append('sourceNote', sourceNote);
-    for (const item of nj.images) form.append('referenceImages', item.file, item.file.name || 'species.jpg');
+    for (const item of nj.images) form.append('referenceImages', item.file, item.file.name || 'ref.jpg');
   } else {
-    form.append('userPrompt', userPrompt);
+    form.append('coverImage', nj.cover.file, nj.cover.file.name || 'cover.jpg');
+    if (referenceName) form.append('nameHint', referenceName);
     if (authorCaption) form.append('authorCaption', authorCaption);
-    const combinedSource = [referenceName ? `参考名称：${referenceName}` : '', sourceNote].filter(Boolean).join(' · ');
-    if (combinedSource) form.append('sourceNote', combinedSource);
-    for (const item of nj.images) form.append('images', item.file, item.file.name || 'bouquet.jpg');
+    if (sourceNote) form.append('sourceNote', sourceNote);
+    for (const item of nj.images) form.append('referenceImages', item.file, item.file.name || 'ref.jpg');
   }
 
   nj.submitting = true;
@@ -4883,6 +4931,9 @@ function handleAction(action, el) {
       state.newJob.submitting = false;
       renderModal();
       break;
+    case 'new-job-remove-cover':
+      removeNewJobCover();
+      break;
     case 'new-job-remove-image':
       removeNewJobImage(Number(el.dataset.index));
       break;
@@ -4946,6 +4997,13 @@ function onDocumentChange(event) {
   }
   if (el.matches('[data-upload]')) {
     handleUploadInput(el);
+    return;
+  }
+  if (el.matches('[data-new-cover]')) {
+    if (state.modal?.type === 'new-job' && state.newJob.phase === 'form' && !state.newJob.submitting) {
+      ingestNewJobCover(el.files);
+    }
+    el.value = '';
     return;
   }
   if (el.matches('[data-new-images]')) {
@@ -5059,7 +5117,8 @@ function bindGlobalEvents() {
     hideGlobalDropOverlay();
     if (!files || !files.length) return;
     if (zone) {
-      if (zone.dataset.drop === 'new-job') ingestNewJobFiles(files);
+      if (zone.dataset.drop === 'new-job-cover') ingestNewJobCover(files);
+      else if (zone.dataset.drop === 'new-job') ingestNewJobFiles(files);
       return;
     }
     handleQueueFiles(files);
