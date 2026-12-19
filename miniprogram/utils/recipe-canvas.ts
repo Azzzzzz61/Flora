@@ -182,7 +182,7 @@ function photoBox(
   ctx.fillText('成品参考', x + 16, y + h - 24);
   if (wmIcon || wmEn) {
     ctx.save();
-    ctx.globalAlpha = 0.18;
+    ctx.globalAlpha = 0.28;
     const enH = 14;
     const enW = wmEn ? (wmEn.width / wmEn.height) * enH : 0;
     const icoH = 18;

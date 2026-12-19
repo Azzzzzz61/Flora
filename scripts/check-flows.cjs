@@ -358,8 +358,8 @@ async function huajian() {
     && fs.readFileSync(require.resolve('../miniprogram/components/bouquet-card/index.wxml'), 'utf8').includes('<flora-watermark')
     && !fs.readFileSync(require.resolve('../miniprogram/pages/huajian/index.wxml'), 'utf8').includes('flora-watermark')
     && fs.readFileSync(require.resolve('../miniprogram/utils/recipe-canvas.ts'), 'utf8').includes('brandIconMonoUrl')
-    && fs.readFileSync(require.resolve('../miniprogram/components/flora-watermark/index.wxss'), 'utf8').includes('opacity: 0.18'),
-  '花束详情/单花详情/双列卡片/花束卡及 Canvas 均接入 18% 单色右下角暗印，花鉴三列小格保持纯净');
+    && fs.readFileSync(require.resolve('../miniprogram/components/flora-watermark/index.wxss'), 'utf8').includes('opacity: 0.28'),
+  '花束详情/单花详情/双列卡片/花束卡及 Canvas 均接入 28% 单色右下角暗印，花鉴三列小格保持纯净');
   const recipeCanvasTs = fs.readFileSync(require.resolve('../miniprogram/utils/recipe-canvas.ts'), 'utf8');
   const recipeRenderTs = recipeCanvasTs.slice(recipeCanvasTs.indexOf('export async function renderRecipeCardToTempFile'));
   assert.ok(recipeCanvasTs.includes('function coverImage')

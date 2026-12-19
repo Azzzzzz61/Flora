@@ -12,7 +12,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  opacity: 0.18;
+  opacity: 0.28;
   pointer-events: none;
 }
 

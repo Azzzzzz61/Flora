@@ -5937,7 +5937,7 @@ select:focus-visible {
   }
 }
 
-/* 手机实时预览：18% 极浅单色右下角 Flora 品牌暗印（左侧成品原图保持纯图零水印） */
+/* 手机实时预览：28% 轻柔单色右下角 Flora 品牌暗印（左侧成品原图保持纯图零水印） */
 .pv-specimen-box,
 .pv-shelf-media,
 .pv-detail-hero,
@@ -5953,7 +5953,7 @@ select:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  opacity: 0.18;
+  opacity: 0.28;
   pointer-events: none;
   user-select: none;
 }
