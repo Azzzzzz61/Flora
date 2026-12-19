@@ -1685,7 +1685,7 @@ export const HUAJIAN_COLLECTIONS: readonly HuajianCollection[] = [
   },
 ];
 
-/** 招牌款「荔枝玫瑰雪柳 · 法式手捧」5 组独立爆炸拆解单材（S04 联动 S06） */
+/** 招牌款「荔枝玫瑰雪柳 · 法式手捧」4 组独立花材与叶材单卡（S04 联动 S06） */
 export const MOCK_LYCHEE_STEMS: readonly StemSpec[] = [
   {
     id: 'lychee-rose',
@@ -1813,32 +1813,5 @@ export const MOCK_LYCHEE_STEMS: readonly StemSpec[] = [
       '鲜花谢后把尤加利单独取出倒挂在通风阴凉处，能自然风干成永久干叶。',
     ],
     relatedBouquetIds: ['lychee', 'basket-daisy', 'daisy-mini', 'camellia-carnation'],
-  },
-  {
-    id: 'wrapping',
-    stepIndex: '④',
-    role: 'wrapping',
-    roleLabel: '包装丝带',
-    isMain: false,
-    name: '雾面奶白韩素纸与香槟丝带',
-    latin: 'Matte Korean Floral Paper & Satin Ribbon',
-    quantity: '双层抓褶',
-    imageKey: 'tiaohua/stem-wrapping.jpg',
-    orb: ['#FAF4E8', '#E9DCC8', '#D7C4A8'],
-    season: '花店常备基础包材',
-    vaseLife: '防水雾面 · 可拆插',
-    scent: '无味环保雾面质感',
-    meaning: '柔雾留白，把视觉主角完整留给真实花色',
-    altText: '米白雪梨纸 / 浅燕麦棉纸',
-    alternatives: [
-      { name: '米白雪梨纸', hex: '#F8F5EE' },
-      { name: '浅燕麦棉纸', hex: '#EDE5D8' },
-    ],
-    careSteps: [
-      '嘱咐花艺师选用哑光雾面韩素纸，避免反光亮面玻璃纸显得廉价。',
-      '双层纸留出空气感自然抓褶，轮廓蓬松舒展而不僵硬。',
-      '底端配同色系香槟细丝带，长尾自然垂落更有法式松弛感。',
-    ],
-    relatedBouquetIds: ['lychee', 'tulip-cream'],
   },
 ];

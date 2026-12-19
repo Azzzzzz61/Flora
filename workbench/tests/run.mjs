@@ -178,7 +178,6 @@ function jobMediaPaths(dataDir, jobId) {
     jobDir,
     cover: path.join(jobDir, 'media', 'cover', 'cover.jpg'),
     coverThumb: path.join(jobDir, 'media', 'cover', 'cover-600.jpg'),
-    exploded: path.join(jobDir, 'media', 'exploded', 'exploded.jpg'),
     freesia: path.join(jobDir, 'media', 'species', 'freesia.jpg'),
   };
 }
@@ -188,7 +187,6 @@ function verifyBouquetPackage(pkgDir, expectedBouquetId, expectedUserPrompt, opt
   for (const rel of [
     'images/cover.jpg',
     'images/cover-600.jpg',
-    'images/exploded.jpg',
     'bouquet.json',
     'new-species.json',
     'qa-report.json',
@@ -197,13 +195,12 @@ function verifyBouquetPackage(pkgDir, expectedBouquetId, expectedUserPrompt, opt
     check(fs.existsSync(path.join(pkgDir, rel)), `导出包缺少 ${rel}`);
   }
   check(!fs.existsSync(path.join(pkgDir, 'images', 'spin')), '导出包不应再包含 360° spin 帧目录');
+  check(!fs.existsSync(path.join(pkgDir, 'images', 'exploded.jpg')), '导出包不应再包含已下线的爆炸图');
 
   const coverAudit = auditImage(path.join(pkgDir, 'images', 'cover.jpg'), 'cover');
   check(coverAudit.ok && coverAudit.width === 1200 && coverAudit.height === 1200, '导出 cover.jpg 应为 1200×1200 合规 JPEG');
   const thumbAudit = auditImage(path.join(pkgDir, 'images', 'cover-600.jpg'), 'cover', 600, 600);
   check(thumbAudit.ok && thumbAudit.width === 600 && thumbAudit.height === 600, '导出 cover-600.jpg 应为 600×600');
-  const explodedAudit = auditImage(path.join(pkgDir, 'images', 'exploded.jpg'), 'exploded');
-  check(explodedAudit.ok && explodedAudit.width === 1200 && explodedAudit.height === 900, '导出 exploded.jpg 应为 1200×900 4:3 纯白拆解图');
   if (!options.expectEmptyNewSpecies) {
     const spAudit = auditImage(path.join(pkgDir, 'images', 'species', `${expectNewSpeciesId}.jpg`), 'specimen');
     check(spAudit.ok && spAudit.width === 960 && spAudit.height === 960, '导出新单花应为 960×960 纯白标本图');
@@ -221,11 +218,13 @@ function verifyBouquetPackage(pkgDir, expectedBouquetId, expectedUserPrompt, opt
   check(!bouquetText.includes('priceMax'), 'bouquet.json 严禁出现 priceMax');
   check(!bouquetText.includes('spinAsset'), 'bouquet.json 严禁出现 spinAsset');
   check(!bouquetText.includes('turntable'), 'bouquet.json 严禁出现 turntable');
-  checkEqual(findKeyPaths(bouquet, (key) => key === 'priceMax' || key === 'spin' || key === 'spinAsset' || key === 'channel').length, 0, 'bouquet.json 不应残留旧字段');
+  check(!bouquetText.includes('explodedImageKey'), 'bouquet.json 严禁出现 explodedImageKey');
+  check(!('wrapping' in (bouquet.recipeSummary || {})), 'bouquet.json recipeSummary 不应含 wrapping');
+  check(bouquet.stems.every((stem) => stem.role !== 'wrapping'), 'bouquet.json stems 不应含 wrapping 项');
+  checkEqual(findKeyPaths(bouquet, (key) => ['priceMax', 'spin', 'spinAsset', 'channel', 'explodedImageKey'].includes(key)).length, 0, 'bouquet.json 不应残留旧字段');
   const bouquetValidation = validateBouquet(bouquet);
   check(bouquetValidation.valid, `bouquet.json 应通过 BouquetItem Schema：${bouquetValidation.errors.join('; ')}`);
   checkEqual(bouquet.coverImageKey, 'images/cover.jpg', 'coverImageKey 应为包内相对路径');
-  checkEqual(bouquet.explodedImageKey, 'images/exploded.jpg', 'explodedImageKey 应为包内相对路径');
   const keys = collectMediaKeys(bouquet);
   check(keys.length > 0, 'bouquet.json 应包含媒体键');
   for (const key of keys) {
@@ -345,19 +344,20 @@ async function main() {
   const brandIconBefore = sha256File(BRAND_ICON);
   let app = null;
   try {
-    step('校验 Schema 纯函数、360°/价格字段移除与 ASPCA 毒理库');
+    step('校验 Schema 纯函数、6 大形态、360°/价格/爆炸图/包装移除与 ASPCA 毒理库');
     check(!('validateBouquetSpinAsset' in schemaModule), 'schema 应彻底移除 BouquetSpinAsset 校验');
     check(!('SPIN_FRAME_COUNTS' in schemaModule), 'schema 应移除 360° 帧常量');
+    checkEqual(schemaModule.BOUQUET_FORMS, ['bouquet', 'bucket', 'basket', 'box', 'table', 'mini'], '形态分类应精简为 6 项');
+    checkEqual(schemaModule.STEM_ROLES, ['main', 'secondary', 'foliage'], '花材角色应仅保留 main/secondary/foliage');
     const sampleIngredients = [
       { role: 'main', speciesId: 'rose', name: '玫瑰', quantity: '5 枝', count: 5, isNewSpecies: false },
       { role: 'secondary', speciesId: 'spiraea', name: '雪柳', quantity: '3 枝', count: 3, isNewSpecies: false },
       { role: 'foliage', speciesId: 'eucalyptus', name: '尤加利', quantity: '2 枝', count: 2, isNewSpecies: false },
-      { role: 'wrapping', speciesId: null, name: '雾面包装纸', quantity: '双层抓褶', count: 1, isNewSpecies: false },
     ];
-    checkEqual(deriveStemsSummary(sampleIngredients), '玫瑰 · 雪柳 · 尤加利', 'stemsSummary 应由 ingredients 派生且排除包装');
-    checkEqual(deriveSpeciesIds(sampleIngredients), ['rose', 'spiraea', 'eucalyptus'], 'speciesIds 应排除包装');
+    checkEqual(deriveStemsSummary(sampleIngredients), '玫瑰 · 雪柳 · 尤加利', 'stemsSummary 应由花材与叶材派生');
+    checkEqual(deriveSpeciesIds(sampleIngredients), ['rose', 'spiraea', 'eucalyptus'], 'speciesIds 应与花材一致');
     const recipe = deriveRecipeSummary(sampleIngredients);
-    check(recipe.main.includes('玫瑰') && recipe.wrapping.includes('雾面包装纸'), 'recipeSummary 应包含主花与包装');
+    check(recipe.main.includes('玫瑰') && recipe.foliage.includes('尤加利') && !('wrapping' in recipe), 'recipeSummary 应仅含主花/配花/叶材，不含 wrapping');
     const petDb = JSON.parse(fs.readFileSync(path.join(WORKBENCH, 'shared', 'pet-safety-db.json'), 'utf8'));
     check(Array.isArray(petDb) && petDb.length >= 36, 'pet-safety-db 至少包含 36 种花材');
     for (const item of petDb) {
@@ -1003,14 +1003,13 @@ async function main() {
         `基准花束 flora-${baseBouquetId} 应有结构化 ingredients`,
       );
       check(
-        baseJob.ingredients.some((item) => item.role === 'wrapping'),
-        `基准花束 flora-${baseBouquetId} ingredients 应含包装项`,
+        baseJob.ingredients.every((item) => item.role !== 'wrapping'),
+        `基准花束 flora-${baseBouquetId} ingredients 不应再含包装项`,
       );
       check(
         baseJob.ingredients
-          .filter((item) => item.role !== 'wrapping')
           .every((item) => item.speciesId && item.latin && item.quantity && item.isNewSpecies === false),
-        `基准花束 flora-${baseBouquetId} 非包装花材应精确关联 speciesId/latin/quantity`,
+        `基准花束 flora-${baseBouquetId} 花材与叶材应精确关联 speciesId/latin/quantity`,
       );
       check(
         Boolean(baseJob.qa && baseJob.qa.summary && baseJob.qa.summary.canApprove === true && baseJob.qa.summary.blocked === 0),
@@ -1019,25 +1018,22 @@ async function main() {
       check(
         Boolean(
           baseJob.bouquet?.recipeSummary?.main &&
-            baseJob.bouquet?.recipeSummary?.wrapping &&
+            !('wrapping' in (baseJob.bouquet?.recipeSummary || {})) &&
             Array.isArray(baseJob.bouquet?.stems) &&
-            baseJob.bouquet.stems.length > 0,
+            baseJob.bouquet.stems.length > 0 &&
+            baseJob.bouquet.stems.every((s) => s.role !== 'wrapping'),
         ),
-        `基准花束 flora-${baseBouquetId} 应可直接展示完整配方与拆解单材`,
+        `基准花束 flora-${baseBouquetId} 应可直接展示完整花材叶材配方且不含包装项`,
       );
     }
     const baseLychee = floraBaseJobs.find((job) => job.id === 'flora-lychee');
-    checkEqual(
-      baseLychee.explodedUrl,
-      '/catalog-files/tiaohua/exploded-lychee-rose-cutout.jpg',
-      '有拆解图的基准花束 explodedUrl 应指向 /catalog-files/',
-    );
+    checkEqual(baseLychee.explodedUrl, undefined, '基准花束不应再提供 explodedUrl');
     check(
       baseLychee.bouquet.recipeSummary.main.includes('荔枝玫瑰'),
       '基准花束应保留基准配方文案',
     );
     const baseCake = floraBaseJobs.find((job) => job.id === 'flora-cake-peach');
-    checkEqual(baseCake.explodedUrl, '', '无拆解图的基准花束 explodedUrl 应留空');
+    checkEqual(baseCake.bouquet.form, 'box', '原蛋糕花应已归入花盒 form=box');
     const baseBucket = floraBaseJobs.find((job) => job.id === 'flora-bucket-rose');
     check(
       baseBucket.ingredients.some((item) => item.speciesId === 'rose-cappuccino') &&
@@ -1108,10 +1104,6 @@ async function main() {
       method: 'HEAD',
     });
     checkEqual(catalogHeadRes.status, 200, 'HEAD /catalog-files 基准封面应返回 200');
-    const catalogExplodedRes = await fetch(
-      `${app.url}/catalog-files/tiaohua/exploded-lychee-rose-cutout.jpg`,
-    );
-    checkEqual(catalogExplodedRes.status, 200, 'GET /catalog-files 基准拆解图应返回 200');
     const catalogMissingRes = await fetch(`${app.url}/catalog-files/guanghua/not-exist.jpg`);
     checkEqual(catalogMissingRes.status, 404, '不存在的基准图应返回 404');
     for (const attackPath of [
@@ -1141,14 +1133,26 @@ async function main() {
     check(demospinCli.status !== 0, 'media-tools 应已移除 demo-spin 子命令');
     info('360° 路由与 media-tools 子命令均已移除');
 
-    step('POST /api/jobs（参考图 + userPrompt）跑通完整产出');
+    step('POST /api/jobs（多角度参考图 + userPrompt + authorCaption + sourceMeta）跑通完整产出');
     const imageBuffer = fs.readFileSync(MOCK_IMAGE);
+    const imageBuffer2 = fs.readFileSync(MOCK_SPECIES_IMAGE);
     const userPrompt = '保持浅粉荔枝玫瑰与奶白雾面纸，去掉原图手部与杂物，背景干净纯白。';
+    const authorCaption = 'Soft pink peony & white tulip bouquet #flowers #bouquet';
+    const sourceMeta = {
+      platform: 'instagram',
+      handle: 'aliceflower.sg',
+      postUrl: 'https://www.instagram.com/p/DgP_ustHdHh/',
+      authorCaption,
+      tags: ['flowers', 'bouquet'],
+    };
     const form = new FormData();
-    form.append('sourceNote', '端到端测试上传参考图，已获授权用于 Flora Studio 测试。');
+    form.append('sourceNote', '端到端测试上传多角度参考图，已获授权用于 Flora Studio 测试。');
     form.append('copyrightNote', '端到端测试素材，仅限本地测试使用。');
     form.append('userPrompt', userPrompt);
-    form.append('images', new Blob([imageBuffer], { type: 'image/jpeg' }), 'bouquet.jpg');
+    form.append('authorCaption', authorCaption);
+    form.append('sourceMeta', JSON.stringify(sourceMeta));
+    form.append('images', new Blob([imageBuffer], { type: 'image/jpeg' }), 'bouquet-1.jpg');
+    form.append('images', new Blob([imageBuffer2], { type: 'image/jpeg' }), 'bouquet-2.jpg');
     const createRes = await requestJson(app.url, '/api/jobs', { method: 'POST', body: form });
     checkEqual(createRes.status, 201, 'POST /api/jobs 应返回 201');
     assertNoSecrets(createRes.text, 'POST /api/jobs');
@@ -1159,35 +1163,41 @@ async function main() {
     checkEqual(created.qa.summary.blocked, 0, '新任务不应有 block');
     check(created.qa.summary.canApprove === true, '新任务机器预审应通过');
     checkEqual(created.userPrompt, userPrompt, '任务记录应完整保存 userPrompt');
+    checkEqual(created.authorCaption, authorCaption, '任务记录应完整保存 authorCaption');
+    checkEqual(created.sourceMeta?.handle, 'aliceflower.sg', '任务记录应完整保存 sourceMeta');
+    checkEqual(created.referenceUrls.length, 2, '多图上传应返回 2 个安全 referenceUrls');
     checkEqual(created.provenance.userPrompt, userPrompt, '任务 provenance 应保存 userPrompt');
-    check(!created.qa.checks.some((c) => c.id === 'media.spin'), '新任务 QA 不应含 360° 检查项');
-    checkEqual(findKeyPaths(created, (key) => ['spin', 'spinAsset', 'turntable', 'turntableSource', 'priceMax', 'channel'].includes(key)).length, 0, '新任务不应含 360°/价格/通道字段');
+    checkEqual(created.provenance.authorCaption, authorCaption, '任务 provenance 应保存 authorCaption');
+    check(!created.qa.checks.some((c) => c.id === 'media.spin' || c.id === 'media.exploded'), '新任务 QA 不应含 360° 或爆炸图检查项');
+    checkEqual(findKeyPaths(created, (key) => ['spin', 'spinAsset', 'turntable', 'turntableSource', 'priceMax', 'channel', 'explodedImageKey', 'explodedUrl'].includes(key)).length, 0, '新任务不应含 360°/价格/爆炸图/通道字段');
     check(created.newSpecies.some((sp) => sp.id === 'freesia' && sp.name === '小苍兰'), '新任务应自动建档新花材小苍兰');
     const catalogExisting = ['rose', 'spiraea', 'eucalyptus'];
     for (const id of catalogExisting) {
       check(created.ingredients.some((item) => item.speciesId === id && item.isNewSpecies === false), `Demo 草稿应含已有花材 ${id}`);
     }
     check(created.ingredients.some((item) => item.speciesId === 'freesia' && item.isNewSpecies === true), 'Demo 草稿应含新花材 freesia');
-    check(created.ingredients.some((item) => item.role === 'wrapping'), 'Demo 草稿应含包装项');
+    check(created.ingredients.every((item) => item.role !== 'wrapping'), 'Demo 草稿不应再含包装项');
     checkEqual(created.qa.computedPetSafe, false, '含尤加利时系统建议 computedPetSafe=false');
     checkEqual(created.bouquet.petSafe, false, 'Demo 任务应正确标 petSafe=false');
     check(typeof created.bouquet.dailyLight === 'boolean', '花束应带 dailyLight 布尔字段');
     checkEqual(created.media.cover, 'media/cover/cover.jpg', '任务媒体键应为任务内相对路径');
-    checkEqual(created.media.exploded, 'media/exploded/exploded.jpg', '任务媒体键应为任务内相对路径');
+    checkEqual(created.media.exploded, undefined, '新任务 media 不应含 exploded');
     check(created.mediaUrls.cover.startsWith(`/files/${jobId}/`), '应生成安全 /files 媒体 URL');
     checkEqual(created.mediaUrls.spin, undefined, '新任务 mediaUrls 不应含 spin');
     checkEqual(created.media.spin, undefined, '新任务 media 不应含 spin');
+
+    const pendingSpeciesRes = await requestJson(app.url, '/api/pending-species');
+    checkEqual(pendingSpeciesRes.status, 200, 'GET /api/pending-species 应返回 200');
+    check(pendingSpeciesRes.body.items.some((s) => s.id === 'freesia'), '待补单花池应汇总未入库新花材 freesia');
 
     const mediaPaths = jobMediaPaths(dataDir, jobId);
     const coverAudit = auditImage(mediaPaths.cover, 'cover');
     check(coverAudit.ok && coverAudit.width === 1200 && coverAudit.height === 1200, '影棚主图应为 1200×1200 安全 JPEG');
     const thumbAudit = auditImage(mediaPaths.coverThumb, 'cover', 600, 600);
     check(thumbAudit.ok && thumbAudit.width === 600 && thumbAudit.height === 600, '缩略图应为 600×600');
-    const explodedAudit = auditImage(mediaPaths.exploded, 'exploded');
-    check(explodedAudit.ok && explodedAudit.width === 1200 && explodedAudit.height === 900, '确定性拆解拼版应为 1200×900 4:3 纯白');
     const specimenAudit = auditImage(mediaPaths.freesia, 'specimen');
     check(specimenAudit.ok && specimenAudit.width === 960 && specimenAudit.height === 960, '新单花标本图应为 960×960 纯白');
-    info(`新任务 ${jobId} · ${created.bouquet.shortName} · QA ${created.qa.summary.passed}/${created.qa.summary.total} 通过`);
+    info(`新任务 ${jobId} · ${created.bouquet.shortName} · 多图 ${created.referenceUrls.length} 张 · QA ${created.qa.summary.passed}/${created.qa.summary.total} 通过`);
 
     step('校验静态文件、路径穿越与零 Key 泄露');
     const coverResponse = await fetch(`${app.url}${created.mediaUrls.cover}`);
@@ -1254,7 +1264,6 @@ async function main() {
           media: {
             cover: escapeRel,
             coverThumb: 'media/cover/cover-600.jpg',
-            exploded: 'media/exploded/exploded.jpg',
           },
           newSpecies: [],
         },
@@ -1333,26 +1342,18 @@ async function main() {
     checkEqual(coverRegen.body.userPrompt, updatedPrompt, '重抽单图传入新 userPrompt 应更新并生效');
     checkEqual(coverRegen.body.provenance.userPrompt, updatedPrompt, '重抽后 provenance.userPrompt 应同步更新');
     check(auditImage(mediaPaths.cover, 'cover').ok, '重抽封面应保持 1200×1200 合规');
-    const composedHashBefore = sha256File(mediaPaths.exploded);
-    const aiRegen = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
+    const legacyExplodedAi = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ target: 'exploded-ai' }),
     });
-    checkEqual(aiRegen.status, 200, 'regenerate exploded-ai 应返回 200');
-    checkEqual(aiRegen.body.media.explodedMode, 'ai', 'exploded-ai 应记录 explodedMode=ai');
-    check(aiRegen.body.qa.summary.canApprove === true, 'exploded-ai 后 QA 应保持通过');
-    const aiAudit = auditImage(mediaPaths.exploded, 'exploded');
-    check(aiAudit.ok && aiAudit.width === 1200 && aiAudit.height === 900, 'AI 拆解图仍应为 1200×900 合规');
-    check(sha256File(mediaPaths.exploded) !== composedHashBefore, 'exploded-ai 结果应与确定性拼版不同');
-    const composeRegen = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
+    checkEqual(legacyExplodedAi.status, 400, '已下线的 exploded-ai 重抽应返回 400');
+    const legacyExplodedCompose = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ target: 'exploded-compose' }),
     });
-    checkEqual(composeRegen.status, 200, 'regenerate exploded-compose 应返回 200');
-    checkEqual(composeRegen.body.media.explodedMode, 'composed', 'exploded-compose 应切回 composed');
-    checkEqual(sha256File(mediaPaths.exploded), composedHashBefore, '切回 composed 应恢复确定性拼版');
+    checkEqual(legacyExplodedCompose.status, 400, '已下线的 exploded-compose 重抽应返回 400');
     const specimenRegen = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1366,7 +1367,7 @@ async function main() {
       body: JSON.stringify({ target: 'not-a-target' }),
     });
     checkEqual(badTarget.status, 400, '非法 regenerate target 应返回 400');
-    info('exploded-ai → exploded-compose 确定性切回成功；cover/specimen 重抽与 userPrompt 更新通过');
+    info('已验证爆炸图 target 返回 400；cover/specimen 重抽与 userPrompt 更新通过');
 
     step('测试 replace-image 与 reject/QA 接口');
     const replaceRes = await requestJson(app.url, `/api/jobs/${jobId}/replace-image`, {
@@ -1450,10 +1451,9 @@ async function main() {
     check(depositedRes.body.qaReport?.summary?.canApprove === true, '沉淀小苍兰应带通过的单花预审报告');
     info(`导出包 ${path.relative(tempRoot, pkgDir)}：${pkg.allFiles.length} 个文件；小苍兰已沉淀花材库`);
 
-    step('花材库替换单花图后，花束 exploded-compose 立即复用新图');
+    step('花材库替换单花图后，单花标本保持 960×960 且独立于花束任务');
     const beforeSpeciesSpecimenHash = sha256File(path.join(dataDir, 'species', 'freesia', 'images', 'specimen.jpg'));
     const jobSpecimenBeforeHash = sha256File(mediaPaths.freesia);
-    const explodedBeforeReplace = sha256File(mediaPaths.exploded);
     const alternateImageBase64 = fs.readFileSync(MOCK_SPECIES_IMAGE).toString('base64');
     const replaceSpeciesRes = await requestJson(app.url, '/api/species/freesia/replace-image', {
       method: 'POST',
@@ -1467,16 +1467,7 @@ async function main() {
     check(afterSpeciesSpecimenHash !== beforeSpeciesSpecimenHash, '花材库单花图应已被替换');
     check(auditImage(path.join(dataDir, 'species', 'freesia', 'images', 'specimen.jpg'), 'specimen').ok, '替换后的单花图应为 960×960 纯白底');
     checkEqual(sha256File(mediaPaths.freesia), jobSpecimenBeforeHash, '花束任务内旧新单花图不应被改写');
-    const composeAfterReplace = await requestJson(app.url, `/api/jobs/${jobId}/regenerate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target: 'exploded-compose' }),
-    });
-    checkEqual(composeAfterReplace.status, 200, '花材库替换后 exploded-compose 应返回 200');
-    const explodedAfterReplace = sha256File(mediaPaths.exploded);
-    check(explodedAfterReplace !== explodedBeforeReplace, '花束 exploded-compose 应立刻使用花材库新单花图重新拼版');
-    check(auditImage(mediaPaths.exploded, 'exploded').ok, '重新拼版爆炸图应保持 1200×900 合规');
-    info('花材库母库图片优先级高于任务内 newSpecies 图，重新拼版已生效');
+    info('花材库母库单花替换与 960×960 纯白底校验通过');
 
     step('花材库全流程：POST /api/species（userPrompt）→ 误标拦截 400 → 修正终审导出 v1');
     const speciesPrompt = '保持单朵栀子花居中原貌，去掉背景叶片与手部，纯白底标本。';
@@ -1639,34 +1630,12 @@ async function main() {
     checkEqual(openMissing.status, 404, 'open-export 不存在任务应返回 404');
     info('版本递增 v2 通过，v1 保留完整');
 
-    step('Flora 基准花束无拆解图：重新拼版生成 4:3 爆炸图并更新发布 v1');
+    step('Flora 基准花束直接更新发布 v1、撤回待审与恢复发布 v2');
     const baseJobId = 'flora-cake-peach';
-    const baseJobDir = path.join(dataDir, 'jobs', baseJobId);
-    const baseExplodedPath = path.join(baseJobDir, 'media', 'exploded', 'exploded.jpg');
-    const composeBaseRes = await requestJson(app.url, `/api/jobs/${baseJobId}/regenerate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target: 'exploded-compose' }),
-    });
-    checkEqual(composeBaseRes.status, 200, '基准花束 exploded-compose 应返回 200');
-    checkEqual(composeBaseRes.body.media.explodedMode, 'composed', '基准花束重新拼版应记录 composed');
-    check(fs.existsSync(baseExplodedPath), '重新拼版应在任务目录生成爆炸图文件');
-    const baseExplodedAudit = auditImage(baseExplodedPath, 'exploded');
-    check(
-      baseExplodedAudit.ok && baseExplodedAudit.width === 1200 && baseExplodedAudit.height === 900,
-      '基准花束重新拼版应生成 1200×900 4:3 纯白爆炸图',
-    );
-    checkEqual(
-      composeBaseRes.body.explodedUrl,
-      `/files/${baseJobId}/media/exploded/exploded.jpg`,
-      '重新拼版后 explodedUrl 应切换到任务目录文件',
-    );
-    checkEqual(composeBaseRes.body.qa.summary.canApprove, true, '重新拼版后 QA 应通过');
-
     const approveBaseV1 = await requestJson(app.url, `/api/jobs/${baseJobId}/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ approver: '测试审校员', note: '基准花束重新拼版后更新发布 v1' }),
+      body: JSON.stringify({ approver: '测试审校员', note: '基准花束直接更新发布 v1' }),
     });
     checkEqual(approveBaseV1.status, 200, '基准花束更新发布应返回 200（读取 mock 基准封面不报错）');
     assertNoSecrets(approveBaseV1.text, '基准花束 approve v1');
@@ -1688,7 +1657,6 @@ async function main() {
     checkEqual(unpublishBaseRes.body.exports.length, 1, '花束撤回应保留历史导出记录');
     checkEqual(unpublishBaseRes.body.latestExport?.version, 1, '花束撤回应保留 latestExport');
     checkEqual(unpublishBaseRes.body.qa.summary.canApprove, true, '花束撤回后重跑 QA 应保持通过');
-    check(fs.existsSync(baseExplodedPath), '花束撤回应保留已有爆炸图');
     check(fs.existsSync(path.join(basePkgV1, 'qa-report.json')), '花束撤回不应删除硬盘导出包 v1');
     const approveBaseV2 = await requestJson(app.url, `/api/jobs/${baseJobId}/approve`, {
       method: 'POST',
@@ -1703,35 +1671,47 @@ async function main() {
     checkEqual(baseV1Again.export?.version, 1, '基准花束 v1 历史包不应被覆盖');
     assertNoSecrets(approveBaseV2.text, '基准花束 approve v2');
 
-    step('带 mock 拆解图的基准花束可直接更新发布 v1');
+    step('其他基准花束可直接更新发布 v1（无爆炸图依赖）');
     const approveLycheeRes = await requestJson(app.url, '/api/jobs/flora-lychee/approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ approver: '测试审校员', note: 'mock 基准拆解图更新发布验证' }),
+      body: JSON.stringify({ approver: '测试审校员', note: '基准花束更新发布验证' }),
     });
-    checkEqual(approveLycheeRes.status, 200, '带 mock 拆解图的基准花束 approve 应返回 200');
+    checkEqual(approveLycheeRes.status, 200, '基准花束 flora-lychee approve 应返回 200');
     checkEqual(approveLycheeRes.body.status, 'published', '基准花束直接发布后应保持 published');
     checkEqual(approveLycheeRes.body.version, 1, '基准花束直接发布应导出 v1');
     const lycheePkgV1 = path.join(distDir, 'flora-lychee', 'v1');
     check(fs.existsSync(path.join(lycheePkgV1, 'qa-report.json')), '应生成 flora-lychee v1 标准包');
     verifyBouquetPackage(lycheePkgV1, 'flora-lychee', '', { expectEmptyNewSpecies: true });
     assertNoSecrets(approveLycheeRes.text, '基准花束 flora-lychee approve');
-    const approveDaisyDirect = await requestJson(app.url, '/api/jobs/flora-daisy-mini/approve', {
+
+    step('待补单花延迟模式：deferNewSpeciesSpecimens 不阻塞花束建档且保留 ASPCA 门禁');
+    const deferForm = new FormData();
+    deferForm.append('deferNewSpeciesSpecimens', 'true');
+    deferForm.append('authorCaption', 'Deferred specimen test bouquet');
+    deferForm.append('images', new Blob([imageBuffer], { type: 'image/jpeg' }), 'defer-1.jpg');
+    const deferRes = await requestJson(app.url, '/api/jobs', { method: 'POST', body: deferForm });
+    checkEqual(deferRes.status, 201, 'deferNewSpeciesSpecimens=true 创建花束应返回 201');
+    const deferSpecCheck = deferRes.body.qa.checks.find((c) => c.id === 'media.specimen');
+    checkEqual(deferSpecCheck?.level, 'warn', '延迟补拍单花时 media.specimen 应为 warn 而非 block');
+    checkEqual(deferRes.body.qa.summary.blocked, 0, '延迟补拍单花不应阻塞任务建档');
+    const deferPool = await requestJson(app.url, '/api/pending-species');
+    check(deferPool.body.items.some((s) => s.id === 'freesia' && s.specimenPending === true), '待补单花池应标记 specimenPending=true');
+    const deferToxicPatch = await requestJson(app.url, `/api/jobs/${deferRes.body.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bouquet: { petSafe: true } }),
+    });
+    checkEqual(deferToxicPatch.status, 200, '延迟模式误标 petSafe=true 的 PATCH 应正常写回并重跑 QA');
+    const deferPetCheck = deferToxicPatch.body.qa.checks.find((c) => c.id === 'pet-safety.aspca');
+    checkEqual(deferPetCheck?.level, 'block', '延迟补拍模式下 ASPCA 养宠毒理依然保持硬红灯拦截');
+    const deferBlockedApprove = await requestJson(app.url, `/api/jobs/${deferRes.body.id}/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ approver: '测试审校员', note: '无拆解图基准花束直接更新发布自动补全' }),
+      body: JSON.stringify({ approver: '测试审校员' }),
     });
-    checkEqual(approveDaisyDirect.status, 200, '无拆解图基准花束直接 approve 应自动补全爆炸图并返回 200');
-    checkEqual(approveDaisyDirect.body.status, 'published', '直接发布的基准花束状态应为 published');
-    checkEqual(approveDaisyDirect.body.version, 1, '直接发布的基准花束应导出 v1');
-    check(
-      fs.existsSync(path.join(dataDir, 'jobs', 'flora-daisy-mini', 'media', 'exploded', 'exploded.jpg')),
-      '直接发布应自动在任务目录补全 4:3 爆炸图',
-    );
-    verifyBouquetPackage(path.join(distDir, 'flora-daisy-mini', 'v1'), 'flora-daisy-mini', '', {
-      expectEmptyNewSpecies: true,
-    });
-    info('基准花束重新拼版 → 发布 v1 → 撤回待审 → 恢复发布 v2 与 mock 拆解图发布均通过');
+    checkEqual(deferBlockedApprove.status, 400, '延迟补拍模式下触发毒理红灯时严禁批准导出');
+    info('基准花束发布/撤回/v2 升级与待补单花延迟流程（含 ASPCA 硬门禁）均通过');
 
     step('重启服务：基准花束幂等预加载且不覆盖用户修改');
     const totalJobsBeforeRestart = (await requestJson(app.url, '/api/jobs')).body.jobs.length;
@@ -1763,7 +1743,11 @@ async function main() {
     checkEqual(cakeAfterRestart.status, 'published', '重启后用户重新发布状态不应被覆盖');
     checkEqual(cakeAfterRestart.exports.length, 2, '重启后用户导出历史不应被覆盖');
     checkEqual(cakeAfterRestart.latestExport?.version, 2, '重启后 latestExport 应保留');
-    check(fs.existsSync(baseExplodedPath), '重启后用户生成的爆炸图不应被覆盖或删除');
+    check(
+      fs.existsSync(path.join(distDir, baseJobId, 'v2', 'images', 'cover.jpg')),
+      '重启后用户发布的 v2 成品图不应被覆盖或删除',
+    );
+    checkEqual(cakeAfterRestart.media?.exploded, undefined, '重启后基准花束不应残留 exploded 字段');
     check(
       JSON.parse(fs.readFileSync(path.join(basePkgV1, 'qa-report.json'), 'utf8')).export?.version === 1,
       '重启后 v1 导出历史包仍应保留',

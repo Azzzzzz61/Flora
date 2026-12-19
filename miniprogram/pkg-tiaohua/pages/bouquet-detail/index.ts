@@ -5,18 +5,11 @@ import type { BouquetItem } from '../../../types/bouquet';
 import { listSpecies } from '../../../services/species';
 import { getNavMetrics } from '../../../utils/nav';
 
-interface GallerySlide {
-  readonly url: string;
-  readonly label: string;
-  readonly isExploded: boolean;
-}
-
 Page({
   advisorGreeting: '',
   data: {
     bouquet: null as BouquetItem | null,
-    gallery: [] as GallerySlide[],
-    current: 0,
+    coverUrl: '',
     scrolled: false,
     nav: getNavMetrics(),
     materials: [] as { role: string; content: string }[],
@@ -34,29 +27,19 @@ Page({
         this.setData({ message: '未找到这款花束' });
         return;
       }
-      const gallery: GallerySlide[] = [{
-        url: resolveMediaUrl(bouquet.coverImageKey),
-        label: '成品',
-        isExploded: false,
-      }];
-      if (bouquet.explodedImageKey) {
-        gallery.push({
-          url: resolveMediaUrl(bouquet.explodedImageKey),
-          label: '花材拆解',
-          isExploded: true,
-        });
-      }
-      const { main, secondary, foliage, wrapping } = bouquet.recipeSummary;
+      const { main, secondary, foliage } = bouquet.recipeSummary;
+      const materials = [
+        { role: '主花', content: main },
+        { role: '配花', content: secondary },
+        { role: '叶材', content: foliage },
+      ].filter((item) => Boolean(item.content && item.content.trim()));
       this.setData({
         bouquet,
-        materials: [
-          { role: '主花', content: main }, { role: '配花', content: secondary },
-          { role: '叶材', content: foliage }, { role: '包装', content: wrapping },
-        ],
-        gallery,
+        coverUrl: resolveMediaUrl(bouquet.coverImageKey),
+        materials,
       });
       this.refreshSaved();
-      // 仅有专属单材资料的款式展示拆解细节，其余从关联花材进入百科。
+      // 仅有专属单材资料的款式展示花材叶材详情，其余从关联花材进入百科。
       const entries = bouquet.stems.length
         ? bouquet.stems
         : (await listSpecies().catch(() => [])).filter(s => bouquet.speciesIds.includes(s.id));
@@ -126,17 +109,10 @@ Page({
     }
   },
 
-  onSlide(e: WechatMiniprogram.SwiperChange) {
-    this.setData({ current: e.detail.current });
-  },
-
-  onSelectSlide(e: WechatMiniprogram.BaseEvent) {
-    this.setData({ current: Number(e.currentTarget.dataset.index) });
-  },
-
-  onPreview(e: WechatMiniprogram.BaseEvent) {
-    const url = String(e.currentTarget.dataset.url || '');
-    wx.previewImage({ urls: this.data.gallery.map((item) => item.url), current: url });
+  onPreview() {
+    const url = this.data.coverUrl;
+    if (!url) return;
+    wx.previewImage({ urls: [url], current: url });
   },
 
   onOpenStemSpecies(e: WechatMiniprogram.BaseEvent) {

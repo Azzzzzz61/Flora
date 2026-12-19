@@ -9,9 +9,7 @@ export type BouquetForm =
   | 'bouquet'
   | 'bucket'
   | 'basket'
-  | 'cake'
   | 'box'
-  | 'bag'
   | 'table'
   | 'mini';
 
@@ -25,14 +23,12 @@ export type BouquetBadgeTone = 'lime' | 'blush' | 'iris' | 'soft';
 export type RecipePrefTag =
   | '允许当日同色系微调'
   | '不要百合/浓香'
-  | '养宠安全优先'
-  | '包装选雾面奶白';
+  | '养宠安全优先';
 
 export interface BouquetRecipeSummary {
   readonly main: string;
   readonly secondary: string;
   readonly foliage: string;
-  readonly wrapping: string;
 }
 
 export interface BouquetFormDirectoryItem {
@@ -49,8 +45,6 @@ export interface BouquetItem {
   readonly name: string;
   readonly stemsSummary: string;
   readonly coverImageKey: string;
-  /** 纯白无框平铺爆炸拆解图（有拆解图时在详情与配方卡展示双对照） */
-  readonly explodedImageKey?: string;
   readonly form: BouquetForm;
   readonly speciesIds: readonly string[];
   readonly subFilters: readonly Exclude<BouquetSubFilter, 'all'>[];
@@ -67,7 +61,7 @@ export interface BouquetItem {
   readonly recipeSummary: BouquetRecipeSummary;
   readonly defaultGreeting: string;
   readonly aiReason: string;
-  /** 花束爆炸拆解独立单材卡 */
+  /** 花束花材与叶材独立百科项 */
   readonly stems: readonly StemSpec[];
 }
 
@@ -78,7 +72,6 @@ export interface BouquetRecipeCard {
   readonly name: string;
   readonly sizeSpec: string;
   readonly coverImageKey: string;
-  readonly explodedImageKey?: string;
   readonly orb: OrbPalette;
   readonly recipeSummary: BouquetRecipeSummary;
   readonly vaseLife: string;

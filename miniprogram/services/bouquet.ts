@@ -107,7 +107,6 @@ export async function getRecipeCardByBouquetId(
     name: bouquet.name,
     sizeSpec: bouquet.sizeSpec,
     coverImageKey: bouquet.coverImageKey,
-    explodedImageKey: bouquet.explodedImageKey,
     orb: bouquet.orb,
     recipeSummary: bouquet.recipeSummary,
     vaseLife: bouquet.vaseLife,

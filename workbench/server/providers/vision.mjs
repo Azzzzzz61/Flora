@@ -288,15 +288,6 @@ export function buildDemoDraft(imagePaths = []) {
       count: 2,
       isNewSpecies: true,
     }),
-    normalizeIngredient({
-      role: 'wrapping',
-      speciesId: null,
-      name: '雾面奶白韩素纸与香槟丝带',
-      latin: 'Matte Korean Floral Paper & Satin Ribbon',
-      quantity: '双层抓褶',
-      count: 1,
-      isNewSpecies: false,
-    }),
   ];
   const newSpecies = [
     {
@@ -469,7 +460,8 @@ function normalizeLiveDraft(parsed, catalog = CATALOG_SPECIES) {
   const ingredients = [];
   for (const rawIngredient of rawIngredients) {
     if (!rawIngredient || typeof rawIngredient !== 'object') continue;
-    const role = ['main', 'secondary', 'foliage', 'wrapping'].includes(rawIngredient.role)
+    if (rawIngredient.role === 'wrapping') continue;
+    const role = ['main', 'secondary', 'foliage'].includes(rawIngredient.role)
       ? rawIngredient.role
       : 'secondary';
     const rawId = rawIngredient.speciesId || rawIngredient.species_id || rawIngredient.id || '';
@@ -484,18 +476,6 @@ function normalizeLiveDraft(parsed, catalog = CATALOG_SPECIES) {
         String(item.latin || '').toLowerCase().includes(String(rawId).toLowerCase()),
       );
       if (byLatin) catalogMatch = byLatin;
-    }
-    if (role === 'wrapping') {
-      ingredients.push(
-        normalizeIngredient({
-          ...rawIngredient,
-          role,
-          speciesId: rawIngredient.speciesId || null,
-          isNewSpecies: false,
-          imagePath: rawIngredient.imagePath || '',
-        }),
-      );
-      continue;
     }
     if (catalogMatch) {
       ingredients.push(
@@ -572,17 +552,13 @@ function normalizeLiveDraft(parsed, catalog = CATALOG_SPECIES) {
   const recipeSummary = {
     main: typeof recipeSummaryRaw.main === 'string' && recipeSummaryRaw.main.trim() ? recipeSummaryRaw.main : derivedRecipe.main,
     secondary:
-      typeof recipeSummaryRaw.secondary === 'string' && recipeSummaryRaw.secondary.trim()
-        ? recipeSummaryRaw.secondary
+      typeof recipeSummaryRaw.secondary === 'string'
+        ? recipeSummaryRaw.secondary.trim()
         : derivedRecipe.secondary,
     foliage:
-      typeof recipeSummaryRaw.foliage === 'string' && recipeSummaryRaw.foliage.trim()
-        ? recipeSummaryRaw.foliage
+      typeof recipeSummaryRaw.foliage === 'string'
+        ? recipeSummaryRaw.foliage.trim()
         : derivedRecipe.foliage,
-    wrapping:
-      typeof recipeSummaryRaw.wrapping === 'string' && recipeSummaryRaw.wrapping.trim()
-        ? recipeSummaryRaw.wrapping
-        : derivedRecipe.wrapping,
   };
   const draft = {
     shortName,
@@ -609,6 +585,7 @@ function normalizeLiveDraft(parsed, catalog = CATALOG_SPECIES) {
 
 function buildChatPrompt(catalog, options = {}) {
   const userPrompt = normalizeUserPrompt(options.userPrompt);
+  const authorCaption = normalizeUserPrompt(options.authorCaption, 2000);
   const catalogLines = catalog
     .map((item) => `${item.id} | ${item.name} | ${item.latin} | petSafe=${item.petSafe}`)
     .join('\n');
@@ -616,22 +593,22 @@ function buildChatPrompt(catalog, options = {}) {
     (item) => `${item.id} | ${item.names.join('/')} | ${item.latin} | petSafe=${item.petSafe} | ${item.riskNote}`,
   ).join('\n');
   return {
-    system: `你是 Flora（芙洛拉）花艺工作室的识花与标准化花束建档引擎。你的任务是根据参考图输出严格 JSON 花束草稿，供工作台继续生成影棚图、拆解图与机器预审。
+    system: `你是 Flora（芙洛拉）花艺工作室的识花与标准化花束建档引擎。你的任务是根据多角度参考图与作者原帖配文，输出严格 JSON 花束草稿，供工作台继续生成正面标准化影棚图与机器预审。
 
 必须遵守：
 1. 只输出一个 JSON 对象，不要 Markdown 代码块、不要解释文字。
-2. Flora 现有花鉴 18 种词表如下（id | 中文名 | 学名 | petSafe）：
+2. Flora 现有花鉴词表如下（id | 中文名 | 学名 | petSafe）：
 ${catalogLines}
 3. 如果花材不在上述词表中，必须在新花材上标记 isNewSpecies=true，并在 newSpecies 数组中给出完整 FlowerSpecies 草稿字段：id/category/name/latin/vibe/orb/season/peakMonths/vaseLife/careDifficulty/scent/petSafe/petLabel/tags/meaning/meaningShort/story/zodiac/birthMonth/giftFor/careSteps(>=3)/buyingTips/rescueTips/vaseStyling/alternatives/relatedBouquetIds。id 使用小写英文连字符。
 4. 养宠安全是不可妥协的硬标准。逐一对照下方 ASPCA 毒理库记录；只要含任一有毒或未知植物，整束 petSafe 必须为 false，新花材 petSafe 也必须为 false，禁止把有毒植物描述为安全、无毒或可食用。
-5. ingredients 必须包含主花/配花/叶材，以及包装项（role="wrapping" 不参与物种引用与养宠判定）。每项字段：role, speciesId, name, latin, quantity, count, isNewSpecies, imagePath(留空)。
-6. shortName 不超过 10 个汉字；dailyLight 可选布尔（默认 false，表示日常轻束）；orb 为 3 个 #RRGGBB；form 只能是 bouquet/bucket/basket/cake/box/bag/table/mini；badgeTone 只能是 lime/blush/iris/soft；subFilters 只能取 gentle/gift/long。
-7. 文案克制真实，禁止广告词、联系方式、微信号、绝对化承诺与“可食用”等危险表述。
-8. 严禁输出任何价格、预算或 360° 转盘相关字段。
+5. ingredients 只记录真实花材与叶材（role 仅限 main / secondary / foliage），不要记录包装纸、丝带、礼盒或公仔。每项字段：role, speciesId, name, latin, quantity, count, isNewSpecies, imagePath(留空)。
+6. shortName 不超过 10 个汉字；dailyLight 可选布尔（默认 false，表示日常轻束）；orb 为 3 个 #RRGGBB；form 只能是 bouquet/bucket/basket/box/table/mini；badgeTone 只能是 lime/blush/iris/soft；subFilters 只能取 gentle/gift/long。
+7. 文案克制真实，如参考作者原文，请转译为自然中文并剔除原花店名、联系方式、外语广告、价格与第三方账号名；禁止绝对化承诺与“可食用”等危险表述。
+8. 严禁输出任何价格、预算、爆炸图或 360° 转盘相关字段。
 
 ASPCA 毒理库参考（id | 别名 | 拉丁 | petSafe | 风险说明）：
 ${safetyLines}
-${userPrompt ? `\n用户补充指令（必须优先遵循，但不得违反上述 ASPCA 毒理硬门禁与内容合规要求）：\n${userPrompt}\n` : ''}
+${authorCaption ? `\n原帖作者配文与标签（仅作识花与灵感辅助，严禁在输出中泄露他店店名、联系方式、账号或价格）：\n${authorCaption}\n` : ''}${userPrompt ? `\n用户补充指令（必须优先遵循，但不得违反上述 ASPCA 毒理硬门禁与内容合规要求）：\n${userPrompt}\n` : ''}
 
 输出 JSON 结构：
 {
@@ -651,13 +628,12 @@ ${userPrompt ? `\n用户补充指令（必须优先遵循，但不得违反上�
     "defaultGreeting": "...",
     "aiReason": "...",
     "ingredients": [
-      {"role":"main","speciesId":"rose","name":"...","latin":"...","quantity":"5 枝","count":5,"isNewSpecies":false,"imagePath":""},
-      {"role":"wrapping","speciesId":null,"name":"雾面奶白韩素纸与香槟丝带","latin":"Matte Floral Wrapping & Ribbon","quantity":"双层抓褶","count":1,"isNewSpecies":false,"imagePath":""}
+      {"role":"main","speciesId":"rose","name":"...","latin":"...","quantity":"5 枝","count":5,"isNewSpecies":false,"imagePath":""}
     ]
   },
   "newSpecies": []
 }`,
-    user: '请识别这些照片中的花束形态、器型、配色与全部花材，严格按约定 JSON 输出结构化草稿。参考图如下：',
+    user: '请综合这些多角度参考图与作者信息，识别花束形态、配色与全部花材/叶材，严格按约定 JSON 输出结构化草稿。参考图如下：',
   };
 }
 
@@ -696,14 +672,14 @@ function parseJsonLoose(text) {
   }
 }
 
-async function analyzeWithOpenAI({ imagePaths, config, catalog, userPrompt }) {
+async function analyzeWithOpenAI({ imagePaths, config, catalog, userPrompt, authorCaption }) {
   const key = config.visionApiKey;
   if (!key) throw new Error('VISION_API_KEY 未配置');
   const base = (config.visionApiBase || 'https://api.openai.com/v1').replace(/\/+$/, '');
   const endpoint = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
-  const prompt = buildChatPrompt(catalog, { userPrompt });
+  const prompt = buildChatPrompt(catalog, { userPrompt, authorCaption });
   const imageParts = [];
-  for (const imagePath of imagePaths.slice(0, 5)) {
+  for (const imagePath of imagePaths.slice(0, 8)) {
     if (!fs.existsSync(imagePath)) continue;
     const buffer = fs.readFileSync(imagePath);
     imageParts.push({
@@ -766,12 +742,13 @@ export async function visionAnalyze(options = {}) {
   const imagePaths = (options.imagePaths || options.images || options.referencePaths || []).filter(Boolean);
   const catalog = Array.isArray(options.catalog) ? options.catalog : CATALOG_SPECIES;
   const userPrompt = normalizeUserPrompt(options.userPrompt);
+  const authorCaption = normalizeUserPrompt(options.authorCaption, 2000);
   const useLive =
     !options.forceDemo &&
     config.visionProvider === 'openai-compat' &&
     Boolean(config.visionApiKey);
   if (useLive) {
-    return analyzeWithOpenAI({ imagePaths, config, catalog, userPrompt });
+    return analyzeWithOpenAI({ imagePaths, config, catalog, userPrompt, authorCaption });
   }
   const demo = buildDemoDraft(imagePaths);
   return {

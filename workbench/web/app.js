@@ -4,7 +4,7 @@
  * 双工作台三栏结构：
  * - 左：花束任务队列 / 花材母库（18 种预加载 + 新花材），顶部「花束 ｜ 花材」切换
  * - 中：
- *   - 花束模式：成品（成品 + 爆炸图同排并列）/ 对比原图 + 机器预审 + 花束信息与配方精修 + 新花材自动建档 + 签核动作条
+ *   - 花束模式：正面成品与原帖多图对照 + 机器预审 + 花束信息与花材叶材精修 + 新花材自动建档 + 签核动作条
  *   - 花材模式：单花标本 / 对比原图 + 单花预审 + 无框花鉴百科精修 + 入库导出动作条
  * - 右：实时预览（花束模式：挑花 / 详情 / 花束卡 / 单花；花材模式：花鉴百科实时预览）
  *
@@ -27,13 +27,12 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 let dragOverlayDepth = 0;
 
-const MAX_BOUQUET_IMAGES = 5;
+const MAX_BOUQUET_IMAGES = 12;
 const MAX_SPECIES_IMAGES = 3;
 const AUTOSAVE_DEBOUNCE_MS = 650;
 
 const STAGE_TABS_BOUQUET = [
-  ['cover', '成品'],
-  ['compare', '对比原图'],
+  ['cover', '成品与参考对照'],
 ];
 const STAGE_TABS_SPECIES = [
   ['specimen', '单花标本'],
@@ -53,9 +52,7 @@ const BOUQUET_GALLERY_FILTERS = Object.freeze([
   ['bouquet', '手捧花'],
   ['bucket', '抱抱桶'],
   ['basket', '花篮'],
-  ['cake', '蛋糕花'],
   ['box', '花盒'],
-  ['bag', '手提袋'],
   ['table', '桌花'],
   ['mini', '迷你束'],
   ['dailyLight', '日常轻束'],
@@ -99,7 +96,6 @@ const QA_PILL_ORDER = [
   'catalog.references',
   'schema.newSpecies',
   'newSpecies.review',
-  'media.exploded',
   'media.specimen',
   'schema.bouquet',
   'compliance.content',
@@ -108,8 +104,7 @@ const QA_PILL_ORDER = [
 
 const QA_PILL_BASE = Object.freeze({
   'media.cover': '影棚白底',
-  'media.exploded': '拆解图规格',
-  'media.specimen': '白底纯净度',
+  'media.specimen': '单花标本',
   'schema.bouquet': '花束 Schema',
   'schema.newSpecies': '新花建档',
   'newSpecies.review': '新花审定',
@@ -141,20 +136,14 @@ const BOUQUET_JOB_STEPS = [
     done: '已完成视觉识花与花鉴词表映射',
   },
   {
-    title: '影棚标准化',
+    title: '正面影棚标准化',
     pending: '等待识花完成',
-    active: '正在生成 1200×1200 影棚主图…',
-    done: '已生成 1200×1200 影棚主图与 600 缩略图',
-  },
-  {
-    title: '爆炸图拼版',
-    pending: '等待主图完成',
-    active: '正在拼版 4:3 纯白爆炸拆解图…',
-    done: '已拼版 1200×900 4:3 纯白爆炸拆解图',
+    active: '正在融合多角度参考图生成正面标准成品照…',
+    done: '已生成 1200×1200 正面标准影棚图与缩略图',
   },
   {
     title: '机器预审',
-    pending: '等待拼版完成',
+    pending: '等待出图完成',
     active: '正在执行机器预审（画质 / Schema / ASPCA / 内容合规）…',
     done: '机器预审完成',
   },
@@ -226,6 +215,7 @@ function createEmptyNewJob(mode) {
     referenceName: '',
     sourceNote: '',
     userPrompt: '',
+    authorCaption: '',
     phase: 'form',
     submitting: false,
     error: '',
@@ -417,7 +407,6 @@ function jobVersions(job) {
     state.assetVersions.set(job.id, {
       token: Date.now(),
       cover: 0,
-      exploded: 0,
       stem: 0,
       specimen: {},
     });
@@ -489,8 +478,9 @@ function buildAssets(job) {
   return {
     cover: bust(job, 'cover', job.coverUrl || mediaUrls.cover || ''),
     coverThumb: bust(job, 'cover', job.coverThumbUrl || job.coverUrl || mediaUrls.cover || ''),
-    exploded: bust(job, 'exploded', job.explodedUrl || mediaUrls.exploded || ''),
-    references: (job?.referenceImages || []).map((rel) => jobFileUrl(job.id, rel)).filter(Boolean),
+    references: Array.isArray(job.referenceUrls) && job.referenceUrls.length > 0
+      ? job.referenceUrls
+      : (job?.referenceImages || []).map((rel) => jobFileUrl(job.id, rel)).filter(Boolean),
     species,
     stemImages,
   };
@@ -867,27 +857,41 @@ function renderStage() {
     mount.innerHTML = `
       <div class="empty-workbench">
         <h2>还没有花束审片任务</h2>
-        <p>点击右上角「+ 创建新花束」，或把花束参考图拖入窗口任意位置，自动完成影棚标准化、爆炸拆解拼版、新花建档与机器预审。</p>
+        <p>点击右上角「+ 创建新花束」，或把多张花束参考图拖入窗口任意位置，自动完成识花建档、正面影棚标准化与机器预审。</p>
         <button type="button" class="btn-primary" data-action="new-task">+ 创建新花束</button>
       </div>`;
     return;
   }
   const assets = buildAssets(job);
-  mount.innerHTML = state.stageTab === 'compare' ? stageCompareHTML(job, assets) : stagePairHTML(job, assets);
+  mount.innerHTML = stagePairHTML(job, assets);
 }
 
 function stagePairHTML(job, assets) {
   const busyRegen = Boolean(state.busy['regen-cover']);
   const busyReplace = Boolean(state.busy['replace-cover']);
-  const busyCompose = Boolean(state.busy['regen-exploded-compose']);
-  const busyAi = Boolean(state.busy['regen-exploded-ai']);
-  const busyExplodedReplace = Boolean(state.busy['replace-exploded']);
-  const isAi = job.media?.explodedMode === 'ai' || job.media?.explodedSource === 'ai';
-  const explodedLabel = isAi ? '爆炸拆解 · AI 摆拍' : '爆炸拆解 · 复用花材库';
+  const refs = assets.references || [];
+  let index = Number.isInteger(state.compareRefIndex) ? state.compareRefIndex : 0;
+  if (refs.length > 0) index = Math.min(Math.max(0, index), refs.length - 1);
+  else index = 0;
+  state.compareRefIndex = index;
+  const referenceUrl = refs[index] || '';
+  const handle = job.sourceMeta?.handle ? `@${String(job.sourceMeta.handle).replace(/^@/, '')}` : '';
+  const refPill = refs.length > 0
+    ? `原帖参考${refs.length > 1 ? ` ${index + 1}/${refs.length}` : ''}${handle ? ` · ${handle}` : ''}`
+    : '原帖参考图';
+  const thumbs =
+    refs.length > 1
+      ? `<div class="compare-ref-switch" role="group" aria-label="切换原帖多角度参考图">${refs
+          .map(
+            (url, i) =>
+              `<button type="button" class="compare-ref-thumb ${i === index ? 'active' : ''}" data-action="compare-ref" data-index="${i}" aria-label="查看第 ${i + 1} 张参考原图" aria-pressed="${i === index}"><img src="${escapeAttr(url)}" alt="" draggable="false"></button>`,
+          )
+          .join('')}</div>`
+      : '';
   return `
-    <section class="stage-pair" aria-label="花束成品与花材爆炸图并排审片">
+    <section class="stage-pair" aria-label="花束正面成品与原帖多角度参考对照">
       <div class="pair-card pair-cover">
-        <span class="pair-pill">花束成品</span>
+        <span class="pair-pill">正面成品图</span>
         <div class="pair-media">
           ${
             assets.cover
@@ -901,26 +905,20 @@ function stagePairHTML(job, assets) {
           <label for="coverReplaceInput" class="pair-tool ${busyReplace ? 'is-disabled' : ''}">${busyReplace ? '替换中…' : '本地替换'}</label>
         </div>
       </div>
-      <div class="pair-card pair-exploded">
-        <span class="pair-pill">${escapeHtml(explodedLabel)}</span>
+      <div class="pair-card pair-reference">
+        <span class="pair-pill">${escapeHtml(refPill)}</span>
         <div class="pair-media">
           ${
-            assets.exploded
-              ? `<img class="pair-img contain" src="${escapeAttr(assets.exploded)}" alt="花材爆炸拆解图" draggable="false">`
+            referenceUrl
+              ? `<img class="pair-img contain" src="${escapeAttr(referenceUrl)}" alt="原帖参考图" draggable="false">`
               : `<div class="pair-empty-card">
-                  <span class="pair-empty-kicker">${job.origin === 'flora-base' ? 'Flora 线上基准' : '待生成'}</span>
-                  <div class="pair-empty-title">暂无花材爆炸拆解图</div>
-                  <p class="pair-empty-desc">从花材库一键拼一张 4:3 纯白爆炸拆解图，右侧手机预览与发布包会同步更新。</p>
-                  <button type="button" class="btn-primary pair-compose-btn" data-action="regen-exploded-compose" ${busyCompose || busyAi ? 'disabled' : ''}>${busyCompose ? '拼版中…' : '从花材库拼一张爆炸图'}</button>
+                  <span class="pair-empty-kicker">${job.origin === 'flora-base' ? 'Flora 线上基准' : '无原图'}</span>
+                  <div class="pair-empty-title">暂无原帖多角度参考图</div>
+                  <p class="pair-empty-desc">新建花束或从 Ins 博主帖子批量采集后，这里会并排显示全部轮播原图方便逐张比对。</p>
                 </div>`
           }
         </div>
-        <div class="pair-tools">
-          ${assets.exploded ? `<button type="button" class="pair-tool" data-action="regen-exploded-compose" ${busyCompose ? 'disabled' : ''}>${busyCompose ? '拼版中…' : '重新拼版'}</button>` : ''}
-          <button type="button" class="pair-tool" data-action="regen-exploded-ai" ${busyAi ? 'disabled' : ''}>${busyAi ? '生成中…' : 'AI 摆拍'}</button>
-          <input type="file" id="explodedReplaceInput" class="sr-only" accept="image/*" data-upload="exploded" ${busyExplodedReplace ? 'disabled' : ''}>
-          <label for="explodedReplaceInput" class="pair-tool ${busyExplodedReplace ? 'is-disabled' : ''}">${busyExplodedReplace ? '替换中…' : '本地替换'}</label>
-        </div>
+        ${thumbs}
       </div>
     </section>`;
 }
@@ -1280,7 +1278,7 @@ function renderNewSpecies() {
     <section class="ns-section" aria-label="新花材自动建档">
       <div class="ns-section-head">
         <span class="section-kicker">新花材自动建档</span>
-        <span class="section-hint">自动收录进本任务词条，花束终审通过后自动沉淀进花材库可供爆炸图复用</span>
+        <span class="section-hint">自动收录进本任务词条，花束终审通过后自动沉淀进花材库并同步至单花百科</span>
       </div>
       ${list.map((sp, index) => renderNewSpeciesCard(job, sp, index, assets)).join('')}
     </section>`;
@@ -1478,8 +1476,8 @@ function renderEditor() {
       <div class="editor-columns">
         <div class="ingredients-panel">
           <div class="panel-head">
-            <span class="panel-title">花材配方</span>
-            <span class="panel-hint tabular">共 ${ingredients.length} 项 · 修改后自动保存并重跑预审与拼版提示</span>
+            <span class="panel-title">花材与叶材配方</span>
+            <span class="panel-hint tabular">共 ${ingredients.length} 项 · 仅记花材叶材，修改自动保存并重跑预审</span>
           </div>
           <div class="ing-list">${rowsHtml}${emptyRows}</div>
           <div class="ing-add-row">
@@ -1513,6 +1511,14 @@ function renderEditor() {
                 <span class="prompt-note">提示词随任务自动保存</span>
                 <button type="button" class="mini-btn is-primary" data-action="regen-cover">用此提示词重抽成品</button>
               </div>
+            </details>
+            <div class="greeting-divider"></div>
+            <details class="prompt-details" ${job.authorCaption || job.sourceMeta?.postUrl ? 'open' : ''}>
+              <summary class="prompt-summary">
+                <span class="greeting-title is-sub">原帖作者文案 <em>仅内部参考</em></span>
+                <span class="greeting-hint">${job.sourceMeta?.handle ? escapeHtml('@' + String(job.sourceMeta.handle).replace(/^@/, '')) : '不展示给小程序用户'}</span>
+              </summary>
+              <textarea class="reason-input prompt-input" data-edit="job.authorCaption" rows="3" placeholder="可粘贴原帖作者配文、标签或花材说明，辅助补全中文花束信息…">${escapeHtml(job.authorCaption || '')}</textarea>
             </details>
           </div>
         </div>
@@ -2128,7 +2134,6 @@ function renderBouquetGalleryCard(job) {
   const name = job.bouquet?.shortName || job.bouquet?.name || '未命名花束';
   const stems = bouquetStemsSummary(job);
   const image = assets.coverThumb || assets.cover;
-  const hasExploded = Boolean(job.explodedUrl || job.mediaUrls?.exploded || assets.exploded);
   const tags = [];
   tags.push(`<span class="gallery-tag is-form">${escapeHtml(FORM_LABELS[job.bouquet?.form] || '手捧花')}</span>`);
   if (job.bouquet?.dailyLight === true) tags.push('<span class="gallery-tag is-blush">日常轻束</span>');
@@ -2142,7 +2147,6 @@ function renderBouquetGalleryCard(job) {
             : `<span class="gallery-placeholder" aria-hidden="true">${LEAF_SVG}</span>`
         }
         <span class="gallery-badge">${escapeHtml(galleryBadgeLabel(job))}</span>
-        ${hasExploded ? '<span class="gallery-exploded-badge">爆炸图</span>' : ''}
       </span>
       <span class="gallery-body">
         <span class="gallery-name">${escapeHtml(name)}</span>
@@ -2590,6 +2594,7 @@ function buildPatchPayload(job) {
   const bouquet = job.bouquet || {};
   return {
     userPrompt: job.userPrompt ?? '',
+    authorCaption: job.authorCaption ?? '',
     bouquet: {
       name: bouquet.name ?? '',
       shortName: bouquet.shortName ?? '',
@@ -2750,6 +2755,10 @@ function applyEdit(job, path, value) {
       job.userPrompt = value;
       return true;
     }
+    if (parts[1] === 'authorCaption') {
+      job.authorCaption = value;
+      return true;
+    }
     return false;
   }
   if (parts[0] === 'bouquet') {
@@ -2901,7 +2910,7 @@ function addIngredient() {
     speciesId: null,
     name: '',
     latin: '',
-    quantity: role === 'wrapping' ? '双层抓褶' : '1 枝',
+    quantity: '1 枝',
     count: 1,
     isNewSpecies: false,
     imagePath: '',
@@ -3215,13 +3224,10 @@ async function runRegenerate(target, speciesId, busyKey) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    if (target === 'exploded-compose' || target === 'exploded-ai') bumpVersion(jobId, 'exploded');
-    else if (target === 'specimen') bumpVersion(jobId, 'specimen', speciesId);
+    if (target === 'specimen') bumpVersion(jobId, 'specimen', speciesId);
     acceptServerJob(response);
     if (revisionOf(jobId) !== revisionBefore) scheduleSave(jobId);
     const messages = {
-      'exploded-compose': '已重新拼版 4:3 纯白爆炸拆解图（复用花材库）',
-      'exploded-ai': '已切换 AI 摆拍爆炸拆解图',
       specimen: '已重抽单花 960×960 白底标本图',
     };
     toast(messages[target] || '操作完成', 'success');
@@ -3252,13 +3258,11 @@ async function replaceImage(kind, file, speciesId, busyKey) {
       body: form,
     });
     if (kind === 'cover') bumpVersion(jobId, 'cover');
-    else if (kind === 'exploded') bumpVersion(jobId, 'exploded');
     else if (kind === 'specimen') bumpVersion(jobId, 'specimen', speciesId);
     acceptServerJob(response);
     if (revisionOf(jobId) !== revisionBefore) scheduleSave(jobId);
     const messages = {
-      cover: '已本地替换花束成品图并标准化为 1200×1200',
-      exploded: '已本地替换爆炸拆解图并标准化为 1200×900',
+      cover: '已本地替换花束正面成品图并标准化为 1200×1200',
       specimen: '已替换单花标本图并标准化为 960×960',
     };
     toast(messages[kind] || '图片已替换', 'success');
@@ -3811,7 +3815,7 @@ function renderStatusModalHTML() {
               <span class="status-key ${status.hasVisionKey ? 'ok' : ''}">${status.hasVisionKey ? 'Key 已在本地配置' : '未配置 Key · 使用 Demo 回退'}</span>
             </div>
             <div class="status-card">
-              <span class="status-card-k">IMAGE · 影棚主图与爆炸拆解图</span>
+              <span class="status-card-k">IMAGE · 影棚正面成品与单花标本图</span>
               <span class="status-card-v">${escapeHtml(imageProvider)}<span>${escapeHtml(status.imageModel || '—')}</span></span>
               <span class="status-key ${status.hasImageKey ? 'ok' : ''}">${status.hasImageKey ? 'Key 已在本地配置' : '未配置 Key · 使用 Demo 回退'}</span>
             </div>
@@ -3835,7 +3839,7 @@ IMAGE_PROVIDER=demo         # demo | openai-image | gemini-image | custom-http
 IMAGE_API_BASE=
 IMAGE_API_KEY=
 IMAGE_MODEL=</pre>
-            <p class="env-note">未填写 Key 或通道保持 demo 时自动回退演示模式，可完整跑通上传、识花建档、标准化、爆炸拆解拼版、预审与导出。密钥只由本地服务读取，页面与标准包均不会包含 Key 原文。</p>
+            <p class="env-note">未填写 Key 或通道保持 demo 时自动回退演示模式，可完整跑通多图上传、识花建档、正面影棚标准化、预审与导出。密钥只由本地服务读取，页面与标准包均不会包含 Key 原文。</p>
           </div>
         </div>
         <div class="modal-foot">
@@ -4213,7 +4217,7 @@ function renderNewJobFormHTML() {
   const title = isSpecies ? '新增单花 / 叶材' : '创建新花束';
   const sub = isSpecies
     ? '上传 1–3 张单花 / 叶材参考图并提前写下提示词，自动完成识花建档、960×960 纯白标本图与单花预审，完成后自动切换到新建花材。'
-    : '上传 1–5 张花束参考图并提前写下提示词，自动完成影棚标准化、爆炸拆解拼版、新花建档与机器预审，完成后自动切换到新建花束。';
+    : '上传 1–12 张花束多角度参考图并附原帖作者文案/提示词，自动完成识花建档、正面影棚标准化与机器预审，完成后自动切换到新建花束。';
   const imagesHtml = nj.images
     .map(
       (item, index) => `
@@ -4245,7 +4249,7 @@ function renderNewJobFormHTML() {
         <div class="modal-body new-job-body">
           <div class="form-section">
             <div class="section-row">
-              <span class="field-label">${isSpecies ? '单花 / 叶材参考图 <em>1–3 张，必选</em>' : '花束参考图 <em>1–5 张，必选</em>'}</span>
+              <span class="field-label">${isSpecies ? '单花 / 叶材参考图 <em>1–3 张，必选</em>' : '花束参考图 <em>1–12 张，必选</em>'}</span>
               <span class="section-count tabular">${nj.images.length}/${maxImages}</span>
             </div>
             <div class="newjob-dropzone ${nj.images.length ? 'has-files' : ''}" data-drop="new-job">
@@ -4274,9 +4278,17 @@ function renderNewJobFormHTML() {
               </label>
               <label class="form-field">
                 <span class="field-label">来源备注 <em>可选</em></span>
-                <input type="text" class="field-input" data-new-field="sourceNote" value="${escapeAttr(nj.sourceNote || '')}" placeholder="${isSpecies ? '如 门店实拍，已获授权' : '如 自有门店实拍，已获授权使用'}">
+                <input type="text" class="field-input" data-new-field="sourceNote" value="${escapeAttr(nj.sourceNote || '')}" placeholder="${isSpecies ? '如 门店实拍，已获授权' : '如 Ins @aliceflower.sg 原帖采集'}">
               </label>
             </div>
+            ${
+              isSpecies
+                ? ''
+                : `<label class="form-field" style="margin-top:10px;">
+                    <span class="field-label">原帖作者文案 <em>可选 · 仅内部参考</em></span>
+                    <textarea class="field-input" rows="2" data-new-field="authorCaption" placeholder="粘贴原帖作者配文、花材说明或标签，帮助更准确补全中文花束信息…">${escapeHtml(nj.authorCaption || '')}</textarea>
+                  </label>`
+            }
           </div>
           ${nj.notice ? `<div class="form-notice" role="status">${escapeHtml(nj.notice)}</div>` : ''}
           ${nj.error ? `<div class="form-error" role="alert">${escapeHtml(nj.error)}</div>` : ''}
@@ -4475,13 +4487,14 @@ function submitNewJob() {
   if (nj.images.length < 1 || nj.images.length > maxImages) {
     nj.error = isSpecies
       ? '请上传 1–3 张单花 / 叶材参考图（支持 JPG / PNG / WebP）'
-      : '请上传 1–5 张花束参考图（支持 JPG / PNG / WebP）';
+      : `请上传 1–${maxImages} 张花束参考图（支持 JPG / PNG / WebP）`;
     renderModal();
     return;
   }
   const referenceName = String(nj.referenceName || '').trim();
   const sourceNote = String(nj.sourceNote || '').trim();
   const userPrompt = String(nj.userPrompt || '').trim();
+  const authorCaption = String(nj.authorCaption || '').trim();
   const form = new FormData();
   let endpoint = '/api/jobs';
   if (isSpecies) {
@@ -4492,6 +4505,7 @@ function submitNewJob() {
     for (const item of nj.images) form.append('referenceImages', item.file, item.file.name || 'species.jpg');
   } else {
     form.append('userPrompt', userPrompt);
+    if (authorCaption) form.append('authorCaption', authorCaption);
     const combinedSource = [referenceName ? `参考名称：${referenceName}` : '', sourceNote].filter(Boolean).join(' · ');
     if (combinedSource) form.append('sourceNote', combinedSource);
     for (const item of nj.images) form.append('images', item.file, item.file.name || 'bouquet.jpg');
@@ -4671,7 +4685,6 @@ function handleUploadInput(input) {
   }
   if (!activeJob()) return;
   if (kind === 'cover') replaceImage('cover', file, null, 'replace-cover');
-  else if (kind === 'exploded') replaceImage('exploded', file, null, 'replace-exploded');
   else if (kind === 'specimen') {
     const speciesId = input.dataset.speciesId;
     if (speciesId) replaceImage('specimen', file, speciesId, `replace-specimen:${speciesId}`);
@@ -4757,10 +4770,6 @@ function handleAction(action, el) {
     case 'preview-tab':
       if (el.dataset.tab) setPreviewTab(el.dataset.tab);
       break;
-    case 'preview-detail-tab':
-      state.previewDetailTab = el.dataset.tab === 'exploded' ? 'exploded' : 'cover';
-      renderRight();
-      break;
     case 'preview-species-tab':
       state.previewSpeciesTab = el.dataset.tab === 'care' ? 'care' : 'story';
       renderRight();
@@ -4779,12 +4788,6 @@ function handleAction(action, el) {
       break;
     case 'regen-cover':
       openRegenPrompt('cover', state.activeJobId);
-      break;
-    case 'regen-exploded-compose':
-      runRegenerate('exploded-compose', null, 'regen-exploded-compose');
-      break;
-    case 'regen-exploded-ai':
-      runRegenerate('exploded-ai', null, 'regen-exploded-ai');
       break;
     case 'compare-ref': {
       const index = Number(el.dataset.index);

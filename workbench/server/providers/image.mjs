@@ -297,7 +297,7 @@ async function requestGeminiImage({ config, prompt, referencePaths }) {
   else endpoint = `${base}/models/${model}:generateContent`;
   const url = `${endpoint}${endpoint.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`;
   const parts = [];
-  for (const ref of referencePaths.slice(0, 2)) {
+  for (const ref of referencePaths.slice(0, 6)) {
     const buffer = fs.readFileSync(ref);
     parts.push({
       inline_data: {
@@ -339,7 +339,7 @@ async function requestCustomHttpImage({ config, prompt, referencePaths, action }
   const endpoint = config.imageApiBase;
   if (!endpoint) throw new Error('custom-http 模式需要配置 IMAGE_API_BASE');
   const key = config.imageApiKey;
-  const refs = referencePaths.slice(0, 3).map((ref) => {
+  const refs = referencePaths.slice(0, 6).map((ref) => {
     const buffer = fs.readFileSync(ref);
     const mime = mimeForPath(ref);
     return {

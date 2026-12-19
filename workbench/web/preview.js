@@ -14,19 +14,16 @@ export const FORM_LABELS = Object.freeze({
   bouquet: '手捧花',
   bucket: '抱抱桶',
   basket: '手提花篮',
-  cake: '蛋糕花',
   box: '鲜花花盒',
-  bag: '手提花袋',
   table: '桌花瓶插',
   mini: '迷你小束',
 });
 
-export const ROLE_ORDER = Object.freeze(['main', 'secondary', 'foliage', 'wrapping']);
+export const ROLE_ORDER = Object.freeze(['main', 'secondary', 'foliage']);
 export const ROLE_LABELS = Object.freeze({
   main: '主花',
   secondary: '配花',
   foliage: '叶材',
-  wrapping: '包装',
 });
 
 const CATALOG_QUOTES = Object.freeze({
@@ -109,22 +106,21 @@ function monthList(value) {
   return months.sort((a, b) => a - b);
 }
 
-/** 与 workbench/shared/schema.mjs 1:1 一致的 4 行配方摘要派生 */
+/** 与 workbench/shared/schema.mjs 1:1 一致的 3 行配方摘要派生（仅花材与叶材） */
 export function deriveRecipeSummary(ingredients = []) {
   const list = Array.isArray(ingredients) ? ingredients : [];
-  const byRole = { main: [], secondary: [], foliage: [], wrapping: [] };
+  const byRole = { main: [], secondary: [], foliage: [] };
   for (const ingredient of list) {
-    if (!ingredient || typeof ingredient !== 'object') continue;
+    if (!ingredient || typeof ingredient !== 'object' || ingredient.role === 'wrapping') continue;
     const role = ROLE_ORDER.includes(ingredient.role) ? ingredient.role : 'secondary';
     byRole[role].push(ingredient);
   }
   const lineFor = (role) =>
-    byRole[role].length > 0 ? byRole[role].map(ingredientLine).join(' · ') : '—';
+    byRole[role].length > 0 ? byRole[role].map(ingredientLine).join(' · ') : '';
   return {
-    main: lineFor('main'),
+    main: lineFor('main') || '—',
     secondary: lineFor('secondary'),
     foliage: lineFor('foliage'),
-    wrapping: lineFor('wrapping'),
   };
 }
 
@@ -423,13 +419,13 @@ export function buildPreviewModel({
       greeting: '',
       greetingText: '',
       aiReason: '',
-      recipe: { main: '—', secondary: '—', foliage: '—', wrapping: '—' },
+      recipe: { main: '—', secondary: '', foliage: '' },
       stemsSummary: '',
       stems: [],
       species,
       neighbor: normalizeNeighbor(null, null),
       related: null,
-      assets: { cover: '', coverThumb: '', exploded: '', references: [], species: {}, stemImages: {} },
+      assets: { cover: '', coverThumb: '', references: [], species: {}, stemImages: {} },
     };
   }
   const safeJob = job || {};
@@ -543,25 +539,20 @@ function renderSpeciesMonths(species, currentMonth) {
 }
 
 function renderDetail(model, ui) {
-  const exploded = ui.detailTab === 'exploded';
   const assets = model.assets || {};
-  const heroImage = exploded
-    ? assets.exploded
-      ? `<img class="pv-detail-hero-img contain" src="${escapeAttr(assets.exploded)}" alt="花材拆解图" draggable="false">`
-      : '<div class="pv-hero-empty">暂无拆解图</div>'
-    : assets.cover
-      ? `<img class="pv-detail-hero-img cover" src="${escapeAttr(assets.cover)}" alt="成品主图" draggable="false">`
-      : '<div class="pv-hero-empty">暂无成品主图</div>';
+  const heroImage = assets.cover
+    ? `<img class="pv-detail-hero-img cover" src="${escapeAttr(assets.cover)}" alt="成品主图" draggable="false">`
+    : '<div class="pv-hero-empty">暂无成品主图</div>';
   const materials = ROLE_ORDER.map(
     (role) => `
-      <div class="pv-material-row">
+      <div class="pv-material-row" data-pv-recipe-row="${role}" ${model.recipe[role] ? '' : 'hidden'}>
         <span class="pv-material-role">${ROLE_LABELS[role]}</span>
         <span class="pv-material-text tabular" data-pv="recipe-${role}">${escapeHtml(model.recipe[role])}</span>
       </div>`,
   ).join('');
   const content = `
     <div class="pv pv-detail">
-      <div class="pv-detail-hero ${exploded ? 'is-exploded' : ''}">
+      <div class="pv-detail-hero">
         ${heroImage}
         <button type="button" class="pv-back" data-action="preview-back" aria-label="返回">‹</button>
         <div class="pv-capsule" aria-hidden="true">
@@ -571,10 +562,6 @@ function renderDetail(model, ui) {
         </div>
       </div>
       <div class="pv-detail-sheet">
-        <div class="pv-underline-tabs" role="tablist" aria-label="花束图片切换">
-          <button type="button" class="pv-underline-tab ${exploded ? '' : 'active'}" role="tab" aria-selected="${exploded ? 'false' : 'true'}" data-action="preview-detail-tab" data-tab="cover">成品</button>
-          <button type="button" class="pv-underline-tab ${exploded ? 'active' : ''}" role="tab" aria-selected="${exploded ? 'true' : 'false'}" data-action="preview-detail-tab" data-tab="exploded">花材拆解</button>
-        </div>
         <div class="pv-detail-head">
           <div class="pv-detail-name" data-pv="name">${escapeHtml(model.name)}</div>
           <div class="pv-badge-row">
@@ -583,7 +570,7 @@ function renderDetail(model, ui) {
           <div class="pv-meta-line tabular"><span data-pv="sizeSpec">${escapeHtml(model.sizeSpec)}</span> · <span data-pv="vaseLife">${escapeHtml(model.vaseLife)}</span></div>
         </div>
         <section class="pv-section">
-          <h3 class="pv-sec-title">花材与包材</h3>
+          <h3 class="pv-sec-title">花材清单</h3>
           <div class="pv-material-list">${materials}</div>
         </section>
         <section class="pv-section">
@@ -658,10 +645,9 @@ function renderScan(model) {
 
 function renderRecipeCard(model) {
   const assets = model.assets || {};
-  const hasExploded = Boolean(assets.exploded);
   const rows = ROLE_ORDER.map(
     (role) => `
-      <div class="pv-recipe-line">
+      <div class="pv-recipe-line" data-pv-recipe-row="${role}" ${model.recipe[role] ? '' : 'hidden'}>
         <span class="pv-rk">${ROLE_LABELS[role]}</span>
         <span class="pv-rv" data-pv="recipe-${role}">${escapeHtml(model.recipe[role])}</span>
       </div>`,
@@ -677,7 +663,7 @@ function renderRecipeCard(model) {
           <span class="pv-ticket-brand"><span class="pv-brand-leaf" aria-hidden="true">${LEAF_SVG_SMALL}</span>芙洛拉 · 花束卡</span>
           <span class="pv-ticket-size tabular" data-pv="sizeSpec">${escapeHtml(model.sizeSpec)}</span>
         </div>
-        <div class="pv-ticket-visuals ${hasExploded ? '' : 'is-single'}">
+        <div class="pv-ticket-visuals is-single">
           <div class="pv-photo-box cover">
             ${
               assets.cover
@@ -686,14 +672,6 @@ function renderRecipeCard(model) {
             }
             <span class="pv-pic-tag">成品参考</span>
           </div>
-          ${
-            hasExploded
-              ? `<div class="pv-photo-box cutout">
-                  <img src="${escapeAttr(assets.exploded)}" alt="花材拆解" draggable="false">
-                  <span class="pv-pic-tag light">花材拆解</span>
-                </div>`
-              : ''
-          }
         </div>
         <div class="pv-ticket-content">
           <div class="pv-ticket-name" data-pv="name">${escapeHtml(model.name)}</div>
@@ -857,7 +835,6 @@ export function syncPhoneLive(root, model) {
     'recipe-main': model.recipe.main,
     'recipe-secondary': model.recipe.secondary,
     'recipe-foliage': model.recipe.foliage,
-    'recipe-wrapping': model.recipe.wrapping,
     'species-name': species.name || '',
     'species-latin': species.latin || '',
     'species-meaningShort': species.meaningShort || '',
@@ -878,6 +855,10 @@ export function syncPhoneLive(root, model) {
     if (!Object.prototype.hasOwnProperty.call(textMap, key)) return;
     const next = String(textMap[key] ?? '');
     if (el.textContent !== next) el.textContent = next;
+  });
+  root.querySelectorAll('[data-pv-recipe-row]').forEach((el) => {
+    const role = el.getAttribute('data-pv-recipe-row');
+    el.hidden = !model.recipe?.[role];
   });
   root.querySelectorAll('[data-pv="species-season"]').forEach((el) => {
     el.hidden = !species.season;

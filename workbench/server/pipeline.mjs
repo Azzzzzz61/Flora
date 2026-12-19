@@ -30,7 +30,6 @@ import {
   visionAnalyze,
 } from './providers/vision.mjs';
 import {
-  generateAiExploded,
   generateCover,
   generateSpecimen,
   runMediaTool,
@@ -101,7 +100,6 @@ function newJobId() {
 function ensureJobDirs(jobDir) {
   fs.mkdirSync(path.join(jobDir, 'source'), { recursive: true });
   fs.mkdirSync(path.join(jobDir, 'media', 'cover'), { recursive: true });
-  fs.mkdirSync(path.join(jobDir, 'media', 'exploded'), { recursive: true });
   fs.mkdirSync(path.join(jobDir, 'media', 'catalog'), { recursive: true });
   fs.mkdirSync(path.join(jobDir, 'media', 'species'), { recursive: true });
 }
@@ -369,7 +367,6 @@ function applyDerivedBouquetFields(job, options = {}) {
       : derived.recipeSummary,
     id: job.id,
     coverImageKey: job.media?.cover || 'media/cover/cover.jpg',
-    explodedImageKey: job.media?.exploded || 'media/exploded/exploded.jpg',
   };
   const pet = computePetSafety(job.ingredients || [], PET_SAFETY_DB, job.newSpecies || []);
   job.suggestedPetSafe = pet.computedPetSafe;
@@ -379,28 +376,13 @@ function applyDerivedBouquetFields(job, options = {}) {
   return derived;
 }
 
-function composeExplodedJob(job, jobDir, options = {}) {
-  const outRel = options.outRel || 'media/exploded/exploded.jpg';
-  const outAbs = jobPath(jobDir, outRel);
-  const specItems = buildSpecItems(job, jobDir, options.speciesStore || null);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-exploded-spec-'));
-  try {
-    const specFile = path.join(dir, 'spec.json');
-    fs.writeFileSync(specFile, JSON.stringify({ items: specItems }, null, 2));
-    const args = ['compose-exploded', '--spec-json', specFile, '--out', outAbs];
-    if (options.layout) args.push('--layout', options.layout);
-    if (options.variant) args.push('--variant', options.variant);
-    return runMediaTool(args, { config: options.config });
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawNewSpecies) {
-  let ingredients = (draft.ingredients || []).map((item) => normalizeIngredient(item));
+async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawNewSpecies, options = {}) {
+  let ingredients = (draft.ingredients || [])
+    .filter((item) => item && item.role !== 'wrapping')
+    .map((item) => normalizeIngredient(item));
   // 先校正已有花材映射并复制标准图鉴白底图
   for (const ingredient of ingredients) {
-    if (!ingredient || ingredient.role === 'wrapping') continue;
+    if (!ingredient) continue;
     const match =
       (ingredient.speciesId && getCatalogSpeciesById(ingredient.speciesId)) ||
       findCatalogSpecies(ingredient.name) ||
@@ -423,8 +405,17 @@ async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawN
       throw httpError(`新花材「${sp.name || sp.id}」imagePath 不是安全相对路径`, 400);
     }
   }
-  // 生成新花材 960x960 纯白标本图
+  // 默认立即生成新花材 960x960 纯白标本图；当 deferNewSpeciesSpecimens=true 时记入待补单花池不卡流程
+  const deferSpecimens = Boolean(options.deferNewSpeciesSpecimens);
   for (const sp of newSpecies) {
+    if (deferSpecimens) {
+      sp.specimenPending = true;
+      sp.imageKey = '';
+      sp.reviewStatus = 'pending';
+      sp.needsReview = true;
+      appendHistory(job, 'queue-pending-species', sp.id);
+      continue;
+    }
     const rel = `media/species/${sp.id}.jpg`;
     const outAbs = jobPath(jobDir, rel);
     const result = await generateSpecimen({
@@ -435,6 +426,7 @@ async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawN
       isNewSpecies: true,
       userPrompt: job.userPrompt || '',
     });
+    sp.specimenPending = false;
     sp.imageKey = rel;
     sp.reviewStatus = sp.reviewStatus === 'pending' ? 'pending' : 'confirmed';
     sp.needsReview = sp.reviewStatus === 'pending';
@@ -446,7 +438,7 @@ async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawN
   }
   // 兜底：确保新花材图片已写回 ingredients
   for (const ingredient of ingredients) {
-    if (!ingredient || ingredient.role === 'wrapping') continue;
+    if (!ingredient) continue;
     if (ingredient.isNewSpecies) {
       const sp = newSpecies.find((item) => item.id === ingredient.speciesId);
       if (sp) ingredient.imagePath = job.media.species[sp.id] || sp.imageKey || ingredient.imagePath;
@@ -484,14 +476,39 @@ function buildBouquetFromDraft(job, draft, ingredients, newSpecies) {
     defaultGreeting: String(draft.defaultGreeting || '愿这束花把好天气和温柔一起带到你身边。').trim(),
     aiReason: String(draft.aiReason || 'AI 根据参考图花材与配色生成的法式花束方案。').trim(),
     coverImageKey: job.media.cover,
-    explodedImageKey: job.media.exploded,
   };
   applyDerivedBouquetFields(job);
   job.card = { ...(job.card || {}), greeting: job.bouquet.defaultGreeting };
 }
 
-function makeJobRecord({ id, sourceNote, copyrightNote, userPrompt }) {
+function normalizeSourceMeta(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const pick = (k, max = 400) => {
+    const v = raw[k];
+    return typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : '';
+  };
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags.map((t) => (typeof t === 'string' ? t.trim().slice(0, 60) : '')).filter(Boolean).slice(0, 30)
+    : [];
+  const meta = {
+    platform: pick('platform', 40),
+    handle: pick('handle', 80),
+    postUrl: pick('postUrl', 300),
+    authorCaption: pick('authorCaption', 2000),
+    tags,
+    collectedAt: pick('collectedAt', 60),
+  };
+  if (!meta.platform && !meta.handle && !meta.postUrl && !meta.authorCaption && meta.tags.length === 0) return null;
+  return meta;
+}
+
+function makeJobRecord({ id, sourceNote, copyrightNote, userPrompt, authorCaption, sourceMeta }) {
   const timestamp = nowIso();
+  const normalizedMeta = normalizeSourceMeta(sourceMeta);
+  const captionText = normalizeUserPrompt(
+    authorCaption ?? normalizedMeta?.authorCaption ?? '',
+    2000,
+  );
   return {
     id,
     createdAt: timestamp,
@@ -500,6 +517,8 @@ function makeJobRecord({ id, sourceNote, copyrightNote, userPrompt }) {
     sourceNote,
     copyrightNote,
     userPrompt: typeof userPrompt === 'string' ? userPrompt : '',
+    authorCaption: captionText,
+    sourceMeta: normalizedMeta,
     sourceFiles: [],
     referenceImages: [],
     ingredients: [],
@@ -508,9 +527,6 @@ function makeJobRecord({ id, sourceNote, copyrightNote, userPrompt }) {
     media: {
       cover: 'media/cover/cover.jpg',
       coverThumb: 'media/cover/cover-600.jpg',
-      exploded: 'media/exploded/exploded.jpg',
-      explodedMode: 'composed',
-      explodedSource: 'composed',
       species: {},
       catalogSpecies: {},
     },
@@ -524,10 +540,11 @@ function makeJobRecord({ id, sourceNote, copyrightNote, userPrompt }) {
       sourceNote,
       copyrightNote,
       userPrompt: typeof userPrompt === 'string' ? userPrompt : '',
+      authorCaption: captionText,
+      sourceMeta: normalizedMeta,
       vision: { provider: 'demo', model: 'flora-vision-demo' },
       image: { provider: 'demo', model: 'flora-image-demo' },
       mode: 'demo',
-      explodedMode: 'composed',
       generatedNewSpecies: [],
       referenceFiles: [],
       history: [],
@@ -543,7 +560,8 @@ function updateProvenance(job, patch) {
     sourceNote: job.sourceNote,
     copyrightNote: job.copyrightNote,
     userPrompt: typeof job.userPrompt === 'string' ? job.userPrompt : '',
-    explodedMode: job.media?.explodedMode || 'composed',
+    authorCaption: typeof job.authorCaption === 'string' ? job.authorCaption : '',
+    sourceMeta: job.sourceMeta || null,
     generatedNewSpecies: (job.newSpecies || []).map((sp) => ({ id: sp.id, name: sp.name, latin: sp.latin })),
     referenceFiles: (job.sourceFiles || []).map((item) => ({
       name: item.name || path.basename(item.path || ''),
@@ -565,6 +583,7 @@ async function runNewJobPipeline(job, { store, config, jobDir, options = {}, see
       config,
       catalog: CATALOG_SPECIES,
       userPrompt: job.userPrompt || '',
+      authorCaption: job.authorCaption || '',
     });
   } catch (error) {
     throw httpError(redactSecrets(error.message, config), 502);
@@ -585,11 +604,12 @@ async function runNewJobPipeline(job, { store, config, jobDir, options = {}, see
     config,
     draft,
     rawNewSpecies,
+    { deferNewSpeciesSpecimens: Boolean(options.deferNewSpeciesSpecimens) },
   );
   job.ingredients = ingredients;
   job.newSpecies = newSpecies;
 
-  // 1) 成品主图与缩略图
+  // 1) 成品主图与缩略图（多角度参考图统一送入）
   const firstRefAbs = referenceAbs[0];
   if (!firstRefAbs || !fs.existsSync(firstRefAbs)) throw httpError('缺少可读取的参考图', 400);
   const coverOut = jobPath(jobDir, job.media.cover);
@@ -606,21 +626,7 @@ async function runNewJobPipeline(job, { store, config, jobDir, options = {}, see
   job.provenance.mode = coverResult.mode === 'live' ? 'live' : job.provenance.mode;
   appendHistory(job, 'generate-cover', `${coverResult.provider}/${coverResult.action}`);
 
-  // 2) 确定性 4:3 拼版拆解图
-  const explodedResult = composeExplodedJob(job, jobDir, {
-    config,
-    outRel: job.media.exploded,
-    layout: 'auto',
-    variant: 'default',
-    speciesStore,
-  });
-  job.media.exploded = 'media/exploded/exploded.jpg';
-  job.media.explodedMode = 'composed';
-  job.media.explodedSource = 'composed';
-  job.provenance.explodedMode = 'composed';
-  appendHistory(job, 'compose-exploded', `${explodedResult.layout || 'auto'}`);
-
-  // 3) 派生字段与草稿元数据
+  // 2) 派生字段与草稿元数据（已移除爆炸拆解图）
   buildBouquetFromDraft(job, draft, ingredients, newSpecies);
   job.card = { ...(job.card || {}), greeting: job.bouquet.defaultGreeting };
   updateProvenance(job, {});
@@ -655,9 +661,14 @@ function validateUploadImage(file, label = '参考图') {
  */
 export async function createJob({ store, config, input = {}, speciesStore = null }) {
   const images = Array.isArray(input.images) ? input.images : [];
-  if (images.length < 1 || images.length > 5) throw httpError('请上传 1–5 张参考图', 400);
+  if (images.length < 1 || images.length > 12) throw httpError('请上传 1–12 张参考图', 400);
   for (const image of images) validateUploadImage(image, '参考图');
   const userPrompt = normalizeUserPrompt(input.userPrompt ?? input.prompt ?? input.user_prompt);
+  const authorCaption = normalizeUserPrompt(
+    input.authorCaption ?? input.author_caption ?? input.sourceMeta?.authorCaption ?? '',
+    2000,
+  );
+  const sourceMeta = input.sourceMeta ?? input.source_meta ?? null;
   const sourceNote =
     typeof input.sourceNote === 'string' && input.sourceNote.trim()
       ? input.sourceNote.trim()
@@ -671,7 +682,7 @@ export async function createJob({ store, config, input = {}, speciesStore = null
     throw httpError('任务 ID 不合法', 400);
   }
   while (store.hasJob(jobId)) jobId = newJobId();
-  const job = makeJobRecord({ id: jobId, sourceNote, copyrightNote, userPrompt });
+  const job = makeJobRecord({ id: jobId, sourceNote, copyrightNote, userPrompt, authorCaption, sourceMeta });
   const jobDir = store.ensureJobDir(jobId);
   fs.rmSync(jobDir, { recursive: true, force: true });
   store.ensureJobDir(jobId);
@@ -737,7 +748,6 @@ function syncMediaLinks(job) {
   job.bouquet = job.bouquet || {};
   job.bouquet.id = job.id;
   job.bouquet.coverImageKey = job.media.cover;
-  job.bouquet.explodedImageKey = job.media.exploded;
 }
 
 function syncExistingIngredientAssets(job, jobDir, ingredients) {
@@ -800,7 +810,9 @@ export function patchJob({ store, config, jobId, patch = {} }) {
     const roots = controlledResourceRoots(jobDir, store.dataDir);
     const existingIngredients = Array.isArray(job.ingredients) ? job.ingredients : [];
     job.recipeEdited = true;
-    job.ingredients = rawIngredients.map((raw, index) => {
+    job.ingredients = rawIngredients
+      .filter((raw) => !(raw && typeof raw === 'object' && raw.role === 'wrapping'))
+      .map((raw, index) => {
       if (!raw || typeof raw !== 'object') throw httpError(`ingredients[${index}] 必须是对象`, 400);
       const existing =
         existingIngredients.find((item) => item && raw.id && item.id === raw.id) ||
@@ -909,6 +921,12 @@ export function patchJob({ store, config, jobId, patch = {} }) {
   if (body.userPrompt !== undefined || body.prompt !== undefined || body.user_prompt !== undefined) {
     job.userPrompt = normalizeUserPrompt(body.userPrompt ?? body.prompt ?? body.user_prompt);
   }
+  if (body.authorCaption !== undefined || body.author_caption !== undefined) {
+    job.authorCaption = normalizeUserPrompt(body.authorCaption ?? body.author_caption, 2000);
+  }
+  if (body.sourceMeta !== undefined || body.source_meta !== undefined) {
+    job.sourceMeta = normalizeSourceMeta(body.sourceMeta ?? body.source_meta);
+  }
   if (body.sourceNote !== undefined) job.sourceNote = String(body.sourceNote);
   if (body.copyrightNote !== undefined) job.copyrightNote = String(body.copyrightNote);
   // 4) 新花材图片路径与已删除图鉴图片校正
@@ -940,7 +958,7 @@ export function patchJob({ store, config, jobId, patch = {} }) {
 export async function regenerateAsset({ store, config, jobId, target, speciesId, userPrompt, speciesStore = null } = {}) {
   const job = getJobForMutation(store, jobId);
   const jobDir = store.jobDir(jobId);
-  const validTargets = ['cover', 'exploded-compose', 'exploded-ai', 'specimen'];
+  const validTargets = ['cover', 'specimen'];
   if (!validTargets.includes(target)) {
     throw httpError(`target 仅支持 ${validTargets.join(' / ')}`, 400);
   }
@@ -964,32 +982,6 @@ export async function regenerateAsset({ store, config, jobId, target, speciesId,
     });
     job.provenance.image = { provider: artifact.provider, model: artifact.model };
     appendHistory(job, 'regenerate', 'cover');
-  } else if (target === 'exploded-compose') {
-    artifact = composeExplodedJob(job, jobDir, {
-      config,
-      outRel: job.media.exploded,
-      layout: 'auto',
-      variant: 'default',
-      speciesStore,
-    });
-    job.media.explodedMode = 'composed';
-    job.media.explodedSource = 'composed';
-    job.provenance.explodedMode = 'composed';
-    appendHistory(job, 'regenerate', 'exploded-compose');
-  } else if (target === 'exploded-ai') {
-    const specItems = buildSpecItems(job, jobDir, speciesStore);
-    artifact = await generateAiExploded({
-      config,
-      specItems,
-      referencePaths: referenceAbs,
-      outPath: jobPath(jobDir, job.media.exploded),
-      userPrompt: job.userPrompt || '',
-    });
-    job.media.explodedMode = 'ai';
-    job.media.explodedSource = 'ai';
-    job.provenance.image = { provider: artifact.provider, model: artifact.model };
-    job.provenance.explodedMode = 'ai';
-    appendHistory(job, 'regenerate', 'exploded-ai');
   } else if (target === 'specimen') {
     const newSpeciesList = Array.isArray(job.newSpecies) ? job.newSpecies : [];
     let id = speciesId || newSpeciesList[0]?.id;
@@ -1032,6 +1024,7 @@ export async function regenerateAsset({ store, config, jobId, target, speciesId,
       userPrompt: job.userPrompt || '',
     });
     if (newSp) {
+      newSp.specimenPending = false;
       newSp.imageKey = outRel;
       job.media.species[id] = outRel;
     } else {
@@ -1059,7 +1052,7 @@ export async function regenerateAsset({ store, config, jobId, target, speciesId,
 export async function replaceJobImage({ store, config, jobId, target, speciesId, file } = {}) {
   const job = getJobForMutation(store, jobId);
   const jobDir = store.jobDir(jobId);
-  const validTargets = ['cover', 'exploded', 'specimen'];
+  const validTargets = ['cover', 'specimen'];
   if (!validTargets.includes(target)) {
     throw httpError(`target 仅支持 ${validTargets.join(' / ')}`, 400);
   }
@@ -1085,16 +1078,6 @@ export async function replaceJobImage({ store, config, jobId, target, speciesId,
       );
       job.provenance.lastManualReplacement = { target: 'cover', at: nowIso() };
       appendHistory(job, 'replace-image', 'cover');
-    } else if (target === 'exploded') {
-      toolResult = runMediaTool(
-        ['normalize-exploded', '--input', tempAbs, '--out', jobPath(jobDir, job.media.exploded)],
-        { config },
-      );
-      job.media.explodedSource = 'uploaded';
-      job.media.explodedMode = job.media.explodedMode === 'ai' ? 'ai' : 'composed';
-      job.provenance.explodedMode = job.media.explodedMode;
-      job.provenance.lastManualReplacement = { target: 'exploded', at: nowIso() };
-      appendHistory(job, 'replace-image', 'exploded');
     } else {
       if (!speciesId) throw httpError('specimen 替换需要 speciesId', 400);
       const newSp = (job.newSpecies || []).find((sp) => sp.id === speciesId);
@@ -1107,6 +1090,7 @@ export async function replaceJobImage({ store, config, jobId, target, speciesId,
         { config },
       );
       if (newSp) {
+        newSp.specimenPending = false;
         newSp.imageKey = outRel;
         job.media.species[speciesId] = outRel;
       } else {
@@ -1294,37 +1278,6 @@ function depositJobNewSpeciesToLibrary({ job, jobDir, speciesStore, config, appr
 export async function approveJob({ store, config, jobId, approver, approvedBy, note, approvalNote, approvedAt, speciesStore = null } = {}) {
   const job = getJobForMutation(store, jobId);
   const jobDir = store.jobDir(jobId);
-  if (job.origin === 'flora-base') {
-    ensureJobDirs(jobDir);
-    const explodedRel =
-      job.media?.exploded && isSafeRelativeMediaKey(job.media.exploded)
-        ? job.media.exploded
-        : 'media/exploded/exploded.jpg';
-    const localExplodedAbs = jobReadPath(jobDir, explodedRel);
-    const hasLocalExploded =
-      fs.existsSync(localExplodedAbs) && fs.statSync(localExplodedAbs).isFile();
-    const hasCatalogExploded =
-      typeof job.catalogAssets?.exploded === 'string' && job.catalogAssets.exploded.trim().length > 0;
-    if (!hasLocalExploded && !hasCatalogExploded) {
-      const artifact = composeExplodedJob(job, jobDir, {
-        config,
-        outRel: explodedRel,
-        layout: 'auto',
-        variant: 'default',
-        speciesStore,
-      });
-      job.media = {
-        ...(job.media || {}),
-        exploded: explodedRel,
-        explodedMode: 'composed',
-        explodedSource: 'composed',
-      };
-      job.provenance = { ...(job.provenance || {}), explodedMode: 'composed' };
-      appendHistory(job, 'regenerate', `exploded-compose:${artifact?.layout || 'auto'}`);
-      syncMediaLinks(job);
-      applyDerivedBouquetFields(job);
-    }
-  }
   const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
   job.qa = qa;
   job.suggestedPetSafe = qa.computedPetSafe;
@@ -1497,7 +1450,7 @@ function readMockBuffer(key) {
 function seedDrafts() {
   return {
     'lychee-spiraea': {
-      images: ['guanghua/bouquet-lychee-rose.jpg', 'tiaohua/exploded-lychee-rose-cutout.jpg'],
+      images: ['guanghua/bouquet-lychee-rose.jpg', 'tiaohua/stem-lychee-rose.jpg'],
       userPrompt: '保持浅粉荔枝玫瑰与奶白雾面纸，去掉原图手部与杂物，画面干净通透。',
       sourceNote: 'Flora 本地示例任务 · 参考图取自 miniprogram/assets/mock 标准图库本地演示授权。',
       copyrightNote: '仅用于 Flora 本地工作台演示与标准化图鉴建档，原图版权归 Flora 项目所有。',
@@ -1516,13 +1469,12 @@ function seedDrafts() {
           dailyLight: false,
           petSafe: false,
           defaultGreeting: '愿你像这束春天里的花，永远自在舒展，被温柔和好天气偏爱。',
-          aiReason: '花头紧实带浅荔枝甜香，双层雾面奶白纸怎么送都不踩雷。',
+          aiReason: '花头紧实带浅荔枝甜香，柔粉配奶白怎么送都不踩雷。',
           ingredients: [
             { role: 'main', speciesId: 'rose', name: '荔枝玫瑰', latin: "Rosa 'Pink O'Hara' · 粉荔枝花园月季", quantity: '5 枝', count: 5, isNewSpecies: false },
             { role: 'secondary', speciesId: 'spiraea', name: '雪柳', latin: 'Spiraea thunbergii · 珍珠绣线菊', quantity: '3 枝', count: 3, isNewSpecies: false },
             { role: 'foliage', speciesId: 'eucalyptus', name: '银叶尤加利', latin: 'Eucalyptus cinerea · 银叶尤加利', quantity: '3 枝', count: 3, isNewSpecies: false },
             { role: 'secondary', speciesId: 'delphinium', name: '飞燕草', latin: 'Delphinium elatum · 高花翠雀切花', quantity: '2 枝', count: 2, isNewSpecies: true },
-            { role: 'wrapping', speciesId: null, name: '雾面奶白韩素纸与香槟丝带', latin: 'Matte Korean Floral Paper & Satin Ribbon', quantity: '双层抓褶', count: 1, isNewSpecies: false },
           ],
         },
         newSpecies: [makeSeedNewSpecies(DELPHINIUM_DRAFT, { reviewStatus: 'confirmed' })],
@@ -1554,7 +1506,6 @@ function seedDrafts() {
             { role: 'secondary', speciesId: 'lisianthus', name: '白洋桔梗', latin: 'Eustoma grandiflorum', quantity: '4 枝', count: 4, isNewSpecies: false },
             { role: 'foliage', speciesId: 'ruscus', name: '意大利鲁斯可斯', latin: 'Ruscus aculeatus', quantity: '2 枝', count: 2, isNewSpecies: true },
             { role: 'foliage', speciesId: 'olive', name: '橄榄枝', latin: 'Olea europaea', quantity: '3 枝', count: 3, isNewSpecies: false },
-            { role: 'wrapping', speciesId: null, name: '奶白哑光礼桶与香槟丝带', latin: 'Matte Cream Bucket & Satin Ribbon', quantity: '礼桶免插瓶', count: 1, isNewSpecies: false },
           ],
         },
         newSpecies: [makeSeedNewSpecies(RUSCUS_DRAFT, { reviewStatus: 'pending' })],
@@ -1589,7 +1540,6 @@ function seedDrafts() {
             { role: 'main', speciesId: 'tweedia', name: '蓝星花', latin: 'Oxypetalum coeruleum · 夹竹桃科蓝星花', quantity: '5 枝', count: 5, isNewSpecies: true },
             { role: 'secondary', speciesId: 'spiraea', name: '雪柳', latin: 'Spiraea thunbergii · 珍珠绣线菊', quantity: '3 枝', count: 3, isNewSpecies: false },
             { role: 'foliage', speciesId: 'olive', name: '橄榄枝', latin: 'Olea europaea · 欧洲油橄榄枝', quantity: '3 枝', count: 3, isNewSpecies: false },
-            { role: 'wrapping', speciesId: null, name: '雾面奶白韩素纸与浅蓝丝带', latin: 'Matte Cream Wrapping & Pale Blue Ribbon', quantity: '双层抓褶', count: 1, isNewSpecies: false },
           ],
         },
         newSpecies: [makeSeedNewSpecies(TWEEDIA_DRAFT, { reviewStatus: 'confirmed' })],
@@ -2101,6 +2051,40 @@ export function unpublishSpecies({ speciesStore, config, id } = {}) {
     appendSpeciesHistory(record, 'unpublish', `status=${record.status}`);
   }
   return speciesStore.saveSpecies(record);
+}
+
+/** 汇总全部任务里待补拍/待入库的新花材（待补单花池） */
+export function listPendingSpecies({ store, speciesStore = null } = {}) {
+  const pool = new Map();
+  const jobs = store ? store.listJobs() : [];
+  for (const job of jobs) {
+    if (!job || !Array.isArray(job.newSpecies)) continue;
+    for (const sp of job.newSpecies) {
+      if (!sp || !sp.id) continue;
+      const inLibrary = speciesStore ? speciesStore.getSpecies(sp.id) : null;
+      const publishedInLibrary =
+        inLibrary && (inLibrary.status === 'published' || inLibrary.status === 'approved');
+      if (publishedInLibrary && sp.specimenPending !== true) continue;
+      const current = pool.get(sp.id) || {
+        id: sp.id,
+        name: sp.name || sp.id,
+        latin: sp.latin || '',
+        category: sp.category || 'cut-flower',
+        petSafe: sp.petSafe === true,
+        specimenPending: Boolean(sp.specimenPending),
+        reviewStatus: sp.reviewStatus || 'pending',
+        bouquetIds: [],
+        bouquetNames: [],
+      };
+      if (sp.specimenPending === true) current.specimenPending = true;
+      if (!current.bouquetIds.includes(job.id)) {
+        current.bouquetIds.push(job.id);
+        current.bouquetNames.push(job.bouquet?.shortName || job.bouquet?.name || job.id);
+      }
+      pool.set(sp.id, current);
+    }
+  }
+  return Array.from(pool.values());
 }
 
 export const seedDemoJobs = ensureSeedJobs;

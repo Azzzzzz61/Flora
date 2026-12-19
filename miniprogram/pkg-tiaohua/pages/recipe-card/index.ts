@@ -65,7 +65,7 @@ Page({
       wordmarkEn: resolveMediaUrl(BRAND_ASSETS.wordmarkEn),
     },
     recipe: null as BouquetRecipeCard | null,
-    coverUrl: '', explodedUrl: '', fromSaved: false, ready: false, loggedIn: false,
+    coverUrl: '', fromSaved: false, ready: false, loggedIn: false,
     showGreeting: false,
     history: [] as Array<{ id: string; label: string }>,
     undoName: '', changing: false, exporting: false, loadError: false,
@@ -135,7 +135,6 @@ Page({
       showGreeting: !!recipe?.greeting.trim(),
       history: this.cards.map(card => ({ id: card.bouquetId, label: card.shortName })),
       coverUrl: recipe ? resolveMediaUrl(recipe.coverImageKey) : '',
-      explodedUrl: resolveMediaUrl(recipe?.explodedImageKey || ''),
     });
   },
 

@@ -1,5 +1,5 @@
 /**
- * 领域模型 1：全花材单花标本百科 & 花束爆炸拆解单材
+ * 领域模型 1：全花材单花标本百科 & 花束单材卡
  * 对照：prototypes/tiaohua.html（S04 / S05 / S06）
  */
 
@@ -89,14 +89,14 @@ export interface FlowerSpecies {
   readonly relatedBouquetIds: readonly string[];
 }
 
-export type StemRole = 'main' | 'secondary' | 'foliage' | 'wrapping';
+export type StemRole = 'main' | 'secondary' | 'foliage';
 
-/** 花束爆炸拆解中的单材独立分卡（S04 联动 S06） */
+/** 花束花材百科中的单材独立分卡（S04 联动 S06） */
 export interface StemSpec {
   readonly id: string;
   /** 若可归入花鉴，填对应 speciesId */
   readonly speciesId?: string;
-  readonly stepIndex: '①' | '②' | '③' | '④';
+  readonly stepIndex: '①' | '②' | '③';
   readonly role: StemRole;
   readonly roleLabel: string;
   readonly isMain: boolean;
@@ -107,7 +107,7 @@ export interface StemSpec {
   readonly orb: OrbPalette;
   readonly season: string;
   readonly vaseLife: string;
-  /** 拆解单材的养护难度；包材不设此字段 */
+  /** 单材养护难度 */
   readonly careDifficulty?: string;
   readonly scent: string;
   readonly petSafe?: boolean;

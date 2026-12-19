@@ -189,36 +189,6 @@ function exportBaseCoverAndThumb(job, jobDir, imagesDir) {
   );
 }
 
-function exportBaseExploded(job, jobDir, imagesDir) {
-  const media = job.media || {};
-  const bouquet = job.bouquet || {};
-  const catalogAssets =
-    job.catalogAssets && typeof job.catalogAssets === 'object' && !Array.isArray(job.catalogAssets)
-      ? job.catalogAssets
-      : {};
-  const explodedRel = media.exploded || bouquet.explodedImageKey || 'media/exploded/exploded.jpg';
-  const localExploded = tryResolveJobFile(jobDir, explodedRel);
-  const explodedOut = path.join(imagesDir, 'exploded.jpg');
-  if (localExploded) {
-    copyFileChecked(localExploded, explodedOut, '拆解图');
-    return;
-  }
-  const catalogKey =
-    (typeof catalogAssets.exploded === 'string' && catalogAssets.exploded) ||
-    (isSafeRelativeMediaKey(bouquet.explodedImageKey) &&
-    !String(bouquet.explodedImageKey).startsWith('media/')
-      ? bouquet.explodedImageKey
-      : '');
-  if (!catalogKey) {
-    throw exporterError('拆解图文件不存在，请先在工作台点击「重新拼版」生成 4:3 爆炸图后再发布', 400);
-  }
-  const catalogFile = resolveCatalogAssetFile(catalogKey, '拆解图');
-  runMediaToolSync(
-    ['normalize-exploded', '--input', catalogFile, '--out', explodedOut],
-    'Flora 基准拆解图标准化',
-  );
-}
-
 function copyFileChecked(src, dest, label) {
   if (!fs.existsSync(src) || !fs.statSync(src).isFile()) {
     throw exporterError(`${label} 源文件不存在`, 400);
@@ -289,7 +259,9 @@ export function buildExportNewSpecies(newSpeciesList = []) {
 export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
   const bouquet = job.bouquet || {};
   const newIdSet = new Set(newSpeciesIds);
-  const stems = (Array.isArray(bouquet.stems) ? bouquet.stems : []).map((stem) => {
+  const stems = (Array.isArray(bouquet.stems) ? bouquet.stems : [])
+    .filter((stem) => stem && stem.role !== 'wrapping')
+    .map((stem) => {
     const item = {
       id: stem.id,
       stepIndex: stem.stepIndex,
@@ -311,20 +283,16 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
       relatedBouquetIds: cloneJson(stem.relatedBouquetIds || []),
     };
     if (stem.speciesId) item.speciesId = stem.speciesId;
-    if (stem.careDifficulty !== undefined && stem.role !== 'wrapping') item.careDifficulty = stem.careDifficulty;
-    if (stem.role !== 'wrapping') {
-      if (typeof stem.petSafe === 'boolean') item.petSafe = stem.petSafe;
-      if (typeof stem.petLabel === 'string') item.petLabel = stem.petLabel;
-    }
-    if (stem.role === 'wrapping') {
-      item.imageKey = isSafeRelativeMediaKey(stem.imageKey) ? stem.imageKey : 'tiaohua/stem-wrapping.jpg';
-    } else if (stem.speciesId && newIdSet.has(stem.speciesId)) {
+    if (stem.careDifficulty !== undefined) item.careDifficulty = stem.careDifficulty;
+    if (typeof stem.petSafe === 'boolean') item.petSafe = stem.petSafe;
+    if (typeof stem.petLabel === 'string') item.petLabel = stem.petLabel;
+    if (stem.speciesId && newIdSet.has(stem.speciesId)) {
       item.imageKey = `images/species/${safeBouquetId(stem.speciesId)}.jpg`;
     } else {
       const catalogSpecies = stem.speciesId ? getCatalogSpeciesById(stem.speciesId) : null;
       if (catalogSpecies?.imageKey) item.imageKey = catalogSpecies.imageKey;
       else if (isSafeRelativeMediaKey(stem.imageKey)) item.imageKey = stem.imageKey;
-      else throw exporterError(`拆解单材「${stem.name || stem.id}」imageKey 不安全`);
+      else throw exporterError(`花材条目「${stem.name || stem.id}」imageKey 不安全`);
     }
     assertSafeMediaKey(item.imageKey, `stems[${stem.id}].imageKey`);
     return item;
@@ -336,7 +304,6 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
     name: bouquet.name,
     stemsSummary: bouquet.stemsSummary,
     coverImageKey: 'images/cover.jpg',
-    explodedImageKey: 'images/exploded.jpg',
     form: bouquet.form,
     speciesIds: cloneJson(bouquet.speciesIds),
     subFilters: cloneJson(bouquet.subFilters),
@@ -349,10 +316,9 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
     dailyLight: bouquet.dailyLight === true,
     petSafe: bouquet.petSafe,
     recipeSummary: {
-      main: bouquet.recipeSummary?.main,
-      secondary: bouquet.recipeSummary?.secondary,
-      foliage: bouquet.recipeSummary?.foliage,
-      wrapping: bouquet.recipeSummary?.wrapping,
+      main: bouquet.recipeSummary?.main || '',
+      secondary: bouquet.recipeSummary?.secondary || '',
+      foliage: bouquet.recipeSummary?.foliage || '',
     },
     defaultGreeting: bouquet.defaultGreeting,
     aiReason: bouquet.aiReason,
@@ -383,9 +349,10 @@ function createProvenance(job, context) {
     exportedAt: approvedAt,
     approvedBy,
     userPrompt: typeof job.userPrompt === 'string' ? job.userPrompt : '',
+    authorCaption: typeof job.authorCaption === 'string' ? job.authorCaption : '',
+    sourceMeta: job.sourceMeta && typeof job.sourceMeta === 'object' ? cloneJson(job.sourceMeta) : null,
     sourceNote: job.sourceNote || '',
     copyrightNote: job.copyrightNote || '',
-    explodedMode: job.media?.explodedMode || 'composed',
     modelProviders: {
       vision: {
         provider: prov.vision?.provider || prov.visionProvider || 'demo',
@@ -490,10 +457,9 @@ export function exportBouquet(job, options = {}) {
     const imagesDir = path.join(stagingDir, 'images');
     fs.mkdirSync(imagesDir, { recursive: true });
 
-    // 主图、缩略图、拆解图
+    // 主图与缩略图（已移除爆炸拆解图）
     if (job.origin === 'flora-base') {
       exportBaseCoverAndThumb(job, jobDir, imagesDir);
-      exportBaseExploded(job, jobDir, imagesDir);
     } else {
       const coverSrc = resolveJobFile(
         jobDir,
@@ -503,12 +469,6 @@ export function exportBouquet(job, options = {}) {
       copyFileChecked(coverSrc, path.join(imagesDir, 'cover.jpg'), '成品主图');
       const thumbSrc = resolveJobFile(jobDir, media.coverThumb || 'media/cover/cover-600.jpg', '主图缩略图');
       copyFileChecked(thumbSrc, path.join(imagesDir, 'cover-600.jpg'), '主图缩略图');
-      const explodedSrc = resolveJobFile(
-        jobDir,
-        media.exploded || job.bouquet?.explodedImageKey || 'media/exploded/exploded.jpg',
-        '拆解图',
-      );
-      copyFileChecked(explodedSrc, path.join(imagesDir, 'exploded.jpg'), '拆解图');
     }
 
     // 新单花标本图

@@ -4602,7 +4602,7 @@ select:focus-visible {
   white-space: nowrap;
 }
 
-/* 花束成品 + 爆炸图同排并列舞台 */
+/* 花束正面成品 + 原帖多角度参考同排对照舞台 */
 .stage-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -4671,6 +4671,12 @@ select:focus-visible {
 
 .pair-img.cover {
   object-fit: contain;
+}
+
+.pair-reference .compare-ref-switch {
+  padding: 0 12px 12px;
+  justify-content: center;
+  flex-wrap: wrap;
 }
 
 .pair-img.contain {

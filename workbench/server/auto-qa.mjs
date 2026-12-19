@@ -440,26 +440,14 @@ function collectMediaChecks(job, options, checks) {
     addFileAudit('coverThumb', media.coverThumb, 'cover', 600, 600, 'cover');
   }
 
-  // 2) 拆解图
-  const explodedRel = media.exploded || job.bouquet?.explodedImageKey;
-  const explodedLocalExists = jobFilePathExists(explodedRel);
-  let explodedBase = null;
-  let explodedPending = false;
-  if (isFloraBase && !explodedLocalExists) {
-    const baseExplodedKey =
-      (typeof catalogAssets.exploded === 'string' && catalogAssets.exploded) ||
-      (typeof job.bouquet?.explodedImageKey === 'string' && !job.bouquet.explodedImageKey.startsWith('media/')
-        ? job.bouquet.explodedImageKey
-        : '');
-    if (baseExplodedKey) explodedBase = inspectCatalogImageAsset(baseExplodedKey);
-    else explodedPending = true;
-  } else {
-    addFileAudit('exploded', explodedRel, 'exploded', 1200, 900, 'exploded');
-  }
-
-  // 3) 新单花标本图
+  // 2) 新单花标本图（已记入「待补单花池」且 specimenPending=true 的新花材不阻塞主流程，仅作 warn 提醒）
+  const pendingSpecimens = [];
   for (const sp of newSpecies) {
     const relPath = media.species?.[sp.id] || sp.imageKey;
+    if (sp?.specimenPending === true && !jobFilePathExists(relPath)) {
+      pendingSpecimens.push(sp);
+      continue;
+    }
     addFileAudit(`specimen:${sp.id}`, relPath, 'specimen', 960, 960, 'specimen');
   }
 
@@ -525,56 +513,12 @@ function collectMediaChecks(job, options, checks) {
     });
   }
 
-  // 拆解图检查
-  {
-    const issues = [...(preIssues.exploded || [])];
-    const result = resultById.get('exploded');
-    if (explodedBase) {
-      if (!explodedBase.ok) issues.push(`基准拆解图：${explodedBase.error}`);
-    } else if (!explodedPending) {
-      if (auditItems.some((item) => item.id === 'exploded') && !result) issues.push('拆解图缺少体检结果');
-      if (result && !result.ok) issues.push(`拆解图：${resultSummary(result)}`);
-    }
-    let message;
-    if (issues.length > 0) message = issues.join('；');
-    else if (explodedBase) {
-      message = `Flora 基准拆解图来自受控图鉴素材 ${explodedBase.key}（${explodedBase.format} ${explodedBase.bytes} bytes，realpath 已校验位于 miniprogram/assets/mock 之下）；重新发布导出时自动标准化为 1200×900 4:3 纯白底`;
-    } else if (explodedPending) {
-      message = 'Flora 基准花束暂未附拆解图，可在工作台点击「重新拼版」从花材库生成 1200×900 4:3 纯白爆炸图；更新发布时会自动补全拆解图';
-    } else {
-      message = `拆解图 ${result.width}×${result.height}（4:3）RGB，纯白外缘纯净度 ${result.edgePurity}`;
-    }
-    checks.push({
-      id: 'media.exploded',
-      category: 'media',
-      group: '画质与规格',
-      title: '4:3 纯白拆解图规格',
-      level: issues.length === 0 ? 'pass' : 'block',
-      message,
-      issues,
-      explodedMode: media.explodedMode || 'composed',
-      exploded: explodedBase
-        ? {
-            source: 'catalog-files',
-            key: explodedBase.key,
-            format: explodedBase.format || null,
-            bytes: explodedBase.bytes ?? null,
-            sha256: explodedBase.sha256 || null,
-            ...(explodedBase.ok ? {} : { error: explodedBase.error }),
-          }
-        : result
-          ? { width: result.width, height: result.height, mode: result.mode, bytes: result.bytes, sha256: result.sha256, edgePurity: result.edgePurity }
-          : explodedPending
-            ? { pendingCompose: true }
-            : null,
-    });
-  }
-
   // 新单花标本图检查
   {
     const issues = [...(preIssues.specimen || [])];
     const speciesResults = [];
     for (const sp of newSpecies) {
+      if (pendingSpecimens.includes(sp)) continue;
       const result = resultById.get(`specimen:${sp.id}`);
       if (auditItems.some((item) => item.id === `specimen:${sp.id}`) && !result) {
         issues.push(`${sp.name || sp.id} 标本图缺少体检结果`);
@@ -593,19 +537,24 @@ function collectMediaChecks(job, options, checks) {
         });
       }
     }
+    const level = issues.length > 0 ? 'block' : pendingSpecimens.length > 0 ? 'warn' : 'pass';
+    const message =
+      issues.length > 0
+        ? issues.join('；')
+        : pendingSpecimens.length > 0
+          ? `${pendingSpecimens.length} 种新花材已记入「待补单花池」（${pendingSpecimens.map((s) => s.name || s.id).join('、')}），整店收完后集中补拍 960×960 纯白标本`
+          : newSpecies.length === 0
+            ? '本任务无新单花，跳过新单花标本图检查'
+            : `${newSpecies.length} 张新单花标本图均为 960×960 RGB 纯白底`;
     checks.push({
       id: 'media.specimen',
       category: 'media',
       group: '画质与规格',
       title: '新单花 960×960 纯白标本图规格',
-      level: issues.length === 0 ? 'pass' : 'block',
-      message:
-        issues.length === 0
-          ? newSpecies.length === 0
-            ? '本任务无新单花，跳过新单花标本图检查'
-            : `${newSpecies.length} 张新单花标本图均为 960×960 RGB 纯白底`
-          : issues.join('；'),
+      level,
+      message,
       issues,
+      pendingSpecies: pendingSpecimens.map((s) => ({ id: s.id, name: s.name })),
       species: speciesResults,
     });
   }
@@ -622,7 +571,6 @@ function scanComplianceTexts(job) {
     'imageKey',
     'imagePath',
     'coverImageKey',
-    'explodedImageKey',
     'orb',
     'hex',
     'sha256',
@@ -765,7 +713,8 @@ export function runAutoQA(job, options = {}) {
   {
     const errors = [];
     for (const sp of newSpecies) {
-      const validation = validateFlowerSpecies(sp, { requireImageKey: true });
+      const requireImageKey = sp?.specimenPending !== true;
+      const validation = validateFlowerSpecies(sp, { requireImageKey });
       if (!validation.valid) errors.push(`${sp.name || sp.id || '新花材'}：${validation.errors.join('；')}`);
     }
     checks.push({
@@ -805,7 +754,9 @@ export function runAutoQA(job, options = {}) {
     const errors = [];
     const catalogIds = new Set(catalog.map((item) => item.id));
     const newIds = new Set(newSpecies.map((item) => item.id));
+    const wrappingItems = ingredients.filter((item) => item && item.role === 'wrapping');
     const nonWrapping = ingredients.filter((item) => item && item.role !== 'wrapping');
+    if (wrappingItems.length > 0) errors.push('花材配方不再包含包装/丝带（role="wrapping" 已下线）');
     let baseRecipePreserved = false;
     if (safeJob.origin === 'flora-base') {
       const catalogId =
@@ -827,15 +778,15 @@ export function runAutoQA(job, options = {}) {
         continue;
       }
       if (catalogIds.has(id)) {
-        if (ingredient.role !== 'wrapping' && ingredient.isNewSpecies === true) {
-          errors.push(`花材「${ingredient.name || id}」已在 Flora 18 种词表中，不应标记 isNewSpecies=true`);
+        if (ingredient.isNewSpecies === true) {
+          errors.push(`花材「${ingredient.name || id}」已在 Flora 词表中，不应标记 isNewSpecies=true`);
         }
       } else if (newIds.has(id)) {
         if (ingredient.isNewSpecies !== true) {
           errors.push(`新花材「${ingredient.name || id}」应标记 isNewSpecies=true`);
         }
       } else {
-        errors.push(`花材「${ingredient.name || id}」（${id}）既不在 Flora 18 种词表，也不在本任务新花材列表中`);
+        errors.push(`花材「${ingredient.name || id}」（${id}）既不在 Flora 词表，也不在本任务新花材列表中`);
       }
     }
     const derivedSpeciesIds = deriveSpeciesIds(ingredients);

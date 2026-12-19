@@ -55,10 +55,6 @@
   padding: 12px 14px 0;
 }
 
-.ticket-visuals.dual {
-  grid-template-columns: repeat(2, 1fr);
-}
-
 .ticket-visuals.single {
   grid-template-columns: 1fr;
 }
@@ -71,18 +67,9 @@
   background-color: var(--surface-warm);
 }
 
-.photo-box.cutout {
-  background-color: var(--surface);
-}
-
 .photo-img {
   display: block;
   width: 100%;
-  height: calc(100% - 30px);
-}
-
-/* 成品参考图铺满整个圆角相框，彻底消除左右窄灰边 */
-.photo-box.photo-cover .photo-img {
   height: 100%;
 }
 
@@ -96,11 +83,6 @@
   color: var(--surface);
   font-size: 10.5px;
   font-weight: 600;
-}
-
-.pic-tag.light {
-  background-color: var(--surface-warm);
-  color: var(--fg);
 }
 
 .ticket-content {

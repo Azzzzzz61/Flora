@@ -42,14 +42,12 @@ export interface RecipeCanvasExportResult {
  */
 export function getRecipeCardImageUrls(recipe: BouquetRecipeCard): {
   readonly coverUrl: string;
-  readonly explodedUrl?: string;
   readonly brandIconUrl: string;
   readonly wordmarkCnUrl: string;
   readonly wordmarkEnUrl: string;
 } {
   return {
     coverUrl: resolveMediaUrl(recipe.coverImageKey),
-    explodedUrl: recipe.explodedImageKey ? resolveMediaUrl(recipe.explodedImageKey) : undefined,
     brandIconUrl: resolveMediaUrl(BRAND_ASSETS.icon),
     wordmarkCnUrl: resolveMediaUrl(BRAND_ASSETS.wordmarkCn),
     wordmarkEnUrl: resolveMediaUrl(BRAND_ASSETS.wordmarkEn),
@@ -72,12 +70,11 @@ export function formatRecipePlainText(recipe: BouquetRecipeCard): string {
   const lines: string[] = [
     `【芙洛拉 Flora · 花束卡】`,
     `款式：${recipe.name}（${recipe.sizeSpec}）`,
-    `主花：${recipe.recipeSummary.main}`,
-    `配花：${recipe.recipeSummary.secondary}`,
-    `叶材：${recipe.recipeSummary.foliage}`,
-    `包装：${recipe.recipeSummary.wrapping}`,
-    `花期：${recipe.vaseLife}`,
   ];
+  if (recipe.recipeSummary.main.trim()) lines.push(`主花：${recipe.recipeSummary.main.trim()}`);
+  if (recipe.recipeSummary.secondary.trim()) lines.push(`配花：${recipe.recipeSummary.secondary.trim()}`);
+  if (recipe.recipeSummary.foliage.trim()) lines.push(`叶材：${recipe.recipeSummary.foliage.trim()}`);
+  lines.push(`花期：${recipe.vaseLife}`);
   if (recipe.greeting.trim()) {
     lines.push(`贺卡语：「${recipe.greeting.trim()}」`);
   }
@@ -161,18 +158,17 @@ function coverImage(ctx: Context, image: Photo, x: number, y: number, w: number,
   ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 
-function photoBox(ctx: Context, image: Photo | null, x: number, y: number, w: number, h: number, cover: boolean) {
+function photoBox(ctx: Context, image: Photo | null, x: number, y: number, w: number, h: number) {
   ctx.save();
-  box(ctx, x, y, w, h, 10, cover ? colors.surfaceSubtle : colors.canvas);
+  box(ctx, x, y, w, h, 10, colors.surfaceSubtle);
   ctx.clip();
   if (image) {
-    if (cover) coverImage(ctx, image, x, y, w, h);
-    else fitImage(ctx, image, x, y, w, h - 30);
+    coverImage(ctx, image, x, y, w, h);
   }
-  box(ctx, x + 8, y + h - 28, 60, 20, 10, cover ? colors.inkPrimary : colors.surfaceSubtle);
+  box(ctx, x + 8, y + h - 28, 60, 20, 10, colors.inkPrimary);
   ctx.font = '11px sans-serif';
-  ctx.fillStyle = cover ? colors.canvas : colors.inkPrimary;
-  ctx.fillText(cover ? '成品参考' : '花材拆解', x + 16, y + h - 24);
+  ctx.fillStyle = colors.canvas;
+  ctx.fillText('成品参考', x + 16, y + h - 24);
   ctx.restore();
 }
 
@@ -180,10 +176,10 @@ export async function renderRecipeCardToTempFile(
   canvas: WechatMiniprogram.Canvas, recipe: BouquetRecipeCard
 ): Promise<RecipeCanvasExportResult> {
   const urls = getRecipeCardImageUrls(recipe);
-  const [cover, exploded, icon, cn, en] = await Promise.all([
-    urls.coverUrl, urls.explodedUrl, urls.brandIconUrl, urls.wordmarkCnUrl, urls.wordmarkEnUrl,
+  const [cover, icon, cn, en] = await Promise.all([
+    urls.coverUrl, urls.brandIconUrl, urls.wordmarkCnUrl, urls.wordmarkEnUrl,
   ].map(url => loadImage(canvas, url)));
-  if (!cover || (urls.explodedUrl && !exploded)) throw new Error('花束卡图片加载失败');
+  if (!cover) throw new Error('花束卡图片加载失败');
 
   const ctx = canvas.getContext('2d');
   const width = RECIPE_CANVAS_SPEC.logicalWidth;
@@ -213,11 +209,10 @@ export async function renderRecipeCardToTempFile(
   paragraph('芙洛拉 · 花束卡', left + 26, 17, 158, 'bold 13px sans-serif', 18);
   const sizeHeight = paragraph(recipe.sizeSpec, right, 17, inner - 190, '12px sans-serif', 16, colors.inkSecondary, 'right');
   const photoY = 17 + Math.max(20, sizeHeight) + 12;
-  const photoW = exploded ? (inner - 8) / 2 : inner;
-  const photoH = (exploded ? photoW : 218) + 30;
+  const photoW = inner;
+  const photoH = 248;
   paint.push(() => {
-    photoBox(ctx, cover, left, photoY, photoW, photoH, true);
-    if (exploded) photoBox(ctx, exploded, left + photoW + 8, photoY, photoW, photoH, false);
+    photoBox(ctx, cover, left, photoY, photoW, photoH);
   });
 
   const titleY = photoY + photoH + 14;
@@ -227,7 +222,9 @@ export async function renderRecipeCardToTempFile(
   const backgroundIndex = paint.length;
   y += 12;
   const summary = recipe.recipeSummary;
-  for (const [label, value] of [['主花', summary.main], ['配花', summary.secondary], ['叶材', summary.foliage], ['包装', summary.wrapping]]) {
+  const summaryRows = ([['主花', summary.main], ['配花', summary.secondary], ['叶材', summary.foliage]] as const)
+    .filter(([, value]) => Boolean(value && value.trim()));
+  for (const [label, value] of summaryRows) {
     paragraph(label, left + 12, y, 36, '13px sans-serif', 19, colors.inkSecondary);
     y += paragraph(value, left + 56, y, inner - 68, '13px sans-serif', 19) + 6;
   }

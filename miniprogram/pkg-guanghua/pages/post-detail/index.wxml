@@ -33,7 +33,7 @@
 
       <text class="article-meta">{{post.publishedAtText}} · {{post.locationLabel}}</text>
 
-      <!-- 同款花束爆炸拆解与微信配方卡桥接 -->
+      <!-- 同款花束详情与微信花束卡桥接 -->
       <view wx:if="{{linkedBouquet}}" class="bridge-card" bindtap="onOpenLinkedBouquet">
         <image class="bridge-img" src="{{linkedBouquetCover}}" mode="aspectFill" />
         <view class="bridge-info">

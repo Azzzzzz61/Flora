@@ -15,9 +15,9 @@ export const MOCK_AI_QUICK_PROMPTS: readonly AiQuickPrompt[] = [
     userMessage: '送妈妈生日，耐放显大方',
   },
   {
-    id: 'cake',
-    label: '想要特别一点的生日蛋糕花',
-    userMessage: '想要特别一点的生日蛋糕花',
+    id: 'box',
+    label: '想要特别一点的生日花盒',
+    userMessage: '想要特别一点的生日花盒',
   },
   {
     id: 'home',
@@ -53,9 +53,9 @@ export const MOCK_AI_MATCHER_RULES: readonly MockAiMatcherRule[] = [
     greetingCard: '愿花在案头慢慢开，愿您日日都有好心情。',
   },
   {
-    keywords: ['蛋糕', '派对'],
-    replyText: '把蜜桃色玫瑰叠成蛋糕的样子，很适合摆在生日桌中央。',
-    bouquetIds: ['cake-peach'],
+    keywords: ['花盒', '礼盒', '蛋糕', '派对'],
+    replyText: '把蜜桃色玫瑰装进精致礼盒里，很适合摆在生日桌中央。',
+    bouquetIds: ['cake-peach', 'camellia-calla'],
     greetingCard: '新的一岁，愿你的愿望都有地方开花。',
   },
   {

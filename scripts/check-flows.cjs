@@ -291,14 +291,14 @@ async function huajian() {
     && bouquetDetailWxss.includes('backdrop-filter: blur(12px)')
     && bouquetDetailWxss.includes('border: 1px solid rgba(11, 5, 29, 0.08)'),
   '花束详情未滚动透明导航与滚动后纯白细线样式完备');
-  assert.ok(bouquetDetailWxml.includes('mode="aspectFill"') && bouquetDetailWxml.includes('mode="aspectFit"')
-    && bouquetDetailWxml.includes('!item.isExploded') && bouquetDetailWxml.includes('item.isExploded')
-    && bouquetDetailWxml.includes('padding-top: {{nav.totalHeaderHeight + 12}}px')
+  assert.ok(bouquetDetailWxml.includes('mode="aspectFill"')
+    && !bouquetDetailWxml.includes('isExploded') && !bouquetDetailWxml.includes('花材拆解')
+    && !bouquetDetailWxml.includes('花材与包材') && bouquetDetailWxml.includes('花材清单')
     && bouquetDetailWxss.includes('height: calc(100vw + 32px)')
     && bouquetDetailWxss.includes('max-height: 448px')
-    && bouquetDetailWxss.includes('padding-bottom: 36px')
+    && !bouquetDetailWxss.includes('.hero-frame-exploded')
     && !bouquetDetailWxss.includes('max-height: 410px'),
-  '花束详情沉浸式通栏头图与拆解图避让 padding 正确');
+  '花束详情沉浸式通栏正面头图且已移除爆炸图与包材文案');
   assert.ok(bouquetDetailWxml.includes('detail-sheet')
     && /\.detail-sheet\s*\{[^}]*margin-top:\s*-24px[^}]*border-radius:\s*24px 24px 0 0[^}]*padding-top:\s*8px/s.test(bouquetDetailWxss),
   '花束详情白色圆角正文区上浮衔接头图');
@@ -344,26 +344,31 @@ async function huajian() {
     && !recipeWxss.includes('.note-input') && !recipeWxss.includes('.order-fields')
     && !recipeWxss.includes('.save-draft'),
   '花束卡底栏白雾过渡、去框与废弃表单样式清理完成');
-  assert.ok(recipeWxml.includes('mode="aspectFill"') && recipeWxml.includes('mode="aspectFit"')
+  assert.ok(recipeWxml.includes('mode="aspectFill"')
+    && !recipeWxml.includes('explodedUrl') && !recipeWxml.includes('花材拆解')
+    && !recipeWxml.includes('recipeSummary.wrapping') && !recipeWxml.includes('>包装<')
     && recipeWxml.includes('photo-cover')
-    && /\.photo-box\.photo-cover \.photo-img\s*\{[^}]*height:\s*100%/s.test(recipeWxss)
     && !recipeWxml.includes('selectedPrefs') && !recipeWxml.includes('wx:for="{{notes}}"')
-    && !recipeTs.includes('getRecipeNotes') && !recipeTs.includes('notes:'),
-  '花束卡成品参考铺满 aspectFill、拆解图 aspectFit，且移除旧偏好与备注标签');
+    && !recipeTs.includes('getRecipeNotes') && !recipeTs.includes('notes:')
+    && !recipeTs.includes('explodedUrl'),
+  '花束卡为单张正面成品铺满 aspectFill，且已彻底移除爆炸图、包装行与旧偏好标签');
   const recipeCanvasTs = fs.readFileSync(require.resolve('../miniprogram/utils/recipe-canvas.ts'), 'utf8');
   const recipeRenderTs = recipeCanvasTs.slice(recipeCanvasTs.indexOf('export async function renderRecipeCardToTempFile'));
   assert.ok(recipeCanvasTs.includes('function coverImage')
     && recipeCanvasTs.includes('Math.max(w / image.width, h / image.height)')
     && recipeRenderTs.includes('芙洛拉 · 花束卡')
     && !recipeCanvasTs.includes('花束定制参考单')
-    && recipeCanvasTs.includes('if (cover) coverImage(ctx, image, x, y, w, h)')
+    && recipeCanvasTs.includes('coverImage(ctx, image, x, y, w, h)')
+    && !recipeCanvasTs.includes('explodedUrl')
+    && !recipeCanvasTs.includes('花材拆解')
+    && !recipeCanvasTs.includes('summary.wrapping')
     && !recipeRenderTs.includes('createRadialGradient')
     && !recipeRenderTs.includes('recipe.selectedPrefs')
     && !recipeRenderTs.includes('getRecipeNotes')
     && !recipeRenderTs.includes('selectedPrefs')
     && !recipeCanvasTs.includes('ctx.strokeStyle')
     && !recipeCanvasTs.includes('ctx.stroke()'),
-  'Canvas 花束卡导出与页面预览 1:1 一致：新标题、满幅成品图、去彩球与旧标签');
+  'Canvas 花束卡导出与页面预览 1:1 一致：新标题、单正面成品图、去爆炸图/包装/彩球/旧标签');
   const aiAdvisorWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/ai-advisor/index.wxml'), 'utf8');
   const aiAdvisorTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/ai-advisor/index.ts'), 'utf8');
   const aiAdvisorWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/ai-advisor/index.wxss'), 'utf8');
@@ -565,13 +570,11 @@ async function huajian() {
   assert.equal(speciesById.get('eucalyptus').petSafe, false, 'eucalyptus 非猫狗友好');
   assert.equal(speciesById.get('eucalyptus').careDifficulty, '省心好养', 'eucalyptus 非猫狗友好但仍省心好养');
   const lycheeStems = bouquets.find(b => b.id === 'lychee').stems;
+  assert.equal(lycheeStems.length, 4, 'lychee stems 仅保留 4 项花材与叶材，无包装项');
   for (const stem of lycheeStems) {
-    if (stem.role === 'wrapping') {
-      assert.equal(stem.careDifficulty, undefined, '包材单材不设 careDifficulty');
-    } else {
-      assert.ok(stem.careDifficulty && stem.careDifficulty.trim().length > 0,
-        stem.id + ' 单材 careDifficulty 不能为空');
-    }
+    assert.notEqual(stem.role, 'wrapping', 'stems 不得再包含包装项');
+    assert.ok(stem.careDifficulty && stem.careDifficulty.trim().length > 0,
+      stem.id + ' 单材 careDifficulty 不能为空');
   }
   assert.equal(lycheeStems.find(s => s.id === 'lychee-rose').careDifficulty, '日常照料');
   assert.equal(lycheeStems.find(s => s.id === 'ranunculus-stem').careDifficulty, '日常照料');
@@ -592,8 +595,8 @@ async function huajian() {
     assert.ok(bouquet.stems.length > 0, bouquet.id + ' 的 stems 不能为空');
     const stemSpeciesIds = new Set();
     for (const stem of bouquet.stems) {
-      if (stem.role === 'wrapping') continue;
-      assert.ok(stem.speciesId, bouquet.id + ' 非包装花材必须登记 speciesId: ' + stem.name);
+      assert.notEqual(stem.role, 'wrapping', bouquet.id + ' stems 不应包含包装项');
+      assert.ok(stem.speciesId, bouquet.id + ' 花材必须登记 speciesId: ' + stem.name);
       const sp = speciesById.get(stem.speciesId);
       assert.ok(sp, bouquet.id + ' 含未登记花材: ' + stem.speciesId);
       assert.equal(sp.petSafe, true, bouquet.id + ' 含非猫狗安全花材: ' + sp.name);
@@ -720,9 +723,11 @@ async function huajian() {
     assert.equal(home.data.activeKing, '');
     assert.equal(home.data.bouquets.length, 14);
   }
-  home.onSelectForm(tap({ form: 'bag' }));
+  assert.deepEqual(home.data.formTabs.map(t => t.id), ['all', 'bouquet', 'bucket', 'basket', 'box', 'table', 'mini'],
+    '挑花顶栏已精简为推荐 + 6 个核心高频形态');
+  home.onSelectForm(tap({ form: 'mini' }));
   home.onSelectKing(tap({ key: 'daily' }));
-  assert.deepEqual(home.data.bouquets.map(b => b.id), ['peony-hydrangea', 'sunflower-bag']);
+  assert.deepEqual(home.data.bouquets.map(b => b.id), ['daisy-mini', 'sunflower-bag']);
   home.onSelectKing(tap({ key: 'daily' }));
   home.onSelectForm(tap({ form: 'mini' }));
   home.onSelectKing(tap({ key: 'hot' }));
@@ -770,11 +775,6 @@ async function huajian() {
   assert.equal(detail.data.attrs.careLevel, '日常照料');
   detail.onSwitchTab(tap({ tab: 'care' }));
   assert.equal(detail.data.activeTab, 'care');
-  await detail.onLoad({ mode: 'stem', bouquetId: 'lychee', stemId: 'wrapping' });
-  assert.ok(detail.data.wrapping && !detail.data.months.length);
-  assert.equal(detail.data.archive, null);
-  assert.equal(detail.data.attrs.careLevel, '');
-  assert.equal(detail.data.showAttrStrip, false);
   await detail.onLoad({ mode: 'stem', bouquetId: 'lychee', stemId: 'lychee-rose' });
   assert.equal(detail.data.months.length, 12, '花束单材继承 baseSpecies 花期');
   assert.ok(detail.data.buyingTips.length && detail.data.rescueTips.length, '花束单材继承 baseSpecies 买养贴士');
@@ -969,15 +969,14 @@ async function browse() {
   for (const item of await catalog.listBouquets()) {
     const detail = page('bouquet-detail');
     await detail.onLoad({ id: item.id });
-    assert.deepEqual(detail.data.materials.map(m => m.content), Object.values(item.recipeSummary));
-    assert.equal(detail.data.gallery.length, item.explodedImageKey ? 2 : 1);
-    assert.equal(detail.data.gallery[0].label, '成品');
-    assert.equal(detail.data.gallery[0].isExploded, false);
-    if (item.explodedImageKey) {
-      assert.equal(detail.data.gallery[1].label, '花材拆解');
-      assert.equal(detail.data.gallery[1].isExploded, true);
-    }
+    assert.deepEqual(
+      detail.data.materials.map(m => m.content),
+      [item.recipeSummary.main, item.recipeSummary.secondary, item.recipeSummary.foliage].filter(Boolean),
+    );
+    assert.equal(detail.data.materials.some(m => m.role === '包装'), false, '花束详情不再显示包装行');
+    assert.ok(detail.data.coverUrl && detail.data.coverUrl.includes(item.coverImageKey));
     assert.ok(detail.data.stems.length);
+    assert.ok(detail.data.stems.every(s => !String(s.caption || '').includes('包装')), '花材百科不含包装项');
     if (!item.stems.length) assert.ok(detail.data.stems.every(stem => item.speciesIds.includes(stem.id)));
   }
   const bouquetDetail = page('bouquet-detail');
@@ -1001,10 +1000,10 @@ async function browse() {
   bouquetDetail.onBack();
   assert.equal(route, '/pages/tiaohua/index', '无上一页时回到挑花首页');
   pageStackLength = 2;
-  bouquetDetail.onPreview({ currentTarget: { dataset: { url: bouquetDetail.data.gallery[1].url } } });
+  bouquetDetail.onPreview();
   assert.deepEqual(previewCall, {
-    urls: bouquetDetail.data.gallery.map(slide => slide.url),
-    current: bouquetDetail.data.gallery[1].url,
+    urls: [bouquetDetail.data.coverUrl],
+    current: bouquetDetail.data.coverUrl,
   });
   const species = page('species-detail');
   await species.onLoad({ id: 'rose' });
@@ -1053,7 +1052,7 @@ async function search() {
   s.onPageScroll({ scrollTop: 0 });
   assert.equal(s.data.scrolled, false);
   const query = keyword => { s.onInput(field('keyword', keyword)); return s.runSearch(); };
-  for (const [term, count] of [['手捧花', 5], ['花盒', 2], ['桌花', 1], ['郁金香 手捧花', 1]]) {
+  for (const [term, count] of [['手捧花', 5], ['花盒', 4], ['桌花', 1], ['郁金香 手捧花', 1]]) {
     await query(term);
     assert.equal(s.data.bouquetResults.length, count, term);
   }

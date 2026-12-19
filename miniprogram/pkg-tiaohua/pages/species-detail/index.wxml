@@ -1,5 +1,5 @@
 <view class="flora-page">
-  <top-nav title="{{wrapping ? '包材图鉴' : (foliage ? '绿枝图鉴百科' : '单花图鉴百科')}}" showBack="{{true}}" bordered="{{scrolled}}" />
+  <top-nav title="{{foliage ? '绿枝图鉴百科' : '单花图鉴百科'}}" showBack="{{true}}" bordered="{{scrolled}}" />
 
   <view wx:if="{{species}}" class="wiki-body">
     <view class="specimen-box" bindtap="onPreviewSpecimen" aria-role="button"
@@ -19,7 +19,7 @@
       <text wx:if="{{petLabel}}" class="flora-tag {{petSafe ? 'flora-tag-success' : 'flora-tag-warn'}}">{{petLabel}}</text>
     </view>
 
-    <!-- 无框三列属性带：包材隐藏，缺失项不渲染该列 -->
+    <!-- 无框三列属性带：缺失项不渲染该列 -->
     <view wx:if="{{showAttrStrip}}" class="attr-strip">
       <view wx:if="{{attrs.scent}}" class="attr-item">
         <text class="attr-label">花香</text>
@@ -76,7 +76,7 @@
 
       <view class="editorial-section related-section">
         <view class="related-head">
-          <text class="section-title">{{wrapping ? '使用这款包材的花束' : '相关花束'}}</text>
+          <text class="section-title">相关花束</text>
           <button wx:if="{{related.length}}" class="more tabular" bindtap="onSeeAll">{{expanded ? '收起' : '看全部 ' + related.length + ' 款 ›'}}</button>
         </view>
         <scroll-view wx:if="{{related.length}}" class="wiki-scroll" scroll-x="{{!expanded}}" show-scrollbar="{{false}}">
@@ -123,7 +123,7 @@
       </block>
 
       <view class="editorial-section">
-        <text class="section-title tabular">{{wrapping ? '包材搭配' : (foliage ? '水养与保鲜' : '醒花与养护')}} 3 步</text>
+        <text class="section-title tabular">{{foliage ? '水养与保鲜' : '醒花与养护'}} 3 步</text>
         <view class="care-list">
           <view wx:for="{{careSteps}}" wx:key="*this" class="care-row">
             <text class="care-num tabular">{{index + 1}}</text>

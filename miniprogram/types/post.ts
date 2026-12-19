@@ -61,7 +61,7 @@ export interface FeedPost {
   readonly hashtags: readonly string[];
   /** 逛花 → 挑花：内嵌轻量单花百科联动标签 */
   readonly linkedSpeciesIds: readonly string[];
-  /** 逛花 → 挑花：同款花束爆炸拆解与微信定制配方卡桥接 */
+  /** 逛花 → 挑花：同款花束详情与微信花束卡桥接 */
   readonly linkedBouquetId?: string;
   readonly comments: readonly PostComment[];
 }

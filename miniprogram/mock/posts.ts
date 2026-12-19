@@ -27,7 +27,6 @@ export const MOCK_POSTS: readonly FeedPost[] = [
     coverImageKey: 'guanghua/bouquet-lychee-rose.jpg',
     galleryImageKeys: [
       'guanghua/bouquet-lychee-rose.jpg',
-      'tiaohua/exploded-lychee-rose-cutout.jpg',
     ],
     mediaRatio: '3:4',
     isVideo: false,

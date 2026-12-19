@@ -92,19 +92,6 @@
   background-color: var(--surface);
 }
 
-.hero-swiper {
-  width: 100%;
-  height: 100%;
-}
-
-.hero-slide {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .hero-frame {
   width: 100%;
   height: 100%;
@@ -117,17 +104,6 @@
   height: 100%;
   border-radius: 0;
   background-color: var(--surface-warm);
-}
-
-/* 花材拆解图：保持外层等高不跳动，内层避开顶栏与下方圆角白卡 */
-.hero-frame-exploded {
-  width: 100%;
-  height: 100%;
-  padding-left: 16px;
-  padding-right: 16px;
-  padding-bottom: 36px;
-  box-sizing: border-box;
-  background-color: var(--surface);
 }
 
 .hero-img {
@@ -144,44 +120,6 @@
   border-radius: 24px 24px 0 0;
   background-color: var(--surface);
   padding-top: 8px;
-}
-
-/* 极简文字下划线切换器：44px 热区 + 24×2.5px 短墨线 + 极淡发丝底线 */
-.underline-tabs {
-  margin: 6px 16px 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-bottom: 1px solid var(--border-soft);
-}
-
-.underline-tab {
-  position: relative;
-  min-height: 44px;
-  padding: 0 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--fg-2);
-  transition: color var(--motion-base) var(--ease-standard);
-}
-
-.underline-tab.active {
-  color: var(--fg);
-  font-weight: 700;
-}
-
-.underline-tab.active::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 24px;
-  height: 2.5px;
-  border-radius: var(--radius-pill);
-  background-color: var(--fg);
-  transform: translateX(-50%);
 }
 
 /* 清爽标题信息区：22px 粗体标题 + 核心语义徽章 + 一行等宽数字说明 */

@@ -12,34 +12,14 @@
 
   <view wx:if="{{bouquet}}" class="detail-body">
     <view class="hero-media">
-      <swiper class="hero-swiper" current="{{current}}" duration="{{0}}" bindchange="onSlide">
-        <swiper-item wx:for="{{gallery}}" wx:key="url" data-index="{{index}}">
-          <view class="hero-slide">
-            <view wx:if="{{!item.isExploded}}" class="hero-frame hero-frame-cover" bindtap="onPreview" data-url="{{item.url}}"
-              aria-role="button" aria-label="预览{{bouquet.name}}{{item.label}}大图">
-              <image class="hero-img" src="{{item.url}}" mode="aspectFill" />
-            </view>
-            <view wx:else class="hero-frame hero-frame-exploded" bindtap="onPreview" data-url="{{item.url}}"
-              style="padding-top: {{nav.totalHeaderHeight + 12}}px;"
-              aria-role="button" aria-label="预览{{bouquet.name}}{{item.label}}大图">
-              <image class="hero-img" src="{{item.url}}" mode="aspectFit" />
-            </view>
-          </view>
-        </swiper-item>
-      </swiper>
+      <view class="hero-frame hero-frame-cover" bindtap="onPreview"
+        aria-role="button" aria-label="预览{{bouquet.name}}成品大图">
+        <image class="hero-img" src="{{coverUrl}}" mode="aspectFill" />
+      </view>
     </view>
 
     <!-- 白色圆角正文区轻轻上浮，消除头图底部直角 -->
     <view class="detail-sheet">
-      <!-- 统一极简文字下划线切换器 -->
-      <view wx:if="{{gallery.length > 1}}" class="underline-tabs" aria-role="tablist" aria-label="花束图片切换">
-        <view wx:for="{{gallery}}" wx:key="url" class="underline-tab {{current === index ? 'active' : ''}}"
-          aria-role="tab" aria-selected="{{current === index}}" aria-label="{{item.label}}"
-          data-index="{{index}}" bindtap="onSelectSlide">
-          {{item.label}}
-        </view>
-      </view>
-
       <view class="detail-head">
         <text class="detail-name">{{bouquet.name}}</text>
         <view class="meta-badge">
@@ -48,9 +28,9 @@
         <text class="meta-line tabular">{{bouquet.sizeSpec}} · {{bouquet.vaseLife}}</text>
       </view>
 
-      <!-- 无框「花材与包材」清单 -->
-      <view class="stems-section">
-        <text class="sec-title">花材与包材</text>
+      <!-- 无框「花材清单」：仅展示花材与叶材 -->
+      <view wx:if="{{materials.length}}" class="stems-section">
+        <text class="sec-title">花材清单</text>
         <view class="material-list">
           <view wx:for="{{materials}}" wx:key="role" class="material-row">
             <text class="material-role">{{item.role}}</text>

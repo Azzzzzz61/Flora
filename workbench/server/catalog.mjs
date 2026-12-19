@@ -354,20 +354,6 @@ export function buildBouquetIngredients(rawBouquet = {}) {
       imagePath: '',
     };
   });
-  const wrappingText =
-    typeof recipeSummary.wrapping === 'string' && recipeSummary.wrapping.trim()
-      ? recipeSummary.wrapping.trim()
-      : '雾面包装纸与丝带';
-  ingredients.push({
-    role: 'wrapping',
-    speciesId: null,
-    name: wrappingText,
-    latin: 'Matte Floral Wrapping & Ribbon',
-    quantity: '1 份',
-    count: 1,
-    isNewSpecies: false,
-    imagePath: '',
-  });
   return ingredients;
 }
 
@@ -379,25 +365,21 @@ function catalogFileUrl(key) {
 
 function mapCatalogBouquet(raw) {
   const coverImageKey = typeof raw.coverImageKey === 'string' ? raw.coverImageKey : '';
-  const explodedImageKey = typeof raw.explodedImageKey === 'string' ? raw.explodedImageKey : '';
   const coverPath = resolveMockAsset(coverImageKey);
-  const explodedPath = resolveMockAsset(explodedImageKey);
   const recipeSummary =
     raw.recipeSummary && typeof raw.recipeSummary === 'object'
       ? {
           main: String(raw.recipeSummary.main || ''),
           secondary: String(raw.recipeSummary.secondary || ''),
           foliage: String(raw.recipeSummary.foliage || ''),
-          wrapping: String(raw.recipeSummary.wrapping || ''),
         }
-      : { main: '', secondary: '', foliage: '', wrapping: '' };
+      : { main: '', secondary: '', foliage: '' };
   const normalized = {
     id: typeof raw.id === 'string' ? raw.id : '',
     shortName: typeof raw.shortName === 'string' ? raw.shortName : '',
     name: typeof raw.name === 'string' ? raw.name : '',
     stemsSummary: typeof raw.stemsSummary === 'string' ? raw.stemsSummary : '',
     coverImageKey,
-    explodedImageKey,
     form: typeof raw.form === 'string' ? raw.form : 'bouquet',
     speciesIds: Array.isArray(raw.speciesIds)
       ? Array.from(new Set(raw.speciesIds.filter((id) => typeof id === 'string' && id.trim())))
@@ -416,12 +398,7 @@ function mapCatalogBouquet(raw) {
     aiReason: typeof raw.aiReason === 'string' ? raw.aiReason : '',
     coverPath: coverPath || '',
     coverExists: Boolean(coverPath && fs.existsSync(coverPath) && fs.statSync(coverPath).isFile()),
-    explodedPath: explodedPath || '',
-    explodedExists: Boolean(
-      explodedPath && fs.existsSync(explodedPath) && fs.statSync(explodedPath).isFile(),
-    ),
     coverUrl: catalogFileUrl(coverImageKey),
-    explodedUrl: explodedImageKey ? catalogFileUrl(explodedImageKey) : '',
   };
   normalized.ingredients = buildBouquetIngredients(normalized);
   return normalized;

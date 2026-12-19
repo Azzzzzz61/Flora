@@ -12,9 +12,7 @@ export const BOUQUET_FORMS = Object.freeze([
   'bouquet',
   'bucket',
   'basket',
-  'cake',
   'box',
-  'bag',
   'table',
   'mini',
 ]);
@@ -24,9 +22,7 @@ export const BOUQUET_FORM_LABELS = Object.freeze({
   bouquet: '手捧花',
   bucket: '抱抱桶',
   basket: '手提花篮',
-  cake: '蛋糕花',
   box: '鲜花花盒',
-  bag: '手提花袋',
   table: '桌花瓶插',
   mini: '迷你小束',
 });
@@ -44,20 +40,18 @@ export const BOUQUET_SUB_FILTER_LABELS = Object.freeze({
   long: '耐放好打理',
 });
 
-export const STEM_ROLES = Object.freeze(['main', 'secondary', 'foliage', 'wrapping']);
+export const STEM_ROLES = Object.freeze(['main', 'secondary', 'foliage']);
 export const StemRole = STEM_ROLES;
-export const STEM_STEP_INDEXES = Object.freeze(['①', '②', '③', '④']);
+export const STEM_STEP_INDEXES = Object.freeze(['①', '②', '③']);
 export const STEM_ROLE_LABELS = Object.freeze({
   main: '主花',
   secondary: '配花',
   foliage: '叶材',
-  wrapping: '包装丝带',
 });
 export const STEM_ROLE_STEP_INDEX = Object.freeze({
   main: '①',
   secondary: '②',
   foliage: '③',
-  wrapping: '④',
 });
 
 export const SPECIES_CATEGORIES = Object.freeze(['cut-flower', 'foliage']);
@@ -69,22 +63,12 @@ export const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 export const SHA256_REGEX = /^[0-9a-f]{64}$/;
 export const SPECIES_ID_REGEX = /^[a-z0-9][a-z0-9-]{1,63}$/;
 
-const ROLE_ORDER = ['main', 'secondary', 'foliage', 'wrapping'];
+const ROLE_ORDER = ['main', 'secondary', 'foliage'];
 const ROLE_IMAGE_FALLBACK = {
   main: ['#F298B8', '#FCE6ED', '#79AE7A'],
   secondary: ['#F4EFE4', '#D7C6EB', '#84B082'],
   foliage: ['#DAF79A', '#E7F6EE', '#156B40'],
-  wrapping: ['#FAF4E8', '#E9DCC8', '#D7C4A8'],
 };
-const DEFAULT_WRAPPING_STEPS = [
-  '选哑光雾面包装，避免反光亮面玻璃纸显得廉价。',
-  '留出空气感自然抓褶，轮廓蓬松舒展而不僵硬。',
-  '底端配同色系丝带，长尾自然垂落更有松弛感。',
-];
-const DEFAULT_WRAPPING_ALTERNATIVES = [
-  { name: '米白雪梨纸', hex: '#F8F5EE' },
-  { name: '浅燕麦棉纸', hex: '#EDE5D8' },
-];
 
 export function isValidHexColor(value) {
   return typeof value === 'string' && HEX_COLOR_REGEX.test(value);
@@ -190,39 +174,31 @@ function ingredientLine(ingredient) {
   return `${name} ${qty}`;
 }
 
-/** 由结构化 ingredients 派生 4 行配方摘要（主花 / 配花 / 叶材 / 包装） */
+/** 由结构化 ingredients 派生 3 行配方摘要（主花 / 配花 / 叶材） */
 export function deriveRecipeSummary(input) {
   const ingredients = unwrapIngredients(input);
   const byRole = Object.fromEntries(ROLE_ORDER.map((role) => [role, []]));
   for (const ingredient of ingredients) {
-    if (!ingredient || typeof ingredient !== 'object') continue;
+    if (!ingredient || typeof ingredient !== 'object' || ingredient.role === 'wrapping') continue;
     const role = normalizeRole(ingredient.role);
     byRole[role].push(ingredient);
   }
   const lineFor = (role) =>
-    byRole[role].length > 0 ? byRole[role].map(ingredientLine).join(' · ') : '—';
+    byRole[role].length > 0 ? byRole[role].map(ingredientLine).join(' · ') : '';
   return {
-    main: lineFor('main'),
+    main: lineFor('main') || '—',
     secondary: lineFor('secondary'),
     foliage: lineFor('foliage'),
-    wrapping: lineFor('wrapping'),
   };
 }
 
-/** 由结构化 ingredients 派生货架/详情使用的花材摘要（不含包装） */
+/** 由结构化 ingredients 派生货架/详情使用的花材摘要 */
 export function deriveStemsSummary(input) {
   const ingredients = unwrapIngredients(input);
   const names = [];
   for (const role of ['main', 'secondary', 'foliage']) {
     for (const ingredient of ingredients) {
-      if (!ingredient || normalizeRole(ingredient.role) !== role) continue;
-      const name = isNonEmptyString(ingredient.name) ? ingredient.name.trim() : '';
-      if (name && !names.includes(name)) names.push(name);
-    }
-  }
-  if (names.length === 0) {
-    for (const ingredient of ingredients) {
-      if (!ingredient || normalizeRole(ingredient.role) === 'wrapping') continue;
+      if (!ingredient || ingredient.role === 'wrapping' || normalizeRole(ingredient.role) !== role) continue;
       const name = isNonEmptyString(ingredient.name) ? ingredient.name.trim() : '';
       if (name && !names.includes(name)) names.push(name);
     }
@@ -230,12 +206,12 @@ export function deriveStemsSummary(input) {
   return names.join(' · ');
 }
 
-/** 由结构化 ingredients 派生 speciesIds（非包装、保序去重，包含新花材 ID） */
+/** 由结构化 ingredients 派生 speciesIds（保序去重，包含新花材 ID） */
 export function deriveSpeciesIds(input) {
   const ingredients = unwrapIngredients(input);
   const ids = [];
   for (const ingredient of ingredients) {
-    if (!ingredient || normalizeRole(ingredient.role) === 'wrapping') continue;
+    if (!ingredient || ingredient.role === 'wrapping') continue;
     const id = isNonEmptyString(ingredient.speciesId)
       ? ingredient.speciesId.trim()
       : isNonEmptyString(ingredient.name)
@@ -282,7 +258,7 @@ export function deriveStems(input, context = {}) {
 
   for (let index = 0; index < ingredients.length; index += 1) {
     const ingredient = ingredients[index];
-    if (!ingredient || typeof ingredient !== 'object') continue;
+    if (!ingredient || typeof ingredient !== 'object' || ingredient.role === 'wrapping') continue;
     const role = normalizeRole(ingredient.role);
     const speciesId = isNonEmptyString(ingredient.speciesId) ? ingredient.speciesId.trim() : '';
     const catalogSpecies = findSpeciesRecord(catalog, speciesId);
@@ -305,56 +281,13 @@ export function deriveStems(input, context = {}) {
         ? ingredient.imagePath
         : null) ||
       (isNonEmptyString(species?.imageKey) && isSafeRelativeMediaKey(species.imageKey) ? species.imageKey : null) ||
-      (role === 'wrapping'
-        ? context.wrappingImageKey || 'tiaohua/stem-wrapping.jpg'
-        : `tiaohua/species-${speciesId || 'unknown'}.jpg`);
+      `tiaohua/species-${speciesId || 'unknown'}.jpg`;
 
     const orb = isHexOrb(ingredient.orb)
       ? ingredient.orb.map((c) => c.toUpperCase())
       : isHexOrb(species?.orb)
         ? species.orb.map((c) => c.toUpperCase())
         : ROLE_IMAGE_FALLBACK[role];
-
-    if (role === 'wrapping') {
-      const alternatives = Array.isArray(ingredient.alternatives)
-        ? ingredient.alternatives
-        : species?.alternatives || DEFAULT_WRAPPING_ALTERNATIVES;
-      const careSteps = Array.isArray(ingredient.careSteps)
-        ? ingredient.careSteps
-        : species?.careSteps || DEFAULT_WRAPPING_STEPS;
-      const relatedBouquetIds = Array.isArray(ingredient.relatedBouquetIds)
-        ? ingredient.relatedBouquetIds
-        : species?.relatedBouquetIds || relatedFallback;
-      const altText =
-        (isNonEmptyString(ingredient.altText) && ingredient.altText) ||
-        (Array.isArray(alternatives) && alternatives.length > 0
-          ? alternatives.map((alt) => alt?.name).filter(Boolean).join(' / ')
-          : '米白雪梨纸 / 浅燕麦棉纸');
-      result.push({
-        id: baseId,
-        stepIndex,
-        role,
-        roleLabel,
-        isMain: false,
-        name: baseName,
-        latin: (isNonEmptyString(ingredient.latin) && ingredient.latin.trim()) || species?.latin || 'Matte Floral Wrapping & Ribbon',
-        quantity: quantityFromIngredient(ingredient),
-        imageKey,
-        orb,
-        season: (isNonEmptyString(ingredient.season) && ingredient.season.trim()) || species?.season || '花店常备基础包材',
-        vaseLife: (isNonEmptyString(ingredient.vaseLife) && ingredient.vaseLife.trim()) || species?.vaseLife || '防水雾面 · 可拆插',
-        scent: (isNonEmptyString(ingredient.scent) && ingredient.scent.trim()) || species?.scent || '无味环保雾面质感',
-        meaning:
-          (isNonEmptyString(ingredient.meaning) && ingredient.meaning.trim()) ||
-          species?.meaning ||
-          '柔雾留白，把视觉主角完整留给真实花色',
-        altText,
-        alternatives,
-        careSteps,
-        relatedBouquetIds,
-      });
-      continue;
-    }
 
     const alternatives = Array.isArray(ingredient.alternatives)
       ? ingredient.alternatives
@@ -463,11 +396,6 @@ export function validateBouquet(input, options = {}) {
       pushError(details, 'coverImageKey', 'coverImageKey 必须是非空安全相对路径');
     }
   }
-  if (value.explodedImageKey !== undefined && value.explodedImageKey !== null && value.explodedImageKey !== '') {
-    if (!isSafeRelativeMediaKey(value.explodedImageKey)) {
-      pushError(details, 'explodedImageKey', 'explodedImageKey 必须是安全相对路径');
-    }
-  }
   if (!BOUQUET_FORMS.includes(value.form)) {
     pushError(details, 'form', `form 必须属于 ${BOUQUET_FORMS.join(' / ')}`);
   }
@@ -504,9 +432,12 @@ export function validateBouquet(input, options = {}) {
   if (!value.recipeSummary || typeof value.recipeSummary !== 'object') {
     pushError(details, 'recipeSummary', 'recipeSummary 必填');
   } else {
-    for (const key of ['main', 'secondary', 'foliage', 'wrapping']) {
-      if (!isNonEmptyString(value.recipeSummary[key])) {
-        pushError(details, `recipeSummary.${key}`, `recipeSummary.${key} 必填`);
+    if (!isNonEmptyString(value.recipeSummary.main)) {
+      pushError(details, 'recipeSummary.main', 'recipeSummary.main 必填');
+    }
+    for (const key of ['secondary', 'foliage']) {
+      if (value.recipeSummary[key] !== undefined && typeof value.recipeSummary[key] !== 'string') {
+        pushError(details, `recipeSummary.${key}`, `recipeSummary.${key} 必须是字符串`);
       }
     }
   }
@@ -519,7 +450,7 @@ export function validateBouquet(input, options = {}) {
     value.stems.forEach((stem, index) => {
       const prefix = `stems[${index}]`;
       if (!stem || typeof stem !== 'object') {
-        pushError(details, prefix, '拆解单材必须是对象');
+        pushError(details, prefix, '花材百科条目必须是对象');
         return;
       }
       if (!isNonEmptyString(stem.id)) pushError(details, `${prefix}.id`, 'id 必填');
@@ -529,10 +460,10 @@ export function validateBouquet(input, options = {}) {
         pushError(details, `${prefix}.speciesId`, 'speciesId 若存在必须为非空字符串');
       }
       if (!STEM_STEP_INDEXES.includes(stem.stepIndex)) {
-        pushError(details, `${prefix}.stepIndex`, 'stepIndex 必须是 ①–④');
+        pushError(details, `${prefix}.stepIndex`, 'stepIndex 必须是 ①–③');
       }
       if (!STEM_ROLES.includes(stem.role)) {
-        pushError(details, `${prefix}.role`, 'role 必须是 main / secondary / foliage / wrapping');
+        pushError(details, `${prefix}.role`, 'role 必须是 main / secondary / foliage');
       }
       if (!isNonEmptyString(stem.roleLabel)) pushError(details, `${prefix}.roleLabel`, 'roleLabel 必填');
       if (typeof stem.isMain !== 'boolean') pushError(details, `${prefix}.isMain`, 'isMain 必须是布尔值');
@@ -563,9 +494,6 @@ export function validateBouquet(input, options = {}) {
       }
       if (stem.petSafe !== undefined && typeof stem.petSafe !== 'boolean') {
         pushError(details, `${prefix}.petSafe`, 'petSafe 若存在必须为布尔值');
-      }
-      if (stem.role === 'wrapping' && stem.careDifficulty !== undefined) {
-        pushError(details, `${prefix}.careDifficulty`, '包装单材不设置 careDifficulty');
       }
     });
   }

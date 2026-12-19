@@ -27,6 +27,7 @@ import {
   createWorkbenchSpecies,
   ensureSeedJobs,
   ensureSpeciesQaReport,
+  listPendingSpecies,
   patchJob,
   patchSpecies,
   regenerateAsset,
@@ -295,10 +296,19 @@ function parseMultipartJob(buffer, boundary) {
       images.push(file);
     }
   }
+  let sourceMeta = null;
+  if (typeof fields.sourceMeta === 'string' && fields.sourceMeta.trim()) {
+    try { sourceMeta = JSON.parse(fields.sourceMeta); } catch { sourceMeta = null; }
+  }
   return {
     sourceNote: fields.sourceNote,
     copyrightNote: fields.copyrightNote,
     userPrompt: fields.userPrompt ?? fields.prompt ?? fields.user_prompt,
+    authorCaption: fields.authorCaption ?? fields.author_caption,
+    sourceMeta,
+    options: {
+      deferNewSpeciesSpecimens: fields.deferNewSpeciesSpecimens === 'true' || fields.deferNewSpeciesSpecimens === '1',
+    },
     images,
   };
 }
@@ -333,6 +343,13 @@ function parseJsonJobInput(body) {
     sourceNote: body.sourceNote,
     copyrightNote: body.copyrightNote,
     userPrompt: body.userPrompt ?? body.prompt ?? body.user_prompt,
+    authorCaption: body.authorCaption ?? body.author_caption,
+    sourceMeta: body.sourceMeta ?? body.source_meta ?? null,
+    options: {
+      deferNewSpeciesSpecimens: Boolean(
+        body.deferNewSpeciesSpecimens ?? body.options?.deferNewSpeciesSpecimens,
+      ),
+    },
     images,
   };
 }
@@ -501,20 +518,13 @@ function serializeJob(job, { store, config }) {
   const localThumbUrl = fileUrl(job.id, job.media?.coverThumb);
   const coverThumbUrl =
     isFloraBase && !jobFileExists(job.media?.coverThumb) ? coverUrl : localThumbUrl;
-  const localExplodedUrl = fileUrl(job.id, job.media?.exploded);
-  let explodedUrl;
-  if (isFloraBase && !jobFileExists(job.media?.exploded)) {
-    const catalogExploded = catalogFileUrl(catalogAssets.exploded);
-    if (catalogExploded) explodedUrl = catalogExploded;
-    else if (typeof job.explodedUrl === 'string' && job.explodedUrl) explodedUrl = job.explodedUrl;
-    else explodedUrl = '';
-  } else {
-    explodedUrl = localExplodedUrl;
-  }
+  const referenceUrls = (Array.isArray(job.referenceImages) ? job.referenceImages : [])
+    .map((rel) => fileUrl(job.id, rel))
+    .filter(Boolean);
   const mediaUrls = {
     cover: coverUrl,
     coverThumb: coverThumbUrl,
-    exploded: explodedUrl,
+    references: referenceUrls,
     species: {},
     catalog: {},
   };
@@ -527,16 +537,16 @@ function serializeJob(job, { store, config }) {
   clone.mediaUrls = mediaUrls;
   clone.coverUrl = coverUrl;
   clone.coverThumbUrl = coverThumbUrl;
-  clone.explodedUrl = explodedUrl;
-  clone.ingredients = (clone.ingredients || []).map((item) => {
+  clone.referenceUrls = referenceUrls;
+  clone.authorCaption = typeof clone.authorCaption === 'string' ? clone.authorCaption : '';
+  clone.sourceMeta = clone.sourceMeta && typeof clone.sourceMeta === 'object' ? clone.sourceMeta : null;
+  clone.ingredients = (clone.ingredients || [])
+    .filter((item) => item && item.role !== 'wrapping')
+    .map((item) => {
     let imageUrl = fileUrl(job.id, item.imagePath);
     if (!imageUrl) {
-      if (item.role === 'wrapping') {
-        imageUrl = catalogFileUrl('tiaohua/stem-wrapping.jpg');
-      } else {
-        const species = getCatalogSpeciesById(item.speciesId);
-        if (species?.imageKey) imageUrl = catalogFileUrl(species.imageKey);
-      }
+      const species = getCatalogSpeciesById(item.speciesId);
+      if (species?.imageKey) imageUrl = catalogFileUrl(species.imageKey);
     }
     return { ...item, imageUrl };
   });
@@ -623,7 +633,6 @@ function summarizeArtifact(artifact) {
     provider: artifact.provider || 'media-tools',
     model: artifact.model || null,
     mode: artifact.mode || null,
-    explodedMode: artifact.explodedMode || null,
   };
 }
 
@@ -980,6 +989,11 @@ async function handleApi(req, res, url, { store, speciesStore, config }) {
   }
   if (pathname === '/api/catalog' && (method === 'GET' || method === 'HEAD')) {
     sendJson(req, res, 200, { ok: true, count: CATALOG_SPECIES.length, species: getCatalogSummary() }, config);
+    return;
+  }
+  if (pathname === '/api/pending-species' && (method === 'GET' || method === 'HEAD')) {
+    const items = listPendingSpecies({ store, speciesStore });
+    sendJson(req, res, 200, { ok: true, count: items.length, items, pendingSpecies: items }, config);
     return;
   }
   if (pathname === '/api/jobs' && (method === 'GET' || method === 'HEAD')) {

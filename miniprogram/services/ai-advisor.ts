@@ -81,7 +81,7 @@ function runLocalStructuredMatcher(request: AiAdvisorRequest): AiAdvisorReply {
   // A new recipient starts a new brief. Follow-up constraints apply to the current brief.
   let start = 0;
   turns.forEach((text, index) => {
-    if (/送(?:给)?(?:妈妈|长辈|朋友|闺蜜|男生|女友|男友)|生日蛋糕花|换个场景/.test(text)) start = index;
+    if (/送(?:给)?(?:妈妈|长辈|朋友|闺蜜|男生|女友|男友)|生日花盒|生日蛋糕花|换个场景/.test(text)) start = index;
   });
   const brief = turns.slice(start).filter(text => !greetingIntent.test(text)).reverse();
   const context = brief.join('，');
@@ -111,7 +111,7 @@ function runLocalStructuredMatcher(request: AiAdvisorRequest): AiAdvisorReply {
   const lightScent = /无香|淡香|不要浓香|怕浓香|香味敏感|不要.*浓香/.test(context);
   const form = brief.map(text => FORM_TABS.find(tab =>
     tab.id !== 'all' && text.includes(tab.label))?.id ||
-    (/蛋糕/.test(text) ? 'cake' : /花盒/.test(text) ? 'box' : /桌花/.test(text) ? 'table' : /小束/.test(text) ? 'mini' : undefined)
+    (/蛋糕|花盒|礼盒|手提袋|花袋/.test(text) ? 'box' : /桌花/.test(text) ? 'table' : /小束/.test(text) ? 'mini' : undefined)
   ).find(Boolean);
   const dailyLight = /日常|轻束|小束|小巧|轻巧|居家|自留|桌面|摆件|随手/.test(context);
   const candidates = MOCK_BOUQUETS.map(bouquet => {

@@ -16,12 +16,22 @@ const LEGACY_JOB_KEYS = new Set([
   'turntableSource',
   'priceMax',
   'channel',
+  'exploded',
+  'explodedImageKey',
+  'explodedMode',
+  'explodedSource',
+  'explodedUrl',
 ]);
 const LEGACY_TURNTABLE_ACTIONS = new Set([
   'extract-turntable',
   'demo-spin',
   'upload-turntable',
+  'compose-exploded',
 ]);
+const LEGACY_FORM_REMAP = Object.freeze({
+  cake: 'box',
+  bag: 'mini',
+});
 const LEGACY_SEED_PROMPTS = Object.freeze({
   'lychee-spiraea': '保持浅粉荔枝玫瑰与奶白雾面纸，去掉原图手部与杂物，画面干净通透。',
   'cappuccino-bucket': '保留奶油卡布奇诺玫瑰与奶白抱抱桶，去掉背景杂物，保留复古暖调质感。',
@@ -82,7 +92,9 @@ export function migrateLegacyJob(rawJob) {
       }
     }
     if (job.qa && typeof job.qa === 'object' && Array.isArray(job.qa.checks)) {
-      const checks = job.qa.checks.filter((check) => check && check.id !== 'media.spin');
+      const checks = job.qa.checks.filter(
+        (check) => check && check.id !== 'media.spin' && check.id !== 'media.exploded',
+      );
       if (checks.length !== job.qa.checks.length) {
         job.qa = { ...job.qa, checks };
         const passed = checks.filter((item) => item && item.level === 'pass').length;
@@ -99,9 +111,35 @@ export function migrateLegacyJob(rawJob) {
         changed = true;
       }
     }
-    if (job.bouquet && typeof job.bouquet === 'object' && job.bouquet.dailyLight === undefined) {
-      job.bouquet = { ...job.bouquet, dailyLight: false };
-      changed = true;
+    if (Array.isArray(job.ingredients)) {
+      const filtered = job.ingredients.filter((item) => item && item.role !== 'wrapping');
+      if (filtered.length !== job.ingredients.length) {
+        job.ingredients = filtered;
+        changed = true;
+      }
+    }
+    if (job.bouquet && typeof job.bouquet === 'object') {
+      if (job.bouquet.dailyLight === undefined) {
+        job.bouquet = { ...job.bouquet, dailyLight: false };
+        changed = true;
+      }
+      if (LEGACY_FORM_REMAP[job.bouquet.form]) {
+        job.bouquet = { ...job.bouquet, form: LEGACY_FORM_REMAP[job.bouquet.form] };
+        changed = true;
+      }
+      if (job.bouquet.recipeSummary && 'wrapping' in job.bouquet.recipeSummary) {
+        const nextSummary = { ...job.bouquet.recipeSummary };
+        delete nextSummary.wrapping;
+        job.bouquet = { ...job.bouquet, recipeSummary: nextSummary };
+        changed = true;
+      }
+      if (Array.isArray(job.bouquet.stems)) {
+        const filteredStems = job.bouquet.stems.filter((stem) => stem && stem.role !== 'wrapping');
+        if (filteredStems.length !== job.bouquet.stems.length) {
+          job.bouquet = { ...job.bouquet, stems: filteredStems };
+          changed = true;
+        }
+      }
     }
     if (typeof job.userPrompt !== 'string') {
       job.userPrompt = LEGACY_SEED_PROMPTS[job.id] || '';
@@ -160,16 +198,12 @@ function buildFloraBaseJobRecord(catalogItem, timestamp, jobDir) {
     defaultGreeting: catalogItem.defaultGreeting,
     aiReason: catalogItem.aiReason,
     coverImageKey: catalogItem.coverImageKey,
-    explodedImageKey: catalogItem.explodedImageKey || '',
     speciesIds: derived.speciesIds,
     stems: derived.stems,
   };
   const media = {
     cover: 'media/cover/cover.jpg',
     coverThumb: 'media/cover/cover-600.jpg',
-    exploded: 'media/exploded/exploded.jpg',
-    explodedMode: catalogItem.explodedImageKey ? 'catalog' : 'composed',
-    explodedSource: catalogItem.explodedImageKey ? 'catalog' : 'composed',
     species: {},
     catalogSpecies: {},
   };
@@ -185,6 +219,8 @@ function buildFloraBaseJobRecord(catalogItem, timestamp, jobDir) {
     sourceNote: FLORA_BASE_SOURCE_NOTE,
     copyrightNote: FLORA_BASE_COPYRIGHT_NOTE,
     userPrompt: '',
+    authorCaption: '',
+    sourceMeta: null,
     sourceFiles: [],
     referenceImages: [],
     ingredients,
@@ -194,10 +230,8 @@ function buildFloraBaseJobRecord(catalogItem, timestamp, jobDir) {
     catalogAssets: {
       cover: catalogItem.coverImageKey,
       coverThumb: catalogItem.coverImageKey,
-      exploded: catalogItem.explodedImageKey || '',
     },
     coverUrl: catalogItem.coverUrl || '',
-    explodedUrl: catalogItem.explodedImageKey ? catalogItem.explodedUrl || '' : '',
     card: { greeting: catalogItem.defaultGreeting },
     qa: null,
     suggestedPetSafe: catalogItem.petSafe === true,
@@ -211,7 +245,6 @@ function buildFloraBaseJobRecord(catalogItem, timestamp, jobDir) {
       vision: { provider: 'demo', model: 'flora-vision-demo' },
       image: { provider: 'demo', model: 'flora-image-demo' },
       mode: 'demo',
-      explodedMode: media.explodedMode,
       generatedNewSpecies: [],
       referenceFiles: [],
       history: [],

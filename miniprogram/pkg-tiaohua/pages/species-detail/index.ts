@@ -40,7 +40,6 @@ Page({
     scrolled: false,
     imageUrl: '',
     related: [] as BouquetTile[],
-    wrapping: false,
     foliage: false,
     months: [] as { month: number; peak: boolean; current: boolean }[],
     expanded: false,
@@ -99,11 +98,9 @@ Page({
       flower = entry;
     }
     const isStem = Boolean(stem);
-    const wrapping = Boolean(stem && stem.role === 'wrapping');
     const foliage = flower ? flower.category === 'foliage' : Boolean(stem && stem.role === 'foliage');
     const baseSpecies = stem?.speciesId ? this.speciesMap.get(stem.speciesId) : undefined;
     const source = flower || baseSpecies || null;
-    const careSource = !wrapping ? source : null;
     const currentMonth = new Date().getMonth() + 1;
     const related = this.bouquets.filter((b) => isStem
       ? Boolean(stem && stem.relatedBouquetIds.includes(b.id))
@@ -114,12 +111,11 @@ Page({
       species: entry,
       expanded: false,
       foliage,
-      months: careSource ? Array.from({ length: 12 }, (_, index) => ({
+      months: source ? Array.from({ length: 12 }, (_, index) => ({
         month: index + 1,
-        peak: careSource.peakMonths.includes(index + 1),
+        peak: source.peakMonths.includes(index + 1),
         current: currentMonth === index + 1,
       })) : [],
-      wrapping,
       imageUrl: resolveMediaUrl(entry.imageKey),
       related,
       storyQuote: flower ? flower.meaningShort : stem ? stem.meaning : '',
@@ -136,12 +132,12 @@ Page({
       },
       vaseLifeLabel: vaseLife.label,
       vaseLifeValue: vaseLife.value,
-      showAttrStrip: !wrapping && Boolean(entry.scent || vaseLife.value || careLevel),
+      showAttrStrip: Boolean(entry.scent || vaseLife.value || careLevel),
       seasonLabel: entry.season,
       petSafe: Boolean(entry.petSafe),
       petLabel: entry.petLabel || '',
-      buyingTips: careSource ? careSource.buyingTips : [],
-      rescueTips: careSource ? careSource.rescueTips : [],
+      buyingTips: source ? source.buyingTips : [],
+      rescueTips: source ? source.rescueTips : [],
       careSteps: entry.careSteps,
     });
   },
