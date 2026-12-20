@@ -2315,5 +2315,529 @@
     "petLabel": "防误食果核 · 请高处摆放",
     "riskNote": "ASPCA 主数据库未将柿属列为独立无毒白名单，且柿子核与硬果蒂被宠物误吞易导致消化道梗阻或肠胃不适，Flora 按保守原则请高处摆放。",
     "source": "ASPCA"
+  },
+  {
+    "id": "nerine-pink",
+    "names": [
+      "粉色尼润百合（钻石百合）"
+    ],
+    "latin": "Nerine bowdenii",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见尼润百合。IVIS 记载该属鳞茎、茎叶含石蒜碱等生物碱，误食可能流涎、呕吐或腹泻，按有毒处理。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "noble-fir",
+    "names": [
+      "诺贝松枝"
+    ],
+    "latin": "Abies procera",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见诺贝松的明确无毒依据。针叶及加工枝材均不供啃咬，吞食可能引起胃肠不适，具体毒性未明。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "noble-fir-white",
+    "names": [
+      "落雪漂白诺贝松枝"
+    ],
+    "latin": "Abies procera",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见诺贝松的明确无毒依据。针叶及加工枝材均不供啃咬，吞食可能引起胃肠不适，具体毒性未明。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "hyacinth-white",
+    "names": [
+      "奶白风信子"
+    ],
+    "latin": "Hyacinthus orientalis",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将风信子列为对猫狗有毒。全株须避食，鳞茎风险尤高，可致剧烈呕吐、腹泻、精神沉郁或震颤。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "hyacinth-pink",
+    "names": [
+      "浅粉风信子"
+    ],
+    "latin": "Hyacinthus orientalis",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将风信子列为对猫狗有毒。全株须避食，鳞茎风险尤高，可致剧烈呕吐、腹泻、精神沉郁或震颤。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "peony-bowl-of-cream",
+    "names": [
+      "奶油碗纯白芍药"
+    ],
+    "latin": "Paeonia lactiflora 'Bowl of Cream'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 芍药条目列有猫狗中毒风险，未单列本栽培种。参照同属风险，误食花叶等部位可能呕吐、腹泻或精神沉郁。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "dahlia-pink",
+    "names": [
+      "浅粉大丽花",
+      "柔粉珊瑚大丽花"
+    ],
+    "latin": "Dahlia pinnata",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将大丽花属列为对猫狗有毒。误食花叶可引起轻度胃肠不适，接触植株可能引起轻度皮炎。",
+    "source": "ASPCA",
+    "latinAliases": [
+      "Dahlia × pinnata"
+    ]
+  },
+  {
+    "id": "dahlia-white",
+    "names": [
+      "纯白大丽花"
+    ],
+    "latin": "Dahlia × pinnata",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将大丽花属列为对猫狗有毒。误食花叶可引起轻度胃肠不适，接触植株可能引起轻度皮炎。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "dahlia-peach",
+    "names": [
+      "蜜桃奶油大丽花"
+    ],
+    "latin": "Dahlia × pinnata",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将大丽花属列为对猫狗有毒。误食花叶可引起轻度胃肠不适，接触植株可能引起轻度皮炎。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "dahlia-yellow",
+    "names": [
+      "奶黄大丽花"
+    ],
+    "latin": "Dahlia × pinnata",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将大丽花属列为对猫狗有毒。误食花叶可引起轻度胃肠不适，接触植株可能引起轻度皮炎。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "ornithogalum-white",
+    "names": [
+      "白色天鹅绒（伯利恒之星）"
+    ],
+    "latin": "Ornithogalum thyrsoides",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见本种。南非国家生物多样性研究所记录其地上部分可刺激皮肤，牛马误食有毒。猫狗按有毒处理，避免接触和啃食。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "thlaspi",
+    "names": [
+      "菥蓂（绿意钱币草）"
+    ],
+    "latin": "Thlaspi arvense",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 菥蓂条目仅列马匹中毒，可见腹痛、腹泻、皮炎。猫狗的毒性部位和症状未明，避免啃食茎叶和果实。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "tweedia-white",
+    "names": [
+      "白色蓝星花"
+    ],
+    "latin": "Oxypetalum coeruleum 'White'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见白花蓝星花。新西兰植物保护网络提示本种断茎乳汁可能刺激皮肤，避免猫狗接触或啃食。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "cherry-blossom",
+    "names": [
+      "重瓣樱花枝"
+    ],
+    "latin": "Prunus serrulata",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 樱桃条目涵盖李属。茎、叶和种子含氰苷，萎蔫时尤其危险，猫狗误食可能呼吸困难甚至休克。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "santolina-silver",
+    "names": [
+      "银霜棉薰衣草枝"
+    ],
+    "latin": "Santolina chamaecyparissus",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见棉薰衣草的明确无毒依据。芳香枝叶的特异毒性未明，误食可能引起胃肠不适。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "peony-shy-queen",
+    "names": [
+      "害羞女王浅粉芍药"
+    ],
+    "latin": "Paeonia lactiflora 'Shy Queen'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 芍药条目列有猫狗中毒风险，未单列本栽培种。参照同属风险，误食花叶等部位可能呕吐、腹泻或精神沉郁。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "blue-lace-flower",
+    "names": [
+      "浅紫蓝蕾丝花"
+    ],
+    "latin": "Trachymene coerulea",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见蓝蕾丝花的明确无毒依据。花序和茎叶的特异毒性未明，误食可能引起胃肠不适。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "delphinium-pink",
+    "names": [
+      "浅粉飞燕草"
+    ],
+    "latin": "Delphinium × belladonna",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将飞燕草属列为对猫狗有毒。植株含二萜生物碱，误食可致流涎、无力、肌肉震颤或抽搐。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "delphinium-white",
+    "names": [
+      "纯白飞燕草"
+    ],
+    "latin": "Delphinium × belladonna",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将飞燕草属列为对猫狗有毒。植株含二萜生物碱，误食可致流涎、无力、肌肉震颤或抽搐。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "stipa-grass",
+    "names": [
+      "干花羽毛草"
+    ],
+    "latin": "Stipa tenuissima",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见本种的明确无毒依据。干燥草芒可能刺伤口鼻，避免接触和吞食，特异毒性未明。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "tulip-queensland",
+    "names": [
+      "昆士兰流苏粉郁金香"
+    ],
+    "latin": "Tulipa 'Queensland'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将郁金香属列为对猫狗有毒。鳞茎中郁金香内酯浓度较高，花叶也应避食，误食可致流涎、呕吐或腹泻。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "alstroemeria-pink",
+    "names": [
+      "浅粉六出花（秘鲁百合）"
+    ],
+    "latin": "Alstroemeria aurea",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将六出花属列为无毒，另提示误食可能引起轻微胃肠不适。避免啃食花叶，Flora 按不安全处理。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "peony-pink-avalanche",
+    "names": [
+      "雪山粉芍药"
+    ],
+    "latin": "Paeonia lactiflora 'Pink Avalanche'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 芍药条目列有猫狗中毒风险，未单列本栽培种。参照同属风险，误食花叶等部位可能呕吐、腹泻或精神沉郁。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "narcissus-white",
+    "names": [
+      "白瓣黄心水仙"
+    ],
+    "latin": "Narcissus × hybridus",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将水仙属列为对猫狗有毒。鳞茎毒性较强，误食可致呕吐、腹泻，大量摄入可引发震颤或心律失常。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "panicum-grass",
+    "names": [
+      "梦幻雾草（细穗黍草）"
+    ],
+    "latin": "Panicum elegans",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见本种黍草的明确无毒依据。穗和茎叶的特异毒性未明，吞食可能引起胃肠不适。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "iris-lavender",
+    "names": [
+      "浅紫荷兰鸢尾"
+    ],
+    "latin": "Iris × hollandica",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将鸢尾属列为对猫狗有毒。荷兰鸢尾的鳞茎和花叶均应避食，误食可致流涎、呕吐、嗜睡或腹泻。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "campanula-pink",
+    "names": [
+      "浅粉风铃草"
+    ],
+    "latin": "Campanula medium",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见本种风铃草的明确无毒依据。花和茎叶的特异毒性未明，误食可能引起胃肠不适。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "campanula-lavender",
+    "names": [
+      "浅紫风铃草"
+    ],
+    "latin": "Campanula medium",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见本种风铃草的明确无毒依据。花和茎叶的特异毒性未明，误食可能引起胃肠不适。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "smokebush-purple",
+    "names": [
+      "紫烟雾树（黄栌羽枝）"
+    ],
+    "latin": "Cotinus coggygria",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见黄栌的明确无毒依据。枝叶和花序的特异毒性未明，误食可能引起胃肠不适。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "juniper-branch",
+    "names": [
+      "雪霜桧柏枝"
+    ],
+    "latin": "Juniperus × pfitzeriana",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见本杂交桧柏。英国皇家园艺学会提示误食有害及皮肤过敏风险，避免猫狗接触或啃咬枝叶。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "astilbe-white",
+    "names": [
+      "奶白落新妇"
+    ],
+    "latin": "Astilbe × arendsii",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见本杂交落新妇的明确无毒依据。花穗和茎叶的特异毒性未明，误食可能引起胃肠不适。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "tulip-fringed-white",
+    "names": [
+      "白色流苏郁金香"
+    ],
+    "latin": "Tulipa gesneriana 'Crispa'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将郁金香属列为对猫狗有毒。鳞茎中郁金香内酯浓度较高，花叶也应避食，误食可致流涎、呕吐或腹泻。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "tulip-fringed-pink",
+    "names": [
+      "浅粉白边流苏郁金香"
+    ],
+    "latin": "Tulipa gesneriana 'Crispa'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将郁金香属列为对猫狗有毒。鳞茎中郁金香内酯浓度较高，花叶也应避食，误食可致流涎、呕吐或腹泻。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "nerine-white",
+    "names": [
+      "白色尼润百合（白钻石百合）"
+    ],
+    "latin": "Nerine bowdenii 'Alba'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见尼润百合。IVIS 记载该属鳞茎、茎叶含石蒜碱等生物碱，误食可能流涎、呕吐或腹泻，按有毒处理。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "aster-lilac",
+    "names": [
+      "浅紫孔雀草（紫苑）"
+    ],
+    "latin": "Symphyotrichum novi-belgii",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见本种紫菀的明确无毒依据。花叶的特异毒性未明，误食可能引起胃肠不适。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-white-ohara",
+    "names": [
+      "白奥哈拉玫瑰"
+    ],
+    "latin": "Rosa 'White O'Hara'",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将蔷薇属列为对猫狗无毒。枝刺可能划伤口腔，仍应避免啃咬或大量吞食花叶。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "moss-sheet",
+    "names": [
+      "鲜活苔藓垫层"
+    ],
+    "latin": "Bryophyta spp.",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "苔藓门泛称无法确定物种及垫层混入物，不能据 ASPCA 名录认定猫狗安全。毒性部位和症状未明，避免吞食整块垫材。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "snapdragon-yellow",
+    "names": [
+      "奶黄金鱼草"
+    ],
+    "latin": "Antirrhinum majus",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将金鱼草列为对猫狗无毒。大量吞食花叶仍可能引起胃肠不适。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-eva",
+    "names": [
+      "伊娃粉白花园玫瑰"
+    ],
+    "latin": "Rosa 'Eva'",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将蔷薇属列为对猫狗无毒。枝刺可能划伤口腔，仍应避免啃咬或大量吞食花叶。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "scabiosa-stellata",
+    "names": [
+      "星果松虫草（纸灯笼果）"
+    ],
+    "latin": "Scabiosa stellata",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 猫狗名录未见星果松虫草的明确无毒依据。果序和茎叶的特异毒性未明，误食可能引起胃肠不适。",
+    "source": "ASPCA"
   }
 ]

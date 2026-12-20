@@ -366,6 +366,66 @@ async function main() {
       check(item.petSafe === (item.catSafe && item.dogSafe), `毒理库条目 ${item.id} petSafe 应等于 catSafe && dogSafe`);
       check(typeof item.riskNote === 'string' && item.riskNote.length > 0, `毒理库条目 ${item.id} 应有 riskNote`);
     }
+    // 按完整学名独立核验，防止仅凭品种 ID 或中文名命中而漏掉拼写差异。
+    const unsafeLatin = [
+      'Nerine bowdenii',
+      'Abies procera',
+      'Hyacinthus orientalis',
+      "Paeonia lactiflora 'Bowl of Cream'",
+      'Dahlia pinnata',
+      'Dahlia × pinnata',
+      'Ornithogalum thyrsoides',
+      'Thlaspi arvense',
+      "Oxypetalum coeruleum 'White'",
+      'Prunus serrulata',
+      'Santolina chamaecyparissus',
+      "Paeonia lactiflora 'Shy Queen'",
+      'Trachymene coerulea',
+      'Delphinium × belladonna',
+      'Stipa tenuissima',
+      "Tulipa 'Queensland'",
+      'Alstroemeria aurea',
+      "Paeonia lactiflora 'Pink Avalanche'",
+      'Narcissus × hybridus',
+      'Panicum elegans',
+      'Iris × hollandica',
+      'Campanula medium',
+      'Cotinus coggygria',
+      'Juniperus × pfitzeriana',
+      'Astilbe × arendsii',
+      "Tulipa gesneriana 'Crispa'",
+      "Nerine bowdenii 'Alba'",
+      'Symphyotrichum novi-belgii',
+      'Bryophyta spp.',
+      'Scabiosa stellata',
+    ];
+    const safeLatin = ["Rosa 'White O'Hara'", "Rosa 'Eva'", 'Antirrhinum majus'];
+    for (const latin of [...unsafeLatin, ...safeLatin]) {
+      const record = findPetRecord('', '', latin, petDb);
+      const safe = safeLatin.includes(latin);
+      check(
+        record && record.catSafe === safe && record.dogSafe === safe && record.petSafe === safe,
+        `${latin} 的猫狗安全判定应为 ${safe}`,
+      );
+    }
+    for (const [name, latin] of [['浅粉大丽花', 'Dahlia pinnata'], ['柔粉珊瑚大丽花', 'Dahlia × pinnata']]) {
+      const match = reconcilePetRecord('dahlia-pink', name, latin, petDb);
+      check(match.record?.id === 'dahlia-pink' && !match.unmatchedFields.length, `${name} 应三字段精确命中`);
+    }
+    for (const latin of ['Bryophyta spp.', 'Nerine bowdenii', 'Alstroemeria aurea']) {
+      const ingredients = [{ latin: "Rosa 'Eva'" }, { latin }];
+      const qa = runAutoQA({ bouquet: { petSafe: true }, ingredients }, { petSafetyDb: petDb });
+      const gate = qa.checks.find((item) => item.id === 'pet-safety.aspca');
+      check(!qa.computedPetSafe && gate?.level === 'block', `含 ${latin} 的混合花束不可宣称养宠安全`);
+    }
+
+    // 通过正式合规入口扫描两个完整源文件，不在测试里复制或裁剪正则。
+    for (const file of ['miniprogram/mock/species.ts', 'workbench/shared/studio-species-catalog.json']) {
+      const sourceNote = fs.readFileSync(path.join(ROOT, file), 'utf8');
+      const qa = runAutoQA({ sourceNote, copyrightNote: 'Flora 词表合规回归' });
+      const gate = qa.checks.find((item) => item.id === 'compliance.content');
+      check(gate?.level === 'pass', `${file} 不应包含合规违规词，${gate?.message}`);
+    }
     for (const id of FLORA_BASE_IDS) {
       const record = petDb.find((item) => item.id === id);
       check(Boolean(record), `毒理库应精准登记 24 款基准花材 ${id}`);

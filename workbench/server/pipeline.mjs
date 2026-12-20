@@ -1531,10 +1531,10 @@ function seedDrafts() {
             { role: 'main', speciesId: 'rose', name: '荔枝玫瑰', latin: "Rosa 'Pink O'Hara' · 粉荔枝花园月季", quantity: '5 枝', count: 5, isNewSpecies: false },
             { role: 'secondary', speciesId: 'spiraea', name: '雪柳', latin: 'Spiraea thunbergii · 珍珠绣线菊', quantity: '3 枝', count: 3, isNewSpecies: false },
             { role: 'foliage', speciesId: 'eucalyptus', name: '银叶尤加利', latin: 'Eucalyptus cinerea · 银叶尤加利', quantity: '3 枝', count: 3, isNewSpecies: false },
-            { role: 'secondary', speciesId: 'delphinium', name: '飞燕草', latin: 'Delphinium elatum · 高花翠雀切花', quantity: '2 枝', count: 2, isNewSpecies: true },
+            { role: 'secondary', speciesId: 'delphinium', name: '飞燕草', latin: 'Delphinium elatum · 高花翠雀切花', quantity: '2 枝', count: 2, isNewSpecies: false },
           ],
         },
-        newSpecies: [makeSeedNewSpecies(DELPHINIUM_DRAFT, { reviewStatus: 'confirmed' })],
+        newSpecies: [],
       },
     },
     'cappuccino-bucket': {
