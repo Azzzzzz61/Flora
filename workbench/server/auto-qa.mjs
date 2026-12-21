@@ -4,10 +4,13 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
+  curationFields,
+  deriveJobCluster,
   deriveRecipeSummary,
   deriveSpeciesIds,
   deriveStemsSummary,
   isSafeRelativeMediaKey,
+  resolvePlushiePlacement,
   validateBouquet,
   validateFlowerSpecies,
 } from '../shared/schema.mjs';
@@ -695,6 +698,28 @@ export function runAutoQA(job, options = {}) {
   collectMediaChecks(safeJob, { ...options, jobDir: options.jobDir }, checks);
 
   // ── 2. Flora Schema 与文案规范 ──────────────────────────────
+  const placement = resolvePlushiePlacement(safeJob);
+  checks.push({
+    id: 'plushie.placement',
+    category: 'curation',
+    group: '内部策展',
+    title: '玩偶位置',
+    level: placement === 'detached' ? 'block' : 'pass',
+    message: placement === 'detached'
+      ? '检测到独立外置玩偶，须去玩偶重拍只保留花束后再终审'
+      : `玩偶位置：${placement || '未标记'}`,
+  });
+  const { clusterKey } = deriveJobCluster(safeJob);
+  const { wrappingPalette, wrappingStyle } = curationFields(bouquet);
+  checks.push({
+    id: 'curation.cluster',
+    category: 'curation',
+    group: '内部策展',
+    title: '相似花束',
+    level: 'pass',
+    clusterKey,
+    message: `相似簇：${clusterKey}，包装色：${wrappingPalette || '未填'}，包装风格：${wrappingStyle || '未填'}`,
+  });
   {
     const validation = validateBouquet(bouquet);
     checks.push({

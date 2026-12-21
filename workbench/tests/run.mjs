@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as schemaModule from '../shared/schema.mjs';
 import {
+  deriveClusterKey,
   deriveRecipeSummary,
   deriveSpeciesIds,
   deriveStemsSummary,
@@ -356,6 +357,23 @@ async function main() {
     ];
     checkEqual(deriveStemsSummary(sampleIngredients), '玫瑰 · 雪柳 · 尤加利', 'stemsSummary 应由花材与叶材派生');
     checkEqual(deriveSpeciesIds(sampleIngredients), ['rose', 'spiraea', 'eucalyptus'], 'speciesIds 应与花材一致');
+    const mains = [...sampleIngredients, sampleIngredients[0], { role: 'main', speciesId: ' peony ' }];
+    checkEqual(deriveClusterKey('box', mains), 'box::peony+rose', '聚类只取去重、排序后的主花 ID');
+    checkEqual(deriveClusterKey('box', mains.toReversed()), 'box::peony+rose', '花材顺序不得影响聚类');
+    checkEqual(deriveClusterKey('basket', [
+      ...sampleIngredients.slice(1), { role: 'wrapping', speciesId: 'paper' }, { name: '未映射' },
+    ]), 'basket::eucalyptus+spiraea', '无主花时只使用全部有效花材 ID');
+    for (const [key, values] of Object.entries(schemaModule.CURATION_ENUMS)) {
+      check(Object.isFrozen(values), `${key} 枚举应冻结`);
+      for (const value of [undefined, null, '', ...values]) {
+        check(!validateBouquet({ [key]: value }).details.some((error) => error.field === key), `${key} 应允许缺省和合法枚举`);
+      }
+      for (const value of ['unknown', false, 0, []]) {
+        check(validateBouquet({ [key]: value }).details.some((error) => error.field === key), `${key} 应拒绝非法枚举`);
+      }
+    }
+    const conflict = runAutoQA({ bouquet: { plushiePlacement: 'none' }, sourceMeta: { plushiePlacement: 'detached' } });
+    checkEqual(conflict.checks.find((c) => c.id === 'plushie.placement').level, 'block', '来源外置标记不可被花束字段掩盖');
     const recipe = deriveRecipeSummary(sampleIngredients);
     check(recipe.main.includes('玫瑰') && recipe.foliage.includes('尤加利') && !('wrapping' in recipe), 'recipeSummary 应仅含主花/配花/叶材，不含 wrapping');
     const petDb = JSON.parse(fs.readFileSync(path.join(WORKBENCH, 'shared', 'pet-safety-db.json'), 'utf8'));
@@ -1210,6 +1228,15 @@ async function main() {
       postUrl: 'https://www.instagram.com/p/DgP_ustHdHh/',
       authorCaption,
       tags: ['flowers', 'bouquet'],
+      draftId: 'alice-001',
+      blogger: 'aliceflower.sg',
+      postCode: 'DgP_ustHdHh',
+      slides: [1, ' 02 ', null, {}, false, ''],
+      missingSpecies: [' 雪柳 ', 42, null, ''],
+      hasPlushie: true,
+      plushiePlacement: 'embedded',
+      visualNotes: '内嵌玩偶',
+      wrappingPalette: 'cream-white',
     };
     const form = new FormData();
     form.append('sourceNote', '端到端测试上传多角度参考图，已获授权用于 Flora Studio 测试。');
@@ -1217,6 +1244,7 @@ async function main() {
     form.append('userPrompt', userPrompt);
     form.append('authorCaption', authorCaption);
     form.append('sourceMeta', JSON.stringify(sourceMeta));
+    form.append('bouquet', JSON.stringify({ wrappingStyle: 'korean-matte', shelfTier: 'primary' }));
     form.append('images', new Blob([imageBuffer], { type: 'image/jpeg' }), 'bouquet-1.jpg');
     form.append('images', new Blob([imageBuffer2], { type: 'image/jpeg' }), 'bouquet-2.jpg');
     const createRes = await requestJson(app.url, '/api/jobs', { method: 'POST', body: form });
@@ -1231,6 +1259,19 @@ async function main() {
     checkEqual(created.userPrompt, userPrompt, '任务记录应完整保存 userPrompt');
     checkEqual(created.authorCaption, authorCaption, '任务记录应完整保存 authorCaption');
     checkEqual(created.sourceMeta?.handle, 'aliceflower.sg', '任务记录应完整保存 sourceMeta');
+    for (const key of ['draftId', 'blogger', 'postCode', 'hasPlushie', 'plushiePlacement', 'visualNotes']) {
+      checkEqual(created.sourceMeta[key], sourceMeta[key], `sourceMeta 应保留 ${key}`);
+    }
+    checkEqual(created.sourceMeta.slides, [1, '02'], 'slides 仅保留数字和非空字符串');
+    checkEqual(created.sourceMeta.missingSpecies, ['雪柳'], '缺失物种仅保留非空字符串');
+    checkEqual(created.bouquet.wrappingPalette, 'cream-white', '来源包装色应写入花束');
+    checkEqual(created.bouquet.wrappingStyle, 'korean-matte', '草稿包装风格应写入花束');
+    checkEqual(created.bouquet.shelfTier, 'primary', '草稿层级应写入花束');
+    checkEqual(created.bouquet.plushiePlacement, 'embedded', '来源玩偶位置应写入花束');
+    checkEqual(created.qa.checks.find((c) => c.id === 'plushie.placement').level, 'pass', '内嵌玩偶应放行');
+    checkEqual(created.clusterKey, deriveClusterKey(created.bouquet.form, created.ingredients), '任务聚类键应实时派生');
+    const clusterCheck = created.qa.checks.find((c) => c.id === 'curation.cluster');
+    checkEqual([clusterCheck.level, clusterCheck.clusterKey], ['pass', created.clusterKey], '聚类提示不得阻断签核');
     checkEqual(created.referenceUrls.length, 2, '多图上传应返回 2 个安全 referenceUrls');
     checkEqual(created.provenance.userPrompt, userPrompt, '任务 provenance 应保存 userPrompt');
     checkEqual(created.provenance.authorCaption, authorCaption, '任务 provenance 应保存 authorCaption');
@@ -1251,6 +1292,68 @@ async function main() {
     check(created.mediaUrls.cover.startsWith(`/files/${jobId}/`), '应生成安全 /files 媒体 URL');
     checkEqual(created.mediaUrls.spin, undefined, '新任务 mediaUrls 不应含 spin');
     checkEqual(created.media.spin, undefined, '新任务 media 不应含 spin');
+
+    step('策展字段、聚类与玩偶筛选，独立外置玩偶阻断签核和导出');
+    const patchCuration = async (body) => {
+      const result = await requestJson(app.url, `/api/jobs/${jobId}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      checkEqual(result.status, 200, 'PATCH 策展字段应成功');
+      return result.body;
+    };
+    const clusterRes = await requestJson(app.url, '/api/clusters');
+    checkEqual(clusterRes.status, 200, 'GET /api/clusters 成功');
+    const { totalJobs, clusters, clusterCount, multiItemClusters } = clusterRes.body;
+    checkEqual(totalJobs, jobsRes.body.jobs.length + 1, '聚类应覆盖现有任务和新任务');
+    checkEqual(clusterCount, clusters.length, '聚类总数准确');
+    checkEqual(multiItemClusters, clusters.filter((c) => c.size > 1).length, '多成员簇数准确');
+    check(clusters.every((c, i) => !i || c.size <= clusters[i - 1].size), '簇按大小降序');
+    checkEqual(clusters.flatMap((c) => c.jobIds).sort(), [...jobsRes.body.jobs.map((j) => j.id), jobId].sort(), '每个任务仅计一次');
+    const cluster = clusters.find((c) => c.clusterKey === created.clusterKey);
+    check(cluster.size > 1 && cluster.size === created.clusterSize, '示例与上传任务同簇，大小应实时更新');
+    checkEqual(`${cluster.form}::${cluster.mainSpeciesIds.join('+')}`, created.clusterKey, '聚类形态与主花一致');
+    checkEqual(cluster.members.find((m) => m.id === jobId), {
+      id: jobId, shortName: created.bouquet.shortName, status: created.status, wrappingPalette: 'cream-white',
+      wrappingStyle: 'korean-matte', shelfTier: 'primary', plushiePlacement: 'embedded',
+    }, '成员应完整返回策展摘要');
+    const queryJobs = async (params) => (await requestJson(app.url, `/api/jobs?${new URLSearchParams(params)}`)).body.jobs;
+    const siblings = await queryJobs({ clusterKey: created.clusterKey });
+    checkEqual(siblings.map((j) => j.id), cluster.jobIds, '按簇筛选返回全部成员');
+    const embedded = await queryJobs({ clusterKey: created.clusterKey, plushie: 'embedded' });
+    checkEqual(embedded.map((j) => j.id), [jobId], '可组合筛选同簇内嵌玩偶');
+    checkEqual(embedded[0].clusterSize, siblings.length, '筛选不改变全局簇大小');
+    const detached = await patchCuration({
+      bouquet: { plushiePlacement: 'detached', wrappingStyle: 'organza-lace', clusterKey: 'forged' },
+      wrappingPalette: 'mint-sage', shelfTier: 'variant',
+      ingredients: created.ingredients.map((item) => item.speciesId === 'spiraea' ? { ...item, role: 'main' } : item),
+    });
+    check(detached.clusterKey !== created.clusterKey && detached.clusterKey.includes('+'), '修改主花后应重算簇键');
+    checkEqual(detached.bouquet.clusterKey, deriveClusterKey(detached.bouquet.form, detached.ingredients), '拒绝写入伪造簇键');
+    checkEqual((await queryJobs({ clusterKey: detached.clusterKey })).map((j) => j.id), [jobId], '支持编码后的多主花键');
+    checkEqual((await queryJobs({ clusterKey: created.clusterKey }))[0].clusterSize, cluster.size - 1, '换簇后原簇实时减员');
+    checkEqual(detached.qa.checks.find((c) => c.id === 'plushie.placement').level, 'block', '外置玩偶必须红灯');
+    checkEqual(detached.canApprove, false, '外置玩偶不可签核');
+    for (const plushie of ['detached', 'any']) {
+      checkEqual((await queryJobs({ plushie })).map((j) => j.id), [jobId], `${plushie} 应匹配外置玩偶`);
+    }
+    const blocked = await requestJson(app.url, `/api/jobs/${jobId}/approve`, { method: 'POST' });
+    checkEqual(blocked.status, 400, '外置玩偶签核应拒绝');
+    check(blocked.body.error.includes('独立外置玩偶'), '阻断原因应含独立外置玩偶');
+    assert.throws(() => exportBouquet(detached, { distDir, jobDir: path.join(dataDir, 'jobs', jobId), qaReport: created.qa }),
+      /独立外置玩偶/, '旧绿灯报告也不能绕过导出门禁');
+    assertionCount += 1;
+    check(!fs.existsSync(path.join(distDir, jobId, 'v1')), '外置玩偶不得产生资产包');
+    const cleared = await patchCuration({ ingredients: created.ingredients, sourceMeta: { hasPlushie: false }, plushiePlacement: 'none' });
+    checkEqual(cleared.sourceMeta.hasPlushie, false, '仅有 false 的来源元数据也必须保留');
+    checkEqual(cleared.qa.checks.find((c) => c.id === 'plushie.placement').level, 'pass', '去玩偶后放行');
+    checkEqual(cleared.canApprove, true, '无玩偶可签核');
+    checkEqual(await queryJobs({ plushie: 'any' }), [], '无玩偶不进入玩偶队列');
+    const legacyPlushie = await patchCuration({ sourceMeta: { hasPlushie: true }, plushiePlacement: null });
+    checkEqual(legacyPlushie.canApprove, true, '历史玩偶任务未填位置时向后兼容');
+    checkEqual((await queryJobs({ plushie: 'any' })).map((j) => j.id), [jobId], '旧任务可根据 hasPlushie 筛选');
+    checkEqual(await queryJobs({ plushie: 'embedded' }), [], '旧任务不可擅自判为内嵌');
+    const restored = await patchCuration({ sourceMeta, plushiePlacement: 'embedded' });
+    checkEqual(restored.bouquet.wrappingPalette, 'mint-sage', '重传来源信息不得抹掉已审校包装色');
 
     const pendingSpeciesRes = await requestJson(app.url, '/api/pending-species');
     checkEqual(pendingSpeciesRes.status, 200, 'GET /api/pending-species 应返回 200');
@@ -1500,6 +1603,15 @@ async function main() {
     const pkgDir = path.join(distDir, jobId, 'v1');
     check(fs.existsSync(pkgDir), '应生成 dist-packages/<bouquet-id>/v1');
     const pkg = verifyBouquetPackage(pkgDir, jobId, updatedPrompt, { expectNewSpeciesId: 'freesia' });
+    const exportedCuration = {
+      clusterKey: created.clusterKey, plushiePlacement: 'embedded', wrappingPalette: 'mint-sage',
+      wrappingStyle: 'organza-lace', shelfTier: 'variant',
+    };
+    for (const [key, value] of Object.entries(exportedCuration)) {
+      checkEqual(pkg.bouquet[key], value, `导出应保留顶层 ${key}`);
+    }
+    checkEqual(findKeyPaths([pkg.bouquet.recipeSummary, pkg.bouquet.stems],
+      (key) => key === 'wrapping' || Object.hasOwn(exportedCuration, key)), [], '配方及花材不得混入包装和内部策展字段');
     checkEqual(pkg.qaReport.approvedBy, '测试审校员', 'qa-report 应记录签核人');
     checkEqual(pkg.qaReport.approvalNote, '端到端测试终审签核通过', 'qa-report 应记录签核备注');
     check(pkg.provenance.modelProviders.mode === 'demo', 'provenance 应记录 demo 模式');
@@ -1859,6 +1971,9 @@ async function main() {
       '重启后不应重复预加载基准花束',
     );
     const restartedBaseJobs = restartedJobsRes.body.jobs.filter((job) => job.origin === 'flora-base');
+    const restartedJob = restartedJobsRes.body.jobs.find((job) => job.id === jobId);
+    checkEqual(restartedJob.sourceMeta.draftId, sourceMeta.draftId, '重启迁移保留 draftId');
+    checkEqual(restartedJob.bouquet.wrappingStyle, 'organza-lace', '重启迁移保留包装风格');
     checkEqual(restartedBaseJobs.length, 14, '重启后基准花束数量应保持 14');
     const cakeAfterRestart = restartedJobsRes.body.jobs.find((job) => job.id === baseJobId);
     checkEqual(cakeAfterRestart.status, 'published', '重启后用户重新发布状态不应被覆盖');

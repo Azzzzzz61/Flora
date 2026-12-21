@@ -4,8 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  CURATION_ENUMS,
   isHexOrb,
   isSafeRelativeMediaKey,
+  resolvePlushiePlacement,
   validateBouquet,
   validateFlowerSpecies,
 } from '../shared/schema.mjs';
@@ -46,6 +48,8 @@ export function validateQaForExport(qaReport) {
       reasons.push('机器预审报告缺少 checks 明细');
     } else if (qaReport.checks.some((check) => check && check.level === 'block')) {
       reasons.push('机器预审存在 block 拦截项');
+      const detached = qaReport.checks.find((check) => check?.id === 'plushie.placement' && check.level === 'block');
+      if (detached?.message) reasons.push(detached.message);
     }
     if (qaReport.summary && Number(qaReport.summary.blocked) > 0) {
       reasons.push(`机器预审存在 ${qaReport.summary.blocked} 项红灯阻塞`);
@@ -324,6 +328,12 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
     aiReason: bouquet.aiReason,
     stems,
   };
+  if (typeof bouquet.clusterKey === 'string' && bouquet.clusterKey.trim()) exported.clusterKey = bouquet.clusterKey;
+  for (const key of Object.keys(CURATION_ENUMS)) {
+    const value = bouquet[key];
+    if (value == null || value === '' || (key === 'plushiePlacement' && value === 'detached')) continue;
+    exported[key] = value;
+  }
   // 二次自检：导出前必须仍符合 BouquetItem Schema
   const validation = validateBouquet(exported);
   if (!validation.valid) {
@@ -420,6 +430,9 @@ export function getNextExportVersion(distDir, bouquetId) {
  */
 export function exportBouquet(job, options = {}) {
   if (!job || typeof job !== 'object') throw exporterError('缺少可导出的任务对象', 400);
+  if (resolvePlushiePlacement(job) === 'detached') {
+    throw exporterError('检测到独立外置玩偶，须去玩偶重拍只保留花束后再终审');
+  }
   const qaReport = options.qaReport || job.qa;
   assertQaApprovable(qaReport);
   if (!options.distDir) throw exporterError('缺少 distDir 导出目录', 400);

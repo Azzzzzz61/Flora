@@ -41,7 +41,7 @@ import {
   unpublishJob,
   unpublishSpecies,
 } from './pipeline.mjs';
-import { isSafeRelativeMediaKey } from '../shared/schema.mjs';
+import { curationFields, deriveJobCluster, isSafeRelativeMediaKey, resolvePlushiePlacement } from '../shared/schema.mjs';
 
 const MAX_BODY_BYTES = 120 * 1024 * 1024;
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff']);
@@ -325,6 +325,7 @@ function parseMultipartJob(buffer, boundary) {
     nameHint: fields.nameHint ?? fields.referenceName ?? fields.bouquetName,
     userPrompt: fields.userPrompt ?? fields.prompt ?? fields.user_prompt,
     authorCaption: fields.authorCaption ?? fields.author_caption,
+    ...curationFields(fields),
     sourceMeta,
     prefilledBouquet: prefilledBouquet && typeof prefilledBouquet === 'object' && !Array.isArray(prefilledBouquet) ? prefilledBouquet : null,
     prefilledIngredients: Array.isArray(prefilledIngredients) ? prefilledIngredients : null,
@@ -377,6 +378,7 @@ function parseJsonJobInput(body) {
     nameHint: body.nameHint ?? body.referenceName ?? body.bouquetName,
     userPrompt: body.userPrompt ?? body.prompt ?? body.user_prompt,
     authorCaption: body.authorCaption ?? body.author_caption,
+    ...curationFields(body),
     sourceMeta: body.sourceMeta ?? body.source_meta ?? null,
     prefilledBouquet: body.bouquet && typeof body.bouquet === 'object' && !Array.isArray(body.bouquet) ? body.bouquet : null,
     prefilledIngredients: Array.isArray(body.ingredients) ? body.ingredients : null,
@@ -542,8 +544,46 @@ function catalogFileUrl(key) {
   return `/catalog-files/${encoded}`;
 }
 
-function serializeJob(job, { store, config }) {
+function jobCuration(job) {
+  const { bouquet, sourceMeta } = job;
+  return {
+    wrappingPalette: bouquet?.wrappingPalette || sourceMeta?.wrappingPalette || null,
+    wrappingStyle: bouquet?.wrappingStyle || sourceMeta?.wrappingStyle || null,
+    shelfTier: bouquet?.shelfTier || sourceMeta?.shelfTier || null,
+    plushiePlacement: resolvePlushiePlacement(job),
+  };
+}
+
+function groupJobs(jobs) {
+  return Map.groupBy(jobs, (job) => deriveJobCluster(job).clusterKey);
+}
+
+function summarizeClusters(jobs) {
+  const clusters = Array.from(groupJobs(jobs).values(), (group) => ({
+    ...deriveJobCluster(group[0]),
+    size: group.length,
+    jobIds: group.map((job) => job.id),
+    members: group.map((job) => ({
+      id: job.id,
+      shortName: job.bouquet?.shortName || '',
+      status: job.status,
+      ...jobCuration(job),
+    })),
+  })).sort((a, b) => b.size - a.size);
+  return {
+    ok: true,
+    totalJobs: jobs.length,
+    clusterCount: clusters.length,
+    multiItemClusters: clusters.filter((cluster) => cluster.size > 1).length,
+    clusters,
+  };
+}
+
+function serializeJob(job, { store, groups = groupJobs(store.listJobs()) }) {
   const clone = JSON.parse(JSON.stringify(job));
+  clone.clusterKey = deriveJobCluster(job).clusterKey;
+  clone.clusterSize = groups.get(clone.clusterKey)?.length || 1;
+  Object.assign(clone, jobCuration(job));
   const isFloraBase = job.origin === 'flora-base';
   const catalogAssets =
     job.catalogAssets && typeof job.catalogAssets === 'object' && !Array.isArray(job.catalogAssets)
@@ -606,6 +646,7 @@ function serializeJob(job, { store, config }) {
     return { ...item, imageUrl };
   });
   clone.bouquet = clone.bouquet || {};
+  clone.bouquet.clusterKey = clone.clusterKey;
   clone.bouquet.stems = (clone.bouquet.stems || []).map((stem) => ({
     ...stem,
     imageUrl: isSafeRelativeMediaKey(stem.imageKey)
@@ -933,6 +974,7 @@ function handleStatic(req, res, pathname, { config }) {
             'POST /api/species/:id/open-export',
             'GET /brand/flora-icon.png',
             'GET /api/jobs',
+            'GET /api/clusters',
             'POST /api/jobs',
             'GET /api/jobs/:id',
             'PATCH /api/jobs/:id',
@@ -1051,8 +1093,24 @@ async function handleApi(req, res, url, { store, speciesStore, config }) {
     sendJson(req, res, 200, { ok: true, count: items.length, items, pendingSpecies: items }, config);
     return;
   }
+  if (pathname === '/api/clusters' && (method === 'GET' || method === 'HEAD')) {
+    sendJson(req, res, 200, summarizeClusters(store.listJobs()), config);
+    return;
+  }
   if (pathname === '/api/jobs' && (method === 'GET' || method === 'HEAD')) {
-    const jobs = store.listJobs().map((job) => serializeJob(job, { store, config }));
+    const all = store.listJobs();
+    const groups = groupJobs(all);
+    const clusterKey = url.searchParams.get('clusterKey');
+    const plushie = url.searchParams.get('plushie');
+    const selected = clusterKey ? groups.get(clusterKey) || [] : all;
+    const jobs = selected.filter((job) => {
+      if (!plushie) return true;
+      const placement = resolvePlushiePlacement(job);
+      if (plushie === 'any') {
+        return placement === 'embedded' || placement === 'detached' || (!placement && job.sourceMeta?.hasPlushie === true);
+      }
+      return placement === plushie;
+    }).map((job) => serializeJob(job, { store, groups }));
     sendJson(req, res, 200, { ok: true, total: jobs.length, count: jobs.length, jobs, items: jobs }, config);
     return;
   }

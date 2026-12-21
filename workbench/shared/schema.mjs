@@ -31,6 +31,40 @@ export const BOUQUET_BADGE_TONES = Object.freeze(['lime', 'blush', 'iris', 'soft
 export const BOUQUET_BADGE_TONE_VALUES = BOUQUET_BADGE_TONES;
 export const BouquetBadgeTone = BOUQUET_BADGE_TONES;
 
+export const PLUSHIE_PLACEMENTS = Object.freeze(['none', 'embedded', 'detached']);
+export const WRAPPING_PALETTES = Object.freeze([
+  'cream-white', 'blush-pink', 'dark-black', 'crimson-red', 'kraft-oat', 'pastel-blue',
+  'lavender', 'mint-sage', 'clear-acrylic', 'natural-rattan', 'bare-stem',
+]);
+export const WRAPPING_STYLES = Object.freeze([
+  'korean-matte', 'organza-lace', 'faux-fur', 'french-minimal', 'rattan-basket',
+  'acrylic-case', 'hatbox-bucket', 'ceramic-vase', 'christmas-knit', 'blindbox-wing',
+]);
+export const SHELF_TIERS = Object.freeze(['primary', 'variant', 'archive']);
+export const CURATION_ENUMS = Object.freeze({
+  plushiePlacement: PLUSHIE_PLACEMENTS,
+  wrappingPalette: WRAPPING_PALETTES,
+  wrappingStyle: WRAPPING_STYLES,
+  shelfTier: SHELF_TIERS,
+});
+
+export function curationFields(input) {
+  const fields = {};
+  for (const [key, allowed] of Object.entries(CURATION_ENUMS)) {
+    if (allowed.includes(input?.[key])) fields[key] = input[key];
+  }
+  return fields;
+}
+
+// 来源与审校记录冲突时，任一外置标记都必须拦截。
+export function resolvePlushiePlacement(job) {
+  const placement = job.bouquet?.plushiePlacement;
+  const source = job.sourceMeta?.plushiePlacement;
+  if (source === 'detached') return source;
+  if (PLUSHIE_PLACEMENTS.includes(placement)) return placement;
+  return PLUSHIE_PLACEMENTS.includes(source) ? source : null;
+}
+
 export const BOUQUET_SUB_FILTERS = Object.freeze(['all', 'gentle', 'gift', 'long']);
 export const BOUQUET_SUB_FILTER_VALUES = Object.freeze(['gentle', 'gift', 'long']);
 export const BouquetSubFilter = BOUQUET_SUB_FILTERS;
@@ -205,6 +239,29 @@ export function deriveStemsSummary(input) {
     }
   }
   return names.join(' · ');
+}
+
+/** 仅用规范物种 ID 聚类，不以展示名、数量或包装替代物种。 */
+function deriveCluster(form, ingredientsOrStems) {
+  const main = new Set();
+  const all = new Set();
+  for (const item of unwrapIngredients(ingredientsOrStems)) {
+    if (item?.role === 'wrapping' || !isNonEmptyString(item?.speciesId)) continue;
+    const id = item.speciesId.trim();
+    all.add(id);
+    if (item.role === 'main') main.add(id);
+  }
+  const mainSpeciesIds = [...(main.size ? main : all)].sort();
+  return { form, mainSpeciesIds, clusterKey: `${form}::${mainSpeciesIds.join('+')}` };
+}
+
+export function deriveClusterKey(form, ingredientsOrStems) {
+  return deriveCluster(form, ingredientsOrStems).clusterKey;
+}
+
+export function deriveJobCluster(job) {
+  const form = typeof job.bouquet?.form === 'string' ? job.bouquet.form : '';
+  return deriveCluster(form, job.ingredients?.length ? job.ingredients : job.bouquet?.stems);
 }
 
 /** 由结构化 ingredients 派生 speciesIds（保序去重，包含新花材 ID） */
@@ -399,6 +456,12 @@ export function validateBouquet(input, options = {}) {
   }
   if (!BOUQUET_FORMS.includes(value.form)) {
     pushError(details, 'form', `form 必须属于 ${BOUQUET_FORMS.join(' / ')}`);
+  }
+  for (const [key, allowed] of Object.entries(CURATION_ENUMS)) {
+    const field = value[key];
+    if (field !== undefined && field !== null && field !== '' && !allowed.includes(field)) {
+      pushError(details, key, `${key} 必须属于 ${allowed.join(' / ')}`);
+    }
   }
   if (
     !Array.isArray(value.speciesIds) ||

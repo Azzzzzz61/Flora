@@ -6,8 +6,11 @@ import {
   BOUQUET_BADGE_TONES,
   BOUQUET_FORMS,
   BOUQUET_SUB_FILTER_VALUES,
+  CURATION_ENUMS,
   SPECIES_CATEGORIES,
+  curationFields,
   deriveBouquetFields,
+  deriveClusterKey,
   isHexOrb,
   isSafeRelativeMediaKey,
   normalizeIngredient,
@@ -361,6 +364,7 @@ function applyDerivedBouquetFields(job, options = {}) {
   job.bouquet = {
     ...(job.bouquet || {}),
     ...derived,
+    clusterKey: deriveClusterKey(job.bouquet?.form || '', derived.stems),
     stemsSummary: baseBouquet ? baseBouquet.stemsSummary : derived.stemsSummary,
     recipeSummary: baseBouquet
       ? JSON.parse(JSON.stringify(baseBouquet.recipeSummary))
@@ -465,6 +469,8 @@ function buildBouquetFromDraft(job, draft, ingredients, newSpecies) {
     shortName: String(draft.shortName || '').trim(),
     name: String(draft.name || '').trim(),
     form,
+    ...curationFields(job.sourceMeta),
+    ...curationFields(draft),
     subFilters: subFilters.length > 0 ? subFilters : ['gentle'],
     orb: palette,
     toneLabel: String(draft.toneLabel || '柔粉奶白').trim(),
@@ -498,8 +504,20 @@ function normalizeSourceMeta(raw) {
     authorCaption: pick('authorCaption', 2000),
     tags,
     collectedAt: pick('collectedAt', 60),
+    ...curationFields(raw),
   };
-  if (!meta.platform && !meta.handle && !meta.postUrl && !meta.authorCaption && meta.tags.length === 0) return null;
+  for (const [key, limit] of [['draftId', 128], ['blogger', 100], ['postCode', 100], ['visualNotes', 2000]]) {
+    const value = pick(key, limit);
+    if (value) meta[key] = value;
+  }
+  if (typeof raw.hasPlushie === 'boolean') meta.hasPlushie = raw.hasPlushie;
+  for (const key of ['slides', 'missingSpecies']) {
+    if (!Array.isArray(raw[key])) continue;
+    meta[key] = raw[key].slice(0, 100)
+      .map((value) => typeof value === 'string' ? value.trim().slice(0, 160) : value)
+      .filter((value) => typeof value === 'string' ? value.length > 0 : key === 'slides' && Number.isFinite(value));
+  }
+  if (!Object.values(meta).some((v) => Array.isArray(v) ? v.length : v !== '')) return null;
   return meta;
 }
 
@@ -769,7 +787,7 @@ export async function createJob({ store, config, input = {}, speciesStore = null
       directCoverAbs,
       prefilled: {
         nameHint: input.nameHint || '',
-        bouquet: input.prefilledBouquet || null,
+        bouquet: { ...input.prefilledBouquet, ...curationFields(input) },
         ingredients: input.prefilledIngredients || null,
       },
     });
@@ -954,8 +972,17 @@ export function patchJob({ store, config, jobId, patch = {} }) {
     'petSafe',
     'defaultGreeting',
     'aiReason',
+    ...Object.keys(CURATION_ENUMS),
   ];
   const nextBouquet = { ...(job.bouquet || {}) };
+  if (body.sourceMeta !== undefined || body.source_meta !== undefined) {
+    const meta = normalizeSourceMeta(body.sourceMeta ?? body.source_meta);
+    // 仅同步尚未人工覆盖的来源字段，避免重传来源信息抹掉已审校值。
+    for (const [key, value] of Object.entries(curationFields(meta))) {
+      if (!nextBouquet[key] || nextBouquet[key] === job.sourceMeta?.[key]) nextBouquet[key] = value;
+    }
+    job.sourceMeta = meta;
+  }
   for (const key of fieldWhitelist) {
     if (bouquetPatch[key] !== undefined) nextBouquet[key] = bouquetPatch[key];
     if (body[key] !== undefined) nextBouquet[key] = body[key];
@@ -980,9 +1007,6 @@ export function patchJob({ store, config, jobId, patch = {} }) {
   }
   if (body.authorCaption !== undefined || body.author_caption !== undefined) {
     job.authorCaption = normalizeUserPrompt(body.authorCaption ?? body.author_caption, 2000);
-  }
-  if (body.sourceMeta !== undefined || body.source_meta !== undefined) {
-    job.sourceMeta = normalizeSourceMeta(body.sourceMeta ?? body.source_meta);
   }
   if (body.sourceNote !== undefined) job.sourceNote = String(body.sourceNote);
   if (body.copyrightNote !== undefined) job.copyrightNote = String(body.copyrightNote);
