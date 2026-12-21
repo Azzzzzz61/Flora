@@ -416,8 +416,71 @@ async function main() {
       'Symphyotrichum novi-belgii',
       'Bryophyta spp.',
       'Scabiosa stellata',
+      // Shefloral 的有毒及慎用学名。真百合的猫犬结论分开校验。
+      'Achillea filipendulina',
+      "Aeonium arboreum 'Zwartkop'",
+      'Allium giganteum',
+      'Allium sphaerocephalon',
+      'Allium stipitatum',
+      'Alocasia reginula',
+      "Amaranthus caudatus 'Velvet Curtain'",
+      "Amaranthus caudatus 'Viridis'",
+      'Anigozanthos flavidus',
+      'Asclepias tuberosa',
+      'Begonia maculata',
+      'Briza maxima',
+      'Caladium bicolor',
+      'Carthamus tinctorius',
+      'Celastrus orbiculatus',
+      'Cosmos atrosanguineus',
+      'Cosmos bipinnatus',
+      'Cosmos sulphureus',
+      'Curcuma alismatifolia',
+      "Dianthus barbatus 'Green Trick'",
+      'Echinacea purpurea',
+      'Fritillaria imperialis',
+      'Fritillaria meleagris',
+      'Gentiana scabra',
+      'Gloriosa superba',
+      'Grevillea banksii',
+      'Helleborus orientalis',
+      'Helleborus × hybridus',
+      'Hippeastrum × hybridum',
+      'Leucadendron salignum',
+      'Matteuccia struthiopteris',
+      'Narcissus pseudonarcissus',
+      'Pinus thunbergii',
+      'Plumeria alba',
+      'Rubus fruticosus',
+      'Sanguisorba officinalis',
+      'Sarracenia purpurea',
+      "Scabiosa atropurpurea 'Black Knight'",
+      'Setaria viridis',
+      'Symphoricarpos albus',
+      'Tagetes erecta',
+      'Tillandsia usneoides',
+      "Tulipa gesneriana 'Viridiflora'",
+      'Vanda coerulea',
+      'Veronica spicata',
+      'Viburnum opulus',
+      'Vitis vinifera',
+      'Xerophyllum tenax',
+      "Zantedeschia 'Black Star'",
+      "Zantedeschia 'Odessa'",
+      'Zantedeschia elliottiana',
+      "Zantedeschia rehmannii 'Mango'",
+      'Zingiber spectabile',
     ];
-    const safeLatin = ["Rosa 'White O'Hara'", "Rosa 'Eva'", 'Antirrhinum majus'];
+    const safeLatin = [
+      'Antirrhinum majus',
+      'Celosia cristata',
+      'Foeniculum vulgare',
+      'Liriope muscari',
+      'Muscari armeniacum',
+      "Rosa 'Eva'",
+      "Rosa 'White O'Hara'",
+      'Stephanotis floribunda',
+    ];
     for (const latin of [...unsafeLatin, ...safeLatin]) {
       const record = findPetRecord('', '', latin, petDb);
       const safe = safeLatin.includes(latin);
@@ -430,7 +493,34 @@ async function main() {
       const match = reconcilePetRecord('dahlia-pink', name, latin, petDb);
       check(match.record?.id === 'dahlia-pink' && !match.unmatchedFields.length, `${name} 应三字段精确命中`);
     }
-    for (const latin of ['Bryophyta spp.', 'Nerine bowdenii', 'Alstroemeria aurea']) {
+    const hybridLily = findPetRecord('', '', 'Lilium × hybrida', petDb);
+    check(
+      hybridLily?.catSafe === false && hybridLily.dogSafe === true && hybridLily.petSafe === false &&
+        /剧毒/.test(hybridLily.petLabel) && /肾衰竭/.test(hybridLily.riskNote),
+      '真百合对猫剧毒，犬无同类肾毒性，整束不得标为养宠安全',
+    );
+    check(/犬.*肾损伤/.test(findPetRecord('', '', 'Vitis vinifera', petDb)?.riskNote), '葡萄必须提示犬肾损伤');
+    check(/秋水仙碱/.test(findPetRecord('', '', 'Gloriosa superba', petDb)?.riskNote), '嘉兰必须提示秋水仙碱风险');
+
+    // 同一款在不同原稿中出现的完整学名都要登记，但不得自动剥离未知品种后缀。
+    for (const [id, name, latins] of [
+      ['calla-black', '黑紫马蹄莲', ["Zantedeschia 'Odessa'", "Zantedeschia 'Black Star'"]],
+      ['calla-orange', '珊瑚橘马蹄莲', ['Zantedeschia rehmannii', "Zantedeschia rehmannii 'Mango'"]],
+      ['amaranthus-green', '翠绿垂丝苋', ['Amaranthus caudatus', "Amaranthus caudatus 'Viridis'"]],
+      ['amaranthus-burgundy', '酒红垂丝苋', ['Amaranthus caudatus', "Amaranthus caudatus 'Velvet Curtain'"]],
+      ['scabiosa-black', '墨黑松虫草', ["Scabiosa atropurpurea 'Black Knight'"]],
+    ]) {
+      for (const latin of latins) {
+        const match = reconcilePetRecord(id, name, latin, petDb);
+        check(match.record?.id === id && !match.unmatchedFields.length, `${id} 与 ${latin} 应三字段精确命中`);
+      }
+    }
+    const unknownCultivar = reconcilePetRecord('scabiosa-black', '墨黑松虫草', "Scabiosa atropurpurea 'Unknown'", petDb);
+    check(unknownCultivar.unverifiedLatin && !unknownCultivar.record, '未登记的松虫草品种不得回退到基础种或已知 ID');
+    for (const latin of [
+      'Bryophyta spp.', 'Nerine bowdenii', 'Alstroemeria aurea',
+      'Lilium × hybrida', 'Vitis vinifera', 'Gloriosa superba', "Zantedeschia 'Odessa'",
+    ]) {
       const ingredients = [{ latin: "Rosa 'Eva'" }, { latin }];
       const qa = runAutoQA({ bouquet: { petSafe: true }, ingredients }, { petSafetyDb: petDb });
       const gate = qa.checks.find((item) => item.id === 'pet-safety.aspca');
