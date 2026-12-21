@@ -431,8 +431,17 @@ export function buildPreviewModel({
   const safeJob = job || {};
   const ingredients = Array.isArray(safeJob.ingredients) ? safeJob.ingredients : [];
   const bouquet = safeJob.bouquet || {};
-  const recipe = deriveRecipeSummary(ingredients);
-  const stemsSummary = deriveStemsSummary(ingredients);
+  const derivedRecipe = deriveRecipeSummary(ingredients);
+  const recipe = ingredients.length > 0
+    ? derivedRecipe
+    : {
+        main: (typeof bouquet.recipeSummary?.main === 'string' && bouquet.recipeSummary.main.trim()) || derivedRecipe.main,
+        secondary: typeof bouquet.recipeSummary?.secondary === 'string' ? bouquet.recipeSummary.secondary.trim() : '',
+        foliage: typeof bouquet.recipeSummary?.foliage === 'string' ? bouquet.recipeSummary.foliage.trim() : '',
+      };
+  const stemsSummary =
+    deriveStemsSummary(ingredients) ||
+    (typeof bouquet.stemsSummary === 'string' ? bouquet.stemsSummary.trim() : '');
   const stems = buildStemsView(safeJob, ingredients, assets);
   const species = buildSpeciesView(safeJob, status, assets, ingredients, speciesLibrary);
   const greetingRaw = String(safeJob.card?.greeting ?? bouquet.defaultGreeting ?? '');

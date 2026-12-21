@@ -1481,6 +1481,49 @@ async function curationAndSimilar() {
   assert.ok(detailWxml.includes('相似灵感') && detailWxml.includes('<bouquet-card') && detailWxml.includes('onOpenSimilarBouquet'));
   assert.ok(detailJson.includes('"/components/bouquet-card/index"'));
   assert.ok(!cardModelTs.includes('wrappingPalette') && !cardModelTs.includes('wrappingStyle'), 'bouquet-card/model.ts 零透传包装字段');
+  assert.ok(!cardModelTs.includes('materialType'), 'bouquet-card/model.ts 零透传 materialType');
+
+  // 6) 三档材质默认隔离：materialType='artificial' 在 listBouquets / rankBouquetsForShelf / pickSimilarBouquets 全部排除，且不外泄至卡片模型
+  const { MOCK_BOUQUETS } = load('mock/bouquets');
+  const { toCard } = load('components/bouquet-card/model');
+  const artificialBouquet = makeItem('art-craft-test', {
+    form: 'bouquet',
+    speciesIds: [],
+    stems: [],
+    petSafe: false,
+    materialType: 'artificial',
+    clusterKey: 'bouquet::rose',
+    wrappingPalette: 'cream-white',
+    wrappingStyle: 'organza-lace',
+    stemsSummary: '皱纹纸玫瑰 · 蕾丝丝带',
+    recipeSummary: { main: '仿真工艺花材（不入花鉴）', secondary: '', foliage: '' },
+  });
+  const cardFromArtificial = toCard(artificialBouquet, 'test');
+  assert.ok(!('materialType' in cardFromArtificial), 'toCard 不得外泄 materialType 到前台卡片模型');
+
+  const rankedWithArtificialStrict = catalog.rankBouquetsForShelf([...datasetForShelf, artificialBouquet], { strictClusterCap: true });
+  const rankedWithArtificialOpen = catalog.rankBouquetsForShelf([...datasetForShelf, artificialBouquet], { strictClusterCap: false });
+  assert.ok(rankedWithArtificialStrict.every(b => b.id !== 'art-craft-test'), 'rankBouquetsForShelf(strict) 必须排除 artificial 花束');
+  assert.ok(rankedWithArtificialOpen.every(b => b.id !== 'art-craft-test'), 'rankBouquetsForShelf(open) 必须排除 artificial 花束');
+  assert.deepEqual(catalog.rankBouquetsForShelf([artificialBouquet]), [], '单款 artificial 传入 rankBouquetsForShelf 应返回空数组');
+
+  const similarWithArtificial = catalog.pickSimilarBouquets('crowd-1', [...datasetForSimilar, artificialBouquet], 12);
+  assert.ok(similarWithArtificial.every(b => b.id !== 'art-craft-test'), 'pickSimilarBouquets 即使同簇也必须排除 artificial 花束');
+
+  MOCK_BOUQUETS.push(artificialBouquet);
+  try {
+    const listedAll = await catalog.listBouquets();
+    const listedForm = await catalog.listBouquets({ form: 'bouquet' });
+    assert.ok(listedAll.every(b => b.id !== 'art-craft-test'), 'listBouquets() 默认必须排除 artificial 花束');
+    assert.ok(listedForm.every(b => b.id !== 'art-craft-test'), 'listBouquets({ form }) 必须排除 artificial 花束');
+    const artificialDetail = page('bouquet-detail');
+    await artificialDetail.onLoad({ id: 'art-craft-test' });
+    assert.equal(artificialDetail.data.bouquet.id, 'art-craft-test', '直接访问 artificial 详情页不报错');
+    assert.deepEqual(artificialDetail.data.stems, [], 'artificial 详情页跳过花鉴单花回退查询');
+  } finally {
+    const idx = MOCK_BOUQUETS.findIndex(b => b.id === 'art-craft-test');
+    if (idx >= 0) MOCK_BOUQUETS.splice(idx, 1);
+  }
 
   const detail = page('bouquet-detail');
   await detail.onLoad({ id: 'lychee' });

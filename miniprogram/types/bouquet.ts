@@ -19,6 +19,8 @@ export type BouquetSubFilter = 'all' | 'gentle' | 'gift' | 'long';
 
 export type BouquetBadgeTone = 'lime' | 'blush' | 'iris' | 'soft';
 
+export type BouquetMaterialType = 'fresh' | 'dried-preserved' | 'artificial';
+
 /** 微信定制配方卡一键可勾选偏好（S07 与我的 S02 1:1 统一） */
 export type RecipePrefTag =
   | '允许当日同色系微调'
@@ -63,7 +65,8 @@ export interface BouquetItem {
   readonly aiReason: string;
   /** 花束花材与叶材独立百科项 */
   readonly stems: readonly StemSpec[];
-  /** 以下 5 项为后台内部策展与货架防疲劳打散字段，严禁透传至小程序前台展示文本 */
+  /** 以下后台内部策展与材质分流字段，严禁透传至小程序前台展示文本 */
+  readonly materialType?: BouquetMaterialType;
   readonly clusterKey?: string;
   readonly wrappingPalette?: string;
   readonly wrappingStyle?: string;

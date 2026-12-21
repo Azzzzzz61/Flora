@@ -49,7 +49,9 @@ Page({
       // 仅有专属单材资料的款式展示花材叶材详情，其余从关联花材进入百科。
       const entries = bouquet.stems.length
         ? bouquet.stems
-        : (await listSpecies().catch(() => [])).filter(s => bouquet.speciesIds.includes(s.id));
+        : bouquet.materialType === 'artificial'
+          ? []
+          : (await listSpecies().catch(() => [])).filter(s => bouquet.speciesIds.includes(s.id));
       this.setData({
         stems: entries.map(stem => ({
           id: stem.id, name: stem.name, imageUrl: resolveMediaUrl(stem.imageKey),

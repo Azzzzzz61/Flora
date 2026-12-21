@@ -34,9 +34,11 @@ export function getRecipePrefOptions(): readonly RecipePrefTag[] {
   return RECIPE_PREF_OPTIONS;
 }
 
+const isPlantPoolBouquet = (b: BouquetItem): boolean => b.materialType !== 'artificial';
+
 export async function listBouquets(query: BouquetListQuery = {}): Promise<BouquetItem[]> {
   if (!FEATURES.USE_MOCK_DATA) {
-    return apiRequest<BouquetItem[]>({
+    const items = await apiRequest<BouquetItem[]>({
       path: '/v1/bouquets',
       data: {
         form: query.form || 'all',
@@ -45,9 +47,10 @@ export async function listBouquets(query: BouquetListQuery = {}): Promise<Bouque
         q: query.keyword || '',
       },
     });
+    return items.filter(isPlantPoolBouquet);
   }
 
-  let list = [...MOCK_BOUQUETS];
+  let list = MOCK_BOUQUETS.filter(isPlantPoolBouquet);
   if (query.form && query.form !== 'all') {
     list = list.filter((b) => b.form === query.form);
   }
@@ -228,11 +231,12 @@ export function rankBouquetsForShelf(
   items: readonly BouquetItem[],
   options: ShelfRankOptions = {},
 ): BouquetItem[] {
-  if (items.length <= 1) return [...items];
+  const pool = items.filter(isPlantPoolBouquet);
+  if (pool.length <= 1) return [...pool];
   const strictClusterCap = Boolean(options.strictClusterCap);
   const windowSize = Math.max(1, Math.floor(options.windowSize ?? DEFAULT_WINDOW_SIZE));
 
-  const entries: RankEntry[] = items.map((item, origIndex) => ({
+  const entries: RankEntry[] = pool.map((item, origIndex) => ({
     item,
     origIndex,
     clusterKey: deriveBouquetClusterKey(item),
@@ -309,7 +313,7 @@ export function pickSimilarBouquets(
   const scored: ScoredCandidate[] = [];
   for (let i = 0; i < catalog.length; i += 1) {
     const item = catalog[i];
-    if (!item || item.id === target.id) continue;
+    if (!item || item.id === target.id || !isPlantPoolBouquet(item)) continue;
     const candCluster = deriveBouquetClusterKey(item);
     const candMain = extractMainSpeciesIds(item);
     const candPalette = typeof item.wrappingPalette === 'string' ? item.wrappingPalette.trim() : '';
