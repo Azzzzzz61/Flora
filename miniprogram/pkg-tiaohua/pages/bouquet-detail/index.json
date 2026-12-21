@@ -1,5 +1,6 @@
 {
   "usingComponents": {
-    "flora-watermark": "/components/flora-watermark/index"
+    "flora-watermark": "/components/flora-watermark/index",
+    "bouquet-card": "/components/bouquet-card/index"
   }
 }

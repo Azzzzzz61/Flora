@@ -1,5 +1,6 @@
 import { resolveMediaUrl } from '../../../config/media';
-import { getBouquetById } from '../../../services/bouquet';
+import { toCard, type BouquetCard } from '../../../components/bouquet-card/model';
+import { getBouquetById, listSimilarBouquets } from '../../../services/bouquet';
 import { getUserSession, isBouquetSaved, toggleSaveBouquet } from '../../../services/user';
 import type { BouquetItem } from '../../../types/bouquet';
 import { listSpecies } from '../../../services/species';
@@ -14,6 +15,7 @@ Page({
     nav: getNavMetrics(),
     materials: [] as { role: string; content: string }[],
     stems: [] as { id: string; name: string; caption: string; imageUrl: string }[],
+    similarBouquets: [] as BouquetCard[],
     isSaved: false,
     saving: false,
     message: '正在加载花束…',
@@ -22,7 +24,11 @@ Page({
   async onLoad(options: Record<string, string | undefined>) {
     try {
       this.advisorGreeting = options.greeting || '';
-      const bouquet = await getBouquetById(options.id || 'lychee');
+      const bouquetId = options.id || 'lychee';
+      const [bouquet, similar] = await Promise.all([
+        getBouquetById(bouquetId),
+        listSimilarBouquets(bouquetId, 4).catch(() => []),
+      ]);
       if (!bouquet) {
         this.setData({ message: '未找到这款花束' });
         return;
@@ -37,6 +43,7 @@ Page({
         bouquet,
         coverUrl: resolveMediaUrl(bouquet.coverImageKey),
         materials,
+        similarBouquets: similar.map((item) => toCard(item, 'similar-' + bouquet.id)),
       });
       this.refreshSaved();
       // 仅有专属单材资料的款式展示花材叶材详情，其余从关联花材进入百科。
@@ -131,6 +138,17 @@ Page({
       url: '/pkg-tiaohua/pages/species-detail/index?mode=stem&bouquetId=' + encodeURIComponent(bouquet.id)
         + '&stemId=' + encodeURIComponent(stem.id) + species,
     });
+  },
+
+  onOpenSimilarBouquet(e: WechatMiniprogram.CustomEvent<{ id: string }>) {
+    const id = e.detail?.id;
+    if (!id || id === this.data.bouquet?.id) return;
+    const url = `/pkg-tiaohua/pages/bouquet-detail/index?id=${encodeURIComponent(id)}`;
+    if (getCurrentPages().length >= 8) {
+      wx.redirectTo({ url });
+    } else {
+      wx.navigateTo({ url });
+    }
   },
 
   onOpenRecipeCard() {

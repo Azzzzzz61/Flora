@@ -4,7 +4,7 @@ import { TIAOHUA_KING_ICONS, resolveMediaUrl, type TiaohuaKingKey } from '../../
 import { getHeaderLayout } from '../../utils/catalog-header';
 import { getTabMist } from '../../utils/tab-mist';
 import { getSeasonMeta } from '../../config/seasons';
-import { getFormTabs, listBouquets } from '../../services/bouquet';
+import { getFormTabs, listBouquets, rankBouquetsForShelf } from '../../services/bouquet';
 import { listSpecies } from '../../services/species';
 import type { BouquetItem, BouquetFormFilter } from '../../types/bouquet';
 import type { FlowerSpecies } from '../../types/species';
@@ -167,8 +167,11 @@ Page({
     if (activeKing) {
       visible = visible.filter((item) => this.matchesKing(item, activeKing));
     }
+    const ranked = rankBouquetsForShelf(visible, {
+      strictClusterCap: activeForm === 'all' && !activeKing,
+    });
     this.setData({
-      bouquets: visible.map((item) => toCard(item, activeForm + activeKing)),
+      bouquets: ranked.map((item) => toCard(item, activeForm + activeKing)),
     });
   },
 

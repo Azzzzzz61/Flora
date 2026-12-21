@@ -63,6 +63,12 @@ export interface BouquetItem {
   readonly aiReason: string;
   /** 花束花材与叶材独立百科项 */
   readonly stems: readonly StemSpec[];
+  /** 以下 5 项为后台内部策展与货架防疲劳打散字段，严禁透传至小程序前台展示文本 */
+  readonly clusterKey?: string;
+  readonly wrappingPalette?: string;
+  readonly wrappingStyle?: string;
+  readonly shelfTier?: 'primary' | 'variant';
+  readonly plushiePlacement?: 'none' | 'embedded';
 }
 
 /** 微信定制配方卡标准数据结构（页面展示 + Canvas 2D 高清导出共用） */

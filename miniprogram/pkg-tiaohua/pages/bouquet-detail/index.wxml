@@ -57,6 +57,20 @@
           </view>
         </view>
       </view>
+
+      <!-- 极简画廊风「相似灵感」双列等高卡片区 -->
+      <view wx:if="{{similarBouquets.length}}" class="stems-section similar-section">
+        <text class="sec-title">相似灵感</text>
+        <view class="similar-grid">
+          <bouquet-card
+            wx:for="{{similarBouquets}}"
+            wx:key="key"
+            item="{{item}}"
+            index="{{index}}"
+            bind:select="onOpenSimilarBouquet"
+          />
+        </view>
+      </view>
     </view>
   </view>
 

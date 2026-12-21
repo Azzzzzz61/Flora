@@ -267,6 +267,18 @@
   color: var(--fg-2);
 }
 
+.similar-section {
+  padding: 28px 16px 8px;
+  gap: 12px;
+}
+
+.similar-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 12px;
+}
+
 .bottom-bar {
   position: fixed;
   left: 0;

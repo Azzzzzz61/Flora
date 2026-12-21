@@ -92,6 +92,7 @@ const SPECIES_QUICK_TAGS = Object.freeze([
 
 const QA_PILL_ORDER = [
   'media.cover',
+  'plushie.placement',
   'pet-safety.aspca',
   'catalog.references',
   'schema.newSpecies',
@@ -100,10 +101,13 @@ const QA_PILL_ORDER = [
   'schema.bouquet',
   'compliance.content',
   'media.audit',
+  'curation.cluster',
 ];
 
 const QA_PILL_BASE = Object.freeze({
   'media.cover': '影棚白底',
+  'plushie.placement': '玩偶位置',
+  'curation.cluster': '相似花束',
   'media.specimen': '单花标本',
   'schema.bouquet': '花束 Schema',
   'schema.newSpecies': '新花建档',
@@ -114,6 +118,56 @@ const QA_PILL_BASE = Object.freeze({
   'media.audit': '媒体体检',
   'schema.species': '花鉴字段完整',
 });
+
+const CURATION_FIELD_KEYS = Object.freeze([
+  'plushiePlacement',
+  'wrappingPalette',
+  'wrappingStyle',
+  'shelfTier',
+]);
+
+const PLUSHIE_PLACEMENT_OPTIONS = Object.freeze([
+  ['', '未标记'],
+  ['none', '无玩偶 (none)'],
+  ['embedded', '内嵌玩偶 · 保留 (embedded)'],
+  ['detached', '外置玩偶 · 须重拍 (detached)'],
+]);
+
+const WRAPPING_PALETTE_OPTIONS = Object.freeze([
+  ['', '未标记'],
+  ['cream-white', '奶白米杏 (cream-white)'],
+  ['blush-pink', '柔粉浅樱 (blush-pink)'],
+  ['dark-black', '曜黑深灰 (dark-black)'],
+  ['crimson-red', '正红酒红 (crimson-red)'],
+  ['kraft-oat', '牛皮燕麦 (kraft-oat)'],
+  ['pastel-blue', '雾蓝晴空 (pastel-blue)'],
+  ['lavender', '浅紫香芋 (lavender)'],
+  ['mint-sage', '薄荷鼠尾草 (mint-sage)'],
+  ['clear-acrylic', '透明亚克力 (clear-acrylic)'],
+  ['natural-rattan', '自然藤编 (natural-rattan)'],
+  ['bare-stem', '无纸裸枝 (bare-stem)'],
+]);
+
+const WRAPPING_STYLE_OPTIONS = Object.freeze([
+  ['', '未标记'],
+  ['korean-matte', '韩式雾面纸 (korean-matte)'],
+  ['organza-lace', '欧根纱蕾丝 (organza-lace)'],
+  ['faux-fur', '毛绒冬日风 (faux-fur)'],
+  ['french-minimal', '法式极简纸 (french-minimal)'],
+  ['rattan-basket', '手提藤编篮 (rattan-basket)'],
+  ['acrylic-case', '透明礼盒箱 (acrylic-case)'],
+  ['hatbox-bucket', '圆筒抱抱桶 (hatbox-bucket)'],
+  ['ceramic-vase', '陶瓷花瓶 (ceramic-vase)'],
+  ['christmas-knit', '圣诞针织风 (christmas-knit)'],
+  ['blindbox-wing', '盲盒翼展风 (blindbox-wing)'],
+]);
+
+const SHELF_TIER_OPTIONS = Object.freeze([
+  ['', '未分级'],
+  ['primary', '主推代表款 (primary)'],
+  ['variant', '同簇变体款 (variant)'],
+  ['archive', '归档备用 (archive)'],
+]);
 
 const QA_PILL_BASE_SPECIES = Object.freeze({
   'schema.species': '花鉴字段完整',
@@ -231,15 +285,19 @@ const state = {
   status: null,
   jobs: [],
   species: [],
+  clusters: null,
+  clusterMap: new Map(),
   activeJobId: null,
   activeSpeciesId: null,
   mode: 'bouquet',
   modeTabs: { bouquet: 'pending', species: 'pending' },
   leftTab: 'pending',
   publishedView: 'grid',
-  bouquetGallery: { filter: 'all', query: '' },
+  queueCuration: { multiClusterOnly: false, plushieOnly: false, clusterKey: '' },
+  bouquetGallery: { filter: 'all', query: '', multiClusterOnly: false, plushieOnly: false, clusterKey: '' },
   speciesGallery: { filter: 'all', query: '' },
   speciesSearch: '',
+  curationDetailsOpen: false,
   stageTab: 'cover',
   previewTab: 'detail',
   previewDetailTab: 'cover',
@@ -680,12 +738,98 @@ function jobStatusPill(job) {
   return { label: '待确认', cls: 'is-warn' };
 }
 
+function buildJobsApiUrl({ clusterKey = '', plushie = '' } = {}) {
+  const params = new URLSearchParams();
+  if (clusterKey) params.set('clusterKey', clusterKey);
+  if (plushie) params.set('plushie', plushie);
+  const qs = params.toString();
+  return qs ? `/api/jobs?${qs}` : '/api/jobs';
+}
+
+function applyClustersResponse(response) {
+  state.clusters = response && Array.isArray(response.clusters) ? response : null;
+  const map = new Map();
+  if (state.clusters) {
+    for (const cluster of state.clusters.clusters) {
+      if (cluster && cluster.clusterKey) map.set(cluster.clusterKey, cluster);
+    }
+  }
+  state.clusterMap = map;
+}
+
+function jobClusterKey(job) {
+  return String(job?.clusterKey || job?.bouquet?.clusterKey || '').trim();
+}
+
+function jobClusterSize(job) {
+  const key = jobClusterKey(job);
+  if (!key) return 1;
+  const fromMap = state.clusterMap.get(key);
+  if (fromMap && Number(fromMap.size) > 0) return Number(fromMap.size);
+  if (Number(job?.clusterSize) > 0) return Number(job.clusterSize);
+  let count = 0;
+  for (const item of state.jobs) {
+    if (jobClusterKey(item) === key) count += 1;
+  }
+  return Math.max(1, count);
+}
+
+function jobPlushiePlacement(job) {
+  const valid = ['none', 'embedded', 'detached'];
+  const source = job?.sourceMeta?.plushiePlacement;
+  if (source === 'detached') return 'detached';
+  const bouquetVal = job?.bouquet?.plushiePlacement;
+  if (valid.includes(bouquetVal)) return bouquetVal;
+  if (valid.includes(job?.plushiePlacement)) return job.plushiePlacement;
+  return valid.includes(source) ? source : null;
+}
+
+function isPlushieJob(job) {
+  const placement = jobPlushiePlacement(job);
+  if (placement === 'embedded' || placement === 'detached') return true;
+  if (placement === 'none') return false;
+  return job?.sourceMeta?.hasPlushie === true;
+}
+
+function speciesNameById(speciesId) {
+  if (!speciesId) return '';
+  const fromLibrary = (state.species || []).find((sp) => sp && sp.id === speciesId);
+  if (fromLibrary?.name) return fromLibrary.name;
+  const fromCatalog = (state.status?.catalog || []).find((sp) => sp && sp.id === speciesId);
+  if (fromCatalog?.name) return fromCatalog.name;
+  return speciesId;
+}
+
+function formatClusterLabel(clusterKey) {
+  const raw = String(clusterKey || '').trim();
+  if (!raw) return '未聚类';
+  const [form, speciesPart = ''] = raw.split('::');
+  const formLabel = FORM_LABELS[form] || form || '花束';
+  const ids = speciesPart.split('+').map((s) => s.trim()).filter(Boolean);
+  if (!ids.length) return formLabel;
+  const names = ids.slice(0, 3).map(speciesNameById);
+  const suffix = ids.length > 3 ? ` 等${ids.length}种` : '';
+  return `${formLabel} · ${names.join(' + ')}${suffix}`;
+}
+
 function renderJobCard(job) {
   const pill = jobStatusPill(job);
   const thumb = job.coverThumbUrl || job.coverUrl || '';
   const selected = job.id === state.activeJobId;
+  const clusterKey = jobClusterKey(job);
+  const clusterSize = jobClusterSize(job);
+  const placement = jobPlushiePlacement(job);
+  const hasPlushie = isPlushieJob(job);
+  const clusterChip = clusterSize >= 2 && clusterKey
+    ? `<button type="button" class="job-pill is-cluster ${state.queueCuration.clusterKey === clusterKey ? 'is-active' : ''}" data-action="focus-cluster" data-scope="queue" data-cluster-key="${escapeAttr(clusterKey)}" title="点击只看同主花簇（共 ${clusterSize} 款）">同主花 ×${clusterSize}</button>`
+    : '';
+  const plushieChip = hasPlushie
+    ? placement === 'detached'
+      ? '<span class="job-pill is-danger" title="检测到独立外置玩偶，须去玩偶重拍">⚠ 外置玩偶</span>'
+      : '<span class="job-pill is-iris" title="嵌入式玩偶，保留原样">内嵌玩偶</span>'
+    : '';
   return `
-    <button type="button" class="job-card ${selected ? 'is-selected' : ''}" data-action="select-job" data-job-id="${escapeAttr(job.id)}" aria-pressed="${selected}">
+    <div class="job-card ${selected ? 'is-selected' : ''}" role="button" tabindex="0" data-action="select-job" data-job-id="${escapeAttr(job.id)}" aria-pressed="${selected}">
       <span class="job-thumb">${
         thumb
           ? `<img src="${escapeAttr(bust(job, 'cover', thumb))}" alt="" draggable="false">`
@@ -695,9 +839,11 @@ function renderJobCard(job) {
         <span class="job-name">${escapeHtml(job.bouquet?.shortName || '未命名花束')}</span>
         <span class="job-meta">
           <span class="job-pill ${pill.cls}">${escapeHtml(pill.label)}</span>
+          ${clusterChip}
+          ${plushieChip}
         </span>
       </span>
-    </button>`;
+    </div>`;
 }
 
 function speciesStatusPill(sp) {
@@ -767,6 +913,50 @@ function renderQueueTabs() {
     .join('');
 }
 
+function filteredQueueJobs() {
+  const base = state.leftTab === 'published' ? publishedJobs() : pendingJobs();
+  const { multiClusterOnly, plushieOnly, clusterKey } = state.queueCuration;
+  return base.filter((job) => {
+    if (clusterKey && jobClusterKey(job) !== clusterKey) return false;
+    if (multiClusterOnly && jobClusterSize(job) < 2) return false;
+    if (plushieOnly && !isPlushieJob(job)) return false;
+    return true;
+  });
+}
+
+function renderQueueCurationBar() {
+  const bar = $('#queueCurationBar');
+  if (!bar) return;
+  if (state.mode !== 'bouquet') {
+    bar.hidden = true;
+    bar.innerHTML = '';
+    return;
+  }
+  const base = state.leftTab === 'published' ? publishedJobs() : pendingJobs();
+  const multiCount = base.filter((job) => jobClusterSize(job) >= 2).length;
+  const plushieCount = base.filter(isPlushieJob).length;
+  const { multiClusterOnly, plushieOnly, clusterKey } = state.queueCuration;
+  const activeClusterCount = clusterKey ? base.filter((job) => jobClusterKey(job) === clusterKey).length : 0;
+  bar.hidden = false;
+  bar.innerHTML = `
+    <div class="curation-pill-row" role="group" aria-label="队列策展筛选">
+      <button type="button" class="curation-pill ${multiClusterOnly ? 'active' : ''}" aria-pressed="${multiClusterOnly}" data-action="toggle-curation-filter" data-scope="queue" data-filter="multiClusterOnly">
+        <span>仅看相似簇</span><span class="curation-pill-count tabular">${multiCount}</span>
+      </button>
+      <button type="button" class="curation-pill ${plushieOnly ? 'active' : ''}" aria-pressed="${plushieOnly}" data-action="toggle-curation-filter" data-scope="queue" data-filter="plushieOnly">
+        <span>仅看玩偶款</span><span class="curation-pill-count tabular">${plushieCount}</span>
+      </button>
+    </div>
+    ${
+      clusterKey
+        ? `<div class="cluster-focus-banner">
+            <span class="cluster-focus-text" title="${escapeAttr(clusterKey)}">同簇：${escapeHtml(formatClusterLabel(clusterKey))} <em class="tabular">(${activeClusterCount})</em></span>
+            <button type="button" class="cluster-focus-clear" data-action="clear-cluster-filter" data-scope="queue" aria-label="清除同簇筛选">清除</button>
+          </div>`
+        : ''
+    }`;
+}
+
 function renderQueueList() {
   const listEl = $('#queueList');
   if (!listEl) return;
@@ -786,12 +976,17 @@ function renderQueueList() {
     listEl.innerHTML = list.map((sp) => renderSpeciesCard(sp)).join('');
     return;
   }
-  const list = state.leftTab === 'published' ? publishedJobs() : pendingJobs();
+  const list = filteredQueueJobs();
+  const hasCurationFilter = Boolean(
+    state.queueCuration.multiClusterOnly || state.queueCuration.plushieOnly || state.queueCuration.clusterKey,
+  );
   if (!list.length) {
     listEl.innerHTML = `<div class="queue-empty">${
-      state.leftTab === 'published'
-        ? '还没有已发布的花束。<br>发布后会出现在已发布画廊。'
-        : '待终审队列为空。<br>点击右上角「+ 创建新花束」或把花束参考图拖入窗口任意位置开始。'
+      hasCurationFilter
+        ? '当前筛选条件下没有匹配花束。<br><button type="button" class="inline-link queue-empty-reset" data-action="reset-queue-curation">清除队列筛选</button>'
+        : state.leftTab === 'published'
+          ? '还没有已发布的花束。<br>发布后会出现在已发布画廊。'
+          : '待终审队列为空。<br>点击右上角「+ 创建新花束」或把花束参考图拖入窗口任意位置开始。'
     }</div>`;
     return;
   }
@@ -829,6 +1024,7 @@ function renderModeSwitch() {
 function renderLeft() {
   renderModeSwitch();
   renderQueueTabs();
+  renderQueueCurationBar();
   renderQueueList();
 }
 
@@ -1505,7 +1701,84 @@ function renderEditor() {
           </div>
         </div>
       </div>
+      ${renderCurationDetailsHTML(job)}
     </section>`;
+}
+
+function renderCurationSelectOptions(options, currentValue) {
+  const val = currentValue || '';
+  return options
+    .map(([value, label]) => `<option value="${escapeAttr(value)}" ${val === value ? 'selected' : ''}>${escapeHtml(label)}</option>`)
+    .join('');
+}
+
+function renderCurationDetailsHTML(job) {
+  const bouquet = job?.bouquet || {};
+  const clusterKey = jobClusterKey(job);
+  const clusterSize = jobClusterSize(job);
+  const plushieVal = bouquet.plushiePlacement || jobPlushiePlacement(job) || '';
+  const paletteVal = bouquet.wrappingPalette || job.wrappingPalette || '';
+  const styleVal = bouquet.wrappingStyle || job.wrappingStyle || '';
+  const tierVal = bouquet.shelfTier || job.shelfTier || '';
+  const shouldOpen = state.curationDetailsOpen || plushieVal === 'detached';
+  const focusScope = state.leftTab === 'published' && state.publishedView === 'grid' ? 'gallery' : 'queue';
+  return `
+    <details class="curation-details" id="curationDetails" ${shouldOpen ? 'open' : ''}>
+      <summary class="curation-summary">
+        <span class="curation-summary-left">
+          <span class="curation-summary-title">内部策展排序</span>
+          <span class="curation-summary-note">仅后台打散用，不对小程序用户展示</span>
+        </span>
+        <span class="curation-summary-badges">
+          ${plushieVal === 'detached' ? '<span class="job-pill is-danger">⚠ 外置玩偶拦截</span>' : ''}
+          ${clusterSize >= 2 ? `<span class="job-pill is-cluster tabular">同主花 ×${clusterSize}</span>` : ''}
+          <span class="curation-chevron" aria-hidden="true">▾</span>
+        </span>
+      </summary>
+      <div class="curation-body">
+        <div class="curation-readonly-row">
+          <div class="curation-readonly-item">
+            <span class="field-label">相似簇 <em>clusterKey</em></span>
+            <span class="curation-cluster-code" id="curationClusterKey">${escapeHtml(clusterKey || '—')}</span>
+          </div>
+          <div class="curation-readonly-item is-size">
+            <span class="field-label">同簇规模</span>
+            <span class="curation-cluster-size tabular" id="curationClusterSize">${clusterSize} 款</span>
+          </div>
+          ${
+            clusterSize >= 2 && clusterKey
+              ? `<button type="button" class="btn-ghost curation-focus-btn" data-action="focus-cluster" data-scope="${focusScope}" data-cluster-key="${escapeAttr(clusterKey)}">查看同簇 ${clusterSize} 款</button>`
+              : ''
+          }
+        </div>
+        <div class="curation-grid">
+          <label class="mini-field">
+            <span class="field-label">玩偶位置 <em>plushiePlacement</em></span>
+            <select class="field-input field-select" data-edit="bouquet.plushiePlacement">
+              ${renderCurationSelectOptions(PLUSHIE_PLACEMENT_OPTIONS, plushieVal)}
+            </select>
+          </label>
+          <label class="mini-field">
+            <span class="field-label">内部包装色系 <em>wrappingPalette</em></span>
+            <select class="field-input field-select" data-edit="bouquet.wrappingPalette">
+              ${renderCurationSelectOptions(WRAPPING_PALETTE_OPTIONS, paletteVal)}
+            </select>
+          </label>
+          <label class="mini-field">
+            <span class="field-label">内部包装风格 <em>wrappingStyle</em></span>
+            <select class="field-input field-select" data-edit="bouquet.wrappingStyle">
+              ${renderCurationSelectOptions(WRAPPING_STYLE_OPTIONS, styleVal)}
+            </select>
+          </label>
+          <label class="mini-field">
+            <span class="field-label">货架层级 <em>shelfTier</em></span>
+            <select class="field-input field-select" data-edit="bouquet.shelfTier">
+              ${renderCurationSelectOptions(SHELF_TIER_OPTIONS, tierVal)}
+            </select>
+          </label>
+        </div>
+      </div>
+    </details>`;
 }
 
 function speciesPetSwitchText(petSafe) {
@@ -2093,9 +2366,14 @@ function galleryFilteredItems() {
       (sp) => matchesSpeciesGalleryFilter(sp, gallery.filter) && speciesMatchesGalleryQuery(sp, query),
     );
   }
-  return publishedJobs().filter(
-    (job) => matchesBouquetGalleryFilter(job, gallery.filter) && bouquetMatchesQuery(job, query),
-  );
+  return publishedJobs().filter((job) => {
+    if (!matchesBouquetGalleryFilter(job, gallery.filter)) return false;
+    if (!bouquetMatchesQuery(job, query)) return false;
+    if (gallery.clusterKey && jobClusterKey(job) !== gallery.clusterKey) return false;
+    if (gallery.multiClusterOnly && jobClusterSize(job) < 2) return false;
+    if (gallery.plushieOnly && !isPlushieJob(job)) return false;
+    return true;
+  });
 }
 
 function renderBouquetGalleryCard(job) {
@@ -2103,12 +2381,26 @@ function renderBouquetGalleryCard(job) {
   const name = job.bouquet?.shortName || job.bouquet?.name || '未命名花束';
   const stems = bouquetStemsSummary(job);
   const image = assets.coverThumb || assets.cover;
+  const clusterKey = jobClusterKey(job);
+  const clusterSize = jobClusterSize(job);
+  const placement = jobPlushiePlacement(job);
+  const hasPlushie = isPlushieJob(job);
   const tags = [];
   tags.push(`<span class="gallery-tag is-form">${escapeHtml(FORM_LABELS[job.bouquet?.form] || '手捧花')}</span>`);
   if (job.bouquet?.dailyLight === true) tags.push('<span class="gallery-tag is-blush">日常轻束</span>');
   if (job.bouquet?.petSafe === true) tags.push('<span class="gallery-tag is-lime">养宠友好</span>');
+  if (hasPlushie) {
+    tags.push(
+      placement === 'detached'
+        ? '<span class="gallery-tag is-danger">⚠ 外置玩偶</span>'
+        : '<span class="gallery-tag is-iris">内嵌玩偶</span>',
+    );
+  }
+  const clusterBadge = clusterSize >= 2 && clusterKey
+    ? `<button type="button" class="gallery-cluster-badge ${state.bouquetGallery.clusterKey === clusterKey ? 'is-active' : ''}" data-action="focus-cluster" data-scope="gallery" data-cluster-key="${escapeAttr(clusterKey)}" title="点击聚焦同主花簇进行对比挑款">同主花 ×${clusterSize}</button>`
+    : '';
   return `
-    <button type="button" class="gallery-card" data-action="open-published" data-kind="bouquet" data-id="${escapeAttr(job.id)}" aria-label="查看已发布花束 ${escapeAttr(name)} 详情">
+    <div class="gallery-card" role="button" tabindex="0" data-action="open-published" data-kind="bouquet" data-id="${escapeAttr(job.id)}" aria-label="查看已发布花束 ${escapeAttr(name)} 详情">
       <span class="gallery-media gallery-media-cover">
         ${
           image
@@ -2116,13 +2408,14 @@ function renderBouquetGalleryCard(job) {
             : `<span class="gallery-placeholder" aria-hidden="true">${LEAF_SVG}</span>`
         }
         <span class="gallery-badge">${escapeHtml(galleryBadgeLabel(job))}</span>
+        ${clusterBadge}
       </span>
       <span class="gallery-body">
         <span class="gallery-name">${escapeHtml(name)}</span>
         <span class="gallery-subline">${escapeHtml(stems)}</span>
         <span class="gallery-tags">${tags.join('')}</span>
       </span>
-    </button>`;
+    </div>`;
 }
 
 function renderSpeciesGalleryCard(sp) {
@@ -2168,7 +2461,11 @@ function renderGalleryGrid() {
   }
   if (!items.length) {
     const gallery = currentGalleryState();
-    const hasActiveFilter = gallery.filter !== 'all' || String(gallery.query || '').trim();
+    const hasActiveFilter = Boolean(
+      gallery.filter !== 'all' ||
+      String(gallery.query || '').trim() ||
+      (!isSpecies && (gallery.multiClusterOnly || gallery.plushieOnly || gallery.clusterKey)),
+    );
     grid.innerHTML = `<div class="gallery-empty">
       <h2>${hasActiveFilter ? '没有符合条件的已发布' + (isSpecies ? '花材' : '花束') : `还没有已发布${isSpecies ? '花材' : '花束'}`}</h2>
       <p>${
@@ -2189,11 +2486,35 @@ function renderGalleryGrid() {
 
 function renderGalleryFilterState() {
   const gallery = currentGalleryState();
-  $$('#galleryFilters .gallery-filter').forEach((btn) => {
+  $$('#galleryFilters .gallery-filter[data-action="gallery-filter"]').forEach((btn) => {
     const active = btn.dataset.filter === gallery.filter;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
   });
+  $$('#galleryFilters .gallery-filter[data-action="toggle-curation-filter"]').forEach((btn) => {
+    const key = btn.dataset.filter;
+    const active = Boolean(gallery[key]);
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function renderGalleryClusterBanner() {
+  const host = $('#galleryClusterBanner');
+  if (!host) return;
+  if (state.mode === 'species' || !state.bouquetGallery.clusterKey) {
+    host.hidden = true;
+    host.innerHTML = '';
+    return;
+  }
+  const key = state.bouquetGallery.clusterKey;
+  const matched = publishedJobs().filter((job) => jobClusterKey(job) === key).length;
+  host.hidden = false;
+  host.innerHTML = `
+    <div class="gallery-cluster-bar">
+      <span class="gallery-cluster-bar-text">当前聚焦同主花簇：<strong>${escapeHtml(formatClusterLabel(key))}</strong> <code class="gallery-cluster-code">${escapeHtml(key)}</code> <span class="tabular">（已发布 ${matched} 款）</span></span>
+      <button type="button" class="btn-ghost gallery-cluster-clear" data-action="clear-cluster-filter" data-scope="gallery">清除同簇筛选</button>
+    </div>`;
 }
 
 function renderGallery() {
@@ -2214,6 +2535,16 @@ function renderGallery() {
       return `<button type="button" class="gallery-filter ${gallery.filter === key ? 'active' : ''}" role="tab" aria-selected="${gallery.filter === key}" data-action="gallery-filter" data-filter="${escapeAttr(key)}">${escapeHtml(label)}${badge}</button>`;
     })
     .join('');
+  const curationFilters = isSpecies
+    ? ''
+    : (() => {
+        const multiCount = published.filter((job) => jobClusterSize(job) >= 2).length;
+        const plushieCount = published.filter(isPlushieJob).length;
+        return `
+          <span class="gallery-filter-sep" aria-hidden="true"></span>
+          <button type="button" class="gallery-filter is-curation ${gallery.multiClusterOnly ? 'active' : ''}" aria-pressed="${Boolean(gallery.multiClusterOnly)}" data-action="toggle-curation-filter" data-scope="gallery" data-filter="multiClusterOnly">仅看相似簇 <span class="gallery-filter-count tabular">${multiCount}</span></button>
+          <button type="button" class="gallery-filter is-curation ${gallery.plushieOnly ? 'active' : ''}" aria-pressed="${Boolean(gallery.plushieOnly)}" data-action="toggle-curation-filter" data-scope="gallery" data-filter="plushieOnly">仅看玩偶款 <span class="gallery-filter-count tabular">${plushieCount}</span></button>`;
+      })();
   mount.hidden = false;
   mount.innerHTML = `
     <div class="gallery-top">
@@ -2231,11 +2562,13 @@ function renderGallery() {
           <input type="search" id="gallerySearchInput" class="gallery-search-input" value="${escapeAttr(gallery.query || '')}" placeholder="${escapeAttr(placeholder)}" aria-label="${escapeAttr(placeholder)}" autocomplete="off">
         </label>
       </div>
-      <div class="gallery-filters" id="galleryFilters" role="tablist" aria-label="${title}筛选">${filters}</div>
+      <div class="gallery-filters" id="galleryFilters" role="tablist" aria-label="${title}筛选">${filters}${curationFilters}</div>
+      <div id="galleryClusterBanner" hidden></div>
     </div>
     <div class="gallery-scroll">
       <div class="gallery-grid" id="galleryGrid"></div>
     </div>`;
+  renderGalleryClusterBanner();
   renderGalleryGrid();
 }
 
@@ -2476,6 +2809,10 @@ function captureDraft(job) {
       petSafe: bouquet.petSafe === true,
       defaultGreeting: bouquet.defaultGreeting ?? '',
       aiReason: bouquet.aiReason ?? '',
+      plushiePlacement: bouquet.plushiePlacement ?? null,
+      wrappingPalette: bouquet.wrappingPalette ?? null,
+      wrappingStyle: bouquet.wrappingStyle ?? null,
+      shelfTier: bouquet.shelfTier ?? null,
     },
     card: { greeting: job.card?.greeting ?? bouquet.defaultGreeting ?? '' },
     ingredients: (job.ingredients || []).map((ingredient) => ({
@@ -2561,6 +2898,10 @@ function acceptServerJob(serverJob) {
 
 function buildPatchPayload(job) {
   const bouquet = job.bouquet || {};
+  const curationPatch = {};
+  for (const key of CURATION_FIELD_KEYS) {
+    if (bouquet[key] !== undefined) curationPatch[key] = bouquet[key] || null;
+  }
   return {
     userPrompt: job.userPrompt ?? '',
     authorCaption: job.authorCaption ?? '',
@@ -2572,6 +2913,7 @@ function buildPatchPayload(job) {
       petSafe: bouquet.petSafe === true,
       defaultGreeting: bouquet.defaultGreeting ?? '',
       aiReason: bouquet.aiReason ?? '',
+      ...curationPatch,
     },
     card: { greeting: job.card?.greeting ?? bouquet.defaultGreeting ?? '' },
     ingredients: (job.ingredients || []).map((ingredient) => ({
@@ -2683,6 +3025,7 @@ async function performSave(jobId) {
       state.savedRevisions.set(jobId, revision);
       setSaveState(jobId, 'saved');
       if (state.mode === 'bouquet' && state.activeJobId === jobId) {
+        updateCurationReadonlyUI(findJob(jobId));
         renderLeft();
         renderQA();
         renderRejectionNote();
@@ -2692,6 +3035,7 @@ async function performSave(jobId) {
       } else {
         renderLeft();
       }
+      refreshClusters();
     } else {
       const draft = captureDraft(current);
       replaceJob(jobId, response);
@@ -2699,6 +3043,7 @@ async function performSave(jobId) {
       state.savedRevisions.set(jobId, revision);
       setSaveState(jobId, 'pending');
       if (state.mode === 'bouquet' && state.activeJobId === jobId) {
+        updateCurationReadonlyUI(findJob(jobId));
         renderLeft();
         renderQA();
         renderRejectionNote();
@@ -2745,6 +3090,12 @@ function applyEdit(job, path, value) {
     }
     if (['name', 'shortName', 'form', 'aiReason'].includes(key)) {
       bouquet[key] = value;
+      return true;
+    }
+    if (CURATION_FIELD_KEYS.includes(key)) {
+      const normalized = typeof value === 'string' && value.trim() ? value.trim() : null;
+      bouquet[key] = normalized;
+      job[key] = normalized;
       return true;
     }
     return false;
@@ -2837,6 +3188,113 @@ function updatePetSuggestionUI(job) {
     box.classList.toggle('is-mismatch', mismatch);
     box.innerHTML = renderPetSuggestionHTML(job);
   }
+}
+
+function updateCurationReadonlyUI(job) {
+  if (!job) return;
+  const keyEl = $('#curationClusterKey');
+  const sizeEl = $('#curationClusterSize');
+  if (keyEl) keyEl.textContent = jobClusterKey(job) || '—';
+  if (sizeEl) sizeEl.textContent = `${jobClusterSize(job)} 款`;
+}
+
+async function refreshClusters() {
+  try {
+    const response = await apiGet('/api/clusters');
+    applyClustersResponse(response);
+    if (state.mode === 'bouquet') {
+      renderLeft();
+      updateCurationReadonlyUI(activeJob());
+      if (isGalleryView()) {
+        renderGalleryClusterBanner();
+        renderGalleryGrid();
+      }
+    }
+  } catch {
+    // 聚类汇总刷新失败不打断当前操作
+  }
+}
+
+async function syncClusterJobsFromApi(clusterKey) {
+  if (!clusterKey) return;
+  try {
+    const response = await apiGet(buildJobsApiUrl({ clusterKey }));
+    const fetched = Array.isArray(response?.jobs) ? response.jobs : [];
+    for (const serverJob of fetched) {
+      if (!serverJob?.id) continue;
+      if (revisionOf(serverJob.id) === savedRevisionOf(serverJob.id)) {
+        replaceJob(serverJob.id, serverJob);
+      }
+    }
+    if (state.mode === 'bouquet') {
+      renderLeft();
+      if (isGalleryView()) {
+        renderGalleryClusterBanner();
+        renderGalleryGrid();
+      }
+    }
+  } catch {
+    // 网络抖动时保留本地聚类过滤态
+  }
+}
+
+function toggleCurationFilter(scope, key) {
+  if (key !== 'multiClusterOnly' && key !== 'plushieOnly') return;
+  if (scope === 'gallery') {
+    state.bouquetGallery[key] = !state.bouquetGallery[key];
+    renderGalleryFilterState();
+    renderGalleryGrid();
+    return;
+  }
+  state.queueCuration[key] = !state.queueCuration[key];
+  renderLeft();
+}
+
+function focusClusterFilter(clusterKey, scope = 'queue') {
+  const key = String(clusterKey || '').trim();
+  if (!key) return;
+  if (scope === 'gallery') {
+    state.bouquetGallery.clusterKey = state.bouquetGallery.clusterKey === key ? '' : key;
+    if (state.bouquetGallery.clusterKey) {
+      state.bouquetGallery.multiClusterOnly = false;
+      state.bouquetGallery.plushieOnly = false;
+    }
+    renderGalleryFilterState();
+    renderGalleryClusterBanner();
+    renderGalleryGrid();
+    if (state.bouquetGallery.clusterKey) syncClusterJobsFromApi(key);
+    return;
+  }
+  state.queueCuration.clusterKey = state.queueCuration.clusterKey === key ? '' : key;
+  if (state.queueCuration.clusterKey) {
+    state.queueCuration.multiClusterOnly = false;
+    state.queueCuration.plushieOnly = false;
+    const filtered = filteredQueueJobs();
+    if (filtered.length > 0 && !filtered.some((job) => job.id === state.activeJobId)) {
+      applyJobSelection(filtered[0].id);
+      renderAll({ resetPreviewScroll: true });
+      syncClusterJobsFromApi(key);
+      return;
+    }
+  }
+  renderLeft();
+  if (state.queueCuration.clusterKey) syncClusterJobsFromApi(key);
+}
+
+function clearClusterFilter(scope = 'queue') {
+  if (scope === 'gallery') {
+    state.bouquetGallery.clusterKey = '';
+    renderGalleryClusterBanner();
+    renderGalleryGrid();
+    return;
+  }
+  state.queueCuration.clusterKey = '';
+  renderLeft();
+}
+
+function resetQueueCuration() {
+  state.queueCuration = { multiClusterOnly: false, plushieOnly: false, clusterKey: '' };
+  renderLeft();
 }
 
 function handleFieldEdit(el) {
@@ -4798,12 +5256,30 @@ function handleAction(action, el) {
       const gallery = currentGalleryState();
       gallery.filter = 'all';
       gallery.query = '';
+      if (state.mode === 'bouquet') {
+        gallery.multiClusterOnly = false;
+        gallery.plushieOnly = false;
+        gallery.clusterKey = '';
+      }
       const input = $('#gallerySearchInput');
       if (input) input.value = '';
       renderGalleryFilterState();
+      renderGalleryClusterBanner();
       renderGalleryGrid();
       break;
     }
+    case 'toggle-curation-filter':
+      toggleCurationFilter(el.dataset.scope || 'queue', el.dataset.filter || '');
+      break;
+    case 'focus-cluster':
+      focusClusterFilter(el.dataset.clusterKey || '', el.dataset.scope || 'queue');
+      break;
+    case 'clear-cluster-filter':
+      clearClusterFilter(el.dataset.scope || 'queue');
+      break;
+    case 'reset-queue-curation':
+      resetQueueCuration();
+      break;
     case 'select-job':
       if (state.leftTab === 'published') openPublishedJob(el.dataset.jobId);
       else selectJob(el.dataset.jobId);
@@ -5023,6 +5499,11 @@ function onDocumentKeydown(event) {
     return;
   }
   if (!target) return;
+  if ((event.key === 'Enter' || event.key === ' ') && target.matches('[role="button"][data-action]')) {
+    event.preventDefault();
+    handleAction(target.dataset.action, target);
+    return;
+  }
   if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && target.matches('input[data-edit]')) {
     event.preventDefault();
     target.blur();
@@ -5085,6 +5566,15 @@ function bindGlobalEvents() {
   document.addEventListener('input', onDocumentInput);
   document.addEventListener('change', onDocumentChange);
   document.addEventListener('keydown', onDocumentKeydown);
+  document.addEventListener(
+    'toggle',
+    (event) => {
+      if (event.target instanceof HTMLDetailsElement && event.target.id === 'curationDetails') {
+        state.curationDetailsOpen = event.target.open;
+      }
+    },
+    true,
+  );
 
   document.addEventListener('dragenter', (event) => {
     if (!isFileDragEvent(event)) return;
@@ -5158,7 +5648,7 @@ async function loadSpeciesList() {
   return items;
 }
 
-function applyLoadedData(status, jobsResponse, speciesResponse) {
+function applyLoadedData(status, jobsResponse, speciesResponse, clustersResponse = null) {
   state.status = status || null;
   const jobs = Array.isArray(jobsResponse?.jobs)
     ? jobsResponse.jobs
@@ -5167,6 +5657,7 @@ function applyLoadedData(status, jobsResponse, speciesResponse) {
       : [];
   for (const job of jobs) ensureVersions(job);
   state.jobs = jobs;
+  applyClustersResponse(clustersResponse);
   const speciesItems = Array.isArray(speciesResponse?.species)
     ? speciesResponse.species
     : Array.isArray(speciesResponse?.items)
@@ -5183,9 +5674,11 @@ function applyLoadedData(status, jobsResponse, speciesResponse) {
   state.modeTabs = { bouquet: 'pending', species: 'pending' };
   state.leftTab = 'pending';
   state.publishedView = 'grid';
-  state.bouquetGallery = { filter: 'all', query: '' };
+  state.queueCuration = { multiClusterOnly: false, plushieOnly: false, clusterKey: '' };
+  state.bouquetGallery = { filter: 'all', query: '', multiClusterOnly: false, plushieOnly: false, clusterKey: '' };
   state.speciesGallery = { filter: 'all', query: '' };
   state.speciesSearch = '';
+  state.curationDetailsOpen = false;
   state.stageTab = 'cover';
   state.previewTab = 'detail';
   state.previewDetailTab = 'cover';
@@ -5198,12 +5691,13 @@ function applyLoadedData(status, jobsResponse, speciesResponse) {
 
 async function loadData() {
   try {
-    const [status, jobsResponse, speciesResponse] = await Promise.all([
+    const [status, jobsResponse, speciesResponse, clustersResponse] = await Promise.all([
       apiGet('/api/status'),
       apiGet('/api/jobs'),
       apiGet('/api/species'),
+      apiGet('/api/clusters').catch(() => null),
     ]);
-    applyLoadedData(status, jobsResponse, speciesResponse);
+    applyLoadedData(status, jobsResponse, speciesResponse, clustersResponse);
   } catch (error) {
     renderTopbar();
     const mount = $('#stageMount');
@@ -5222,10 +5716,14 @@ async function loadData() {
 
 async function refreshJobs() {
   try {
-    const response = await apiGet('/api/jobs');
+    const [response, clustersResponse] = await Promise.all([
+      apiGet('/api/jobs'),
+      apiGet('/api/clusters').catch(() => null),
+    ]);
     const jobs = Array.isArray(response.jobs) ? response.jobs : Array.isArray(response.items) ? response.items : [];
     for (const job of jobs) ensureVersions(job);
     state.jobs = jobs;
+    if (clustersResponse) applyClustersResponse(clustersResponse);
     if (!state.activeJobId || !state.jobs.some((job) => job && job.id === state.activeJobId)) {
       const pending = pendingJobs();
       state.activeJobId = pending[0]?.id || null;

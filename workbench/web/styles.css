@@ -6007,3 +6007,331 @@ select:focus-visible {
   right: 12px;
   bottom: 10px;
 }
+
+/* ─── 内部策展：队列筛选胶囊、相似簇角标与编辑器折叠区 ────────── */
+
+.queue-curation-bar {
+  flex-shrink: 0;
+  padding: 10px 14px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.curation-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.curation-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: #FFFFFF;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  transition: background-color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+}
+
+.curation-pill:hover {
+  border-color: #CFCAD9;
+  color: var(--ink);
+}
+
+.curation-pill.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #FFFFFF;
+}
+
+.curation-pill-count {
+  font-size: 10px;
+  opacity: 0.72;
+}
+
+.curation-pill.active .curation-pill-count {
+  opacity: 0.88;
+}
+
+.cluster-focus-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--iris-soft);
+  color: var(--iris);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cluster-focus-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cluster-focus-text em {
+  font-style: normal;
+  opacity: 0.8;
+}
+
+.cluster-focus-clear {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.cluster-focus-clear:hover {
+  background: var(--ink);
+  color: #FFFFFF;
+}
+
+.job-meta {
+  flex-wrap: wrap;
+}
+
+.job-pill.is-cluster {
+  background: var(--surface-soft);
+  color: var(--ink-2);
+  border: 1px solid var(--line-strong);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
+}
+
+.job-pill.is-cluster:hover,
+.job-pill.is-cluster.is-active {
+  background: var(--iris-soft);
+  border-color: rgba(91, 63, 217, 0.28);
+  color: var(--iris);
+}
+
+.job-pill.is-iris {
+  background: var(--iris-soft);
+  color: var(--iris);
+}
+
+.queue-empty-reset {
+  margin-top: 6px;
+}
+
+.gallery-filter-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line-strong);
+  flex-shrink: 0;
+  margin: 0 2px;
+}
+
+.gallery-cluster-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(11, 5, 29, 0.78);
+  color: #FFFFFF;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
+}
+
+.gallery-cluster-badge:hover,
+.gallery-cluster-badge.is-active {
+  background: var(--iris);
+  color: #FFFFFF;
+}
+
+.gallery-cluster-badge:active {
+  transform: scale(0.97);
+}
+
+.gallery-tag.is-iris {
+  background: var(--iris-soft);
+  color: var(--iris);
+}
+
+.gallery-tag.is-danger {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.gallery-cluster-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--iris-soft);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.gallery-cluster-bar-text {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gallery-cluster-code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--iris);
+  font-size: 11px;
+}
+
+.gallery-cluster-clear {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+/* 编辑器底部：内部策展排序折叠区 */
+.curation-details {
+  margin-top: 18px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft-2);
+  overflow: hidden;
+}
+
+.curation-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.curation-summary::-webkit-details-marker {
+  display: none;
+}
+
+.curation-summary-left {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.curation-summary-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.curation-summary-note {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.curation-summary-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.curation-chevron {
+  font-size: 12px;
+  color: var(--ink-2);
+  transition: transform var(--motion-fast) var(--ease);
+}
+
+.curation-details:not([open]) .curation-chevron {
+  transform: rotate(-90deg);
+}
+
+.curation-body {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--line);
+  background: #FFFFFF;
+}
+
+.curation-readonly-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.curation-readonly-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.curation-cluster-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  word-break: break-all;
+}
+
+.curation-cluster-size {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 26px;
+}
+
+.curation-focus-btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 11.5px;
+}
+
+.curation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 12px;
+}
+
+@media (max-width: 900px) {
+  .curation-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

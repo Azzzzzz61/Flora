@@ -12,7 +12,7 @@ require.extensions['.ts'] = (module, filename) => {
 
 const store = new Map();
 const pageScrolls = [];
-let route, clipboard, alertEnabled, keepDraft, backCount = 0;
+let route, redirectRoute, clipboard, alertEnabled, keepDraft, backCount = 0;
 let previewCall;
 const albumWrites = [];
 const sharePaths = [];
@@ -26,6 +26,7 @@ global.wx = {
   pageScrollTo(options) { pageScrolls.push(options); },
   switchTab: ({ url }) => { route = url; },
   navigateTo: ({ url }) => { route = url; },
+  redirectTo: ({ url }) => { redirectRoute = url; route = url; },
   navigateBack: () => { backCount++; },
   previewImage: options => { previewCall = options; },
   saveImageToPhotosAlbum: ({ filePath }) => {
@@ -1350,8 +1351,159 @@ async function profileAndLogin() {
   } finally { wx.showToast = toast; }
 }
 
+async function curationAndSimilar() {
+  const baseBouquet = (await catalog.listBouquets())[0];
+  assert.ok(baseBouquet);
+  const makeItem = (id, overrides = {}) => ({
+    ...baseBouquet,
+    id,
+    shortName: id,
+    name: id,
+    stems: [],
+    ...overrides,
+  });
+
+  // 构造高重复数据集：16 束同主花 + 同包装色/风格（含 2 款 primary + 14 款 variant）
+  // + 3 束同主花不同包装色/风格（验证详情页相似灵感优先召回同簇异包装）
+  // + 10 束多形态多色系互补款
+  const crowdedSameWrap = Array.from({ length: 16 }, (_, idx) =>
+    makeItem(`crowd-${idx + 1}`, {
+      form: 'bouquet',
+      speciesIds: ['rose'],
+      clusterKey: 'bouquet::rose',
+      wrappingPalette: 'blush-pink',
+      wrappingStyle: 'korean-matte',
+      toneLabel: '柔粉奶白',
+      shelfTier: idx === 5 || idx === 11 ? 'primary' : 'variant',
+    }),
+  );
+  const sameClusterDiffWrap = [
+    makeItem('alt-wrap-1', {
+      form: 'bouquet',
+      speciesIds: ['rose'],
+      clusterKey: 'bouquet::rose',
+      wrappingPalette: 'cream-white',
+      wrappingStyle: 'french-minimal',
+      toneLabel: '奶白清雅',
+      shelfTier: 'variant',
+    }),
+    makeItem('alt-wrap-2', {
+      form: 'bouquet',
+      speciesIds: ['rose'],
+      clusterKey: 'bouquet::rose',
+      wrappingPalette: 'dark-black',
+      wrappingStyle: 'organza-lace',
+      toneLabel: '高级曜黑',
+      shelfTier: 'variant',
+    }),
+    makeItem('alt-wrap-3', {
+      form: 'bouquet',
+      speciesIds: ['rose'],
+      clusterKey: 'bouquet::rose',
+      wrappingPalette: 'kraft-oat',
+      wrappingStyle: 'korean-matte',
+      toneLabel: '复古牛皮',
+      shelfTier: 'variant',
+    }),
+  ];
+  const diverse = [
+    makeItem('div-bucket', { form: 'bucket', speciesIds: ['peony'], wrappingPalette: 'cream-white', wrappingStyle: 'hatbox-bucket', toneLabel: '奶白杏粉' }),
+    makeItem('div-basket', { form: 'basket', speciesIds: ['hydrangea'], wrappingPalette: 'natural-rattan', wrappingStyle: 'rattan-basket', toneLabel: '雾蓝森绿' }),
+    makeItem('div-box', { form: 'box', speciesIds: ['tulip'], wrappingPalette: 'pastel-blue', wrappingStyle: 'acrylic-case', toneLabel: '晴空淡蓝' }),
+    makeItem('div-table', { form: 'table', speciesIds: ['calla'], wrappingPalette: 'bare-stem', wrappingStyle: 'ceramic-vase', toneLabel: '极简白绿' }),
+    makeItem('div-mini', { form: 'mini', speciesIds: ['sunflower'], wrappingPalette: 'kraft-oat', wrappingStyle: 'french-minimal', toneLabel: '元气暖黄' }),
+    makeItem('div-lav', { form: 'bouquet', speciesIds: ['lisianthus'], wrappingPalette: 'lavender', wrappingStyle: 'organza-lace', toneLabel: '香芋浅紫' }),
+    makeItem('div-mint', { form: 'bucket', speciesIds: ['ranunculus'], wrappingPalette: 'mint-sage', wrappingStyle: 'hatbox-bucket', toneLabel: '清透薄荷' }),
+    makeItem('div-red', { form: 'box', speciesIds: ['carnation'], wrappingPalette: 'crimson-red', wrappingStyle: 'faux-fur', toneLabel: '复古正红' }),
+    makeItem('div-clear', { form: 'basket', speciesIds: ['orchid'], wrappingPalette: 'clear-acrylic', wrappingStyle: 'acrylic-case', toneLabel: '冰透白绿' }),
+    makeItem('div-dark', { form: 'mini', speciesIds: ['chamomile'], wrappingPalette: 'dark-black', wrappingStyle: 'korean-matte', toneLabel: '酷感黑金' }),
+  ];
+
+  // 1) deriveBouquetClusterKey 规范性校验
+  assert.equal(catalog.deriveBouquetClusterKey(diverse[0]), 'bucket::peony');
+  assert.equal(catalog.deriveBouquetClusterKey(crowdedSameWrap[0]), 'bouquet::rose');
+
+  // 2) strictClusterCap=true：前 8 张相邻零撞 clusterKey / 零连撞 wrappingPalette、同簇前排限流 <= 2、主推优先、确定性稳定
+  const datasetForShelf = [...crowdedSameWrap, ...diverse];
+  const rankedStrict = catalog.rankBouquetsForShelf(datasetForShelf, { strictClusterCap: true });
+  const rankedStrictAgain = catalog.rankBouquetsForShelf(datasetForShelf, { strictClusterCap: true });
+  assert.equal(rankedStrict.length, datasetForShelf.length, '打散排序不得丢弃任何花束');
+  assert.deepEqual(rankedStrict.map(b => b.id), rankedStrictAgain.map(b => b.id), '打散排序必须确定性稳定');
+
+  const top8 = rankedStrict.slice(0, 8);
+  for (let i = 1; i < top8.length; i++) {
+    assert.notEqual(
+      catalog.deriveBouquetClusterKey(top8[i]),
+      catalog.deriveBouquetClusterKey(top8[i - 1]),
+      `前 8 张第 ${i - 1}/${i} 张不得相邻撞 clusterKey`,
+    );
+    assert.notEqual(
+      top8[i].wrappingPalette,
+      top8[i - 1].wrappingPalette,
+      `前 8 张第 ${i - 1}/${i} 张不得相邻撞 wrappingPalette`,
+    );
+  }
+  const frontSequence = rankedStrict.slice(0, 12);
+  const crowdedInFront = frontSequence.filter(b => catalog.deriveBouquetClusterKey(b) === 'bouquet::rose');
+  assert.ok(crowdedInFront.length <= 2, '同簇前排主序列最多露面 2 款，实际=' + crowdedInFront.length);
+  assert.deepEqual(
+    crowdedInFront.map(b => b.id).sort(),
+    ['crowd-12', 'crowd-6'],
+    '同簇前排应优先保留 shelfTier=primary 的代表款',
+  );
+
+  // 3) strictClusterCap=false（形态/金刚区筛选）：全量保留不截断，同时仍做滑动窗口打散
+  const rankedOpen = catalog.rankBouquetsForShelf(datasetForShelf, { strictClusterCap: false });
+  assert.equal(rankedOpen.length, datasetForShelf.length);
+  for (let i = 1; i < 6; i++) {
+    assert.notEqual(
+      catalog.deriveBouquetClusterKey(rankedOpen[i]),
+      catalog.deriveBouquetClusterKey(rankedOpen[i - 1]),
+      '非截断模式前排仍应尽量打散相邻同簇',
+    );
+  }
+
+  // 4) pickSimilarBouquets：优先召回同簇异包装变体，严格排除自身
+  const datasetForSimilar = [...crowdedSameWrap, ...sameClusterDiffWrap, ...diverse];
+  const similarSynth = catalog.pickSimilarBouquets('crowd-1', datasetForSimilar, 4);
+  assert.equal(similarSynth.length, 4);
+  assert.ok(similarSynth.every(b => b.id !== 'crowd-1'), '相似灵感必须严格排除自身');
+  assert.deepEqual(
+    similarSynth.slice(0, 3).map(b => b.id),
+    ['alt-wrap-1', 'alt-wrap-2', 'alt-wrap-3'],
+    '相似灵感必须优先召回同 clusterKey 且包装色系/风格不同的变体',
+  );
+
+  // 5) 详情页「相似灵感」UI、无包装文案透传与 10 层页面栈安全跳转
+  const detailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.wxml'), 'utf8');
+  const detailJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.json'), 'utf8');
+  const cardModelTs = fs.readFileSync(require.resolve('../miniprogram/components/bouquet-card/model.ts'), 'utf8');
+  assert.ok(detailWxml.includes('相似灵感') && detailWxml.includes('<bouquet-card') && detailWxml.includes('onOpenSimilarBouquet'));
+  assert.ok(detailJson.includes('"/components/bouquet-card/index"'));
+  assert.ok(!cardModelTs.includes('wrappingPalette') && !cardModelTs.includes('wrappingStyle'), 'bouquet-card/model.ts 零透传包装字段');
+
+  const detail = page('bouquet-detail');
+  await detail.onLoad({ id: 'lychee' });
+  assert.equal(detail.data.similarBouquets.length, 4, '花束详情并行拉取 4 款相似灵感');
+  assert.ok(detail.data.similarBouquets.every(card => card.id !== 'lychee'), '详情页相似灵感排除自身');
+  for (const card of detail.data.similarBouquets) {
+    assert.ok(!('wrappingPalette' in card) && !('wrappingStyle' in card) && !('clusterKey' in card), '卡片模型不得透传内部策展字段');
+  }
+  const nextSimilarId = detail.data.similarBouquets[0].id;
+  route = '';
+  redirectRoute = '';
+  pageStackLength = 3;
+  detail.onOpenSimilarBouquet({ detail: { id: nextSimilarId } });
+  assert.equal(route, '/pkg-tiaohua/pages/bouquet-detail/index?id=' + encodeURIComponent(nextSimilarId));
+  assert.equal(redirectRoute, '', '页面栈 < 8 时使用 navigateTo');
+  pageStackLength = 8;
+  detail.onOpenSimilarBouquet({ detail: { id: nextSimilarId } });
+  assert.equal(redirectRoute, '/pkg-tiaohua/pages/bouquet-detail/index?id=' + encodeURIComponent(nextSimilarId), '页面栈 >= 8 时改用 redirectTo 避免撞 10 层上限');
+  pageStackLength = 2;
+}
+
 (async () => {
-  for (const test of [tabMist, mediaSafety, huajian, browse, search, advisor, recipes, profileAndLogin]) {
+  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, search, advisor, recipes, profileAndLogin]) {
     await test();
     console.log('✓ ' + test.name);
   }
