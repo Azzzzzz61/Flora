@@ -5,8 +5,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CURATION_ENUMS,
+  hasPlantReferences,
   isHexOrb,
   isSafeRelativeMediaKey,
+  resolveMaterialType,
   resolvePlushiePlacement,
   validateBouquet,
   validateFlowerSpecies,
@@ -260,7 +262,15 @@ export function buildExportNewSpecies(newSpeciesList = []) {
   });
 }
 
+function assertMaterialExport(job, newSpeciesIds) {
+  if (resolveMaterialType(job) === 'artificial' &&
+      (job.bouquet?.petSafe !== false || newSpeciesIds.length || hasPlantReferences(job))) {
+    throw exporterError('仿真工艺花束必须 petSafe=false，禁止导出新物种或植物引用');
+  }
+}
+
 export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
+  assertMaterialExport(job, newSpeciesIds);
   const bouquet = job.bouquet || {};
   const newIdSet = new Set(newSpeciesIds);
   const stems = (Array.isArray(bouquet.stems) ? bouquet.stems : [])
@@ -333,6 +343,9 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
     const value = bouquet[key];
     if (value == null || value === '' || (key === 'plushiePlacement' && value === 'detached')) continue;
     exported[key] = value;
+  }
+  if (!exported.materialType && (job.materialType || job.sourceMeta?.materialType)) {
+    exported.materialType = resolveMaterialType(job);
   }
   // 二次自检：导出前必须仍符合 BouquetItem Schema
   const validation = validateBouquet(exported);
@@ -464,6 +477,7 @@ export function exportBouquet(job, options = {}) {
   const media = job.media || {};
   const newSpeciesList = Array.isArray(job.newSpecies) ? job.newSpecies : [];
   const newSpeciesIds = newSpeciesList.map((sp) => safeBouquetId(sp.id));
+  assertMaterialExport(job, newSpeciesIds);
 
   fs.mkdirSync(stagingDir, { recursive: true });
   try {

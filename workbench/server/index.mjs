@@ -41,7 +41,14 @@ import {
   unpublishJob,
   unpublishSpecies,
 } from './pipeline.mjs';
-import { curationFields, deriveJobCluster, isSafeRelativeMediaKey, resolvePlushiePlacement } from '../shared/schema.mjs';
+import {
+  MATERIAL_TYPES,
+  curationFields,
+  deriveJobCluster,
+  isSafeRelativeMediaKey,
+  resolveMaterialType,
+  resolvePlushiePlacement,
+} from '../shared/schema.mjs';
 
 const MAX_BODY_BYTES = 120 * 1024 * 1024;
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff']);
@@ -296,6 +303,15 @@ function parseOptionalJsonField(raw) {
   return null;
 }
 
+function validateMaterialInput(...sources) {
+  for (const source of sources) {
+    const value = source?.materialType;
+    if (value != null && value !== '' && !MATERIAL_TYPES.includes(value)) {
+      throw httpError(`materialType 必须属于 ${MATERIAL_TYPES.join(' / ')}`, 400);
+    }
+  }
+}
+
 function parseMultipartJob(buffer, boundary) {
   const { fields, files } = parseMultipart(buffer, boundary);
   let coverImage = null;
@@ -319,6 +335,7 @@ function parseMultipartJob(buffer, boundary) {
   const sourceMeta = parseOptionalJsonField(fields.sourceMeta);
   const prefilledBouquet = parseOptionalJsonField(fields.bouquet);
   const prefilledIngredients = parseOptionalJsonField(fields.ingredients);
+  validateMaterialInput(fields, prefilledBouquet, sourceMeta);
   return {
     sourceNote: fields.sourceNote,
     copyrightNote: fields.copyrightNote,
@@ -339,6 +356,7 @@ function parseMultipartJob(buffer, boundary) {
 }
 
 function parseJsonJobInput(body) {
+  validateMaterialInput(body, body.bouquet, body.sourceMeta ?? body.source_meta);
   let coverImage = null;
   const referenceImages = [];
   const legacyImages = [];
@@ -551,6 +569,7 @@ function jobCuration(job) {
     wrappingStyle: bouquet?.wrappingStyle || sourceMeta?.wrappingStyle || null,
     shelfTier: bouquet?.shelfTier || sourceMeta?.shelfTier || null,
     plushiePlacement: resolvePlushiePlacement(job),
+    materialType: resolveMaterialType(job),
   };
 }
 
@@ -1102,8 +1121,12 @@ async function handleApi(req, res, url, { store, speciesStore, config }) {
     const groups = groupJobs(all);
     const clusterKey = url.searchParams.get('clusterKey');
     const plushie = url.searchParams.get('plushie');
+    const materialType = url.searchParams.get('materialType');
+    const status = url.searchParams.get('status');
     const selected = clusterKey ? groups.get(clusterKey) || [] : all;
     const jobs = selected.filter((job) => {
+      if (materialType && resolveMaterialType(job) !== materialType) return false;
+      if (status && job.status !== status) return false;
       if (!plushie) return true;
       const placement = resolvePlushiePlacement(job);
       if (plushie === 'any') {
@@ -1141,6 +1164,7 @@ async function handleApi(req, res, url, { store, speciesStore, config }) {
     if (method === 'PATCH') {
       const buffer = await readBody(req);
       const patch = parseJsonBuffer(buffer, { allowEmpty: false });
+      validateMaterialInput(patch, patch.bouquet, patch.sourceMeta ?? patch.source_meta);
       const job = patchJob({ store, config, jobId, patch });
       sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config);
       return;

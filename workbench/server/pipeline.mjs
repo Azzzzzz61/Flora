@@ -14,6 +14,7 @@ import {
   isHexOrb,
   isSafeRelativeMediaKey,
   normalizeIngredient,
+  resolveMaterialType,
   validateFlowerSpecies,
 } from '../shared/schema.mjs';
 import {
@@ -215,7 +216,8 @@ function fallbackSpeciesFromIngredient(ingredient) {
   return base;
 }
 
-function normalizeNewSpeciesList(rawList, ingredients, paletteFallback) {
+function normalizeNewSpeciesList(job, rawList, ingredients, paletteFallback) {
+  if (resolveMaterialType(job) === 'artificial') return [];
   const list = [];
   const byId = new Map();
   const register = (sp) => {
@@ -344,6 +346,28 @@ function buildSpecItems(job, jobDir, speciesStore = null) {
 }
 
 function applyDerivedBouquetFields(job, options = {}) {
+  if (resolveMaterialType(job) === 'artificial') {
+    // 工艺词不参与植物派生（包括按名称生成 speciesId 和匹配毒理记录）。
+    const { stemsSummary, recipeSummary, form } = job.bouquet;
+    const derived = {
+      stems: [],
+      speciesIds: [],
+      stemsSummary: typeof stemsSummary === 'string' && stemsSummary.trim() ? stemsSummary : '仿真工艺花束',
+      recipeSummary: {
+        main: typeof recipeSummary?.main === 'string' && recipeSummary.main.trim()
+          ? recipeSummary.main : '仿真工艺花材（不入花鉴）',
+        secondary: recipeSummary?.secondary ?? '',
+        foliage: recipeSummary?.foliage ?? '',
+      },
+    };
+    Object.assign(job.bouquet, derived, {
+      materialType: 'artificial',
+      clusterKey: deriveClusterKey(form, job.ingredients, 'artificial'),
+      petSafe: false,
+    });
+    job.suggestedPetSafe = false;
+    return derived;
+  }
   const context = {
     catalog: CATALOG_SPECIES,
     newSpecies: job.newSpecies || [],
@@ -381,6 +405,11 @@ function applyDerivedBouquetFields(job, options = {}) {
 }
 
 async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawNewSpecies, options = {}) {
+  if (resolveMaterialType(job) === 'artificial') {
+    // 只保留人工明细供 QA 检查，禁止推断、复制标本或生成新物种。
+    const items = Array.isArray(draft.ingredients) ? draft.ingredients : [];
+    return { ingredients: items.filter(Boolean).map(normalizeIngredient), newSpecies: [] };
+  }
   let ingredients = (draft.ingredients || [])
     .filter((item) => item && item.role !== 'wrapping')
     .map((item) => normalizeIngredient(item));
@@ -399,7 +428,7 @@ async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawN
       if (copied) ingredient.imagePath = copied;
     }
   }
-  let newSpecies = normalizeNewSpeciesList(rawNewSpecies, ingredients, isHexOrb(draft.orb) ? draft.orb : ['#E7B8A8', '#F6E6E0', '#7FA883']);
+  const newSpecies = normalizeNewSpeciesList(job, rawNewSpecies, ingredients, isHexOrb(draft.orb) ? draft.orb : ['#E7B8A8', '#F6E6E0', '#7FA883']);
   const roots = controlledResourceRoots(jobDir);
   for (const sp of newSpecies) {
     if (!sp || sp.imagePath === undefined || sp.imagePath === null || sp.imagePath === '') continue;
@@ -462,15 +491,14 @@ function buildBouquetFromDraft(job, draft, ingredients, newSpecies) {
     ? Array.from(new Set(draft.subFilters.filter((tag) => BOUQUET_SUB_FILTER_VALUES.includes(tag))))
     : [];
   const badgeTone = BOUQUET_BADGE_TONES.includes(draft.badgeTone) ? draft.badgeTone : 'blush';
-  const pet = computePetSafety(ingredients, PET_SAFETY_DB, newSpecies);
-  const petSafe = typeof draft.petSafe === 'boolean' ? draft.petSafe : pet.computedPetSafe;
+  const artificial = resolveMaterialType(job) === 'artificial';
   job.bouquet = {
     id: job.id,
     shortName: String(draft.shortName || '').trim(),
     name: String(draft.name || '').trim(),
     form,
-    ...curationFields(job.sourceMeta),
-    ...curationFields(draft),
+    ...curationFields(job.bouquet),
+    ...(artificial ? { stemsSummary: draft.stemsSummary, recipeSummary: draft.recipeSummary } : {}),
     subFilters: subFilters.length > 0 ? subFilters : ['gentle'],
     orb: palette,
     toneLabel: String(draft.toneLabel || '柔粉奶白').trim(),
@@ -479,7 +507,8 @@ function buildBouquetFromDraft(job, draft, ingredients, newSpecies) {
     sizeSpec: String(draft.sizeSpec || draft.sizeLabel || '中号 · 约 30×38cm').trim(),
     vaseLife: String(draft.vaseLife || '瓶插花期 5–7 天').trim(),
     dailyLight: draft.dailyLight === true,
-    petSafe,
+    petSafe: artificial ? false : typeof draft.petSafe === 'boolean'
+      ? draft.petSafe : computePetSafety(ingredients, PET_SAFETY_DB, newSpecies).computedPetSafe,
     defaultGreeting: String(draft.defaultGreeting || '愿这束花把好天气和温柔一起带到你身边。').trim(),
     aiReason: String(draft.aiReason || 'AI 根据参考图花材与配色生成的法式花束方案。').trim(),
     coverImageKey: job.media.cover,
@@ -637,6 +666,17 @@ async function runNewJobPipeline(job, { store, config, jobDir, options = {}, see
   job.provenance.mode = visionResult.mode === 'live' ? 'live' : config.mode === 'live' ? 'live' : 'demo';
   job.provenance.dominantColor = visionResult.dominantColor || null;
 
+  // 在任何母库查找前确定材质，后续构建花束复用同一份策展字段。
+  job.bouquet = { ...curationFields(job.sourceMeta), ...curationFields(draft) };
+  if (resolveMaterialType(job) === 'artificial') {
+    // 识图输出含自动生成的植物配方和花期，即使手工传入空配料也不能沿用。
+    const manual = { ...seed?.draft, ...prefilled?.bouquet };
+    draft.ingredients = prefilled?.ingredients ?? manual.ingredients ?? [];
+    draft.stemsSummary = manual.stemsSummary;
+    draft.recipeSummary = manual.recipeSummary;
+    draft.vaseLife = manual.vaseLife || '仿真工艺花材，无自然花期';
+    draft.aiReason = manual.aiReason || '仿真工艺花束，按配色与造型搭配。';
+  }
   const { ingredients, newSpecies } = await materializeSpeciesAndIngredients(
     job,
     jobDir,
@@ -787,7 +827,11 @@ export async function createJob({ store, config, input = {}, speciesStore = null
       directCoverAbs,
       prefilled: {
         nameHint: input.nameHint || '',
-        bouquet: { ...input.prefilledBouquet, ...curationFields(input) },
+        bouquet: {
+          ...input.prefilledBouquet,
+          ...curationFields(input),
+          ...(input.prefilledBouquet?.materialType ? { materialType: input.prefilledBouquet.materialType } : {}),
+        },
         ingredients: input.prefilledIngredients || null,
       },
     });
@@ -869,7 +913,9 @@ function syncExistingIngredientAssets(job, jobDir, ingredients) {
  * 人工行内编辑：即时重算派生字段、建议猫狗安全，并重跑 Auto-QA
  */
 export function patchJob({ store, config, jobId, patch = {} }) {
-  const job = getJobForMutation(store, jobId);
+  // 校验失败时不得把已修改的配料、新物种或来源留在内存中的任务上。
+  const job = structuredClone(getJobForMutation(store, jobId));
+  const wasArtificial = resolveMaterialType(job) === 'artificial';
   const jobDir = store.jobDir(jobId);
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw httpError('PATCH 请求体必须是对象', 400);
   const body = patch;
@@ -987,6 +1033,17 @@ export function patchJob({ store, config, jobId, patch = {} }) {
     if (bouquetPatch[key] !== undefined) nextBouquet[key] = bouquetPatch[key];
     if (body[key] !== undefined) nextBouquet[key] = body[key];
   }
+  if (bouquetPatch.materialType !== undefined) nextBouquet.materialType = bouquetPatch.materialType;
+  const artificial = resolveMaterialType({ ...job, bouquet: nextBouquet }) === 'artificial';
+  if (artificial) {
+    if (rawNewSpeciesInput !== undefined && (!Array.isArray(rawNewSpeciesInput) || rawNewSpeciesInput.length)) {
+      throw httpError('仿真工艺花束不得添加 newSpecies', 400);
+    }
+    job.newSpecies = [];
+    for (const key of ['stemsSummary', 'recipeSummary']) {
+      nextBouquet[key] = bouquetPatch[key] ?? body[key] ?? (wasArtificial ? nextBouquet[key] : undefined);
+    }
+  }
   const greetingPatch = body.greeting !== undefined ? body.greeting : bouquetPatch.greeting;
   if (greetingPatch !== undefined) nextBouquet.defaultGreeting = greetingPatch;
   const cardPatch =
@@ -1019,7 +1076,7 @@ export function patchJob({ store, config, jobId, patch = {} }) {
     }
   }
   if (!job.media.catalogSpecies) job.media.catalogSpecies = {};
-  syncExistingIngredientAssets(job, jobDir, job.ingredients || []);
+  if (!artificial) syncExistingIngredientAssets(job, jobDir, job.ingredients || []);
   // 新加入的新花材如果缺少图片，给出清晰 QA 阻断（不静默伪造）
   syncMediaLinks(job);
   applyDerivedBouquetFields(job);
@@ -1268,8 +1325,8 @@ function copyJobReferencesToSpecies({ job, jobDir, speciesStore, speciesId }) {
   return refs;
 }
 
-function depositJobNewSpeciesToLibrary({ job, jobDir, speciesStore, config, approver, approvedAt }) {
-  if (!speciesStore) return [];
+export function depositJobNewSpeciesToLibrary({ job, jobDir, speciesStore, config, approver, approvedAt }) {
+  if (resolveMaterialType(job) === 'artificial' || !speciesStore) return [];
   const deposited = [];
   const timestamp = approvedAt || nowIso();
   for (const sp of Array.isArray(job.newSpecies) ? job.newSpecies : []) {
@@ -2164,7 +2221,7 @@ export function listPendingSpecies({ store, speciesStore = null } = {}) {
   const pool = new Map();
   const jobs = store ? store.listJobs() : [];
   for (const job of jobs) {
-    if (!job || !Array.isArray(job.newSpecies)) continue;
+    if (!job || resolveMaterialType(job) === 'artificial' || !Array.isArray(job.newSpecies)) continue;
     for (const sp of job.newSpecies) {
       if (!sp || !sp.id) continue;
       const inLibrary = speciesStore ? speciesStore.getSpecies(sp.id) : null;

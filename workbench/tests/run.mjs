@@ -18,11 +18,13 @@ import {
   deriveSpeciesIds,
   deriveStemsSummary,
   isSafeRelativeMediaKey,
+  resolveMaterialType,
   validateBouquet,
   validateFlowerSpecies,
 } from '../shared/schema.mjs';
 import { computePetSafety, findPetRecord, reconcilePetRecord, runAutoQA, runSpeciesAutoQa } from '../server/auto-qa.mjs';
-import { exportBouquet } from '../server/exporter.mjs';
+import { buildExportBouquet, exportBouquet } from '../server/exporter.mjs';
+import { depositJobNewSpeciesToLibrary } from '../server/pipeline.mjs';
 import { startServer } from '../server/index.mjs';
 import { createStore } from '../server/store.mjs';
 import { createSpeciesStore } from '../server/species-store.mjs';
@@ -371,6 +373,27 @@ async function main() {
       for (const value of ['unknown', false, 0, []]) {
         check(validateBouquet({ [key]: value }).details.some((error) => error.field === key), `${key} 应拒绝非法枚举`);
       }
+    }
+    checkEqual(schemaModule.MATERIAL_TYPES, ['fresh', 'dried-preserved', 'artificial'], '材质枚举固定为三档');
+    check(schemaModule.CURATION_ENUMS.materialType === schemaModule.MATERIAL_TYPES, '策展与材质共用冻结枚举');
+    checkEqual(resolveMaterialType({}), 'fresh', '历史未标材质默认鲜花');
+    checkEqual(resolveMaterialType({ materialType: 'invalid' }), 'fresh', '未知材质不得豁免植物门禁');
+    const fromSource = { sourceMeta: { materialType: 'artificial' } };
+    checkEqual(resolveMaterialType(fromSource), 'artificial', '可从来源读取材质');
+    const fromJob = { ...fromSource, materialType: 'dried-preserved' };
+    checkEqual(resolveMaterialType(fromJob), 'dried-preserved', '任务优先于来源');
+    checkEqual(resolveMaterialType({ ...fromJob, bouquet: { materialType: 'fresh' } }), 'fresh', '花束优先于任务');
+    checkEqual(deriveClusterKey('box', [], 'artificial'), 'box::artificial', '空仿真花束独立聚类');
+    checkEqual(deriveClusterKey('box', [{ name: '纸花' }], 'artificial'), 'box::artificial', '工艺词不得充当植物 ID');
+    checkEqual(deriveClusterKey('box', []), 'box::', '历史空聚类键保持原样');
+    const qaLevel = (qa, id) => qa.checks.find((item) => item.id === id)?.level;
+    for (const materialType of [undefined, 'fresh', 'dried-preserved']) {
+      const bouquet = { materialType, petSafe: false, stems: [] };
+      check(validateBouquet(bouquet).details.some((e) => e.field === 'stems'), `${materialType} 必须有非空 stems`);
+      const empty = runAutoQA({ bouquet, ingredients: [] });
+      checkEqual(qaLevel(empty, 'catalog.references'), 'block', `${materialType} 缺单花必须阻断`);
+      const unknown = runAutoQA({ bouquet, ingredients: sampleIngredients }, { petSafetyDb: [] });
+      checkEqual(qaLevel(unknown, 'pet-safety.aspca'), 'block', `${materialType} 未核实 ASPCA 必须阻断`);
     }
     const conflict = runAutoQA({ bouquet: { plushiePlacement: 'none' }, sourceMeta: { plushiePlacement: 'detached' } });
     checkEqual(conflict.checks.find((c) => c.id === 'plushie.placement').level, 'block', '来源外置标记不可被花束字段掩盖');
@@ -1404,6 +1427,7 @@ async function main() {
     checkEqual(`${cluster.form}::${cluster.mainSpeciesIds.join('+')}`, created.clusterKey, '聚类形态与主花一致');
     checkEqual(cluster.members.find((m) => m.id === jobId), {
       id: jobId, shortName: created.bouquet.shortName, status: created.status, wrappingPalette: 'cream-white',
+      materialType: 'fresh',
       wrappingStyle: 'korean-matte', shelfTier: 'primary', plushiePlacement: 'embedded',
     }, '成员应完整返回策展摘要');
     const queryJobs = async (params) => (await requestJson(app.url, `/api/jobs?${new URLSearchParams(params)}`)).body.jobs;
@@ -1693,6 +1717,7 @@ async function main() {
     const pkgDir = path.join(distDir, jobId, 'v1');
     check(fs.existsSync(pkgDir), '应生成 dist-packages/<bouquet-id>/v1');
     const pkg = verifyBouquetPackage(pkgDir, jobId, updatedPrompt, { expectNewSpeciesId: 'freesia' });
+    check(!Object.hasOwn(pkg.bouquet, 'materialType'), '历史未标材质不应强行回填到导出文件');
     const exportedCuration = {
       clusterKey: created.clusterKey, plushiePlacement: 'embedded', wrappingPalette: 'mint-sage',
       wrappingStyle: 'organza-lace', shelfTier: 'variant',
@@ -2036,6 +2061,82 @@ async function main() {
     check(!appJsText.includes('data-action="regen-cover"'), '极简直传主舞台应已移除花束「重抽」按钮');
     info('极简直传成品图、零白边像素校验与前端按钮清理均通过');
 
+    step('仿真工艺花束独立质检、母库隔离与组合筛选');
+    const libraryFile = path.join(dataDir, 'species', 'species.json');
+    const libraryBefore = sha256File(libraryFile);
+    const craftForm = new FormData();
+    craftForm.append('images', new Blob([imageBuffer], { type: 'image/jpeg' }), 'craft.jpg');
+    craftForm.append('sourceMeta', JSON.stringify({ materialType: 'artificial', plushiePlacement: 'embedded' }));
+    craftForm.append('bouquet', JSON.stringify({ form: 'box', petSafe: false }));
+    craftForm.append('ingredients', '[]');
+    const craftRes = await requestJson(app.url, '/api/jobs', { method: 'POST', body: craftForm });
+    checkEqual(craftRes.status, 201, '仿真空配料导入成功');
+    const craft = craftRes.body;
+    checkEqual([craft.status, craft.qa.summary.canApprove, craft.suggestedPetSafe], ['ready_for_review', true, false],
+      '仿真花束全绿且不可建议植物无毒');
+    checkEqual([craft.materialType, craft.bouquet.materialType, craft.sourceMeta.materialType],
+      Array(3).fill('artificial'), '来源材质透传至花束和任务');
+    checkEqual([craft.ingredients, craft.newSpecies, craft.bouquet.stems, craft.bouquet.speciesIds],
+      [[], [], [], []], '仿真花束不得从识图草稿回填植物');
+    checkEqual([craft.bouquet.stemsSummary, craft.bouquet.recipeSummary.main],
+      ['仿真工艺花束', '仿真工艺花材（不入花鉴）'], '空配料保留工艺摘要');
+    checkEqual(craft.clusterKey, 'box::artificial', '仿真任务独立聚类');
+    for (const id of ['catalog.references', 'pet-safety.aspca']) {
+      checkEqual(qaLevel(craft.qa, id), 'pass', `合规仿真花束通过 ${id}`);
+    }
+    for (const stems of [null, undefined, '']) {
+      check(!validateBouquet({ ...craft.bouquet, stems }).valid, '仿真花束仍要求 stems 为数组');
+    }
+    const polluted = { ...craft, newSpecies: [{ id: 'fake-rose', name: '仿真玫瑰' }] };
+    const unsafe = { ...craft, bouquet: { ...craft.bouquet, petSafe: true } };
+    for (const petSafe of [true, undefined, null, 'false', 0]) {
+      check(validateBouquet({ ...craft.bouquet, petSafe }).details.some((e) => e.field === 'petSafe'),
+        '仿真花束只接受严格布尔值 false');
+    }
+    const linked = { ...craft, ingredients: sampleIngredients };
+    for (const dirty of [polluted, linked, unsafe]) {
+      const qa = runAutoQA(dirty);
+      checkEqual(qaLevel(qa, dirty === unsafe ? 'pet-safety.aspca' : 'catalog.references'), 'block',
+        '误带物种、植物引用或伪造安全标必须阻断');
+      if (dirty === polluted) checkEqual(qaLevel(qa, 'pet-safety.aspca'), 'block', '仿真新物种不得跳过毒理门禁');
+      checkEqual(depositJobNewSpeciesToLibrary({ job: dirty, speciesStore: {
+        getSpecies() { assert.fail('仿真花束不得访问单花母库'); },
+        saveSpecies() { assert.fail('仿真花束不得写入单花母库'); },
+      } }), [], '即使绕过 QA 也不得沉淀仿真物种');
+      assert.throws(() => buildExportBouquet(dirty), /仿真工艺花束/, '导出必须独立复查材质红线');
+    }
+    assert.throws(() => buildExportBouquet(craft, ['fake-rose']), /仿真工艺花束/, '禁止外部传入待导出仿真物种');
+    const patchCraft = (body) => requestJson(app.url, `/api/jobs/${craft.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    checkEqual((await patchCraft({ materialType: 'plastic' })).status, 400, '非法材质不得落库');
+    checkEqual((await patchCraft({ newSpecies: polluted.newSpecies })).status, 400, '禁止追加仿真物种');
+    const mappedCraft = await patchCraft({ ingredients: sampleIngredients });
+    checkEqual(qaLevel(mappedCraft.body.qa, 'catalog.references'), 'block', '人工挂靠植物必须阻断');
+    const unlinkedCraft = await patchCraft({ ingredients: [{ role: 'main', name: '玫瑰' }] });
+    checkEqual([unlinkedCraft.body.ingredients[0].speciesId, unlinkedCraft.body.bouquet.speciesIds,
+      unlinkedCraft.body.newSpecies], [null, [], []], '工艺原料即使与植物同名也不得自动匹配');
+    const dried = await patchCraft({ materialType: 'dried-preserved', ingredients: [] });
+    checkEqual(qaLevel(dried.body.qa, 'catalog.references'), 'block', '切换为干花后恢复植物门禁');
+    checkEqual((await queryJobs({ materialType: 'dried-preserved' })).map((j) => j.id), [craft.id], '仅命中干花');
+    const craftPatch = await patchCraft({ bouquet: {
+      materialType: 'artificial', stemsSummary: '手工纸花', recipeSummary: { main: '皱纹纸花' },
+    } });
+    checkEqual([craftPatch.status, craftPatch.body.status, craftPatch.body.bouquet.petSafe],
+      [200, 'ready_for_review', false], '切回仿真应再次全绿');
+    const craftFilter = { materialType: 'artificial', clusterKey: craft.clusterKey, plushie: 'embedded', status: 'ready_for_review' };
+    checkEqual((await queryJobs(craftFilter)).map((j) => j.id), [craft.id], '仿真、聚类、玩偶与状态可组合筛选');
+    for (const mismatch of [{ status: 'published' }, { plushie: 'none' }, { clusterKey: 'box::' }, { materialType: 'fresh' }]) {
+      checkEqual(await queryJobs({ ...craftFilter, ...mismatch }), [], '任一条件不符均应排除');
+    }
+    const freshJobs = await queryJobs({ materialType: 'fresh' });
+    check(freshJobs.some((j) => j.id === jobId && !j.bouquet.materialType) &&
+      freshJobs.every((j) => j.materialType === 'fresh' && j.id !== craft.id), '鲜花命中未标任务并排除仿真花');
+    const craftClusters = (await requestJson(app.url, '/api/clusters')).body.clusters;
+    checkEqual(craftClusters.flatMap((c) => c.members).find((m) => m.id === craft.id).materialType,
+      'artificial', '聚类成员保留材质');
+    checkEqual(sha256File(libraryFile), libraryBefore, '仿真导入与编辑不得改变母库');
+
     step('重启服务：基准花束幂等预加载且不覆盖用户修改');
     const totalJobsBeforeRestart = (await requestJson(app.url, '/api/jobs')).body.jobs.length;
     await app.close();
@@ -2080,6 +2181,21 @@ async function main() {
     );
     assertNoSecrets(restartedJobsRes.text, '重启后 GET /api/jobs');
     info(`重启后任务数仍为 ${totalJobsBeforeRestart}，基准花束用户修改与历史导出均完整保留`);
+
+    step('重启后签核仿真花束，验证导出与母库零写入');
+    const restoredCraft = (await queryJobs({ materialType: 'artificial' }))[0];
+    checkEqual([restoredCraft.id, restoredCraft.bouquet.materialType, restoredCraft.bouquet.stemsSummary,
+      restoredCraft.bouquet.recipeSummary.main], [craft.id, 'artificial', '手工纸花', '皱纹纸花'], '材质与工艺摘要持久化');
+    const beforeApproval = sha256File(libraryFile);
+    const craftApproval = await requestJson(app.url, `/api/jobs/${craft.id}/approve`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approver: '工艺审校员' }),
+    });
+    checkEqual(craftApproval.status, 200, '仿真花束终审可导出');
+    const craftPackage = verifyBouquetPackage(path.join(distDir, craft.id, 'v1'), craft.id, craft.userPrompt,
+      { expectEmptyNewSpecies: true });
+    checkEqual([craftPackage.bouquet.materialType, craftPackage.bouquet.petSafe, craftPackage.bouquet.stems,
+      craftPackage.newSpecies], ['artificial', false, [], []], '仿真导出禁止安全标与植物条目');
+    checkEqual(sha256File(libraryFile), beforeApproval, '签核导出不得改变花鉴母库');
 
     step('收尾校验：mock 原图与品牌图标未被修改');
     checkEqual(sha256File(MOCK_IMAGE), mockBefore, 'miniprogram/assets/mock 原始图片不得被修改');

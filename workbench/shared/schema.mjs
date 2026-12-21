@@ -41,7 +41,9 @@ export const WRAPPING_STYLES = Object.freeze([
   'acrylic-case', 'hatbox-bucket', 'ceramic-vase', 'christmas-knit', 'blindbox-wing',
 ]);
 export const SHELF_TIERS = Object.freeze(['primary', 'variant', 'archive']);
+export const MATERIAL_TYPES = Object.freeze(['fresh', 'dried-preserved', 'artificial']);
 export const CURATION_ENUMS = Object.freeze({
+  materialType: MATERIAL_TYPES,
   plushiePlacement: PLUSHIE_PLACEMENTS,
   wrappingPalette: WRAPPING_PALETTES,
   wrappingStyle: WRAPPING_STYLES,
@@ -54,6 +56,22 @@ export function curationFields(input) {
     if (allowed.includes(input?.[key])) fields[key] = input[key];
   }
   return fields;
+}
+
+// 存量任务只在读取时视为鲜花，不回填未标注的花束。
+export function resolveMaterialType(jobOrBouquet) {
+  return [jobOrBouquet?.bouquet?.materialType, jobOrBouquet?.materialType, jobOrBouquet?.sourceMeta?.materialType]
+    .find((value) => MATERIAL_TYPES.includes(value)) ?? 'fresh';
+}
+
+// 同时检查原料与持久化拆解，防止跳过派生步骤的旧数据夹带植物引用。
+export function hasPlantReferences(job) {
+  const { ingredients, newSpecies, bouquet } = job;
+  return Boolean(
+    newSpecies?.length || bouquet?.speciesIds?.length ||
+    (Array.isArray(ingredients) && ingredients.some((item) => item?.speciesId || item?.isNewSpecies)) ||
+    (Array.isArray(bouquet?.stems) && bouquet.stems.some((stem) => stem?.speciesId))
+  );
 }
 
 // 来源与审校记录冲突时，任一外置标记都必须拦截。
@@ -242,7 +260,7 @@ export function deriveStemsSummary(input) {
 }
 
 /** 仅用规范物种 ID 聚类，不以展示名、数量或包装替代物种。 */
-function deriveCluster(form, ingredientsOrStems) {
+function deriveCluster(form, ingredientsOrStems, materialType) {
   const main = new Set();
   const all = new Set();
   for (const item of unwrapIngredients(ingredientsOrStems)) {
@@ -252,16 +270,17 @@ function deriveCluster(form, ingredientsOrStems) {
     if (item.role === 'main') main.add(id);
   }
   const mainSpeciesIds = [...(main.size ? main : all)].sort();
-  return { form, mainSpeciesIds, clusterKey: `${form}::${mainSpeciesIds.join('+')}` };
+  const suffix = !mainSpeciesIds.length && materialType === 'artificial' ? 'artificial' : mainSpeciesIds.join('+');
+  return { form, mainSpeciesIds, clusterKey: `${form}::${suffix}` };
 }
 
-export function deriveClusterKey(form, ingredientsOrStems) {
-  return deriveCluster(form, ingredientsOrStems).clusterKey;
+export function deriveClusterKey(form, ingredientsOrStems, materialType) {
+  return deriveCluster(form, ingredientsOrStems, materialType).clusterKey;
 }
 
 export function deriveJobCluster(job) {
   const form = typeof job.bouquet?.form === 'string' ? job.bouquet.form : '';
-  return deriveCluster(form, job.ingredients?.length ? job.ingredients : job.bouquet?.stems);
+  return deriveCluster(form, job.ingredients?.length ? job.ingredients : job.bouquet?.stems, resolveMaterialType(job));
 }
 
 /** 由结构化 ingredients 派生 speciesIds（保序去重，包含新花材 ID） */
@@ -492,7 +511,12 @@ export function validateBouquet(input, options = {}) {
   if (value.dailyLight !== undefined && typeof value.dailyLight !== 'boolean') {
     pushError(details, 'dailyLight', 'dailyLight 若存在必须为布尔值');
   }
-  if (typeof value.petSafe !== 'boolean') pushError(details, 'petSafe', 'petSafe 必须是布尔值');
+  const artificial = value.materialType === 'artificial';
+  if (artificial && value.petSafe !== false) {
+    pushError(details, 'petSafe', '仿真工艺花束 petSafe 必须为 false');
+  } else if (typeof value.petSafe !== 'boolean') {
+    pushError(details, 'petSafe', 'petSafe 必须是布尔值');
+  }
   if (!value.recipeSummary || typeof value.recipeSummary !== 'object') {
     pushError(details, 'recipeSummary', 'recipeSummary 必填');
   } else {
@@ -507,8 +531,8 @@ export function validateBouquet(input, options = {}) {
   }
   if (!isNonEmptyString(value.defaultGreeting)) pushError(details, 'defaultGreeting', 'defaultGreeting 必填');
   if (!isNonEmptyString(value.aiReason)) pushError(details, 'aiReason', 'aiReason 必填');
-  if (!Array.isArray(value.stems) || value.stems.length === 0) {
-    pushError(details, 'stems', 'stems 必须是非空数组');
+  if (!Array.isArray(value.stems) || (!artificial && value.stems.length === 0)) {
+    pushError(details, 'stems', artificial ? 'stems 必须是数组' : 'stems 必须是非空数组');
   } else {
     const seenStemIds = new Set();
     value.stems.forEach((stem, index) => {

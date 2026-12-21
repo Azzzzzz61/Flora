@@ -9,7 +9,9 @@ import {
   deriveRecipeSummary,
   deriveSpeciesIds,
   deriveStemsSummary,
+  hasPlantReferences,
   isSafeRelativeMediaKey,
+  resolveMaterialType,
   resolvePlushiePlacement,
   validateBouquet,
   validateFlowerSpecies,
@@ -690,6 +692,7 @@ export function runAutoQA(job, options = {}) {
   const db = options.petSafetyDb || PET_SAFETY_DB;
   const checks = [];
   const safeJob = job && typeof job === 'object' ? job : {};
+  const artificial = resolveMaterialType(safeJob) === 'artificial';
   const bouquet = safeJob.bouquet || {};
   const ingredients = Array.isArray(safeJob.ingredients) ? safeJob.ingredients : [];
   const newSpecies = Array.isArray(safeJob.newSpecies) ? safeJob.newSpecies : [];
@@ -721,7 +724,8 @@ export function runAutoQA(job, options = {}) {
     message: `相似簇：${clusterKey}，包装色：${wrappingPalette || '未填'}，包装风格：${wrappingStyle || '未填'}`,
   });
   {
-    const validation = validateBouquet(bouquet);
+    const validation = validateBouquet(artificial && !bouquet.materialType
+      ? { ...bouquet, materialType: 'artificial' } : bouquet);
     checks.push({
       id: 'schema.bouquet',
       category: 'schema',
@@ -775,7 +779,20 @@ export function runAutoQA(job, options = {}) {
   }
 
   // ── 3. 花鉴词表与引用一致性 ─────────────────────────────────
-  {
+  if (artificial) {
+    const errors = hasPlantReferences(safeJob) ? ['仿真工艺花束不得携带 newSpecies 或挂靠植物 speciesId'] : [];
+    checks.push({
+      id: 'catalog.references',
+      category: 'catalog',
+      group: '花鉴词表与引用一致性',
+      title: '仿真工艺花束与花鉴隔离',
+      level: errors.length ? 'block' : 'pass',
+      message: errors[0] || '仿真工艺花束，不入花鉴单花母库',
+      errors,
+      derivedSpeciesIds: [],
+      declaredSpeciesIds: bouquet.speciesIds || [],
+    });
+  } else {
     const errors = [];
     const catalogIds = new Set(catalog.map((item) => item.id));
     const newIds = new Set(newSpecies.map((item) => item.id));
@@ -853,8 +870,23 @@ export function runAutoQA(job, options = {}) {
   }
 
   // ── 4. ASPCA 养宠安全硬门禁 ─────────────────────────────────
-  const petAssess = computePetSafety(ingredients, db, newSpecies);
-  {
+  const petAssess = artificial ? computePetSafety([]) : computePetSafety(ingredients, db, newSpecies);
+  if (artificial) {
+    const issues = [];
+    if (bouquet.petSafe !== false) issues.push('仿真花束可能含铁丝、胶水或织物小件，禁止标记植物无毒，petSafe 必须为 false');
+    if (newSpecies.length) issues.push('仿真工艺花束不得携带 newSpecies');
+    checks.push({
+      id: 'pet-safety.aspca',
+      category: 'pet-safety',
+      group: 'ASPCA 养宠安全硬门禁',
+      title: '仿真工艺材质安全标记',
+      level: issues.length ? 'block' : 'pass',
+      message: issues.length ? issues.join('；') : '非植物工艺材质 · 不适用 ASPCA 植物毒理评估（已拦截伪造安全标）',
+      declaredPetSafe: bouquet.petSafe,
+      ...petAssess,
+      issues,
+    });
+  } else {
     const issues = [];
     const declaredPetSafe = bouquet.petSafe;
     for (const conflict of petAssess.conflicts) {
