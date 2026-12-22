@@ -3,7 +3,7 @@ import { resolveMediaUrl } from '../../../config/media';
 import { getBouquetById, listBouquets } from '../../../services/bouquet';
 import { listSpecies } from '../../../services/species';
 import type { FlowerSpecies, StemSpec } from '../../../types/species';
-import { petToneOf, type PetTone } from '../../utils/pet-safety';
+import { getSpeciesPetDetail, petPillLabelOf, petToneOf, type PetTone } from '../../utils/pet-safety';
 
 type Entry = FlowerSpecies | StemSpec;
 
@@ -41,6 +41,7 @@ function formatVaseLife(raw: string, foliage: boolean): VaseLifeView {
 Page({
   speciesMap: new Map<string, FlowerSpecies>(),
   bouquets: [] as (BouquetTile & { speciesIds: readonly string[] })[],
+  petFlashTimer: undefined as ReturnType<typeof setTimeout> | undefined,
   data: {
     enableGuanghua: FEATURES.ENABLE_GUANGHUA,
     species: null as Entry | null,
@@ -65,6 +66,9 @@ Page({
     petSafe: false,
     petLabel: '',
     petTone: 'warn' as PetTone,
+    petPillLabel: '',
+    petSafetyDetail: '',
+    petSafetyFlash: false,
     buyingTips: [] as readonly string[],
     rescueTips: [] as readonly string[],
     careSteps: [] as readonly string[],
@@ -162,15 +166,42 @@ Page({
       petSafe,
       petLabel,
       petTone: petLabel ? petToneOf(petLabel, petSafe) : 'warn',
+      petPillLabel: petLabel ? petPillLabelOf(petLabel, petSafe) : '',
+      petSafetyDetail: getSpeciesPetDetail(petLabel, petSafe),
+      petSafetyFlash: false,
       buyingTips: source ? source.buyingTips : [],
       rescueTips: source ? source.rescueTips : [],
       careSteps: entry.careSteps,
     });
   },
 
+  onUnload() {
+    if (this.petFlashTimer !== undefined) {
+      clearTimeout(this.petFlashTimer);
+      this.petFlashTimer = undefined;
+    }
+  },
+
   onPageScroll(e: WechatMiniprogram.Page.IPageScrollOption) {
     const scrolled = e.scrollTop > 8;
     if (scrolled !== this.data.scrolled) this.setData({ scrolled });
+  },
+
+  onJumpToPetSafety() {
+    const scrollAndHighlight = () => {
+      if (this.petFlashTimer !== undefined) clearTimeout(this.petFlashTimer);
+      this.setData({ petSafetyFlash: true });
+      wx.pageScrollTo({ selector: '#pet-safety-anchor', duration: 260 });
+      this.petFlashTimer = setTimeout(() => {
+        this.petFlashTimer = undefined;
+        this.setData({ petSafetyFlash: false });
+      }, 900);
+    };
+    if (this.data.activeTab !== 'care') {
+      this.setData({ activeTab: 'care' }, scrollAndHighlight);
+    } else {
+      scrollAndHighlight();
+    }
   },
 
   onPreviewSpecimen() {

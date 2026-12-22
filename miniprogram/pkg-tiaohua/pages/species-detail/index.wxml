@@ -16,12 +16,21 @@
     </view>
 
     <view class="pill-strip tabular">
-      <text class="flora-badge flora-badge--lime">{{seasonLabel}}</text>
+      <text class="flora-badge flora-badge--neutral">{{seasonLabel}}</text>
+      <view wx:if="{{petPillLabel}}" class="pet-pill pet-pill--{{petTone}}" hover-class="is-pressed"
+        hover-start-time="20" hover-stay-time="120" bindtap="onJumpToPetSafety"
+        aria-role="button" aria-label="{{petLabel}}，点击查看下方安全说明">
+        <view class="pet-pill-ico {{petTone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
+        <text>{{petPillLabel}}</text>
+      </view>
     </view>
 
-    <view wx:if="{{petLabel}}" class="pet-note {{petTone === 'danger' ? 'flora-tag-danger' : (petSafe ? 'flora-tag-success' : 'flora-tag-warn')}}" aria-label="{{petLabel}}">
-      <view class="pet-ico" aria-hidden="true"></view>
-      <text class="pet-text">{{petLabel}}</text>
+    <view wx:if="{{petTone === 'danger' && petLabel}}" class="pet-inline-tip pet-inline-tip--danger danger-tip"
+      hover-class="is-pressed" hover-start-time="20" hover-stay-time="120" bindtap="onJumpToPetSafety"
+      aria-role="button" aria-label="{{petLabel}}，点击查看下方安全说明">
+      <view class="pet-inline-ico pet-pill-ico--alert" aria-hidden="true"></view>
+      <text class="pet-inline-text">{{petLabel}}</text>
+      <text class="pet-inline-chev" aria-hidden="true">›</text>
     </view>
 
     <!-- 无框三列属性带：缺失项不渲染该列 -->
@@ -134,6 +143,14 @@
             <text class="care-num tabular">{{index + 1}}</text>
             <text class="care-text tabular">{{item}}</text>
           </view>
+        </view>
+        <view id="pet-safety-anchor" class="pet-safety-row pet-safety-row--{{petTone}} {{petSafetyFlash ? 'is-focused' : ''}}"
+          aria-label="养宠安全：{{petSafetyDetail}}">
+          <view class="pet-safety-head">
+            <view class="pet-pill-ico {{petTone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
+            <text class="pet-safety-label">养宠安全</text>
+          </view>
+          <text class="pet-safety-desc">{{petSafetyDetail}}</text>
         </view>
       </view>
 

@@ -149,6 +149,20 @@ Page({
     });
   },
 
+  onTapPetPill() {
+    const pet = this.data.pet;
+    if (!pet) return;
+    if (pet.speciesId) {
+      this.onOpenPetSpecies();
+      return;
+    }
+    wx.showToast({
+      title: pet.compactText || pet.text,
+      icon: 'none',
+      duration: 2200,
+    });
+  },
+
   onOpenPetSpecies() {
     const id = this.data.pet?.speciesId;
     if (!id) return;

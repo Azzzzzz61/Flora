@@ -233,9 +233,12 @@ async function huajian() {
   assert.ok(!wallWxss.includes('pet-dot') && !wallWxss.includes('.dot') && !wallWxss.includes('pet-toggle'),
     '花鉴样式已移除绿点与仅看猫狗开关');
   const speciesDetailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxml'), 'utf8');
-  assert.ok(speciesDetailWxml.includes('petLabel') && speciesDetailWxml.includes('flora-tag-success')
-    && speciesDetailWxml.includes('flora-tag-warn') && speciesDetailWxml.includes('careSteps'),
-  '二级详情页保留猫狗友好安全标签与养护资料');
+  assert.ok(speciesDetailWxml.includes('flora-badge--neutral') && !speciesDetailWxml.includes('flora-badge--lime')
+    && speciesDetailWxml.includes('pet-pill--{{petTone}}') && speciesDetailWxml.includes('petPillLabel')
+    && speciesDetailWxml.includes('pet-inline-tip--danger') && speciesDetailWxml.includes('id="pet-safety-anchor"')
+    && speciesDetailWxml.includes('onJumpToPetSafety') && !speciesDetailWxml.includes('class="pet-note')
+    && speciesDetailWxml.includes('careSteps'),
+  '单花详情页采用同排中性供应标 + 紧凑养宠胶囊 + 剧毒细提醒 + 下方安全说明锚点，且移除顶部大号 pet-note 框');
   assert.ok(!speciesDetailWxml.includes('chip-row') && !speciesDetailWxml.includes('wiki-chip')
     && !speciesDetailWxml.includes('onSelect') && speciesDetailWxml.includes('specimen-box'),
   '花材详情页已移除顶部花名快速切换条');
@@ -1661,11 +1664,44 @@ async function curationAndSimilar() {
 
 // P0-8 回归：养宠提示严格基于真实 petSafe 与花材明细，绝不误导安全，花束详情与花束卡同口径。
 async function petSafety() {
-  const { getBouquetPetNote, petToneOf, PET_SAFE_TEXT } = load('pkg-tiaohua/utils/pet-safety');
+  const {
+    getBouquetPetNote,
+    getSpeciesPetDetail,
+    petPillLabelOf,
+    petToneOf,
+    PET_SAFE_TEXT,
+    SPECIES_PET_SAFE_DETAIL,
+  } = load('pkg-tiaohua/utils/pet-safety');
   const species = await load('services/species').listSpecies();
   const byId = new Map(species.map(sp => [sp.id, sp]));
   const bouquets = await catalog.listBouquets();
   const banned = /最|绝对|100%|完全|无毒|零风险|放心/;
+
+  // 单花紧凑短标 petPillLabelOf 全档位 + 详情安全说明断言（绝不张冠李戴）
+  assert.equal(petPillLabelOf('对猫狗友好', true), '猫狗友好');
+  assert.equal(petPillLabelOf('养宠建议高处摆放', false), '猫狗慎用');
+  assert.equal(petPillLabelOf('对猫狗有毒 · 请高处摆放', false), '猫狗慎用');
+  assert.equal(petPillLabelOf('对猫剧毒 · 养猫家庭严禁摆放', false), '对猫剧毒');
+  assert.equal(petPillLabelOf('对猫狗剧毒 · 严禁接触', false), '猫狗剧毒');
+  assert.equal(petPillLabelOf('对猫狗剧毒 · 养宠家庭严禁摆放', false), '猫狗剧毒');
+  assert.equal(getSpeciesPetDetail('对猫狗友好', true), SPECIES_PET_SAFE_DETAIL);
+  for (const sp of species) {
+    const pill = petPillLabelOf(sp.petLabel, sp.petSafe);
+    const tone = petToneOf(sp.petLabel, sp.petSafe);
+    const detailText = getSpeciesPetDetail(sp.petLabel, sp.petSafe);
+    assert.ok(!banned.test(pill + detailText), sp.id + ' 单花养宠文案不得含绝对化用语');
+    if (tone === 'success') {
+      assert.equal(pill, '猫狗友好', sp.id);
+      assert.equal(detailText, SPECIES_PET_SAFE_DETAIL, sp.id);
+    } else if (tone === 'warn') {
+      assert.equal(pill, '猫狗慎用', sp.id);
+      assert.ok(detailText.includes(sp.petLabel), sp.id);
+    } else {
+      assert.equal(pill, /对猫剧毒/.test(sp.petLabel) && !/对猫狗剧毒/.test(sp.petLabel) ? '对猫剧毒' : '猫狗剧毒', sp.id);
+      assert.ok(detailText.includes(sp.petLabel), sp.id);
+    }
+  }
+
   let risky = 0;
   for (const b of bouquets) {
     const note = getBouquetPetNote(b, species);
@@ -1678,9 +1714,11 @@ async function petSafety() {
     await renderRecipeCardToTempFile(output.canvas, card.data.recipe, { pet: card.data.pet });
     assert.ok(output.lines.join('').includes(note.short), b.id + ' 导出必须完整保留养宠提示');
     const riskySpecies = b.speciesIds.map(id => byId.get(id)).filter(sp => sp && !sp.petSafe);
-    assert.ok(!banned.test(note.text + note.short), b.id + ' 养宠文案不得含绝对化用语');
+    assert.ok(!banned.test(note.text + note.short + note.pillLabel + note.compactText), b.id + ' 养宠文案不得含绝对化用语');
     if (b.petSafe && riskySpecies.length === 0) {
       assert.equal(note.tone, 'success', b.id);
+      assert.equal(note.pillLabel, '养宠友好', b.id);
+      assert.equal(note.compactText, '', b.id + ' 安全束不展示顶部整行提醒');
       assert.equal(note.text, PET_SAFE_TEXT);
       assert.ok(note.text.includes('猫狗友好') && note.text.includes('避免') && note.text.includes('大量啃食'));
       assert.equal(note.speciesId, '');
@@ -1688,12 +1726,14 @@ async function petSafety() {
     } else {
       risky++;
       assert.notEqual(note.tone, 'success', b.id + ' 含风险花材绝不显示友好');
+      assert.equal(note.pillLabel, note.tone === 'danger' ? '含剧毒花材' : '猫狗慎用', b.id);
+      assert.ok(note.compactText.length > 0 && !note.compactText.includes('友好'), b.id);
       assert.ok(!note.text.includes('友好') && !note.short.includes('友好'), b.id);
       assert.ok(note.text.includes('养宠家庭') && note.text.includes('点下方单花看详情'), b.id);
       assert.ok(note.short.startsWith('养宠留意'), b.id);
       assert.match(note.short, /猫狗|对猫剧毒/, b.id);
       const worst = byId.get(note.speciesId);
-      assert.ok(worst && riskySpecies.includes(worst) && note.text.includes(worst.name), b.id + ' 指向真实风险花材');
+      assert.ok(worst && riskySpecies.includes(worst) && note.text.includes(worst.name) && note.compactText.includes(worst.name), b.id + ' 指向真实风险花材');
       assert.equal(note.tone, riskySpecies.some(sp => petToneOf(sp.petLabel, false) === 'danger') ? 'danger' : 'warn', b.id);
       if (/有毒/.test(worst.petLabel)) assert.ok(note.text.includes('有毒') || note.text.includes('轻毒'), b.id);
     }
@@ -1704,6 +1744,8 @@ async function petSafety() {
   const rose = { id: 'rose-test', name: '玫瑰', petSafe: true, petLabel: '对猫狗友好' };
   const mixed = getBouquetPetNote({ petSafe: true, speciesIds: ['rose-test', 'lily-test'], stems: [] }, [rose, lily]);
   assert.equal(mixed.tone, 'danger');
+  assert.equal(mixed.pillLabel, '含剧毒花材');
+  assert.ok(mixed.compactText.includes('百合（对猫剧毒）') && mixed.compactText.includes('严禁接触'));
   assert.ok(mixed.text.includes('百合（对猫剧毒）') && mixed.text.includes('不建议摆放') && !mixed.text.includes('友好'));
   for (const id of ['lily', 'lily-sorbonne', 'lily-of-the-valley']) {
     const sp = byId.get(id);
@@ -1711,6 +1753,8 @@ async function petSafety() {
       { id: 'extra', speciesId: id, name: sp.name, petSafe: true },
     ] }, species);
     assert.equal(danger.tone, 'danger', id);
+    assert.equal(danger.pillLabel, '含剧毒花材', id);
+    assert.ok(danger.compactText.includes(sp.name) && danger.compactText.includes('严禁接触'), id);
     assert.equal(danger.speciesId, id);
     assert.ok(danger.short.includes(sp.petLabel.split(' · ')[0]) && danger.short.includes('请勿摆放'));
     const output = fakeCanvas();
@@ -1720,36 +1764,87 @@ async function petSafety() {
   for (const speciesIds of [[], ['rose', 'missing']]) {
     const missing = getBouquetPetNote({ petSafe: true, speciesIds, stems: [] }, species);
     assert.equal(missing.tone, 'warn');
-    assert.ok(!/友好/.test(missing.text + missing.short));
+    assert.equal(missing.pillLabel, '猫狗慎用');
+    assert.ok(missing.compactText.length > 0 && !/友好/.test(missing.text + missing.short + missing.compactText));
   }
   const conflict = getBouquetPetNote({ petSafe: true, speciesIds: [rose.id], stems: [
     { id: 'conflict', speciesId: rose.id, name: rose.name, petSafe: false },
   ] }, [rose]);
   assert.equal(conflict.tone, 'warn');
+  assert.equal(conflict.pillLabel, '猫狗慎用');
   const unknown = getBouquetPetNote({ petSafe: false, speciesIds: [], stems: [] }, []);
   assert.equal(unknown.tone, 'warn');
-  assert.ok(!unknown.text.includes('友好'));
+  assert.equal(unknown.pillLabel, '猫狗慎用');
+  assert.ok(!unknown.text.includes('友好') && !unknown.compactText.includes('友好'));
   const stemOnly = getBouquetPetNote({ petSafe: true, speciesIds: [], stems: [{ id: 's1', name: '飞燕草', petSafe: false, petLabel: '对猫狗有毒 · 请高处摆放' }] }, []);
   assert.equal(stemOnly.tone, 'warn');
-  assert.ok(stemOnly.text.includes('飞燕草（对猫狗有毒）'));
+  assert.equal(stemOnly.pillLabel, '猫狗慎用');
+  assert.ok(stemOnly.text.includes('飞燕草（对猫狗有毒）') && stemOnly.compactText.includes('飞燕草（对猫狗有毒）'));
 
-  // 花束详情：风险束提示 + 点击直达最需留意的单花；安全束克制友好文案且不可跳转
+  // 单花详情：三档胶囊短标 + 剧毒提示 + 点击锚点平滑跳转下方安全说明
+  const lilyDetail = page('species-detail');
+  await lilyDetail.onLoad({ id: 'lily' });
+  assert.equal(lilyDetail.data.petTone, 'danger');
+  assert.equal(lilyDetail.data.petPillLabel, '对猫剧毒');
+  assert.ok(lilyDetail.data.petSafetyDetail.includes('对猫剧毒'));
+  pageScrolls.length = 0;
+  lilyDetail.onJumpToPetSafety();
+  assert.equal(lilyDetail.data.activeTab, 'care', '点击养宠胶囊切至买养百科定位安全区');
+  assert.equal(lilyDetail.data.petSafetyFlash, true);
+  assert.deepEqual(pageScrolls.at(-1), { selector: '#pet-safety-anchor', duration: 260 });
+  lilyDetail.onUnload();
+
+  const valleyDetail = page('species-detail');
+  await valleyDetail.onLoad({ id: 'lily-of-the-valley' });
+  assert.equal(valleyDetail.data.petTone, 'danger');
+  assert.equal(valleyDetail.data.petPillLabel, '猫狗剧毒');
+
+  const roseSpDetail = page('species-detail');
+  await roseSpDetail.onLoad({ id: 'rose' });
+  assert.equal(roseSpDetail.data.petTone, 'success');
+  assert.equal(roseSpDetail.data.petPillLabel, '猫狗友好');
+  assert.equal(roseSpDetail.data.petSafetyDetail, SPECIES_PET_SAFE_DETAIL);
+
+  // 花束详情：同排紧凑胶囊 + 风险束精简提醒跳转单花；安全束无顶部大绿框且点胶囊轻提示不跳转
   const detailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.wxml'), 'utf8');
-  assert.ok(detailWxml.includes('pet-note') && detailWxml.includes('{{pet.text}}') && detailWxml.includes('bindtap="onOpenPetSpecies"'));
+  assert.ok(!detailWxml.includes('class="pet-note')
+    && detailWxml.includes('pet-pill--{{pet.tone}}')
+    && detailWxml.includes('{{pet.pillLabel}}')
+    && detailWxml.includes('pet-inline-tip--{{pet.tone}}')
+    && detailWxml.includes('{{pet.compactText}}')
+    && detailWxml.includes('bindtap="onTapPetPill"')
+    && detailWxml.includes('bindtap="onOpenPetSpecies"'));
   const riskyDetail = page('bouquet-detail');
   await riskyDetail.onLoad({ id: 'calla-green-cascade' });
   assert.equal(riskyDetail.data.pet.tone, 'warn');
+  assert.equal(riskyDetail.data.pet.pillLabel, '猫狗慎用');
+  assert.ok(riskyDetail.data.pet.compactText.includes('绿掌'));
   assert.equal(riskyDetail.data.pet.speciesId, 'anthurium-green');
   route = '';
   riskyDetail.onOpenPetSpecies();
   assert.equal(route, '/pkg-tiaohua/pages/species-detail/index?id=anthurium-green');
+  route = '';
+  riskyDetail.onTapPetPill();
+  assert.equal(route, '/pkg-tiaohua/pages/species-detail/index?id=anthurium-green', '风险束点击胶囊同样直达单花详情');
   const safeDetail = page('bouquet-detail');
   await safeDetail.onLoad({ id: 'red-rose-wing-bucket' });
   assert.equal(safeDetail.data.pet.tone, 'success');
+  assert.equal(safeDetail.data.pet.pillLabel, '养宠友好');
+  assert.equal(safeDetail.data.pet.compactText, '');
   assert.equal(safeDetail.data.pet.text, PET_SAFE_TEXT);
   route = '';
   safeDetail.onOpenPetSpecies();
   assert.equal(route, '', '安全束提示不跳转');
+  const toastPrev = wx.showToast;
+  const petToasts = [];
+  wx.showToast = opts => petToasts.push(opts.title);
+  try {
+    safeDetail.onTapPetPill();
+    assert.equal(route, '', '安全束点击胶囊不跳转');
+    assert.equal(petToasts.at(-1), PET_SAFE_TEXT, '安全束点击胶囊弹出克制友好轻提示');
+  } finally {
+    wx.showToast = toastPrev;
+  }
   // P0-3：16 字长标题降一档字号
   const longName = page('bouquet-detail');
   await longName.onLoad({ id: 'pink-gerbera-leaf' });
@@ -1781,6 +1876,9 @@ async function wave2Polish() {
   }
   const appWxss = fs.readFileSync(require.resolve('../miniprogram/app.wxss'), 'utf8');
   assert.ok(appWxss.includes('.flora-badge--lime') && appWxss.includes('.flora-badge--blush')
+    && appWxss.includes('.flora-badge--neutral') && appWxss.includes('.pet-pill--success')
+    && appWxss.includes('.pet-pill--warn') && appWxss.includes('.pet-pill--danger')
+    && appWxss.includes('.pet-inline-tip--warn') && appWxss.includes('.pet-inline-tip--danger')
     && appWxss.includes('.flora-empty') && appWxss.includes('.flora-skeleton') && appWxss.includes('.pet-note'));
   // P1-14：--flora-border-input 令牌三处 1:1 同步
   const tokensCss = fs.readFileSync(require.resolve('../design-system/tokens.css'), 'utf8');

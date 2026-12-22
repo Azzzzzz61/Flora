@@ -132,16 +132,15 @@
   letter-spacing: -0.015em;
 }
 
-.pet-note:active,
-.pet-note.is-pressed {
-  opacity: 0.78;
-}
-
 .meta-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 6px 8px;
+}
+
+.bouquet-pet-tip {
+  margin-top: -2px;
 }
 
 .meta-line {

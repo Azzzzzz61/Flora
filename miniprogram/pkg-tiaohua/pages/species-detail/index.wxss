@@ -48,8 +48,13 @@
 
 .pill-strip {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.danger-tip {
+  margin-top: -6px;
 }
 
 /* 无框三列属性带：纯靠字重、字色与对齐呈现，长值自然换行不截断 */
@@ -277,6 +282,68 @@
   flex-shrink: 0;
 }
 
+/* 养护与安全：养宠安全明细行（无硬边框，跳转时柔和聚焦闪亮） */
+.pet-safety-row {
+  margin-top: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-warm);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: background-color var(--motion-base) var(--ease-standard), box-shadow var(--motion-base) var(--ease-standard);
+}
+
+.pet-safety-row--danger {
+  background-color: var(--flora-error-bg);
+}
+
+.pet-safety-row--success.is-focused {
+  background-color: var(--flora-success-bg);
+  box-shadow: 0 0 0 1.5px rgba(21, 107, 64, 0.28);
+}
+
+.pet-safety-row--warn.is-focused {
+  background-color: var(--flora-warning-bg);
+  box-shadow: 0 0 0 1.5px rgba(135, 80, 0, 0.28);
+}
+
+.pet-safety-row--danger.is-focused {
+  background-color: var(--flora-error-bg);
+  box-shadow: 0 0 0 1.5px rgba(181, 29, 56, 0.36);
+}
+
+.pet-safety-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pet-safety-row--success .pet-safety-head {
+  color: var(--success);
+}
+
+.pet-safety-row--warn .pet-safety-head {
+  color: var(--warn);
+}
+
+.pet-safety-row--danger .pet-safety-head {
+  color: var(--danger);
+}
+
+.pet-safety-label {
+  font-size: var(--text-xs);
+  line-height: 17px;
+  font-weight: 700;
+}
+
+.pet-safety-desc {
+  font-size: var(--text-sm);
+  line-height: 20px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
 /* 急救招：无边框浅柔底轻托收尾 */
 .rescue-box {
   padding: 14px 16px;
@@ -421,6 +488,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .underline-tab,
+  .pet-safety-row,
   .related-row .related-card { transition: none; }
   .related-row .related-card:active,
   .related-row .related-card.is-pressed { transform: none; opacity: 0.85; }
