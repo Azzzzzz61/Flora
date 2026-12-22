@@ -80,9 +80,14 @@
   padding: 0 14px;
   border-radius: var(--radius-md);
   background-color: var(--surface);
-  border: 1px solid var(--meta);
+  border: 1px solid var(--flora-border-input);
   font-size: 15px;
   color: var(--fg);
+  transition: border-color var(--motion-fast) var(--ease-standard);
+}
+
+.nick-input.is-focused {
+  border-color: var(--fg);
 }
 
 .policy-error {

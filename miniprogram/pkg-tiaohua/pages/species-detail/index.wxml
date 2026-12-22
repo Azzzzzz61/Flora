@@ -11,13 +11,17 @@
     <view class="wiki-head">
       <view>
         <text class="wiki-name">{{species.name}}</text>
-        <text class="wiki-latin">{{species.latin}}</text>
+        <text class="wiki-latin"><text class="latin-i">{{latinName}}</text><text wx:if="{{cultivarCn}}" class="latin-cn"> · {{cultivarCn}}</text></text>
       </view>
     </view>
 
     <view class="pill-strip tabular">
-      <text class="flora-tag flora-tag-lime">{{seasonLabel}}</text>
-      <text wx:if="{{petLabel}}" class="flora-tag {{petSafe ? 'flora-tag-success' : 'flora-tag-warn'}}">{{petLabel}}</text>
+      <text class="flora-badge flora-badge--lime">{{seasonLabel}}</text>
+    </view>
+
+    <view wx:if="{{petLabel}}" class="pet-note {{petTone === 'danger' ? 'flora-tag-danger' : (petSafe ? 'flora-tag-success' : 'flora-tag-warn')}}" aria-label="{{petLabel}}">
+      <view class="pet-ico" aria-hidden="true"></view>
+      <text class="pet-text">{{petLabel}}</text>
     </view>
 
     <!-- 无框三列属性带：缺失项不渲染该列 -->
@@ -80,9 +84,9 @@
           <text class="section-title">相关花束</text>
           <button wx:if="{{related.length}}" class="more tabular" bindtap="onSeeAll">{{expanded ? '收起' : '看全部 ' + related.length + ' 款 ›'}}</button>
         </view>
-        <scroll-view wx:if="{{related.length}}" class="wiki-scroll" scroll-x="{{!expanded}}" show-scrollbar="{{false}}">
+        <scroll-view wx:if="{{related.length}}" class="wiki-scroll {{expanded ? 'is-expanded' : ''}}" scroll-x="{{!expanded}}" show-scrollbar="{{false}}">
           <view class="related-row {{expanded ? 'expanded' : ''}}">
-            <button wx:for="{{related}}" wx:key="id" class="related-card" bindtap="onOpenBouquet" data-id="{{item.id}}"
+            <button wx:for="{{related}}" wx:key="id" class="related-card" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" bindtap="onOpenBouquet" data-id="{{item.id}}"
               aria-label="{{item.name}}">
               <view class="related-thumb">
                 <image class="related-img" mode="aspectFill" src="{{item.imageUrl}}" />

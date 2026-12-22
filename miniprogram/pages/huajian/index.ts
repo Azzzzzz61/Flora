@@ -12,6 +12,7 @@ const RESET_DURATION = 180;
 interface TileView {
   readonly id: string;
   readonly name: string;
+  readonly nameLong: boolean;
   readonly meaningShort: string;
   readonly imageUrl: string;
 }
@@ -20,9 +21,14 @@ function toTile(sp: FlowerSpecies): TileView {
   return {
     id: sp.id,
     name: sp.name,
+    nameLong: sp.name.length >= 8,
     meaningShort: sp.meaningShort,
     imageUrl: resolveMediaUrl(sp.imageKey),
   };
+}
+
+function tabLabelOf(category: SpeciesSeasonFilter): string {
+  return HUAJIAN_SEASON_TABS.find((item) => item.key === category)?.label || '全部';
 }
 
 Page({
@@ -41,6 +47,7 @@ Page({
     failed: false,
     seasonTabs: HUAJIAN_SEASON_TABS.map((item) => ({ ...item })),
     category: 'all' as SpeciesSeasonFilter,
+    activeTabLabel: tabLabelOf('all'),
     scrollIntoTabId: '',
     tiles: [] as TileView[],
   },
@@ -128,6 +135,7 @@ Page({
   applySeasonFilter(category: SpeciesSeasonFilter) {
     this.setData({
       category,
+      activeTabLabel: tabLabelOf(category),
       scrollIntoTabId: `season-tab-${category}`,
       tiles: this.buildTiles(category),
     });

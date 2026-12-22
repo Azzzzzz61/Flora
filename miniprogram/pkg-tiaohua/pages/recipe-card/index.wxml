@@ -59,11 +59,22 @@
       </view>
     </view>
   </view>
-  <view wx:elif="{{ready || loadError}}" class="empty-card">
-    <text>{{loadError ? '花束卡加载失败' : (fromSaved ? (loggedIn ? '还没有收藏的花束' : '登录后查看收藏的花束') : '暂时找不到这款花束')}}</text>
-    <button wx:if="{{loadError}}" class="text-link" bindtap="loadCards">重新加载</button>
-    <button wx:elif="{{fromSaved && !loggedIn}}" class="text-link" bindtap="onLogin">去登录</button>
-    <button wx:else class="text-link" bindtap="onBrowse">去挑花</button>
+  <view wx:elif="{{ready || loadError}}" class="flora-empty">
+    <text class="flora-empty__title">{{loadError ? '花束卡加载失败' : (fromSaved ? (loggedIn ? '还没有收藏的花束' : '登录后查看收藏的花束') : '暂时找不到这款花束')}}</text>
+    <text class="flora-empty__sub">{{loadError ? '请稍后重试读取花束配方' : (fromSaved ? (loggedIn ? '在「挑花」挑一束喜欢的花，收藏后随时导出花束卡' : '登录微信账号即可同步个人收藏夹') : '回挑花广场看看其他花束款式')}}</text>
+    <button wx:if="{{loadError}}" class="flora-empty__action" bindtap="loadCards">重新加载</button>
+    <button wx:elif="{{fromSaved && !loggedIn}}" class="flora-empty__action" bindtap="onLogin">去登录</button>
+    <button wx:else class="flora-empty__action" bindtap="onBrowse">去挑花</button>
+  </view>
+  <view wx:else class="recipe-body" aria-hidden="true">
+    <view class="recipe-skel-ticket">
+      <view class="recipe-skel-photo flora-skeleton"></view>
+      <view class="recipe-skel-lines">
+        <view class="recipe-skel-line recipe-skel-lg flora-skeleton"></view>
+        <view class="recipe-skel-line recipe-skel-md flora-skeleton"></view>
+        <view class="recipe-skel-line recipe-skel-sm flora-skeleton"></view>
+      </view>
+    </view>
   </view>
 
   <!-- 离屏 Canvas 2D 容器（供绘制高清 PNG 花束卡） -->

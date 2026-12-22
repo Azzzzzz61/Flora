@@ -295,11 +295,13 @@ async function huajian() {
   assert.ok(bouquetDetailWxml.includes('mode="aspectFill"')
     && !bouquetDetailWxml.includes('isExploded') && !bouquetDetailWxml.includes('花材拆解')
     && !bouquetDetailWxml.includes('花材与包材') && bouquetDetailWxml.includes('花材清单')
-    && bouquetDetailWxss.includes('height: calc(100vw + 32px)')
-    && bouquetDetailWxss.includes('max-height: 448px')
+    && bouquetDetailWxss.includes('height: calc(100vw + 24px)')
+    && bouquetDetailWxss.includes('max-height: 440px')
+    && bouquetDetailWxss.includes('height: 100vw')
+    && bouquetDetailWxss.includes('max-height: 416px')
     && !bouquetDetailWxss.includes('.hero-frame-exploded')
     && !bouquetDetailWxss.includes('max-height: 410px'),
-  '花束详情沉浸式通栏正面头图且已移除爆炸图与包材文案');
+  '花束详情沉浸式 1:1 不裁切通栏头图且已移除爆炸图与包材文案');
   assert.ok(bouquetDetailWxml.includes('detail-sheet')
     && /\.detail-sheet\s*\{[^}]*margin-top:\s*-24px[^}]*border-radius:\s*24px 24px 0 0[^}]*padding-top:\s*8px/s.test(bouquetDetailWxss),
   '花束详情白色圆角正文区上浮衔接头图');
@@ -447,11 +449,11 @@ async function huajian() {
     && !loginWxml.includes('记住定制偏好') && !loginWxml.includes('微信配方卡')
     && !/\.benefits\s*\{[^}]*border:\s*1px/s.test(loginWxss)
     && !/\.openid-card\s*\{[^}]*border:\s*1px/s.test(loginWxss)
-    && /\.nick-input\s*\{[^}]*border:\s*1px solid var\(--meta\)/s.test(loginWxss),
+    && /\.nick-input\s*\{[^}]*border:\s*1px solid var\(--flora-border-input\)/s.test(loginWxss),
   '登录页无框排印、新说明文案与昵称清晰边界生效');
   assert.ok(/\.checkbox\s*\{[^}]*border:\s*1\.5px solid var\(--meta\)/s.test(loginWxss)
     && /\.checkbox\s*\{[^}]*background-color:\s*var\(--surface\)/s.test(loginWxss)
-    && /\.nick-input\s*\{[^}]*background-color:\s*var\(--surface\)[^}]*border:\s*1px solid var\(--meta\)/s.test(loginWxss),
+    && /\.nick-input\s*\{[^}]*background-color:\s*var\(--surface\)[^}]*border:\s*1px solid var\(--flora-border-input\)/s.test(loginWxss),
   '登录页未选复选框与昵称输入框边界对比度满足 >= 3:1');
   for (const tile of wall.data.tiles) {
     assert.ok(tile.meaningShort && tile.meaningShort.length >= 4 && tile.meaningShort.length <= 6, tile.id);
@@ -848,11 +850,13 @@ async function huajian() {
   assert.ok(wodeWxml.includes('bind:seasonchange="onSwitchSeason"'));
   assert.ok(wodeWxml.includes('收藏花束、随时查看和分享花束卡')
     && wodeWxml.includes('aria-label="打开{{item.name}}花束卡"')
-    && wodeWxml.includes('<view class="recipe-chip">花束卡</view>')
+    && wodeWxml.includes('flora-badge flora-badge--soft recipe-chip')
+    && wodeWxml.includes('花束卡 ›')
+    && wodeWxml.includes('saved-stems')
     && !wodeWxml.includes('配方卡') && !wodeWxml.includes('配方备注')
     && !wodeWxml.includes('已写备注') && !wodeWxml.includes('note-badge')
     && !wodeWxss.includes('.note-badge') && !wodeTs.includes('hasNote'),
-  '我的页收藏卡片改为花束卡口径并移除已写备注');
+  '我的页收藏卡片与挑花卡统一口径并移除已写备注');
   const sheet = component('components/settings-sheet');
   assert.ok(sheet.properties.seasons && sheet.properties.currentSeason && sheet.properties.currentSeasonLabel);
   let sheetEvent;
@@ -1657,8 +1661,54 @@ async function petSafety() {
   assert.equal(safeCard.data.pet.tone, 'success');
 }
 
+// Wave 2 (P1×18) 回归：徽章统一、摘要缩写、单花毒理分级与拉丁斜体、输入框令牌三处同步、搜索自动弹键盘。
+async function wave2Polish() {
+  const { formatStemsBrief, toCard } = load('components/bouquet-card/model');
+  assert.equal(formatStemsBrief('黑心重瓣粉非洲菊 · 白色满天星 · 西瓜皮椒草 · 羽衣甘蓝'), '黑心重瓣粉非洲菊 等 4 种');
+  assert.equal(formatStemsBrief('卡罗拉红玫瑰 · 银叶尤加利'), '卡罗拉红玫瑰 · 银叶尤加利');
+  const bouquets = await catalog.listBouquets();
+  for (const b of bouquets) {
+    const card = toCard(b, 'p1');
+    assert.ok(card.stemsBrief.length > 0 && card.stemsBrief.length <= 16, b.id + ' stemsBrief: ' + card.stemsBrief);
+  }
+  const appWxss = fs.readFileSync(require.resolve('../miniprogram/app.wxss'), 'utf8');
+  assert.ok(appWxss.includes('.flora-badge--lime') && appWxss.includes('.flora-badge--blush')
+    && appWxss.includes('.flora-empty') && appWxss.includes('.flora-skeleton') && appWxss.includes('.pet-note'));
+  // P1-14：--flora-border-input 令牌三处 1:1 同步
+  const tokensCss = fs.readFileSync(require.resolve('../design-system/tokens.css'), 'utf8');
+  const tokensJson = JSON.parse(fs.readFileSync(require.resolve('../design-system/tokens.json'), 'utf8'));
+  const tokensWxss = fs.readFileSync(require.resolve('../miniprogram/styles/tokens.wxss'), 'utf8');
+  assert.ok(tokensCss.includes('--flora-border-input: #8D8799;')
+    && tokensWxss.includes('--flora-border-input: #8D8799;')
+    && tokensJson.themes.light['border-input'] === '#8D8799');
+  // P1-4 & P1-5：单花详情拉丁学名拆分 + 百合剧毒分级 danger
+  const spDetail = page('species-detail');
+  await spDetail.onLoad({ id: 'lily' });
+  assert.equal(spDetail.data.petTone, 'danger');
+  assert.ok(spDetail.data.latinName.length > 0 && spDetail.data.cultivarCn.length > 0);
+  const roseDetail = page('species-detail');
+  await roseDetail.onLoad({ id: 'rose' });
+  assert.equal(roseDetail.data.petTone, 'success');
+  // P1-13：无关键词进搜索页自动聚焦弹键盘
+  const freshSearch = page('pkg-guanghua/pages/search');
+  freshSearch.onLoad({});
+  assert.equal(freshSearch.data.focus, true);
+  // P1-15：资料编辑与 AI 顾问键盘适配状态切换
+  const editor = page('pkg-wode/pages/profile-edit');
+  editor.onFieldFocus(tap({ field: 'bio' }));
+  assert.equal(editor.data.kbOpen, true);
+  assert.equal(editor.data.focusedField, 'bio');
+  editor.onBlurBio();
+  assert.equal(editor.data.kbOpen, false);
+  const ai = page('ai-advisor');
+  ai.onKeyboardHeightChange({ detail: { height: 280 } });
+  assert.equal(ai.data.kbHeight, 280);
+  ai.onInputBlur();
+  assert.equal(ai.data.kbHeight, 0);
+}
+
 (async () => {
-  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, petSafety, search, advisor, recipes, profileAndLogin]) {
+  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, search, advisor, recipes, profileAndLogin]) {
     await test();
     console.log('✓ ' + test.name);
   }

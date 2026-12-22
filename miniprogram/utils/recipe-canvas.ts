@@ -136,20 +136,31 @@ function box(ctx: Context, x: number, y: number, w: number, h: number, r: number
   ctx.fill();
 }
 
+const NO_START = /^[，。、；：！？」』）》〉…—·]/;
+
 function wrap(ctx: Context, text: string, width: number): string[] {
   return text.replace(/\r\n?/g, '\n').split('\n').flatMap(paragraph => {
     const lines: string[] = [];
     let line = '';
-    // Keep words together when possible, splitting long unbroken words by code point.
-    for (const token of paragraph.match(/[a-zA-Z0-9]+|./gu) || []) {
-      if (line && ctx.measureText(line + token).width > width) {
+    const pushLine = (nextPiece: string) => {
+      const chars = Array.from(line);
+      if (NO_START.test(nextPiece) && chars.length > 1) {
+        const carry = chars.pop()!;
+        lines.push(chars.join(''));
+        line = carry;
+      } else {
         lines.push(line);
         line = '';
       }
+    };
+    // Keep words together when possible, splitting long unbroken words by code point.
+    for (const token of paragraph.match(/[a-zA-Z0-9]+|./gu) || []) {
+      if (line && ctx.measureText(line + token).width > width) {
+        pushLine(token);
+      }
       for (const char of token) {
         if (line && ctx.measureText(line + char).width > width) {
-          lines.push(line);
-          line = '';
+          pushLine(char);
         }
         line += char;
       }
@@ -192,7 +203,7 @@ function photoBox(
   wmEn?: Photo | null,
 ) {
   ctx.save();
-  box(ctx, x, y, w, h, 10, colors.surfaceSubtle);
+  box(ctx, x, y, w, h, 12, colors.surfaceSubtle);
   ctx.clip();
   if (image) {
     coverImage(ctx, image, x, y, w, h);
@@ -267,7 +278,10 @@ export async function renderRecipeCardToTempFile(
   const sizeFont = ctx.measureText(recipe.sizeSpec).width <= sizeW ? '12px sans-serif' : '11px sans-serif';
   paragraph(fitOneLine(ctx, recipe.sizeSpec, sizeW, sizeFont), right, 17, sizeW + 1, sizeFont, 16,
     colors.inkSecondary, 'right');
-  const photoY = 17 + 20 + 12;
+  // 页眉底线（与页面预览 .ticket-top-band 1px #EFEBF2 细线对齐）
+  const headerRuleY = 17 + 18 + 12;
+  paint.push(() => box(ctx, left, headerRuleY, inner, 1, 0, colors.borderHairline));
+  const photoY = headerRuleY + 13;
   const photoW = inner;
   const photoH = 248;
   paint.push(() => {
@@ -275,7 +289,7 @@ export async function renderRecipeCardToTempFile(
   });
 
   const titleY = photoY + photoH + 14;
-  let y = titleY + Math.max(24, paragraph(recipe.name, left, titleY, inner, 'bold 17px sans-serif', 24)) + 12;
+  let y = titleY + Math.max(24, paragraph(recipe.name, left, titleY, inner, 'bold 17px sans-serif', 24)) + 14;
 
   const rowsTop = y;
   const backgroundIndex = paint.length;
@@ -288,8 +302,8 @@ export async function renderRecipeCardToTempFile(
     y += paragraph(value, left + 56, y, inner - 68, '13px sans-serif', 19) + 6;
   }
   const rowsHeight = y + 6 - rowsTop;
-  paint.splice(backgroundIndex, 0, () => box(ctx, left, rowsTop, inner, rowsHeight, 10, colors.surfaceSubtle));
-  y += 18;
+  paint.splice(backgroundIndex, 0, () => box(ctx, left, rowsTop, inner, rowsHeight, 12, colors.surfaceSubtle));
+  y += 14;
 
   const tags: Array<{ text: string; bg: string; fg: string }> = [
     { text: recipe.vaseLife, bg: colors.surfaceSubtle, fg: colors.inkSecondary },
@@ -325,13 +339,13 @@ export async function renderRecipeCardToTempFile(
   }
   y += rowH;
   if (recipe.greeting.trim()) {
-    y += 12;
+    y += 14;
     const greetingTop = y;
     const greetingIndex = paint.length;
     paragraph('附手写贺卡语', left + 12, y + 10, inner - 24, 'bold 11px sans-serif', 16, colors.inkSecondary);
-    y += 30 + paragraph('「' + recipe.greeting + '」', left + 12, y + 30, inner - 24, '14px serif', 21) + 10;
+    y += 30 + paragraph('「' + recipe.greeting + '」', left + 12, y + 30, inner - 24, '14px "Songti SC", STSong, serif', 21) + 10;
     const greetingHeight = y - greetingTop;
-    paint.splice(greetingIndex, 0, () => box(ctx, left, greetingTop, inner, greetingHeight, 10, colors.surfaceBlush));
+    paint.splice(greetingIndex, 0, () => box(ctx, left, greetingTop, inner, greetingHeight, 12, colors.surfaceBlush));
   }
 
   // 落款紧跟内容：内容 → 20px → 1px 分隔线 → 14px → 落款文字 16px → 16px 底边距，不再留 109–191px 空白。
@@ -377,7 +391,7 @@ export async function renderRecipeCardToTempFile(
   canvas.height = height * RECIPE_CANVAS_SPEC.pixelRatio;
   ctx.scale(RECIPE_CANVAS_SPEC.pixelRatio, RECIPE_CANVAS_SPEC.pixelRatio);
   ctx.textBaseline = 'top';
-  box(ctx, 0, 0, width, height, 16, colors.canvas);
+  box(ctx, 0, 0, width, height, 20, colors.canvas);
   paint.forEach(draw => draw());
   const tempFilePath = await new Promise<string>((resolve, reject) => wx.canvasToTempFilePath({
     canvas, fileType: 'png', quality: 1, destWidth: canvas.width, destHeight: canvas.height,

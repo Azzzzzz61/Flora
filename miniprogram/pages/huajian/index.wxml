@@ -37,19 +37,27 @@
   </view>
 
   <view class="gallery">
-    <view class="wall">
-      <view wx:for="{{tiles}}" wx:key="id" class="tile" bindtap="onOpenSpecies" data-id="{{item.id}}"
+    <view wx:if="{{!loading && tiles.length}}" class="wall-count tabular">{{activeTabLabel}} · {{tiles.length}} 种</view>
+    <view wx:if="{{loading && !tiles.length}}" class="wall" aria-hidden="true">
+      <view wx:for="{{[1, 2, 3, 4, 5, 6]}}" wx:key="*this" class="tile">
+        <view class="sample flora-skeleton"></view>
+        <view class="skel-tile-name flora-skeleton"></view>
+      </view>
+    </view>
+    <view wx:elif="{{tiles.length}}" class="wall">
+      <view wx:for="{{tiles}}" wx:key="id" class="tile" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" bindtap="onOpenSpecies" data-id="{{item.id}}"
         aria-role="button" aria-label="{{item.name}}，{{item.meaningShort}}">
         <view class="sample">
           <image src="{{item.imageUrl}}" mode="aspectFit" />
         </view>
-        <text class="tile-name">{{item.name}}</text>
+        <text class="tile-name {{item.nameLong ? 'is-long' : ''}}">{{item.name}}</text>
         <text class="tile-meaning">{{item.meaningShort}}</text>
       </view>
     </view>
-    <view wx:if="{{!loading && !tiles.length}}" class="empty">
-      <text>{{failed ? '图鉴加载失败' : '没有符合条件的花材'}}</text>
-      <button class="flora-cta-primary" bindtap="onReset">{{failed ? '重新加载' : '重置筛选'}}</button>
+    <view wx:else class="flora-empty">
+      <text class="flora-empty__title">{{failed ? '图鉴加载失败' : '没有符合条件的花材'}}</text>
+      <text class="flora-empty__sub">{{failed ? '请稍后再试' : '切换时令花历看看其他当季花材'}}</text>
+      <button class="flora-empty__action" bindtap="onReset">{{failed ? '重新加载' : '重置筛选'}}</button>
     </view>
   </view>
 </view>

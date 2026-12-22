@@ -22,7 +22,7 @@
         <view
           wx:for="{{hotQueries}}"
           wx:key="*this"
-          class="hot-chip" aria-role="button"
+          class="hot-chip" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button"
           data-q="{{item}}"
           bindtap="onPickHot"
         >
@@ -37,13 +37,14 @@
     </view>
 
     <view wx:if="{{loading}}" class="search-status">正在找花…</view>
-    <view wx:elif="{{failed}}" class="search-status">
-      <text>搜索失败，请再试一次</text>
-      <button class="flora-iris-link" bindtap="onSearch">重新搜索</button>
+    <view wx:elif="{{failed}}" class="flora-empty">
+      <text class="flora-empty__title">搜索失败，请再试一次</text>
+      <button class="flora-empty__action" bindtap="onSearch">重新搜索</button>
     </view>
-    <view wx:elif="{{empty}}" class="search-status">
-      <text>没找到「{{keyword}}」相关的花</text>
-      <button class="flora-iris-link" bindtap="onClear">换个词搜搜</button>
+    <view wx:elif="{{empty}}" class="flora-empty">
+      <text class="flora-empty__title">没找到「{{keyword}}」相关的花</text>
+      <text class="flora-empty__sub">试试换个花名、形态或送礼场景</text>
+      <button class="flora-empty__action" bindtap="onClear">换个词搜搜</button>
     </view>
     <view wx:if="{{bouquetResults.length || (empty && suggestions.length)}}" class="res-section">
       <text wx:if="{{empty}}" class="res-title">也可以看看这些花束</text>
@@ -52,7 +53,7 @@
         <view
           wx:for="{{empty ? suggestions : bouquetResults}}"
           wx:key="id"
-          class="res-row" aria-role="button"
+          class="res-row" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button"
           data-id="{{item.id}}"
           bindtap="onOpenBouquet"
         >
@@ -71,13 +72,13 @@
     <view wx:if="{{speciesResults.length}}" class="res-section">
       <text class="res-title">花鉴（<text class="tabular">{{speciesResults.length}}</text>）</text>
       <view class="res-list">
-        <view wx:for="{{speciesResults}}" wx:key="id" class="res-row" aria-role="button" data-id="{{item.id}}" bindtap="onOpenSpecies">
+        <view wx:for="{{speciesResults}}" wx:key="id" class="res-row" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button" data-id="{{item.id}}" bindtap="onOpenSpecies">
           <view class="res-thumb">
             <image class="res-thumb-img species-img" src="{{item.coverUrl}}" mode="aspectFit" />
           </view>
           <view class="res-info">
             <text class="res-name">{{item.name}}</text>
-            <text class="res-sub">{{item.latin}}</text>
+            <text class="res-sub"><text class="latin-i">{{item.latinName}}</text><text wx:if="{{item.cultivarCn}}"> · {{item.cultivarCn}}</text></text>
           </view>
           <text class="flora-iris-link">百科 ›</text>
         </view>

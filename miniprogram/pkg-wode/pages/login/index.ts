@@ -12,7 +12,7 @@ Page({
     brandAssets: BRAND_ASSETS, seasonClass: '',
     enableGuanghua: FEATURES.ENABLE_GUANGHUA, profile: null as UserProfile | null, avatarUrl: '',
     ready: false, loadFailed: false, busy: false, scrolled: false, nickname: '', selectedAvatar: '', previewUrl: BRAND_ASSETS.icon as string,
-    policyAgreed: false, policyError: '', nicknameError: '', focusNickname: false,
+    policyAgreed: false, policyError: '', nicknameError: '', focusNickname: false, nickFocused: false,
   },
   onLoad() { this.refresh(); },
   onShow() {
@@ -42,7 +42,8 @@ Page({
   onNicknameInput(e: WechatMiniprogram.Input) {
     this.setData({ nickname: e.detail.value, nicknameError: e.detail.value.trim() ? '' : this.data.nicknameError });
   },
-  onBlurNickname() { this.setData({ focusNickname: false }); },
+  onFocusNickname() { this.setData({ nickFocused: true }); },
+  onBlurNickname() { this.setData({ focusNickname: false, nickFocused: false }); },
   onTogglePolicy() {
     if (this.data.busy) return;
     const agreed = !this.data.policyAgreed;

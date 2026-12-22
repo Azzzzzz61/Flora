@@ -30,15 +30,42 @@ function square(ctx: Context, image: Photo, x: number, y: number, size: number) 
   ctx.restore();
 }
 
+const NO_START = /^[，。、；：！？」』）》〉…—·]/;
+
+function roundedPill(ctx: Context, x: number, y: number, w: number, h: number, r: number, color: string) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
 function lines(ctx: Context, value: string, width: number): string[] {
   const result: string[] = [];
   let line = '';
   for (const char of value) {
-    if (char === '\n' || (line && ctx.measureText(line + char).width > width)) {
+    if (char === '\n') {
       result.push(line);
       line = '';
+      continue;
     }
-    if (char !== '\n') line += char;
+    if (line && ctx.measureText(line + char).width > width) {
+      const chars = Array.from(line);
+      if (NO_START.test(char) && chars.length > 1) {
+        const carry = chars.pop()!;
+        result.push(chars.join(''));
+        line = carry;
+      } else {
+        result.push(line);
+        line = '';
+      }
+    }
+    line += char;
   }
   if (line) result.push(line);
   return result;
@@ -57,7 +84,12 @@ export async function renderNamecard(canvas: Canvas, profile: UserProfile, tiles
   ctx.font = '14px sans-serif';
   const bio = lines(ctx, profile.bio, 327);
   const city = profile.city && profile.city !== '不展示' ? profile.city : '';
-  const bioY = Math.max(148, 76 + names.length * 25 + (city ? 24 : 0) + 12);
+  ctx.font = '12px sans-serif';
+  const cityW = city ? Math.ceil(ctx.measureText(city).width) + 16 : 0;
+  ctx.font = 'bold 19px sans-serif';
+  const firstLineW = names.length === 1 ? Math.ceil(ctx.measureText(names[0]).width) : Infinity;
+  const cityInline = Boolean(city && names.length === 1 && 102 + firstLineW + 8 + cityW <= 351);
+  const bioY = Math.max(148, 76 + names.length * 25 + (city && !cityInline ? 26 : 0) + 12);
   const gridY = bioY + bio.length * 21 + 24;
   const footerY = gridY + (tiles.length ? 150 : 54);
   const height = footerY + 86;
@@ -67,14 +99,15 @@ export async function renderNamecard(canvas: Canvas, profile: UserProfile, tiles
   ctx.textBaseline = 'top';
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, 375, height);
-  const wash = ctx.createLinearGradient(0, 0, 100, gridY);
+  // 纯竖直渐变并向图片网格下方自然延伸 32px，彻底消除左侧淡粉硬接缝。
+  const wash = ctx.createLinearGradient(0, 0, 0, gridY + 32);
   wash.addColorStop(0, season.washStart);
   wash.addColorStop(0.48, season.washMid);
   wash.addColorStop(1, season.washEnd);
   ctx.save();
   ctx.globalAlpha = 0.42;
   ctx.fillStyle = wash;
-  ctx.fillRect(0, 0, 375, gridY);
+  ctx.fillRect(0, 0, 375, gridY + 32);
   ctx.restore();
 
   let brandX = 24;
@@ -92,8 +125,15 @@ export async function renderNamecard(canvas: Canvas, profile: UserProfile, tiles
   ctx.fillStyle = '#0B051D';
   ctx.font = 'bold 19px sans-serif';
   names.forEach((name, i) => ctx.fillText(name, 102, 76 + i * 25));
+  if (city) {
+    const pillX = cityInline ? 102 + firstLineW + 8 : 102;
+    const pillY = cityInline ? 78 : 80 + names.length * 25;
+    roundedPill(ctx, pillX, pillY, cityW, 20, 10, '#FFFFFF');
+    ctx.fillStyle = '#5E5868';
+    ctx.font = '12px sans-serif';
+    ctx.fillText(city, pillX + 8, pillY + 4);
+  }
   ctx.font = '14px sans-serif';
-  if (city) ctx.fillText(city, 102, 80 + names.length * 25);
   ctx.fillStyle = '#5E5868';
   bio.forEach((line, i) => ctx.fillText(line, 24, bioY + i * 21));
   ctx.font = '13px sans-serif';

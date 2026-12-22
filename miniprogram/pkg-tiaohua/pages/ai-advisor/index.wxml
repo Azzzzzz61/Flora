@@ -23,7 +23,7 @@
             <view wx:for="{{item.cards}}" wx:for-item="card" wx:key="id" class="rec-card">
               <view class="rec-media">
                 <image class="rec-img" src="{{card.coverUrl}}" mode="aspectFill" aria-label="{{card.shortName}}" />
-                <text class="rec-badge flora-tag--{{card.badgeTone}}">{{card.badgeText}}</text>
+                <text class="rec-badge flora-badge flora-badge--{{card.badgeTone}}">{{card.badgeText}}</text>
               </view>
               <view class="rec-body">
                 <view class="rec-heading"><text class="rec-name">{{card.shortName}}</text></view>
@@ -57,7 +57,7 @@
     </scroll-view>
   </view>
 
-  <view class="composer-bar">
+  <view class="composer-bar" style="{{kbHeight > 0 ? 'padding-bottom: ' + (kbHeight + 10) + 'px;' : ''}}">
     <scroll-view wx:if="{{messages.length > 1}}" class="prompt-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
       <view class="prompt-row">
         <button wx:if="{{!hasGreeting}}" class="prompt-hit" data-msg="{{writeGreetingMessage}}" disabled="{{sending}}" bindtap="onTapQuickPrompt"><text>写一句贺卡</text></button>
@@ -66,7 +66,7 @@
       </view>
     </scroll-view>
     <view class="input-row">
-      <input class="chat-input" value="{{inputValue}}" placeholder="说说送谁、喜欢什么花或氛围…" placeholder-class="input-placeholder" aria-label="想咨询的挑花问题" confirm-type="send" bindinput="onInputChange" bindconfirm="onSend" />
+      <input class="chat-input {{inputFocused ? 'is-focused' : ''}}" value="{{inputValue}}" placeholder="说说送谁、喜欢什么花或氛围…" placeholder-class="input-placeholder" aria-label="想咨询的挑花问题" confirm-type="send" adjust-position="{{false}}" bindinput="onInputChange" bindfocus="onInputFocus" bindblur="onInputBlur" bindkeyboardheightchange="onKeyboardHeightChange" bindconfirm="onSend" />
       <button class="send-btn" bindtap="onSend" disabled="{{!ready || sending || !inputValue}}" aria-label="发送消息">发送</button>
     </view>
   </view>

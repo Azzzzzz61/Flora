@@ -12,9 +12,20 @@
   </view>
 
   <view class="me-body dock-safe-pad">
-    <view wx:if="{{loadFailed}}" class="empty-card">
-      <text class="empty-title">资料加载失败</text>
-      <button class="empty-action" bindtap="refresh" aria-label="重新加载">重新加载</button>
+    <view wx:if="{{loadFailed}}" class="flora-empty">
+      <text class="flora-empty__title">资料加载失败</text>
+      <text class="flora-empty__sub">请稍后重新尝试读取个人资料</text>
+      <button class="flora-empty__action" bindtap="refresh" aria-label="重新加载">重新加载</button>
+    </view>
+    <view wx:elif="{{!ready}}" class="me-skeleton" aria-hidden="true">
+      <view class="me-skel-head">
+        <view class="me-skel-avatar flora-skeleton"></view>
+        <view class="me-skel-meta">
+          <view class="me-skel-line me-skel-name flora-skeleton"></view>
+          <view class="me-skel-line me-skel-sub flora-skeleton"></view>
+        </view>
+      </view>
+      <view class="me-skel-line me-skel-bio flora-skeleton"></view>
     </view>
     <block wx:if="{{ready}}">
       <!-- 未登录态提示卡（点按进 S04 合规登录页） -->
@@ -40,10 +51,10 @@
         </view>
         <text wx:if="{{profile.bio}}" class="profile-bio">{{profile.bio}}</text>
         <view class="profile-actions">
-          <view class="pill-btn" aria-role="button" aria-label="花艺名片" data-mode="share" bindtap="onOpenProfileEdit">
+          <view class="pill-btn" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button" aria-label="花艺名片" data-mode="share" bindtap="onOpenProfileEdit">
             <view class="line-icon contact" aria-hidden="true"></view>花艺名片
           </view>
-          <view class="pill-btn" aria-role="button" aria-label="编辑资料" data-mode="edit" bindtap="onOpenProfileEdit">
+          <view class="pill-btn" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button" aria-label="编辑资料" data-mode="edit" bindtap="onOpenProfileEdit">
             <view class="line-icon edit" aria-hidden="true"></view>编辑资料
           </view>
         </view>
@@ -78,18 +89,19 @@
 
       <view wx:else class="saved-heading">收藏的花束<text class="saved-count tabular">{{savedCards.length}} 款</text></view>
 
-      <!-- Tab 1：收藏（挑花 2 列柔圆花束卡 + 快捷「花束卡」入口） -->
+      <!-- Tab 1：收藏（与挑花双列花束卡同规格，无暗印） -->
       <view wx:if="{{activeTab === 'saved'}}">
-        <view wx:if="{{savedCards.length === 0}}" class="empty-card">
-          <text class="empty-title">还没有收藏的花束</text>
-          <text class="empty-sub">在「挑花」挑一束喜欢的花，收藏后随时查看和分享花束卡</text>
-          <button class="empty-action" bindtap="onGoTiaohua" aria-label="去「挑花」看看">去「挑花」看看</button>
+        <view wx:if="{{savedCards.length === 0}}" class="flora-empty">
+          <text class="flora-empty__title">还没有收藏的花束</text>
+          <text class="flora-empty__sub">在「挑花」挑一束喜欢的花，收藏后随时查看和分享花束卡</text>
+          <button class="flora-empty__action" bindtap="onGoTiaohua" aria-label="去「挑花」看看">去「挑花」看看</button>
         </view>
         <view wx:else class="saved-grid">
           <view
             wx:for="{{savedCards}}"
             wx:key="bouquetId"
             class="saved-card"
+            hover-class="is-pressed" hover-start-time="20" hover-stay-time="100"
             aria-role="button" aria-label="打开{{item.name}}花束卡"
             data-id="{{item.bouquetId}}"
             bindtap="onOpenRecipeCard"
@@ -99,8 +111,9 @@
             </view>
             <view class="saved-info">
               <text class="saved-name">{{item.shortName}}</text>
+              <text class="saved-stems">{{item.stemsBrief}}</text>
               <view class="saved-foot">
-                <view class="recipe-chip">花束卡</view>
+                <view class="flora-badge flora-badge--soft recipe-chip">花束卡 ›</view>
               </view>
             </view>
           </view>
@@ -109,14 +122,14 @@
 
       <!-- Tab 2：作品（受 ENABLE_UGC_POSTING 开关控制） -->
       <view wx:elif="{{activeTab === 'works'}}">
-        <view wx:if="{{!enableUgcPosting}}" class="empty-card">
-          <text class="empty-title">当前为官方精选图鉴模式</text>
-          <text class="empty-sub">去「逛花」读一篇花艺笔记，看看花材如何搭配。</text>
-          <button class="empty-action" bindtap="onGoGuanghua" aria-label="去「逛花」看精选图鉴">去「逛花」看精选图鉴</button>
+        <view wx:if="{{!enableUgcPosting}}" class="flora-empty">
+          <text class="flora-empty__title">当前为官方精选图鉴模式</text>
+          <text class="flora-empty__sub">去「逛花」读一篇花艺笔记，看看花材如何搭配。</text>
+          <button class="flora-empty__action" bindtap="onGoGuanghua" aria-label="去「逛花」看精选图鉴">去「逛花」看精选图鉴</button>
         </view>
-        <view wx:elif="{{works.length === 0}}" class="empty-card">
-          <text class="empty-title">还没有发布的作品</text>
-          <button class="empty-action" bindtap="onCompose" aria-label="写第一篇笔记">写第一篇笔记</button>
+        <view wx:elif="{{works.length === 0}}" class="flora-empty">
+          <text class="flora-empty__title">还没有发布的作品</text>
+          <button class="flora-empty__action" bindtap="onCompose" aria-label="写第一篇笔记">写第一篇笔记</button>
         </view>
         <view wx:else class="note-grid-3">
           <view
@@ -134,10 +147,10 @@
 
       <!-- Tab 3：喜欢（逛花 3 列柔圆图格） -->
       <view wx:else>
-        <view wx:if="{{likes.length === 0}}" class="empty-card">
-          <text class="empty-title">还没有点过喜欢的笔记</text>
-          <text class="empty-sub">逛一逛花友们的日常晒花与醒花养护技巧</text>
-          <button class="empty-action" bindtap="onGoGuanghua" aria-label="去「逛花」发现好内容">去「逛花」发现好内容</button>
+        <view wx:if="{{likes.length === 0}}" class="flora-empty">
+          <text class="flora-empty__title">还没有点过喜欢的笔记</text>
+          <text class="flora-empty__sub">逛一逛花友们的日常晒花与醒花养护技巧</text>
+          <button class="flora-empty__action" bindtap="onGoGuanghua" aria-label="去「逛花」发现好内容">去「逛花」发现好内容</button>
         </view>
         <view wx:else class="note-grid-3">
           <view

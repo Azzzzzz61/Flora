@@ -39,9 +39,10 @@
     <view wx:if="{{bouquets.length}}" class="grid">
       <bouquet-card wx:for="{{bouquets}}" wx:key="key" item="{{item}}" index="{{index}}" bind:tap="onOpenBouquet" />
     </view>
-    <view wx:else class="empty">
-      <text>当前「{{formName}}」下暂无符合「{{subName}}」的款式</text>
-      <button data-sub="all" bindtap="onSelectSub">查看全部{{formName}}</button>
+    <view wx:else class="flora-empty">
+      <text class="flora-empty__title">当前「{{formName}}」下暂无「{{subName}}」款式</text>
+      <text class="flora-empty__sub">切换其他子分类或浏览全部款式</text>
+      <button class="flora-empty__action" data-sub="all" bindtap="onSelectSub">查看全部{{formName}}</button>
     </view>
     <block wx:if="{{extras.length}}">
       <view class="more-heading">

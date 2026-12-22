@@ -15,7 +15,7 @@
       <view class="hero-frame hero-frame-cover" bindtap="onPreview"
         aria-role="button" aria-label="预览{{bouquet.name}}成品大图">
         <image class="hero-img" src="{{coverUrl}}" mode="aspectFill" />
-        <flora-watermark size="md" offsetBottom="{{32}}" offsetRight="{{14}}" />
+        <flora-watermark size="md" offsetBottom="{{36}}" offsetRight="{{12}}" />
       </view>
     </view>
 
@@ -23,12 +23,12 @@
     <view class="detail-sheet">
       <view class="detail-head">
         <text class="detail-name {{nameLong ? 'is-long' : ''}}">{{bouquet.name}}</text>
-        <view class="meta-badge">
-          <text class="flora-tag flora-tag-{{bouquet.badgeTone}}">{{bouquet.badgeText}}</text>
+        <view class="meta-row">
+          <text class="flora-badge flora-badge--{{bouquet.badgeTone}}">{{bouquet.badgeText}}</text>
+          <text class="meta-line tabular">{{bouquet.sizeSpec}} · {{bouquet.vaseLife}}</text>
         </view>
-        <text class="meta-line tabular">{{bouquet.sizeSpec}} · {{bouquet.vaseLife}}</text>
         <!-- 养宠提示：严格基于真实 petSafe 与花材明细，克制语义色小提示 -->
-        <view wx:if="{{pet}}" class="pet-note flora-tag-{{pet.tone}}" bindtap="onOpenPetSpecies"
+        <view wx:if="{{pet}}" class="pet-note flora-tag-{{pet.tone}}" hover-class="{{pet.speciesId ? 'is-pressed' : ''}}" hover-start-time="20" hover-stay-time="100" bindtap="onOpenPetSpecies"
           aria-role="{{pet.speciesId ? 'button' : 'text'}}" aria-label="{{pet.text}}">
           <view class="pet-ico" aria-hidden="true"></view>
           <text class="pet-text">{{pet.text}}</text>
@@ -51,7 +51,7 @@
       <view wx:if="{{stems.length}}" class="stems-section wiki-section">
         <text class="sec-title">花材百科</text>
         <view class="stem-list">
-          <view wx:for="{{stems}}" wx:key="id" class="stem-card" aria-role="button"
+          <view wx:for="{{stems}}" wx:key="id" class="stem-card" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button"
             aria-label="查看{{item.name}}花材百科" data-id="{{item.id}}" bindtap="onOpenStemSpecies">
             <view class="stem-thumb">
               <image class="stem-thumb-img" src="{{item.imageUrl}}" mode="aspectFit" />
@@ -84,7 +84,7 @@
   <!-- 底部操作栏：收藏 + 52px 墨黑主 CTA -->
   <view wx:if="{{!bouquet}}" class="detail-head" style="padding-top: {{nav.totalHeaderHeight + 16}}px;">{{message}}</view>
   <view wx:if="{{bouquet}}" class="bottom-bar">
-    <view class="fav-btn" bindtap="onToggleSave" aria-role="button" aria-label="{{isSaved ? '取消收藏' : '收藏花束'}}">
+    <view class="fav-btn" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" bindtap="onToggleSave" aria-role="button" aria-label="{{isSaved ? '取消收藏' : '收藏花束'}}">
       <text class="fav-ico">{{isSaved ? '★' : '☆'}}</text>
       <text class="fav-text">{{isSaved ? '已收藏' : '收藏'}}</text>
     </view>

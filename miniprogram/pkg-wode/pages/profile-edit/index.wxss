@@ -119,9 +119,15 @@
   padding: 0 14px;
   border-radius: var(--radius-md);
   background-color: var(--surface-warm);
-  border: 1px solid var(--flora-border-control);
+  border: 1px solid var(--flora-border-input);
   font-size: 15px;
   color: var(--fg);
+  transition: border-color var(--motion-fast) var(--ease-standard);
+}
+
+.field-input.is-focused,
+.field-textarea.is-focused {
+  border-color: var(--fg);
 }
 
 .field-input.is-error {
@@ -140,9 +146,10 @@
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background-color: var(--surface-warm);
-  border: 1px solid var(--flora-border-control);
+  border: 1px solid var(--flora-border-input);
   font-size: 14px;
   color: var(--fg);
+  transition: border-color var(--motion-fast) var(--ease-standard);
 }
 
 .city-row {
@@ -191,7 +198,10 @@
 .imprint { margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--border); font-size: 14px; }
 .seal { padding: 4px; border: 1px dashed var(--fg-2); border-radius: 50%; }
 .seal image { display: block; width: 42px; height: 42px; padding: 6px; border-radius: 50%; border: 1px dashed var(--fg-2); }
-.actions { position: fixed; z-index: 25; bottom: 0; left: 0; right: 0; display: flex; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border-soft); }
+.actions { position: fixed; z-index: 25; bottom: 0; left: 0; right: 0; display: flex; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border-soft); transition: transform var(--motion-fast) var(--ease-standard); }
+.actions.kb-open { transform: translateY(100%); pointer-events: none; }
+.skel-bar { height: 48px; border-radius: var(--radius-pill); }
+.skel-card { height: 260px; border-radius: var(--radius-lg); }
 .actions .flora-cta-outline { flex-shrink: 0; }
 .actions .flora-cta-primary { flex: 1; min-width: 0; }
 .export-canvas { position: fixed; left: -1000px; top: 0; width: 375px; height: 500px; pointer-events: none; }
@@ -202,7 +212,7 @@
 .camera { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--fg); color: var(--surface); display: grid; place-items: center; }
 .camera-body { border: 1px solid currentColor; border-radius: 2px; font-size: 8px; width: 14px; line-height: 10px; }
 .counter { color: var(--fg-2); font-size: 12px; }
-@media (prefers-reduced-motion: reduce) { .actions button:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .actions, .field-input, .field-textarea { transition: none; } .actions button:active { transform: none; } }
 @media (max-width: 345px) {
   .city-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

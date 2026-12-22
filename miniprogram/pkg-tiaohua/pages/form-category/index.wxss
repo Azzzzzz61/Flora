@@ -76,25 +76,6 @@
 .results { padding: 4px 14px calc(24px + env(safe-area-inset-bottom)); }
 .grid, .directory-grid { display: grid; gap: 10px; }
 .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.empty {
-  padding: 18px 12px;
-  text-align: center;
-  border-radius: var(--radius-md);
-  background: var(--surface-warm);
-  color: var(--fg-2);
-  font-size: 13px;
-}
-.empty button {
-  min-height: 44px;
-  width: fit-content;
-  margin: 10px auto 0;
-  padding: 8px 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  font-size: 13px;
-  color: var(--fg);
-}
 .more-heading, .sheet-heading {
   display: flex;
   align-items: center;

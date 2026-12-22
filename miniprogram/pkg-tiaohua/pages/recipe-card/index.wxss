@@ -96,7 +96,7 @@
   padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .ticket-name {
@@ -154,8 +154,7 @@
 }
 
 .greeting-v {
-  font-size: 13px;
-  line-height: 19px;
+  font: 14px/21px "Songti SC", STSong, Georgia, serif;
   color: var(--fg);
 }
 
@@ -243,8 +242,14 @@
   padding: 8px 16px 0;
   gap: 8px;
 }
-.history-scroll { flex: 1; min-width: 0; white-space: nowrap; }
-.history-pill, .remove-link, .text-link, .undo-toast button, .retry {
+.history-scroll {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent);
+}
+.history-pill, .remove-link, .undo-toast button, .retry {
   margin: 0;
   padding: 0 10px;
   min-height: 44px;
@@ -261,22 +266,27 @@
   background: var(--surface-warm);
   border-radius: var(--radius-pill);
 }
+.history-scroll .history-pill:last-child { margin-right: 24px; }
 .history-scroll .history-pill.current { background: var(--fg); color: var(--surface); }
 .remove-link { flex-shrink: 0; }
-.text-link { align-self: flex-start; color: var(--flora-accent-iris); padding: 0; }
 .watermark { flex-shrink: 0; }
 @media (max-width: 345px) {
   .ticket-footer { flex-wrap: wrap; }
 }
-.empty-card {
-  border: 1px solid var(--border);
+.recipe-skel-ticket {
   border-radius: var(--radius-lg);
-  margin: 16px;
-  padding: 24px;
+  border: 1px solid var(--border-soft);
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
 }
+.recipe-skel-photo { height: 248px; border-radius: var(--radius-sm); }
+.recipe-skel-lines { display: flex; flex-direction: column; gap: 10px; }
+.recipe-skel-line { height: 14px; border-radius: var(--radius-pill); }
+.recipe-skel-lg { width: 64%; height: 18px; }
+.recipe-skel-md { width: 88%; }
+.recipe-skel-sm { width: 50%; }
 .undo-toast {
   position: fixed;
   bottom: calc(84px + env(safe-area-inset-bottom));

@@ -28,6 +28,18 @@ interface PostResultView {
   readonly coverUrl: string;
 }
 
+interface SpeciesResultView extends Pick<FlowerSpecies, 'id' | 'name' | 'latin'> {
+  readonly latinName: string;
+  readonly cultivarCn: string;
+  readonly coverUrl: string;
+}
+
+function splitLatin(raw: string): { latinName: string; cultivarCn: string } {
+  const idx = raw.indexOf(' · ');
+  if (idx < 0) return { latinName: raw, cultivarCn: '' };
+  return { latinName: raw.slice(0, idx), cultivarCn: raw.slice(idx + 3) };
+}
+
 Page({
   version: 0,
   data: {
@@ -42,7 +54,7 @@ Page({
     enableGuanghua: FEATURES.ENABLE_GUANGHUA,
     title: FEATURES.ENABLE_GUANGHUA ? '搜索花植与养护' : '搜索花束与花材',
     placeholder: FEATURES.ENABLE_GUANGHUA ? '搜多肉徒长、郁金香醒花、荔枝玫瑰…' : '搜花材、荔枝玫瑰、抱抱桶、送长辈…',
-    speciesResults: [] as (Pick<FlowerSpecies, 'id' | 'name' | 'latin'> & { coverUrl: string })[],
+    speciesResults: [] as SpeciesResultView[],
     hotQueries: FEATURES.ENABLE_GUANGHUA
       ? ['郁金香醒花', '多肉徒长', '荔枝玫瑰', '龟背竹', '抱抱桶']
       : ['荔枝玫瑰', '抱抱桶', '郁金香', '马醉木', '水养绿枝', '猫狗友好', '养宠安全', '吊钟'],
@@ -56,6 +68,8 @@ Page({
     if (initial) {
       this.setData({ keyword: initial });
       this.runSearch(initial);
+    } else {
+      this.setData({ focus: true });
     }
   },
 
@@ -125,7 +139,7 @@ Page({
           sp.giftFor.some(gift => gift.includes(term) || term.includes(gift)) ||
           (sp.tags.includes('elder') && ['送长辈', '送妈妈', '母亲节'].includes(term));
       }).map(sp => ({
-        id: sp.id, name: sp.name, latin: sp.latin, coverUrl: resolveMediaUrl(sp.imageKey),
+        id: sp.id, name: sp.name, latin: sp.latin, ...splitLatin(sp.latin), coverUrl: resolveMediaUrl(sp.imageKey),
       }));
       const empty = !bouquets.length && !speciesResults.length && !posts.length;
       const recommended = empty ? (await listBouquets()).slice(0, 3) : [];

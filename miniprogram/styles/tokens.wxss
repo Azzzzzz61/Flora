@@ -96,6 +96,7 @@
   --flora-surface-glass: rgba(255, 255, 255, 0.78);
   --flora-surface-dark: #0B051D;
   --flora-border-control: #D4CEDC;
+  --flora-border-input: #8D8799;
   --flora-border-glass: rgba(255, 255, 255, 0.90);
 
   /* 首要全宽行动按钮（浅色固定墨黑配白字，高度 >= 52px） */

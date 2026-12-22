@@ -221,6 +221,37 @@ button::after {
   color: var(--flora-accent-iris);
 }
 
+/* 统一业务徽章（挑花卡片 / 花束详情 / AI 推荐卡 / 我的收藏卡单一语义映射） */
+.flora-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.flora-badge--lime {
+  background-color: var(--flora-highlight-bg);
+  color: var(--flora-highlight-fg);
+}
+
+.flora-badge--blush {
+  background-color: var(--flora-surface-blush);
+  color: var(--fg);
+}
+
+.flora-badge--iris {
+  background-color: var(--flora-accent-iris-soft);
+  color: var(--flora-accent-iris);
+}
+
+.flora-badge--soft {
+  background-color: var(--surface-warm);
+  color: var(--fg-2);
+}
+
 /* 语义微标签 */
 .flora-tag {
   display: inline-flex;
@@ -267,16 +298,119 @@ button::after {
   color: var(--danger);
 }
 
+/* 养宠安全一行克制语义提示（花束详情与单花百科共用） */
+.pet-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  line-height: 19px;
+}
+
+.pet-ico {
+  width: 14px;
+  height: 14px;
+  margin-top: 2.5px;
+  flex-shrink: 0;
+  background: currentColor;
+  --paw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='5' cy='10.5' r='2.4'/%3E%3Ccircle cx='9.6' cy='5.6' r='2.4'/%3E%3Ccircle cx='14.4' cy='5.6' r='2.4'/%3E%3Ccircle cx='19' cy='10.5' r='2.4'/%3E%3Cpath d='M12 11.2c-3.4 0-6.4 4.3-6.4 6.9 0 1.9 1.5 2.9 3.2 2.9 1.3 0 2-.7 3.2-.7s1.9.7 3.2.7c1.7 0 3.2-1 3.2-2.9 0-2.6-3-6.9-6.4-6.9Z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--paw) center / contain no-repeat;
+  mask: var(--paw) center / contain no-repeat;
+}
+
+.pet-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.pet-more {
+  flex-shrink: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* 拉丁植物学名斜体规范 */
+.latin-i {
+  font-style: italic;
+  letter-spacing: 0.01em;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+/* 统一无框画廊空状态 */
+.flora-empty {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.flora-empty__title {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.flora-empty__sub {
+  font-size: var(--text-sm);
+  line-height: 19px;
+  color: var(--fg-2);
+  max-width: 260px;
+}
+
+.flora-page .flora-empty__action {
+  margin-top: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--fg);
+  background-color: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+  transition: transform var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
+}
+
+.flora-page .flora-empty__action:active {
+  background-color: var(--flora-surface-blush);
+  transform: scale(0.98);
+}
+
+/* 统一加载骨架占位 */
+.flora-skeleton {
+  background-color: var(--surface-warm);
+  border-radius: var(--radius-md);
+  animation: floraPulse 1.2s var(--ease-standard) infinite alternate;
+}
+
+@keyframes floraPulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+
 /* 减少动态效果无障碍兼容 */
 @media (prefers-reduced-motion: reduce) {
   .flora-top-wash::before,
-  .flora-top-wash::after {
+  .flora-top-wash::after,
+  .flora-skeleton {
     animation: none !important;
   }
 
   .flora-cta-primary,
   .flora-cta-pink,
-  .flora-cta-outline {
+  .flora-cta-outline,
+  .flora-page .flora-empty__action {
     transition: none;
+  }
+
+  .flora-page .flora-empty__action:active {
+    transform: none;
   }
 }

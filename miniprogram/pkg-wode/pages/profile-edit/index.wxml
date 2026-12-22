@@ -1,8 +1,14 @@
 <view class="flora-page profile-page {{seasonClass}} {{mode === 'share' && !navSolid ? 'nav-mist' : ''}}">
   <view wx:if="{{mode === 'share'}}" class="flora-top-wash" aria-hidden="true" />
   <top-nav title="{{mode === 'edit' ? '编辑资料' : '个人花艺名片'}}" showBack="{{true}}" bordered="{{mode === 'edit'}}" />
-  <view wx:if="{{loadFailed}}" class="pad"><button class="flora-cta-outline" bindtap="refresh">加载失败，点击重试</button></view>
-  <view wx:elif="{{!ready}}" class="pad">正在读取资料…</view>
+  <view wx:if="{{loadFailed}}" class="flora-empty">
+    <text class="flora-empty__title">资料加载失败</text>
+    <button class="flora-empty__action" bindtap="refresh">点击重试</button>
+  </view>
+  <view wx:elif="{{!ready}}" class="pad form-col" aria-hidden="true">
+    <view class="skel-bar flora-skeleton"></view>
+    <view class="skel-card flora-skeleton"></view>
+  </view>
   <view wx:elif="{{!profile}}" class="pad form-col"><text>登录后即可编辑资料，制作自己的花艺名片。</text>
     <navigator class="flora-cta-primary" url="/pkg-wode/pages/login/index">前往登录</navigator>
   </view>
@@ -55,17 +61,17 @@
         </button>
       </view>
       <view class="field"><text class="field-label">昵称</text>
-        <input class="field-input {{nameError ? 'is-error' : ''}}" type="nickname" value="{{draftNickname}}" maxlength="16"
-          focus="{{focusNickname}}" disabled="{{saving}}" placeholder="请输入昵称" aria-label="昵称" bindblur="onBlurNickname" bindinput="onNicknameInput" />
+        <input class="field-input {{nameError ? 'is-error' : ''}} {{focusedField === 'nickname' ? 'is-focused' : ''}}" type="nickname" value="{{draftNickname}}" maxlength="16"
+          cursor-spacing="{{96}}" focus="{{focusNickname}}" disabled="{{saving}}" placeholder="请输入昵称" aria-label="昵称" data-field="nickname" bindfocus="onFieldFocus" bindblur="onBlurNickname" bindinput="onNicknameInput" />
         <text wx:if="{{nameError}}" class="field-error">{{nameError}}</text>
       </view>
       <view class="field"><view class="field-heading"><text class="field-label">一句话简介</text><text class="counter tabular">{{draftBio.length}}/36</text></view>
-        <textarea class="field-textarea" value="{{draftBio}}" maxlength="36" disabled="{{saving}}" placeholder="写一句关于花的偏好（选填）" aria-label="一句话简介" bindinput="onBioInput" />
+        <textarea class="field-textarea {{focusedField === 'bio' ? 'is-focused' : ''}}" value="{{draftBio}}" maxlength="36" cursor-spacing="{{96}}" disabled="{{saving}}" placeholder="写一句关于花的偏好（选填）" aria-label="一句话简介" data-field="bio" bindfocus="onFieldFocus" bindblur="onBlurBio" bindinput="onBioInput" />
       </view>
       <view class="field"><text class="field-label">常驻城市</text>
         <view class="city-row"><button wx:for="{{cityOptions}}" wx:key="*this" class="city-chip {{draftCity === item ? 'active' : ''}}" data-city="{{item}}" bindtap="onPickCity">{{item}}</button></view>
       </view>
-      <view class="actions"><button class="flora-cta-primary" disabled="{{saving}}" bindtap="onSaveProfile">{{saving ? '正在保存…' : '保存资料'}}</button></view>
+      <view class="actions {{kbOpen ? 'kb-open' : ''}}"><button class="flora-cta-primary" disabled="{{saving}}" bindtap="onSaveProfile">{{saving ? '正在保存…' : '保存资料'}}</button></view>
     </view>
   </block>
 </view>

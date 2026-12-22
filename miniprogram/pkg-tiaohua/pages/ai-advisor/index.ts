@@ -88,6 +88,8 @@ Page({
     failedId: '',
     copied: {} as Record<string, boolean>,
     chatScrolled: false,
+    kbHeight: 0,
+    inputFocused: false,
   },
 
   disposed: false,
@@ -138,6 +140,25 @@ Page({
 
   onInputChange(e: WechatMiniprogram.Input) {
     this.setData({ inputValue: e.detail.value });
+  },
+
+  onInputFocus() {
+    if (!this.data.inputFocused) this.setData({ inputFocused: true });
+  },
+
+  onInputBlur() {
+    if (this.data.inputFocused || this.data.kbHeight !== 0) {
+      this.setData({ inputFocused: false, kbHeight: 0 });
+    }
+  },
+
+  onKeyboardHeightChange(e: WechatMiniprogram.CustomEvent<{ height?: number }>) {
+    const height = Math.max(0, Number(e.detail?.height) || 0);
+    if (height !== this.data.kbHeight) {
+      this.setData({ kbHeight: height }, () => {
+        if (height > 0) this.scrollToLatest();
+      });
+    }
   },
 
   onTapQuickPrompt(e: WechatMiniprogram.BaseEvent) {

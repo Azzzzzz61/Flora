@@ -30,8 +30,8 @@
           <button class="choose-avatar" aria-label="选择微信头像" disabled="{{busy}}" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
             <image src="{{previewUrl}}" mode="aspectFill" /><text>选头像</text>
           </button>
-          <input class="nick-input" type="nickname" maxlength="16" aria-label="微信昵称" value="{{nickname}}" disabled="{{busy}}" focus="{{focusNickname}}"
-            placeholder="填写微信昵称" bindinput="onNicknameInput" bindblur="onBlurNickname" />
+          <input class="nick-input {{nickFocused ? 'is-focused' : ''}}" type="nickname" maxlength="16" aria-label="微信昵称" value="{{nickname}}" disabled="{{busy}}" focus="{{focusNickname}}"
+            placeholder="填写微信昵称" bindinput="onNicknameInput" bindfocus="onFocusNickname" bindblur="onBlurNickname" />
         </view>
         <text wx:if="{{nicknameError}}" class="policy-error">{{nicknameError}}</text>
         <view class="policy-row">

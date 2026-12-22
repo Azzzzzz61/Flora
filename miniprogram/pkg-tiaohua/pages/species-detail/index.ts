@@ -3,8 +3,15 @@ import { resolveMediaUrl } from '../../../config/media';
 import { getBouquetById, listBouquets } from '../../../services/bouquet';
 import { listSpecies } from '../../../services/species';
 import type { FlowerSpecies, StemSpec } from '../../../types/species';
+import { petToneOf, type PetTone } from '../../utils/pet-safety';
 
 type Entry = FlowerSpecies | StemSpec;
+
+function splitLatin(raw: string): { latinName: string; cultivarCn: string } {
+  const idx = raw.indexOf(' · ');
+  if (idx < 0) return { latinName: raw, cultivarCn: '' };
+  return { latinName: raw.slice(0, idx), cultivarCn: raw.slice(idx + 3) };
+}
 type DetailTab = 'story' | 'care';
 type BouquetTile = { id: string; name: string; shortName: string; imageUrl: string };
 interface ArchiveView {
@@ -52,8 +59,11 @@ Page({
     vaseLifeValue: '',
     showAttrStrip: false,
     seasonLabel: '',
+    latinName: '',
+    cultivarCn: '',
     petSafe: false,
     petLabel: '',
+    petTone: 'warn' as PetTone,
     buyingTips: [] as readonly string[],
     rescueTips: [] as readonly string[],
     careSteps: [] as readonly string[],
@@ -107,6 +117,9 @@ Page({
       : Boolean(flower && b.speciesIds.includes(flower.id)));
     const vaseLife = formatVaseLife(entry.vaseLife, foliage);
     const careLevel = flower?.careDifficulty || stem?.careDifficulty || baseSpecies?.careDifficulty || '';
+    const { latinName, cultivarCn } = splitLatin(entry.latin);
+    const petLabel = entry.petLabel || '';
+    const petSafe = Boolean(entry.petSafe);
     this.setData({
       species: entry,
       expanded: false,
@@ -134,8 +147,11 @@ Page({
       vaseLifeValue: vaseLife.value,
       showAttrStrip: Boolean(entry.scent || vaseLife.value || careLevel),
       seasonLabel: entry.season,
-      petSafe: Boolean(entry.petSafe),
-      petLabel: entry.petLabel || '',
+      latinName,
+      cultivarCn,
+      petSafe,
+      petLabel,
+      petTone: petLabel ? petToneOf(petLabel, petSafe) : 'warn',
       buyingTips: source ? source.buyingTips : [],
       rescueTips: source ? source.rescueTips : [],
       careSteps: entry.careSteps,

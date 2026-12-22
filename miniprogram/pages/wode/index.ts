@@ -2,6 +2,7 @@ import type { FloraAppOption } from '../../app';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { BRAND_ASSETS, resolveMediaUrl } from '../../config/media';
 import { getSeasonMeta, SEASON_CONFIG, SEASON_ORDER } from '../../config/seasons';
+import { formatStemsBrief } from '../../components/bouquet-card/model';
 import { getBouquetById } from '../../services/bouquet';
 import {
   clearLocalCache,
@@ -21,6 +22,7 @@ interface SavedBouquetCardView {
   readonly bouquetId: string;
   readonly shortName: string;
   readonly name: string;
+  readonly stemsBrief: string;
   readonly coverUrl: string;
 }
 
@@ -135,6 +137,7 @@ Page({
           bouquetId: bouquet.id,
           shortName: bouquet.shortName,
           name: bouquet.name,
+          stemsBrief: formatStemsBrief(bouquet.stemsSummary),
           coverUrl: resolveMediaUrl(bouquet.coverImageKey),
         };
       })

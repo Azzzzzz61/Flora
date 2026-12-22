@@ -17,6 +17,12 @@
   display: flex;
   flex-direction: column;
   animation: card-rise var(--motion-base) var(--ease-standard) both;
+  transition: transform var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard);
+}
+
+.bouquet-card:active,
+.bouquet-card.is-pressed {
+  transform: scale(0.98);
 }
 
 /* 视觉红线：纯中性 #F6F6F8 棚拍底，严禁粉色图底 */
@@ -72,43 +78,13 @@
   gap: 6px;
 }
 
-.card-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 15px;
-}
-
-.card-tag-lime,
-.card-tag-success {
-  background-color: var(--flora-success-bg);
-  color: var(--success);
-}
-
-.card-tag-blush,
-.card-tag-soft {
-  background-color: var(--surface-warm);
-  color: var(--fg-2);
-}
-
-.card-tag-iris {
-  background-color: var(--flora-accent-iris-soft);
-  color: var(--flora-accent-iris);
-}
-
-.card-tag-warn {
-  background-color: var(--flora-warning-bg);
-  color: var(--warn);
-}
-
 @keyframes card-rise {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bouquet-card { animation: none; }
+  .bouquet-card { animation: none; transition: none; }
+  .bouquet-card:active,
+  .bouquet-card.is-pressed { transform: none; opacity: 0.85; }
 }

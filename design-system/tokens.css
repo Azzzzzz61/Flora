@@ -96,6 +96,7 @@
   --flora-surface-glass: rgba(255, 255, 255, 0.78);
   --flora-surface-dark: #0B051D;
   --flora-border-control: #D4CEDC;
+  --flora-border-input: #8D8799;
   --flora-border-glass: rgba(255, 255, 255, 0.90);
 
   /* Primary full-width CTA (obsidian ink in light mode, Flora Pink in dark mode) */
@@ -178,6 +179,7 @@
   --flora-surface-glass: rgba(31, 23, 50, 0.76);
   --flora-surface-dark: #1D1632;
   --flora-border-control: #4D4266;
+  --flora-border-input: #7A6E94;
   --flora-border-glass: rgba(255, 255, 255, 0.12);
 
   --flora-cta-bg: #FFB3C7;

@@ -49,6 +49,7 @@ Page({
     tiles: [] as NamecardTile[], total: 0, avatarUrl: '', draftAvatarUrl: '',
     cityOptions: getCityOptions(), ...fields(null), dirty: false, nameError: '',
     focusNickname: false, saving: false, exporting: false, posterPath: '', navSolid: false,
+    kbOpen: false, focusedField: '' as '' | 'nickname' | 'bio',
   },
 
   onLoad(options: Record<string, string | undefined>) {
@@ -105,7 +106,9 @@ Page({
     this.setDirty(false);
   },
   onSwitchMode(e: WechatMiniprogram.BaseEvent) {
-    if (!this.data.saving && !this.data.exporting) this.setData({ mode: e.currentTarget.dataset.mode });
+    if (!this.data.saving && !this.data.exporting) {
+      this.setData({ mode: e.currentTarget.dataset.mode, kbOpen: false, focusedField: '' });
+    }
   },
   onChooseAvatar(e: WechatMiniprogram.CustomEvent<{ avatarUrl: string }>) {
     const key = e.detail.avatarUrl;
@@ -116,7 +119,12 @@ Page({
     this.setData({ draftNickname: e.detail.value, nameError: e.detail.value.trim() ? '' : this.data.nameError });
     this.checkDraft();
   },
-  onBlurNickname() { this.setData({ focusNickname: false }); },
+  onFieldFocus(e: WechatMiniprogram.BaseEvent) {
+    const name = (e.currentTarget.dataset as { field?: 'nickname' | 'bio' }).field || '';
+    this.setData({ kbOpen: true, focusedField: name });
+  },
+  onBlurNickname() { this.setData({ focusNickname: false, kbOpen: false, focusedField: '' }); },
+  onBlurBio() { this.setData({ kbOpen: false, focusedField: '' }); },
   onBioInput(e: WechatMiniprogram.Input) {
     this.setData({ draftBio: e.detail.value });
     this.checkDraft();
