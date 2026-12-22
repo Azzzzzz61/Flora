@@ -1072,7 +1072,7 @@
     "dogSafe": false,
     "petSafe": false,
     "petLabel": "养宠建议高处摆放",
-    "riskNote": "ASPCA 将芍药属列为对猫狗有轻度肠胃毒性，误食花瓣或花叶易引起呕吐与腹泻，建议高处摆放。",
+    "riskNote": "ASPCA 的 Peony 条目提示猫狗误食可出现呕吐、腹泻和精神沉郁，未单列莎拉伯恩哈特芍药。按慎用处理，请远离猫狗。",
     "source": "ASPCA"
   },
   {
@@ -1594,11 +1594,11 @@
       "黄金文心兰"
     ],
     "latin": "Oncidesa Gower Ramsey",
-    "catSafe": true,
-    "dogSafe": true,
-    "petSafe": true,
-    "petLabel": "对猫狗友好",
-    "riskNote": "ASPCA 明确将文心兰（Oncidium Orchid）列为猫狗安全植物，无已知毒性；仍建议避免宠物啃咬花梗。",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 将 Oncidium flexuosum 列为对猫狗无毒，未见对属间杂交种 Oncidesa Gower Ramsey 的明确无毒记录。按未确认安全处理，请远离猫狗。",
     "source": "ASPCA"
   },
   {
@@ -2108,7 +2108,7 @@
     "dogSafe": false,
     "petSafe": false,
     "petLabel": "对猫狗有毒 · 请高处摆放",
-    "riskNote": "ASPCA 明确将花烛属（Anthurium）列为对猫狗有毒，含不溶性草酸钙结晶，啃咬可致口腔灼痛、流涎及呕吐。",
+    "riskNote": "ASPCA 将同属的 Anthurium scherzeranum 列为对猫狗有毒。Pet Poison Helpline 提示花烛属植物含草酸钙结晶，啃咬可引起口腔及咽喉刺激和疼痛。",
     "source": "ASPCA"
   },
   {
@@ -3698,7 +3698,7 @@
     "dogSafe": false,
     "petSafe": false,
     "petLabel": "养宠请高处摆放，避免误食",
-    "riskNote": "ASPCA 列为对猫狗有毒，含桉叶油素；误食可引起流涎、呕吐、腹泻、嗜睡与共济失调，精油同样须避免接触。",
+    "riskNote": "ASPCA 将桉属植物列为对猫狗有毒，所含桉叶油素可引起流涎、呕吐、腹泻、精神沉郁和乏力。漂白和保存处理后的安全性未确认，请远离猫狗。",
     "source": "ASPCA"
   },
   {
@@ -3743,7 +3743,7 @@
     "dogSafe": false,
     "petSafe": false,
     "petLabel": "养宠建议高处摆放",
-    "riskNote": "ASPCA 数据库记录香豌豆（Lathyrus odoratus）含氨基丙腈成分具潜在毒性，按严格保守标准请远离宠物。",
+    "riskNote": "ASPCA 的 Sweet Pea 条目对应 Lathyrus latifolius，与本种 Lathyrus odoratus 不同。未见本种对猫狗无毒的明确记录，按未确认安全处理，请远离猫狗。",
     "source": "ASPCA"
   }
 ]

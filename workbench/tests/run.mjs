@@ -652,6 +652,8 @@ async function main() {
     for (const [id, name] of [
       ['gardenia', '栀子花'],
       ['mint', '薄荷'],
+      ['sweet-pea-white', '纯白香豌豆'],
+      ['oncidium-yellow', '浅黄跳舞兰'],
     ]) {
       const record = petDb.find((entry) => entry.id === id);
       const qa = runAutoQA({
@@ -679,6 +681,17 @@ async function main() {
         Array.isArray(petCheck.issues) && petCheck.issues.some((issue) => issue.includes('petSafe')),
         `${name} 标 petSafe=true 时红灯文案应指出 petSafe 误标`,
       );
+      if (id === 'sweet-pea-white' || id === 'oncidium-yellow') {
+        const single = runSpeciesAutoQa(
+          { id, name, latin: record.latin, petSafe: true, petLabel: '对猫狗友好' },
+          { speciesDir: path.join(tempRoot, 'missing-species-dir'), petSafetyDb: petDb },
+        ).checks.find((item) => item.id === 'pet-safety.aspca');
+        check(single?.level === 'block', `${name} 单花误标安全必须拦截`);
+        for (const gate of [petCheck, single]) {
+          check(gate.message.includes('未确认安全') && !gate.message.includes('有毒'),
+            `${name} 缺乏无毒依据时不得宣称已证实有毒`);
+        }
+      }
     }
     const conflictIdentity = reconcilePetRecord('rose', '马醉木', 'Rosa hybrida', petDb);
     check(conflictIdentity.conflict === true && conflictIdentity.record === null, 'rose 配马醉木必须判定字段冲突');

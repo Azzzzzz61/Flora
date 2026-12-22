@@ -484,6 +484,12 @@ async function huajian() {
     'peperomia-argyreia', 'rose-champagne', 'rose-pink-avalanche',
     'sweet-pea-white', 'tagetes-marigold',
   ]);
+  const launchPetSafeIds = new Set([
+    'aspidistra-leaf', 'gerbera-black-eye-pink', 'orchid-pink', 'peperomia-argyreia',
+    'rose-champagne', 'rose-pink-avalanche',
+  ]);
+  const petDb = new Map(require('../workbench/shared/pet-safety-db.json').map(row => [row.id, row]));
+  assert.equal(all.filter(sp => launchAdded19Ids.has(sp.id)).length, 19);
   for (const sp of all) {
     for (const key of requiredTextFields) {
       assert.ok(typeof sp[key] === 'string' && sp[key].trim().length > 0, sp.id + ' ' + key + ' 不能为空');
@@ -507,6 +513,11 @@ async function huajian() {
     assert.deepEqual(sp.relatedBouquetIds, ids);
     if (launchAdded19Ids.has(sp.id)) {
       assert.ok(ids.length > 0, '首批补齐单花必须被真实花束引用: ' + sp.name);
+      const row = petDb.get(sp.id);
+      const safe = launchPetSafeIds.has(sp.id);
+      assert.ok(row && row.names.includes(sp.name), sp.id + ' 必须按 ID 和名称命中毒理库');
+      assert.deepEqual([row.catSafe, row.dogSafe, row.petSafe, sp.petSafe], [safe, safe, safe, safe], sp.id);
+      assert.equal(sp.petLabel, row.petLabel, sp.id + ' 养宠提示必须与毒理库一致');
     }
   }
 
@@ -583,6 +594,11 @@ async function huajian() {
   assert.equal(speciesById.get('eucalyptus').careDifficulty, '省心好养', 'eucalyptus 非猫狗友好但仍省心好养');
   for (const b of bouquets) {
     assert.ok(b.stems.length > 0, b.id + ' 必须包含通过 buildSpeciesStem 对齐的花材 stems');
+    assert.deepEqual(b.stems.map(stem => stem.speciesId).sort(), [...b.speciesIds].sort(), b.id);
+    assert.equal(b.petSafe, b.stems.every(stem => {
+      const row = petDb.get(stem.speciesId);
+      return row?.catSafe === true && row.dogSafe === true && row.petSafe === true;
+    }), b.id + ' 必须按全配方逐项核对猫狗安全性');
     for (const stem of b.stems) {
       assert.notEqual(stem.role, 'wrapping', b.id + ' stems 不得包含包装项');
       assert.ok(stem.speciesId && speciesById.has(stem.speciesId), b.id + ' stem 必须关联已登记 speciesId');

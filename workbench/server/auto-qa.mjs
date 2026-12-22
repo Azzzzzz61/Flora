@@ -911,7 +911,7 @@ export function runAutoQA(job, options = {}) {
                 ? '未知毒理'
                 : item.riskLevel === 'conflict'
                   ? '物种字段冲突'
-                  : 'ASPCA 有毒';
+                  : '未通过猫狗双安全核验';
             return `${item.name || item.speciesId}（${riskLabel}：${item.riskNote || item.reason || '无记录'}）`;
           })
           .join('；')}`,
@@ -935,7 +935,7 @@ export function runAutoQA(job, options = {}) {
       }
       if (sp.petSafe === true && !recordIsSafe(record)) {
         issues.push(
-          `新花材「${sp.name || sp.id}」词条 petSafe 标为 true，但 ${record ? `ASPCA 记录为有毒（${record.riskNote}）` : 'ASPCA 毒理库无安全记录'}`,
+          `新花材「${sp.name || sp.id}」词条 petSafe 标为 true，但未通过猫狗双安全核验（${record.riskNote}）`,
         );
       }
     }
@@ -946,7 +946,7 @@ export function runAutoQA(job, options = {}) {
       const record = identity.record;
       if (!record || !recordIsSafe(record)) {
         issues.push(
-          `花材明细「${ingredient.name || ingredient.speciesId}」petSafe 标为 true，但 ${record ? 'ASPCA 记录为有毒' : '毒理库无安全记录'}`,
+          `花材明细「${ingredient.name || ingredient.speciesId}」petSafe 标为 true，但未通过猫狗双安全核验`,
         );
       }
     }
@@ -1272,7 +1272,7 @@ export function runSpeciesAutoQa(species, options = {}) {
     } else {
       if (!recordIsSafe(record) && safeSpecies.petSafe === true) {
         issues.push(
-          `花材「${safeSpecies.name || safeSpecies.id}」petSafe 标为 true，但 ASPCA 记录为有毒/不安全（${record.riskNote}）`,
+          `花材「${safeSpecies.name || safeSpecies.id}」petSafe 标为 true，但未通过猫狗双安全核验，按不安全处理（${record.riskNote}）`,
         );
       }
       if (
@@ -1281,7 +1281,7 @@ export function runSpeciesAutoQa(species, options = {}) {
         /友好|无毒|安全/.test(safeSpecies.petLabel)
       ) {
         issues.push(
-          `花材「${safeSpecies.name || safeSpecies.id}」petLabel 标为「${safeSpecies.petLabel}」，但 ASPCA 记录为有毒/不安全`,
+          `花材「${safeSpecies.name || safeSpecies.id}」petLabel 标为「${safeSpecies.petLabel}」，但未通过猫狗双安全核验，按不安全处理`,
         );
       }
     }
