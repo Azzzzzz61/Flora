@@ -1657,7 +1657,6 @@ function renderEditor() {
                   : '<span class="ing-thumb-empty" aria-hidden="true"></span>'
               }</span>
               <input type="text" class="field-input ing-name" list="catalog-names" data-edit="ingredient.${index}.name" value="${escapeAttr(ingredient.name || '')}" placeholder="花材名称" aria-label="${ROLE_LABELS[role]}花材名称">
-              <input type="text" class="field-input ing-qty tabular" data-edit="ingredient.${index}.quantity" value="${escapeAttr(ingredient.quantity || '')}" placeholder="如 5 枝" aria-label="${ROLE_LABELS[role]}数量">
               <button type="button" class="ing-remove" data-action="remove-ingredient" data-index="${index}" aria-label="删除${escapeAttr(ingredient.name || '花材')}" title="删除此行">×</button>
             </div>`;
         })
@@ -1726,7 +1725,7 @@ function renderEditor() {
         <div class="ingredients-panel">
           <div class="panel-head">
             <span class="panel-title">花材与叶材配方${isArtificial ? ' <span class="job-pill is-artificial">仿真工艺·不入花鉴</span>' : ''}</span>
-            <span class="panel-hint tabular">${isArtificial ? '仿真花束允许空配料，自动隔离花鉴单花库' : `共 ${ingredients.length} 项 · 仅记花材叶材，修改自动保存并重跑预审`}</span>
+            <span class="panel-hint tabular">${isArtificial ? '仿真花束允许空配料，自动隔离花鉴单花库' : `共 ${ingredients.length} 项 · 仅记花材品种与角色，修改自动保存并重跑预审`}</span>
           </div>
           <div class="ing-list">${rowsHtml}${emptyRows}</div>
           <div class="ing-add-row">
@@ -2893,8 +2892,6 @@ function captureDraft(job) {
       speciesId: ingredient.speciesId ?? null,
       name: ingredient.name ?? '',
       latin: ingredient.latin ?? '',
-      quantity: ingredient.quantity ?? '',
-      count: Number(ingredient.count) > 0 ? Number(ingredient.count) : 1,
       isNewSpecies: ingredient.isNewSpecies === true,
       imagePath: ingredient.imagePath ?? '',
       ...(ingredient.petSafe !== undefined ? { petSafe: ingredient.petSafe } : {}),
@@ -2994,8 +2991,6 @@ function buildPatchPayload(job) {
       speciesId: ingredient.speciesId ?? null,
       name: ingredient.name ?? '',
       latin: ingredient.latin ?? '',
-      quantity: ingredient.quantity ?? '',
-      count: Number(ingredient.count) > 0 ? Number(ingredient.count) : 1,
       isNewSpecies: ingredient.isNewSpecies === true,
       imagePath: ingredient.imagePath ?? '',
       ...(ingredient.petSafe !== undefined ? { petSafe: ingredient.petSafe } : {}),
@@ -3203,13 +3198,6 @@ function applyEdit(job, path, value) {
           ingredient.latin = libraryMatch.latin || ingredient.latin || '';
         }
       }
-      return true;
-    }
-    if (key === 'quantity') {
-      ingredient.quantity = value;
-      const digits = String(value || '').match(/\d+/);
-      if (digits) ingredient.count = Math.max(1, Number(digits[0]));
-      else if (!(Number(ingredient.count) > 0)) ingredient.count = 1;
       return true;
     }
     return false;
@@ -3448,8 +3436,6 @@ function addIngredient() {
     speciesId: null,
     name: '',
     latin: '',
-    quantity: '1 枝',
-    count: 1,
     isNewSpecies: false,
     imagePath: '',
   });

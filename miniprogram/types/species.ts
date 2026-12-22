@@ -91,7 +91,7 @@ export interface FlowerSpecies {
 
 export type StemRole = 'main' | 'secondary' | 'foliage';
 
-/** 花束花材百科中的单材独立分卡（S04 联动 S06） */
+/** 花束「所用花材」中的单材独立分卡（S04 联动 S06） */
 export interface StemSpec {
   readonly id: string;
   /** 若可归入花鉴，填对应 speciesId */
@@ -102,7 +102,8 @@ export interface StemSpec {
   readonly isMain: boolean;
   readonly name: string;
   readonly latin: string;
-  readonly quantity: string;
+  /** 兼容历史结构，默认不再记录数量 */
+  readonly quantity?: string;
   readonly imageKey: string;
   readonly orb: OrbPalette;
   readonly season: string;

@@ -43,23 +43,12 @@
         </view>
       </view>
 
-      <!-- 无框「花材清单」：仅展示花材与叶材 -->
-      <view wx:if="{{materials.length}}" class="stems-section">
-        <text class="sec-title">花材清单</text>
-        <view class="material-list">
-          <view wx:for="{{materials}}" wx:key="role" class="material-row">
-            <text class="material-role">{{item.role}}</text>
-            <text class="material-text tabular">{{item.content}}</text>
-          </view>
-        </view>
-      </view>
-
-      <!-- 紧凑无框「花材百科」入口 -->
-      <view wx:if="{{stems.length}}" class="stems-section wiki-section">
-        <text class="sec-title">花材百科</text>
-        <view class="stem-list">
+      <!-- 紧凑无框「所用花材」：单花小图 + 品种名 + 角色（仿真工艺款优雅回退纯文字材质说明） -->
+      <view wx:if="{{stems.length || craftMaterials.length}}" class="stems-section">
+        <text class="sec-title">所用花材</text>
+        <view wx:if="{{stems.length}}" class="stem-list">
           <view wx:for="{{stems}}" wx:key="id" class="stem-card" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button"
-            aria-label="查看{{item.name}}花材百科" data-id="{{item.id}}" bindtap="onOpenStemSpecies">
+            aria-label="查看{{item.name}}单花详情" data-id="{{item.id}}" bindtap="onOpenStemSpecies">
             <view class="stem-thumb">
               <image class="stem-thumb-img" src="{{item.imageUrl}}" mode="aspectFit" />
             </view>
@@ -70,11 +59,17 @@
             <text class="stem-chev" aria-hidden="true">›</text>
           </view>
         </view>
+        <view wx:elif="{{craftMaterials.length}}" class="craft-list">
+          <view wx:for="{{craftMaterials}}" wx:key="role" class="craft-row" aria-role="text">
+            <text class="craft-role">{{item.role}}</text>
+            <text class="craft-text">{{item.content}}</text>
+          </view>
+        </view>
       </view>
 
-      <!-- 极简画廊风「相似灵感」双列等高卡片区 -->
+      <!-- 极简画廊风「相似花束」双列等高卡片区 -->
       <view wx:if="{{similarBouquets.length}}" class="stems-section similar-section">
-        <text class="sec-title">相似灵感</text>
+        <text class="sec-title">相似花束</text>
         <view class="similar-grid">
           <bouquet-card
             wx:for="{{similarBouquets}}"

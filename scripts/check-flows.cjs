@@ -307,14 +307,16 @@ async function huajian() {
   '花束详情未滚动透明导航与滚动后纯白细线样式完备');
   assert.ok(bouquetDetailWxml.includes('mode="aspectFill"')
     && !bouquetDetailWxml.includes('isExploded') && !bouquetDetailWxml.includes('花材拆解')
-    && !bouquetDetailWxml.includes('花材与包材') && bouquetDetailWxml.includes('花材清单')
+    && !bouquetDetailWxml.includes('花材与包材') && !bouquetDetailWxml.includes('花材清单')
+    && !bouquetDetailWxml.includes('花材百科') && !bouquetDetailWxml.includes('相似灵感')
+    && bouquetDetailWxml.includes('所用花材') && bouquetDetailWxml.includes('相似花束')
     && bouquetDetailWxss.includes('height: calc(100vw + 24px)')
     && bouquetDetailWxss.includes('max-height: 440px')
     && bouquetDetailWxss.includes('height: 100vw')
     && bouquetDetailWxss.includes('max-height: 416px')
     && !bouquetDetailWxss.includes('.hero-frame-exploded')
     && !bouquetDetailWxss.includes('max-height: 410px'),
-  '花束详情沉浸式 1:1 不裁切通栏头图且已移除爆炸图与包材文案');
+  '花束详情沉浸式 1:1 不裁切通栏头图，合并「所用花材」并改名「相似花束」且已移除爆炸图与包材文案');
   assert.ok(bouquetDetailWxml.includes('detail-sheet')
     && /\.detail-sheet\s*\{[^}]*margin-top:\s*-24px[^}]*border-radius:\s*var\(--flora-radius-xl\) var\(--flora-radius-xl\) 0 0[^}]*padding-top:\s*8px/s.test(bouquetDetailWxss),
   '花束详情白色圆角正文区上浮衔接头图');
@@ -1076,17 +1078,31 @@ async function browse() {
     assert.ok(forms.data.bouquets.length);
     assert.equal(forms.data.bouquets.length, (await catalog.listBouquets({ keyword: form.name })).length);
   }
+  const quantityPattern = /\d+\s*[枝支片扎朵把束]/;
+  const validRoleLabels = new Set(['主花', '配花', '叶材']);
   for (const item of await catalog.listBouquets()) {
+    for (const stem of item.stems) {
+      assert.ok(!('quantity' in stem) && stem.quantity === undefined, item.id + ' stems 不应含 quantity 属性');
+    }
+    for (const key of ['main', 'secondary', 'foliage']) {
+      const val = item.recipeSummary[key] || '';
+      assert.ok(!quantityPattern.test(val), `${item.id} recipeSummary.${key} 不得含数量词：${val}`);
+    }
     const detail = page('bouquet-detail');
     await detail.onLoad({ id: item.id });
-    assert.deepEqual(
-      detail.data.materials.map(m => m.content),
-      [item.recipeSummary.main, item.recipeSummary.secondary, item.recipeSummary.foliage].filter(Boolean),
-    );
-    assert.equal(detail.data.materials.some(m => m.role === '包装'), false, '花束详情不再显示包装行');
+    assert.equal('materials' in detail.data, false, '花束详情已合并重复的花材清单字段');
+    assert.deepEqual(detail.data.craftMaterials, [], item.id + ' 鲜切/干花束不走工艺文字回退');
     assert.ok(detail.data.coverUrl && detail.data.coverUrl.includes(item.coverImageKey));
     assert.ok(detail.data.stems.length);
-    assert.ok(detail.data.stems.every(s => !String(s.caption || '').includes('包装')), '花材百科不含包装项');
+    for (const s of detail.data.stems) {
+      const cap = String(s.caption || '');
+      assert.ok(!cap.includes('包装'), '所用花材不含包装项');
+      assert.ok(!cap.includes('枝') && !quantityPattern.test(cap) && !/\d/.test(cap),
+        `${item.id} 所用花材 caption 不得含枝数或数量：${cap}`);
+      if (item.stems.length) {
+        assert.ok(validRoleLabels.has(cap), `${item.id} 所用花材 caption 仅显示角色：${cap}`);
+      }
+    }
     if (!item.stems.length) assert.ok(detail.data.stems.every(stem => item.speciesIds.includes(stem.id)));
   }
   const bouquetDetail = page('bouquet-detail');
@@ -1395,6 +1411,15 @@ async function recipes() {
   });
   const exported = await renderedText(long);
   assert.ok(exported.includes('芙洛拉 · 花束卡') && exported.includes(long.greeting));
+  assert.ok(
+    exported.includes(long.recipeSummary.main) && !/\d+\s*[枝支片扎朵把束]/.test(exported),
+    '花束卡 Canvas 导出仅含纯品种名、零数量词',
+  );
+  const plainText = load('utils/recipe-canvas').formatRecipePlainText(long);
+  assert.ok(
+    plainText.includes(long.recipeSummary.main) && !/\d+\s*[枝支片扎朵把束]/.test(plainText),
+    '花束卡纯文本格式化仅含纯品种名、零数量词',
+  );
   assert.ok(exported.includes(long.vaseLife), '保留花期标签');
   assert.ok(!exported.includes(long.customNote) && !exported.includes('预算：'), '不再绘制旧备注标签');
   assert.ok(!exported.includes('允许当日同色系微调'), '不再绘制旧偏好标签');
@@ -1580,14 +1605,15 @@ async function curationAndSimilar() {
     '相似灵感必须优先召回同 clusterKey 且包装色系/风格不同的变体',
   );
 
-  // 5) 详情页「相似灵感」UI、无包装文案透传与 10 层页面栈安全跳转
+  // 5) 详情页「相似花束」UI、无包装文案透传与 10 层页面栈安全跳转
   const detailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.wxml'), 'utf8');
   const detailJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.json'), 'utf8');
   const cardModelTs = fs.readFileSync(require.resolve('../miniprogram/components/bouquet-card/model.ts'), 'utf8');
-  assert.ok(detailWxml.includes('相似灵感') && detailWxml.includes('<bouquet-card') && detailWxml.includes('onOpenSimilarBouquet'));
-  // P0-1 回归：bouquet-card 组件发出的事件名是 tap，详情页必须用 bind:tap 绑定，否则相似灵感卡片点不动
+  assert.ok(detailWxml.includes('相似花束') && !detailWxml.includes('相似灵感')
+    && detailWxml.includes('<bouquet-card') && detailWxml.includes('onOpenSimilarBouquet'));
+  // P0-1 回归：bouquet-card 组件发出的事件名是 tap，详情页必须用 bind:tap 绑定，否则相似花束卡片点不动
   assert.ok(detailWxml.includes('bind:tap="onOpenSimilarBouquet"') && !detailWxml.includes('bind:select'),
-    'P0-1 相似灵感卡片必须以 bind:tap 绑定 onOpenSimilarBouquet');
+    'P0-1 相似花束卡片必须以 bind:tap 绑定 onOpenSimilarBouquet');
   {
     const cardDef = component('components/bouquet-card');
     let emitted;
@@ -1637,6 +1663,14 @@ async function curationAndSimilar() {
     await artificialDetail.onLoad({ id: 'art-craft-test' });
     assert.equal(artificialDetail.data.bouquet.id, 'art-craft-test', '直接访问 artificial 详情页不报错');
     assert.deepEqual(artificialDetail.data.stems, [], 'artificial 详情页跳过花鉴单花回退查询');
+    assert.deepEqual(
+      artificialDetail.data.craftMaterials,
+      [{ role: '材质', content: '仿真工艺花材（不入花鉴）' }],
+      'artificial 详情页在「所用花材」区块优雅回退展示纯文字工艺材质说明',
+    );
+    route = '';
+    artificialDetail.onOpenStemSpecies(tap({ id: 'rose' }));
+    assert.equal(route, '', 'artificial 详情页不生成假植物跳转链');
   } finally {
     const idx = MOCK_BOUQUETS.findIndex(b => b.id === 'art-craft-test');
     if (idx >= 0) MOCK_BOUQUETS.splice(idx, 1);

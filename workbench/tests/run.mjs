@@ -16,12 +16,15 @@ import {
   deriveClusterKey,
   deriveRecipeSummary,
   deriveSpeciesIds,
+  deriveStems,
   deriveStemsSummary,
   isSafeRelativeMediaKey,
+  normalizeIngredient,
   resolveMaterialType,
   validateBouquet,
   validateFlowerSpecies,
 } from '../shared/schema.mjs';
+import { buildPreviewModel, renderPhoneHTML } from '../web/preview.js';
 import { computePetSafety, findPetRecord, reconcilePetRecord, runAutoQA, runSpeciesAutoQa } from '../server/auto-qa.mjs';
 import { buildExportBouquet, exportBouquet } from '../server/exporter.mjs';
 import { depositJobNewSpeciesToLibrary } from '../server/pipeline.mjs';
@@ -224,6 +227,14 @@ function verifyBouquetPackage(pkgDir, expectedBouquetId, expectedUserPrompt, opt
   check(!bouquetText.includes('explodedImageKey'), 'bouquet.json 严禁出现 explodedImageKey');
   check(!('wrapping' in (bouquet.recipeSummary || {})), 'bouquet.json recipeSummary 不应含 wrapping');
   check(bouquet.stems.every((stem) => stem.role !== 'wrapping'), 'bouquet.json stems 不应含 wrapping 项');
+  check(
+    bouquet.stems.every((stem) => !('quantity' in stem) && !('count' in stem)),
+    'bouquet.json stems 不应含 quantity 或 count',
+  );
+  check(
+    !/\d+\s*[枝支片扎朵把束]/.test(Object.values(bouquet.recipeSummary || {}).join(' ')),
+    'bouquet.json recipeSummary 不应含枝数或数量词',
+  );
   checkEqual(findKeyPaths(bouquet, (key) => ['priceMax', 'spin', 'spinAsset', 'channel', 'explodedImageKey'].includes(key)).length, 0, 'bouquet.json 不应残留旧字段');
   const bouquetValidation = validateBouquet(bouquet);
   check(bouquetValidation.valid, `bouquet.json 应通过 BouquetItem Schema：${bouquetValidation.errors.join('; ')}`);
@@ -404,10 +415,81 @@ async function main() {
       'validateFlowerSpecies 应拦截非字符串 zodiac',
     );
     const sampleIngredients = [
-      { role: 'main', speciesId: 'rose', name: '玫瑰', quantity: '5 枝', count: 5, isNewSpecies: false },
-      { role: 'secondary', speciesId: 'spiraea', name: '雪柳', quantity: '3 枝', count: 3, isNewSpecies: false },
-      { role: 'foliage', speciesId: 'eucalyptus', name: '尤加利', quantity: '2 枝', count: 2, isNewSpecies: false },
+      { role: 'main', speciesId: 'rose', name: '玫瑰', isNewSpecies: false },
+      { role: 'secondary', speciesId: 'spiraea', name: '雪柳', isNewSpecies: false },
+      { role: 'foliage', speciesId: 'eucalyptus', name: '尤加利', isNewSpecies: false },
     ];
+    const normalizedLegacy = normalizeIngredient({
+      role: 'main',
+      speciesId: 'rose',
+      name: '玫瑰',
+      vibe: '经典柔粉',
+      quantity: '5 枝',
+      count: 5,
+      countText: '5 枝',
+      isNewSpecies: false,
+    });
+    check(
+      normalizedLegacy.name === '玫瑰' &&
+        normalizedLegacy.role === 'main' &&
+        normalizedLegacy.speciesId === 'rose' &&
+        normalizedLegacy.vibe === '经典柔粉' &&
+        !('quantity' in normalizedLegacy) &&
+        !('count' in normalizedLegacy) &&
+        !('countText' in normalizedLegacy),
+      'normalizeIngredient 应保留品种/角色/vibe 并剥离历史 quantity/count/countText',
+    );
+    const derivedStems = deriveStems([normalizedLegacy, ...sampleIngredients.slice(1)]);
+    check(
+      derivedStems.length === 3 && derivedStems.every((stem) => !('quantity' in stem) && !('count' in stem)),
+      'deriveStems 不应编造 quantity 或 count',
+    );
+    const multiMainRecipe = deriveRecipeSummary([
+      { role: 'main', speciesId: 'rose', name: '荔枝玫瑰', quantity: '5 枝', count: 5 },
+      { role: 'main', speciesId: 'rose-pink-avalanche', name: '粉红雪山玫瑰', countText: '8 枝' },
+      { role: 'secondary', speciesId: 'spiraea', name: '雪柳' },
+      { role: 'foliage', speciesId: 'eucalyptus', name: '银叶尤加利' },
+    ]);
+    checkEqual(
+      multiMainRecipe,
+      { main: '荔枝玫瑰、粉红雪山玫瑰', secondary: '雪柳', foliage: '银叶尤加利' },
+      'deriveRecipeSummary 应按角色用顿号拼接纯品种名且零数量',
+    );
+    const previewModel = buildPreviewModel({
+      job: {
+        id: 'preview-check',
+        ingredients: [
+          { role: 'main', speciesId: 'rose', name: '荔枝玫瑰' },
+          { role: 'secondary', speciesId: 'spiraea', name: '雪柳' },
+        ],
+        bouquet: {
+          name: '预览测试束',
+          shortName: '预览测试束',
+          form: 'bouquet',
+          badgeText: '应季主推',
+          badgeTone: 'blush',
+          sizeSpec: '中号',
+          vaseLife: '瓶插 5–7 天',
+        },
+      },
+    });
+    const previewDetailHtml = renderPhoneHTML(previewModel, { tab: 'detail' }).content;
+    check(
+      previewDetailHtml.includes('所用花材') &&
+        !previewDetailHtml.includes('花材清单') &&
+        !previewDetailHtml.includes('花材百科') &&
+        !previewDetailHtml.includes('1 枝') &&
+        previewModel.stems.every((s) => ['主花', '配花', '叶材'].includes(s.caption)),
+      '工作台预览详情页应合并「所用花材」且副标仅显示角色、零数量',
+    );
+    const missingStemName = validateBouquet({
+      stems: [{ ...derivedStems[0], name: '' }],
+    });
+    check(missingStemName.details.some((e) => e.field === 'stems[0].name'), '非空 stems 仍强制要求单花名称非空');
+    const badStemQtyType = validateBouquet({
+      stems: [{ ...derivedStems[0], quantity: 5 }],
+    });
+    check(badStemQtyType.details.some((e) => e.field === 'stems[0].quantity'), '若传入非字符串 quantity 应报错');
     checkEqual(deriveStemsSummary(sampleIngredients), '玫瑰 · 雪柳 · 尤加利', 'stemsSummary 应由花材与叶材派生');
     checkEqual(deriveSpeciesIds(sampleIngredients), ['rose', 'spiraea', 'eucalyptus'], 'speciesIds 应与花材一致');
     const mains = [...sampleIngredients, sampleIngredients[0], { role: 'main', speciesId: ' peony ' }];
@@ -449,7 +531,13 @@ async function main() {
     const conflict = runAutoQA({ bouquet: { plushiePlacement: 'none' }, sourceMeta: { plushiePlacement: 'detached' } });
     checkEqual(conflict.checks.find((c) => c.id === 'plushie.placement').level, 'block', '来源外置标记不可被花束字段掩盖');
     const recipe = deriveRecipeSummary(sampleIngredients);
-    check(recipe.main.includes('玫瑰') && recipe.foliage.includes('尤加利') && !('wrapping' in recipe), 'recipeSummary 应仅含主花/配花/叶材，不含 wrapping');
+    check(
+      recipe.main === '玫瑰' &&
+        recipe.secondary === '雪柳' &&
+        recipe.foliage === '尤加利' &&
+        !('wrapping' in recipe),
+      'recipeSummary 应仅含主花/配花/叶材纯品种名，不含 wrapping 与数量',
+    );
     const petDb = JSON.parse(fs.readFileSync(path.join(WORKBENCH, 'shared', 'pet-safety-db.json'), 'utf8'));
     check(Array.isArray(petDb) && petDb.length >= 36, 'pet-safety-db 至少包含 36 种花材');
     for (const item of petDb) {
@@ -1334,9 +1422,15 @@ async function main() {
         `基准花束 flora-${baseBouquetId} ingredients 不应再含包装项`,
       );
       check(
-        baseJob.ingredients
-          .every((item) => item.speciesId && item.latin && item.quantity && item.isNewSpecies === false),
-        `基准花束 flora-${baseBouquetId} 花材与叶材应精确关联 speciesId/latin/quantity`,
+        baseJob.ingredients.every(
+          (item) =>
+            item.speciesId &&
+            item.latin &&
+            item.isNewSpecies === false &&
+            !('quantity' in item) &&
+            !('count' in item),
+        ),
+        `基准花束 flora-${baseBouquetId} 花材与叶材应精确关联 speciesId/latin 且不含 quantity/count`,
       );
       check(
         Boolean(baseJob.qa && baseJob.qa.summary && baseJob.qa.summary.canApprove === true && baseJob.qa.summary.blocked === 0),
@@ -1795,18 +1889,48 @@ async function main() {
     checkEqual(replaceRes.status, 200, 'replace-image cover 应返回 200');
     check(replaceRes.body.qa.summary.canApprove === true, 'replace-image 后 QA 应通过');
     check(auditImage(mediaPaths.cover, 'cover').ok, '替换封面应经过标准化为 1200×1200 合规');
-    const updatedIngredients = replaceRes.body.ingredients.map((item) =>
+    const cleanIngredients = replaceRes.body.ingredients.map((item) => ({
+      role: item.role,
+      speciesId: item.speciesId,
+      name: item.name,
+      latin: item.latin,
+      isNewSpecies: item.isNewSpecies,
+    }));
+    const cleanPatch = await requestJson(app.url, `/api/jobs/${jobId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ingredients: cleanIngredients }),
+    });
+    checkEqual(cleanPatch.status, 200, '仅传品种与角色 PATCH ingredients 应返回 200');
+    check(cleanPatch.body.qa.summary.canApprove === true, '仅传品种与角色 PATCH ingredients 应通过全部门禁');
+    // 历史遗留字段回流防御：即使请求体带了 quantity/count/countText，也必须自动清洗剥离
+    const legacyQuantityIngredients = cleanIngredients.map((item) =>
       item.speciesId === 'rose' && item.role === 'main'
-        ? { ...item, quantity: '6 枝', count: 6 }
+        ? { ...item, quantity: '5 枝', count: 5, countText: '5 枝' }
         : item,
     );
     const ingredientPatch = await requestJson(app.url, `/api/jobs/${jobId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ingredients: updatedIngredients }),
+      body: JSON.stringify({ ingredients: legacyQuantityIngredients }),
     });
-    checkEqual(ingredientPatch.status, 200, 'PATCH ingredients 应返回 200');
-    check(ingredientPatch.body.bouquet.recipeSummary.main.includes('6 枝'), 'PATCH ingredients 后应即时重算 recipeSummary');
+    checkEqual(ingredientPatch.status, 200, '带历史数量字段 PATCH ingredients 应返回 200 并自动清洗');
+    check(
+      ingredientPatch.body.ingredients.every(
+        (item) => !('quantity' in item) && !('count' in item) && !('countText' in item),
+      ),
+      'PATCH ingredients 后应剥离历史 quantity/count/countText',
+    );
+    check(
+      ingredientPatch.body.bouquet.recipeSummary.main.includes('荔枝玫瑰') &&
+        !ingredientPatch.body.bouquet.recipeSummary.main.includes('5 枝') &&
+        !/\d+\s*[枝支片扎朵把束]/.test(ingredientPatch.body.bouquet.recipeSummary.main),
+      'PATCH ingredients 后 recipeSummary 仅保留纯品种名、绝不含 5 枝',
+    );
+    check(
+      ingredientPatch.body.bouquet.stems.every((stem) => !('quantity' in stem) && !('count' in stem)),
+      'PATCH ingredients 后派生的 stems 不含 quantity/count',
+    );
     check(
       typeof ingredientPatch.body.bouquet.stemsSummary === 'string' &&
         ingredientPatch.body.bouquet.stemsSummary.includes('荔枝玫瑰'),
@@ -2145,8 +2269,8 @@ async function main() {
     directForm.append(
       'ingredients',
       JSON.stringify([
-        { speciesId: 'rose', name: '荔枝玫瑰', role: 'main', countText: '5 枝' },
-        { speciesId: 'spiraea', name: '雪柳', role: 'foliage', countText: '2 枝' },
+        { speciesId: 'rose', name: '荔枝玫瑰', role: 'main' },
+        { speciesId: 'spiraea', name: '雪柳', role: 'foliage' },
       ]),
     );
     directForm.append(
@@ -2414,6 +2538,12 @@ async function main() {
       );
       const createRealRes = await requestJson(prefsApp.url, '/api/jobs', { method: 'POST', body: realForm });
       checkEqual(createRealRes.status, 201, '防复活模式下写入真实花店任务应返回 201');
+      check(
+        createRealRes.body.ingredients.every((item) => !('quantity' in item) && !('count' in item) && !('countText' in item)) &&
+          createRealRes.body.bouquet.recipeSummary.main === '荔枝玫瑰' &&
+          createRealRes.body.bouquet.recipeSummary.foliage === '雪柳',
+        '新录入即使遗留 countText 也应自动剥离并在 recipeSummary 仅输出纯品种名',
+      );
       const realJobId = createRealRes.body.id;
 
       await prefsApp.close();

@@ -164,19 +164,20 @@
   color: var(--fg);
 }
 
-.material-list {
+/* 仿真工艺等无单花链接款式：在「所用花材」内优雅回退纯文字材质说明 */
+.craft-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.material-row {
+.craft-row {
   display: flex;
   align-items: flex-start;
   gap: 10px;
 }
 
-.material-role {
+.craft-role {
   width: 44px;
   flex-shrink: 0;
   font-size: var(--text-sm);
@@ -184,7 +185,7 @@
   color: var(--fg-2);
 }
 
-.material-text {
+.craft-text {
   flex: 1;
   min-width: 0;
   font-size: var(--text-base);
@@ -193,7 +194,7 @@
   overflow-wrap: anywhere;
 }
 
-/* 紧凑无框花材百科行：仅保留从文字列左侧起的极淡短底线 */
+/* 紧凑无框「所用花材」行：仅保留从文字列左侧起的极淡短底线 */
 .stem-list {
   display: flex;
   flex-direction: column;

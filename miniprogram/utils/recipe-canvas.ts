@@ -76,6 +76,10 @@ export function getRecipeNotes(recipe: BouquetRecipeCard): string[] {
   ].filter(Boolean);
 }
 
+function cleanSummaryField(value?: string): string {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
 /**
  * 将花束卡转为可读纯文本（保留导出签名，供极端低端机降级发送给花店）
  */
@@ -84,9 +88,12 @@ export function formatRecipePlainText(recipe: BouquetRecipeCard): string {
     `【芙洛拉 Flora · 花束卡】`,
     `款式：${recipe.name}（${recipe.sizeSpec}）`,
   ];
-  if (recipe.recipeSummary.main.trim()) lines.push(`主花：${recipe.recipeSummary.main.trim()}`);
-  if (recipe.recipeSummary.secondary.trim()) lines.push(`配花：${recipe.recipeSummary.secondary.trim()}`);
-  if (recipe.recipeSummary.foliage.trim()) lines.push(`叶材：${recipe.recipeSummary.foliage.trim()}`);
+  const main = cleanSummaryField(recipe.recipeSummary.main);
+  const secondary = cleanSummaryField(recipe.recipeSummary.secondary);
+  const foliage = cleanSummaryField(recipe.recipeSummary.foliage);
+  if (main) lines.push(`主花：${main}`);
+  if (secondary) lines.push(`配花：${secondary}`);
+  if (foliage) lines.push(`叶材：${foliage}`);
   lines.push(`花期：${recipe.vaseLife}`);
   if (recipe.greeting.trim()) {
     lines.push(`贺卡语：「${recipe.greeting.trim()}」`);
@@ -290,19 +297,22 @@ export async function renderRecipeCardToTempFile(
   const titleY = photoY + photoH + 14;
   let y = titleY + Math.max(24, paragraph(recipe.name, left, titleY, inner, 'bold 17px sans-serif', 24)) + 14;
 
-  const rowsTop = y;
-  const backgroundIndex = paint.length;
-  y += 12;
   const summary = recipe.recipeSummary;
   const summaryRows = ([['主花', summary.main], ['配花', summary.secondary], ['叶材', summary.foliage]] as const)
-    .filter(([, value]) => Boolean(value && value.trim()));
-  for (const [label, value] of summaryRows) {
-    paragraph(label, left + 12, y, 36, '13px sans-serif', 19, colors.inkSecondary);
-    y += paragraph(value, left + 56, y, inner - 68, '13px sans-serif', 19) + 6;
+    .map(([label, value]) => [label, cleanSummaryField(value)] as const)
+    .filter(([, value]) => Boolean(value));
+  if (summaryRows.length > 0) {
+    const rowsTop = y;
+    const backgroundIndex = paint.length;
+    y += 12;
+    for (const [label, value] of summaryRows) {
+      paragraph(label, left + 12, y, 36, '13px sans-serif', 19, colors.inkSecondary);
+      y += paragraph(value, left + 56, y, inner - 68, '13px sans-serif', 19) + 6;
+    }
+    const rowsHeight = y + 6 - rowsTop;
+    paint.splice(backgroundIndex, 0, () => box(ctx, left, rowsTop, inner, rowsHeight, 12, colors.surfaceSubtle));
+    y += 14;
   }
-  const rowsHeight = y + 6 - rowsTop;
-  paint.splice(backgroundIndex, 0, () => box(ctx, left, rowsTop, inner, rowsHeight, 12, colors.surfaceSubtle));
-  y += 14;
 
   const tags: Array<{ text: string; bg: string; fg: string }> = [
     { text: recipe.vaseLife, bg: colors.surfaceSubtle, fg: colors.inkSecondary },

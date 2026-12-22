@@ -637,7 +637,7 @@ function scanComplianceTexts(job) {
     (job.ingredients || []).map((item) => ({
       name: item?.name,
       latin: item?.latin,
-      quantity: item?.quantity,
+      ...(typeof item?.quantity === 'string' && item.quantity ? { quantity: item.quantity } : {}),
     })),
     ['ingredients'],
     0,

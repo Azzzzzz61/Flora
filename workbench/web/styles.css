@@ -1955,7 +1955,7 @@ select:focus-visible {
 
 .ing-row {
   display: grid;
-  grid-template-columns: 32px 28px minmax(0, 1fr) 72px 28px;
+  grid-template-columns: 32px 28px minmax(0, 1fr) 28px;
   align-items: center;
   gap: 4px;
   border-radius: 9px;
@@ -2011,12 +2011,6 @@ select:focus-visible {
 
 .ing-name {
   font-weight: 500;
-}
-
-.ing-qty {
-  text-align: left;
-  color: var(--ink-2);
-  font-size: 12px !important;
 }
 
 .ing-remove {

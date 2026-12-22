@@ -42,7 +42,7 @@ export const BOUQUET_FORM_DIRECTORY: readonly BouquetFormDirectoryItem[] = [
 ];
 
 /**
- * 从已登记花材生成花材百科单材卡，保证 stems 与 mock/species.ts 的安全标记、
+ * 从已登记花材生成「所用花材」单材卡，保证 stems 与 mock/species.ts 的安全标记、
  * 学名、花色与 relatedBouquetIds 同源一致。
  */
 function buildSpeciesStem(
@@ -52,7 +52,6 @@ function buildSpeciesStem(
     readonly stepIndex: StemSpec['stepIndex'];
     readonly role: StemSpec['role'];
     readonly roleLabel: string;
-    readonly quantity: string;
   }
 ): StemSpec {
   const sp = MOCK_SPECIES.find((item) => item.id === speciesId);
@@ -68,7 +67,6 @@ function buildSpeciesStem(
     isMain: config.role === 'main',
     name: sp.name,
     latin: sp.latin,
-    quantity: config.quantity,
     imageKey: sp.imageKey,
     orb: sp.orb,
     season: sp.season,
@@ -88,264 +86,216 @@ function buildSpeciesStem(
 const STEMS_MARIGOLD_SCULPTURE: readonly StemSpec[] = [
   buildSpeciesStem("tagetes-marigold", {
     id: "marigold-sculpture-tagetes-marigold-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "2 枝",
   }),
 ];
 
 const STEMS_TULIP_MOSS_BOX: readonly StemSpec[] = [
   buildSpeciesStem("ranunculus", {
     id: "tulip-moss-box-ranunculus-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "4 枝",
   }),
   buildSpeciesStem("tulip", {
     id: "tulip-moss-box-tulip-2", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "7 枝",
   }),
   buildSpeciesStem("oncidium-yellow", {
     id: "tulip-moss-box-oncidium-yellow-3", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "3 枝",
   }),
 ];
 
 const STEMS_RED_ROSE_WING_BUCKET: readonly StemSpec[] = [
   buildSpeciesStem("rose-carola", {
     id: "red-rose-wing-bucket-rose-carola-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "21 枝",
   }),
 ];
 
 const STEMS_PINK_GERBERA_LEAF: readonly StemSpec[] = [
   buildSpeciesStem("gerbera-black-eye-pink", {
     id: "pink-gerbera-leaf-gerbera-black-eye-pink-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "5 枝",
   }),
   buildSpeciesStem("gypsophila", {
     id: "pink-gerbera-leaf-gypsophila-2", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "2 枝",
   }),
   buildSpeciesStem("peperomia-argyreia", {
     id: "pink-gerbera-leaf-peperomia-argyreia-3", stepIndex: "③", role: "foliage", roleLabel: "叶材",
-    quantity: "5 片",
   }),
   buildSpeciesStem("aspidistra-leaf", {
     id: "pink-gerbera-leaf-aspidistra-leaf-4", stepIndex: "③", role: "foliage", roleLabel: "叶材",
-    quantity: "3 片",
   }),
 ];
 
 const STEMS_WHITE_ORCHID_VASE: readonly StemSpec[] = [
   buildSpeciesStem("orchid", {
     id: "white-orchid-vase-orchid-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "2 枝",
   }),
 ];
 
 const STEMS_PINK_ROSE_BASKET: readonly StemSpec[] = [
   buildSpeciesStem("rose", {
     id: "pink-rose-basket-rose-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "6 枝",
   }),
   buildSpeciesStem("rose-pink-avalanche", {
     id: "pink-rose-basket-rose-pink-avalanche-2", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "8 枝",
   }),
 ];
 
 const STEMS_CHAMPAGNE_ORCHID_BOUQUET: readonly StemSpec[] = [
   buildSpeciesStem("rose-cream-bubble", {
     id: "champagne-orchid-bouquet-rose-cream-bubble-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "6 枝",
   }),
   buildSpeciesStem("rose-champagne", {
     id: "champagne-orchid-bouquet-rose-champagne-2", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "5 枝",
   }),
   buildSpeciesStem("orchid", {
     id: "champagne-orchid-bouquet-orchid-3", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "2 枝",
   }),
 ];
 
 const STEMS_RED_ROSE_ACRYLIC_BOX: readonly StemSpec[] = [
   buildSpeciesStem("rose-carola", {
     id: "red-rose-acrylic-box-rose-carola-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "11 枝",
   }),
   buildSpeciesStem("orchid", {
     id: "red-rose-acrylic-box-orchid-2", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "1 枝",
   }),
 ];
 
 const STEMS_NOBLE_FIR_BUCKET: readonly StemSpec[] = [
   buildSpeciesStem("noble-fir", {
     id: "noble-fir-bucket-noble-fir-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "1 扎",
   }),
 ];
 
 const STEMS_CALLA_GREEN_CASCADE: readonly StemSpec[] = [
   buildSpeciesStem("calla", {
     id: "calla-green-cascade-calla-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "2 枝",
   }),
   buildSpeciesStem("anthurium-green", {
     id: "calla-green-cascade-anthurium-green-2", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "2 枝",
   }),
   buildSpeciesStem("orchid", {
     id: "calla-green-cascade-orchid-3", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "2 枝",
   }),
   buildSpeciesStem("amaranthus-green", {
     id: "calla-green-cascade-amaranthus-green-4", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "2 枝",
   }),
 ];
 
 const STEMS_LAVENDER_IRIS_MINI: readonly StemSpec[] = [
   buildSpeciesStem("iris-lavender", {
     id: "lavender-iris-mini-iris-lavender-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "4 枝",
   }),
 ];
 
 const STEMS_BURGUNDY_ANTHURIUM_TABLE: readonly StemSpec[] = [
   buildSpeciesStem("mum-burgundy-pompon", {
     id: "burgundy-anthurium-table-mum-burgundy-pompon-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "2 枝",
   }),
   buildSpeciesStem("anthurium-green", {
     id: "burgundy-anthurium-table-anthurium-green-2", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "2 枝",
   }),
   buildSpeciesStem("dahlia-peach", {
     id: "burgundy-anthurium-table-dahlia-peach-3", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "2 枝",
   }),
 ];
 
 const STEMS_ICE_BLUE_ROSE_BOUQUET: readonly StemSpec[] = [
   buildSpeciesStem("rose-avalanche", {
     id: "ice-blue-rose-bouquet-rose-avalanche-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "5 枝",
   }),
   buildSpeciesStem("delphinium", {
     id: "ice-blue-rose-bouquet-delphinium-2", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "2 枝",
   }),
 ];
 
 const STEMS_BUNNY_SWEETPEA_BOX: readonly StemSpec[] = [
   buildSpeciesStem("ranunculus", {
     id: "bunny-sweetpea-box-ranunculus-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "5 枝",
   }),
   buildSpeciesStem("sweet-pea-white", {
     id: "bunny-sweetpea-box-sweet-pea-white-2", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "4 枝",
   }),
 ];
 
 const STEMS_CALLA_ARC_BOUQUET: readonly StemSpec[] = [
   buildSpeciesStem("calla", {
     id: "calla-arc-bouquet-calla-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "2 枝",
   }),
 ];
 
 const STEMS_PINK_YELLOW_TULIP_MINI: readonly StemSpec[] = [
   buildSpeciesStem("tulip", {
     id: "pink-yellow-tulip-mini-tulip-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "7 枝",
   }),
   buildSpeciesStem("tulip-yellow", {
     id: "pink-yellow-tulip-mini-tulip-yellow-2", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "2 枝",
   }),
 ];
 
 const STEMS_BLACK_CONE_RED_ROSE: readonly StemSpec[] = [
   buildSpeciesStem("rose-carola", {
     id: "black-cone-red-rose-rose-carola-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "6 枝",
   }),
 ];
 
 const STEMS_MANTA_OAT_BOUQUET: readonly StemSpec[] = [
   buildSpeciesStem("rose-manta", {
     id: "manta-oat-bouquet-rose-manta-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "2 枝",
   }),
   buildSpeciesStem("hydrangea", {
     id: "manta-oat-bouquet-hydrangea-2", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "2 枝",
   }),
   buildSpeciesStem("tulip", {
     id: "manta-oat-bouquet-tulip-3", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "2 枝",
   }),
   buildSpeciesStem("clematis-lavender", {
     id: "manta-oat-bouquet-clematis-lavender-4", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "2 枝",
   }),
   buildSpeciesStem("spiraea", {
     id: "manta-oat-bouquet-spiraea-5", stepIndex: "③", role: "foliage", roleLabel: "叶材",
-    quantity: "2 枝",
   }),
 ];
 
 const STEMS_PINK_ORCHID_POT: readonly StemSpec[] = [
   buildSpeciesStem("orchid-pink", {
     id: "pink-orchid-pot-orchid-pink-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "2 枝",
   }),
 ];
 
 const STEMS_WHITE_ROSE_RIBBON_BOX: readonly StemSpec[] = [
   buildSpeciesStem("rose-avalanche", {
     id: "white-rose-ribbon-box-rose-avalanche-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "12 枝",
   }),
 ];
 
 const STEMS_BLUE_DELPHINIUM_BASKET: readonly StemSpec[] = [
   buildSpeciesStem("rose-avalanche", {
     id: "blue-delphinium-basket-rose-avalanche-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "10 枝",
   }),
   buildSpeciesStem("delphinium", {
     id: "blue-delphinium-basket-delphinium-2", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "4 枝",
   }),
 ];
 
 const STEMS_PINK_DANDELION_PRESERVED: readonly StemSpec[] = [
   buildSpeciesStem("dandelion-pink-preserved", {
     id: "pink-dandelion-preserved-dandelion-pink-preserved-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "8 枝",
   }),
   buildSpeciesStem("gypsophila", {
     id: "pink-dandelion-preserved-gypsophila-2", stepIndex: "②", role: "secondary", roleLabel: "配花",
-    quantity: "3 枝",
   }),
   buildSpeciesStem("eucalyptus-bleached", {
     id: "pink-dandelion-preserved-eucalyptus-bleached-3", stepIndex: "③", role: "foliage", roleLabel: "叶材",
-    quantity: "2 枝",
   }),
 ];
 
 const STEMS_BLACK_MANTA_BOUQUET: readonly StemSpec[] = [
   buildSpeciesStem("rose-manta", {
     id: "black-manta-bouquet-rose-manta-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "7 枝",
   }),
 ];
 
 const STEMS_PINK_PEONY_BASKET: readonly StemSpec[] = [
   buildSpeciesStem("peony-sarah", {
     id: "pink-peony-basket-peony-sarah-1", stepIndex: "①", role: "main", roleLabel: "主花",
-    quantity: "12 枝",
   }),
 ];
 
@@ -369,7 +319,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: true,
     petSafe: false,
     recipeSummary: {
-      main: "橘黄万寿菊 2 枝",
+      main: "橘黄万寿菊",
       secondary: "",
       foliage: "",
     },
@@ -401,8 +351,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: false,
     recipeSummary: {
-      main: "浅粉洋牡丹 4 枝 · 浅粉郁金香 7 枝",
-      secondary: "浅黄跳舞兰 3 枝",
+      main: "浅粉洋牡丹、浅粉郁金香",
+      secondary: "浅黄跳舞兰",
       foliage: "",
     },
     defaultGreeting: "愿你像这盒春日小花园，天天明媚舒展又轻盈。",
@@ -433,7 +383,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: true,
     recipeSummary: {
-      main: "卡罗拉红玫瑰 21 枝",
+      main: "卡罗拉红玫瑰",
       secondary: "",
       foliage: "",
     },
@@ -465,9 +415,9 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: true,
     petSafe: false,
     recipeSummary: {
-      main: "黑心重瓣粉非洲菊 5 枝",
-      secondary: "白色满天星 2 枝",
-      foliage: "西瓜皮椒草 5 片 · 一叶兰 3 片",
+      main: "黑心重瓣粉非洲菊",
+      secondary: "白色满天星",
+      foliage: "西瓜皮椒草、一叶兰",
     },
     defaultGreeting: "用一裙清新的绿叶与温柔烟粉，把自然气息捧在掌心。",
     aiReason: "以烟粉黑心重瓣非洲菊撞色西瓜皮椒草条纹叶与折叠一叶兰叶裙，清新别致、层次紧凑。",
@@ -497,7 +447,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: true,
     petSafe: true,
     recipeSummary: {
-      main: "白蝴蝶兰 2 枝",
+      main: "白蝴蝶兰",
       secondary: "",
       foliage: "",
     },
@@ -529,7 +479,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: true,
     petSafe: true,
     recipeSummary: {
-      main: "荔枝玫瑰 6 枝 · 粉红雪山玫瑰 8 枝",
+      main: "荔枝玫瑰、粉红雪山玫瑰",
       secondary: "",
       foliage: "",
     },
@@ -561,7 +511,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: true,
     petSafe: true,
     recipeSummary: {
-      main: "奶油泡泡多头玫瑰 6 枝 · 香槟玫瑰 5 枝 · 白蝴蝶兰 2 枝",
+      main: "奶油泡泡多头玫瑰、香槟玫瑰、白蝴蝶兰",
       secondary: "",
       foliage: "",
     },
@@ -593,8 +543,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: true,
     recipeSummary: {
-      main: "卡罗拉红玫瑰 11 枝",
-      secondary: "白蝴蝶兰 1 枝",
+      main: "卡罗拉红玫瑰",
+      secondary: "白蝴蝶兰",
       foliage: "",
     },
     defaultGreeting: "愿你如盒中盛开的红与白，热烈又纯净，从容耀眼。",
@@ -625,7 +575,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: false,
     recipeSummary: {
-      main: "诺贝松枝 1 扎",
+      main: "诺贝松枝",
       secondary: "",
       foliage: "",
     },
@@ -657,8 +607,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: false,
     recipeSummary: {
-      main: "白马蹄莲 2 枝 · 绿掌 2 枝",
-      secondary: "白蝴蝶兰 2 枝 · 翠绿垂丝苋 2 枝",
+      main: "白马蹄莲、绿掌",
+      secondary: "白蝴蝶兰、翠绿垂丝苋",
       foliage: "",
     },
     defaultGreeting: "把轻盈灵动的一抹清透绿意，留作最难忘的纯净时刻。",
@@ -689,7 +639,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: false,
     recipeSummary: {
-      main: "浅紫荷兰鸢尾 4 枝",
+      main: "浅紫荷兰鸢尾",
       secondary: "",
       foliage: "",
     },
@@ -721,8 +671,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: true,
     petSafe: false,
     recipeSummary: {
-      main: "酒红圆球菊 2 枝 · 绿掌 2 枝",
-      secondary: "蜜桃奶油大丽花 2 枝",
+      main: "酒红圆球菊、绿掌",
+      secondary: "蜜桃奶油大丽花",
       foliage: "",
     },
     defaultGreeting: "愿这一抹热烈而克制的酒红，为你点亮生活高光。",
@@ -753,8 +703,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: false,
     recipeSummary: {
-      main: "雪山白玫瑰 5 枝",
-      secondary: "浅蓝飞燕草 2 枝",
+      main: "雪山白玫瑰",
+      secondary: "浅蓝飞燕草",
       foliage: "",
     },
     defaultGreeting: "愿你心情如冰蓝晴空般清透，自在吹着属于自己的海风。",
@@ -785,8 +735,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: false,
     recipeSummary: {
-      main: "浅粉洋牡丹 5 枝",
-      secondary: "纯白香豌豆 4 枝",
+      main: "浅粉洋牡丹",
+      secondary: "纯白香豌豆",
       foliage: "",
     },
     defaultGreeting: "把这份软绵绵的温暖送到你门口，愿今天有无数个小确幸。",
@@ -817,7 +767,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: true,
     petSafe: false,
     recipeSummary: {
-      main: "白马蹄莲 2 枝",
+      main: "白马蹄莲",
       secondary: "",
       foliage: "",
     },
@@ -849,8 +799,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: true,
     petSafe: false,
     recipeSummary: {
-      main: "浅粉郁金香 7 枝",
-      secondary: "奶黄郁金香 2 枝",
+      main: "浅粉郁金香",
+      secondary: "奶黄郁金香",
       foliage: "",
     },
     defaultGreeting: "愿你收下这捧小巧的春意，连心情也一起轻盈起来。",
@@ -881,7 +831,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: true,
     recipeSummary: {
-      main: "卡罗拉红玫瑰 6 枝",
+      main: "卡罗拉红玫瑰",
       secondary: "",
       foliage: "",
     },
@@ -913,9 +863,9 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: false,
     recipeSummary: {
-      main: "曼塔玫瑰 2 枝 · 雾蓝绣球 2 枝",
-      secondary: "浅粉郁金香 2 枝 · 浅紫白铁线莲 2 枝",
-      foliage: "雪柳 2 枝",
+      main: "曼塔玫瑰、雾蓝绣球",
+      secondary: "浅粉郁金香、浅紫白铁线莲",
+      foliage: "雪柳",
     },
     defaultGreeting: "愿这抹沉静温柔的烟熏紫，为你的日子添一分雅致。",
     aiReason: "灰紫曼塔玫瑰搭雾紫绣球与粉郁金香，燕麦麻点纸烘出静谧复古氛围。",
@@ -945,7 +895,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: true,
     petSafe: true,
     recipeSummary: {
-      main: "浅粉蝴蝶兰 2 枝",
+      main: "浅粉蝴蝶兰",
       secondary: "",
       foliage: "",
     },
@@ -977,7 +927,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: true,
     recipeSummary: {
-      main: "雪山白玫瑰 12 枝",
+      main: "雪山白玫瑰",
       secondary: "",
       foliage: "",
     },
@@ -1009,8 +959,8 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: false,
     recipeSummary: {
-      main: "雪山白玫瑰 10 枝",
-      secondary: "浅蓝飞燕草 4 枝",
+      main: "雪山白玫瑰",
+      secondary: "浅蓝飞燕草",
       foliage: "",
     },
     defaultGreeting: "把一整片澄澈的晴空装进花篮，愿你天天自在晴朗。",
@@ -1041,9 +991,9 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: false,
     recipeSummary: {
-      main: "干花粉绒蒲公英 8 枝",
-      secondary: "白色满天星 3 枝",
-      foliage: "漂白永生尤加利 2 枝",
+      main: "干花粉绒蒲公英",
+      secondary: "白色满天星",
+      foliage: "漂白永生尤加利",
     },
     defaultGreeting: "把一团轻飘飘的奶粉色风雾，留驻在不变的时光里。",
     aiReason: "粉绒蒲公英干花球配漂白尤加利与满天星，蓬松轻盈且可长期陈列。",
@@ -1073,7 +1023,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: true,
     recipeSummary: {
-      main: "曼塔玫瑰 7 枝",
+      main: "曼塔玫瑰",
       secondary: "",
       foliage: "",
     },
@@ -1105,7 +1055,7 @@ export const MOCK_BOUQUETS: readonly BouquetItem[] = [
     dailyLight: false,
     petSafe: false,
     recipeSummary: {
-      main: "莎拉粉芍药 12 枝",
+      main: "莎拉粉芍药",
       secondary: "",
       foliage: "",
     },

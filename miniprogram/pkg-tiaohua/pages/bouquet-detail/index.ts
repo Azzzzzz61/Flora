@@ -7,6 +7,16 @@ import { listSpecies } from '../../../services/species';
 import { getNavMetrics } from '../../../utils/nav';
 import { getBouquetPetNote, type PetNote } from '../../utils/pet-safety';
 
+const ROLE_LABELS: Record<string, string> = {
+  main: '主花',
+  secondary: '配花',
+  foliage: '叶材',
+};
+
+function cleanMaterialText(value?: string): string {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
 Page({
   advisorGreeting: '',
   data: {
@@ -17,8 +27,9 @@ Page({
     pet: null as PetNote | null,
     scrolled: false,
     nav: getNavMetrics(),
-    materials: [] as { role: string; content: string }[],
     stems: [] as { id: string; name: string; caption: string; imageUrl: string }[],
+    /** 仅当花束无植物单花可展示（如仿真工艺花束）时，优雅回退展示纯文字工艺材质说明 */
+    craftMaterials: [] as { role: string; content: string }[],
     similarBouquets: [] as BouquetCard[],
     isSaved: false,
     saving: false,
@@ -38,33 +49,38 @@ Page({
         this.setData({ message: '未找到这款花束' });
         return;
       }
-      const { main, secondary, foliage } = bouquet.recipeSummary;
-      const materials = [
-        { role: '主花', content: main },
-        { role: '配花', content: secondary },
-        { role: '叶材', content: foliage },
-      ].filter((item) => Boolean(item.content && item.content.trim()));
-      this.setData({
-        bouquet,
-        coverUrl: resolveMediaUrl(bouquet.coverImageKey),
-        nameLong: bouquet.name.length >= 15,
-        pet: getBouquetPetNote(bouquet, species),
-        materials,
-        similarBouquets: similar.map((item) => toCard(item, 'similar-' + bouquet.id)),
-      });
-      this.refreshSaved();
-      // 仅有专属单材资料的款式展示花材叶材详情，其余从关联花材进入百科。
+      const speciesById = new Map(species.map((item) => [item.id, item]));
+      // 优先展示单材结构；其余从关联花材进入单花详情；仿真工艺款不关联植物单花。
       const entries = bouquet.stems.length
         ? bouquet.stems
         : bouquet.materialType === 'artificial'
           ? []
           : species.filter(s => bouquet.speciesIds.includes(s.id));
+      const { main, secondary, foliage } = bouquet.recipeSummary;
+      const craftMaterials = entries.length
+        ? []
+        : [
+            { role: bouquet.materialType === 'artificial' ? '材质' : '主花', content: cleanMaterialText(main) },
+            { role: '配花', content: cleanMaterialText(secondary) },
+            { role: '叶材', content: cleanMaterialText(foliage) },
+          ].filter((item) => Boolean(item.content));
       this.setData({
+        bouquet,
+        coverUrl: resolveMediaUrl(bouquet.coverImageKey),
+        nameLong: bouquet.name.length >= 15,
+        pet: getBouquetPetNote(bouquet, species),
+        similarBouquets: similar.map((item) => toCard(item, 'similar-' + bouquet.id)),
         stems: entries.map(stem => ({
-          id: stem.id, name: stem.name, imageUrl: resolveMediaUrl(stem.imageKey),
-          caption: 'roleLabel' in stem ? stem.roleLabel + ' · ' + stem.quantity : stem.vibe,
+          id: stem.id,
+          name: stem.name,
+          imageUrl: resolveMediaUrl(stem.imageKey),
+          caption: 'roleLabel' in stem
+            ? (stem.roleLabel.trim() || ROLE_LABELS[stem.role] || speciesById.get(stem.speciesId || '')?.vibe || '')
+            : stem.vibe,
         })),
+        craftMaterials,
       });
+      this.refreshSaved();
     } catch {
       this.setData({ message: '花束加载失败，请返回重试' });
     }

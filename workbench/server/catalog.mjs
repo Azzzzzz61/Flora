@@ -239,25 +239,17 @@ const SPECIES_ALIAS_KEYWORDS = (() => {
 const QUANTITY_WITH_UNIT_REGEX =
   /^(.*?)(\d+(?:\s*[–\-~—]\s*\d+)?\s*(?:大朵|小朵|枝|朵|束|支|扎|份|个|颗|只|套|盘|簇))\s*$/;
 
-function splitQuantitySuffix(rawText) {
+function stripQuantitySuffix(rawText) {
   const text = String(rawText || '').trim();
   const match = text.match(QUANTITY_WITH_UNIT_REGEX);
   if (match && match[1].trim()) {
-    return {
-      name: match[1].trim(),
-      quantity: match[2].replace(/\s+/g, ''),
-    };
+    return match[1].trim();
   }
   const amountMatch = text.match(/^(.*?)(适量|少量|些许)\s*$/);
   if (amountMatch && amountMatch[1].trim()) {
-    return { name: amountMatch[1].trim(), quantity: amountMatch[2] };
+    return amountMatch[1].trim();
   }
-  return { name: text, quantity: '' };
-}
-
-function countFromQuantityText(quantity) {
-  const match = String(quantity || '').match(/\d+/);
-  return match ? Math.max(1, Number(match[0])) : 1;
+  return text;
 }
 
 function matchSpeciesInText(text, candidateIds, aliasMap) {
@@ -313,14 +305,12 @@ export function buildBouquetIngredients(rawBouquet = {}) {
       if (candidates.length === 0) break;
       const matched = matchSpeciesInText(token, candidates, SPECIES_ALIAS_KEYWORDS);
       if (!matched) continue;
-      const { name, quantity } = splitQuantitySuffix(token);
+      const name = stripQuantitySuffix(token);
       const catalogSpecies = getCatalogSpeciesById(matched.id);
       assignments.set(matched.id, {
         role,
         name: name || catalogSpecies?.name || matched.id,
         latin: catalogSpecies?.latin || '',
-        quantity: quantity || '适量',
-        count: countFromQuantityText(quantity),
       });
       if (role === 'main') hasMain = true;
     }
@@ -335,8 +325,6 @@ export function buildBouquetIngredients(rawBouquet = {}) {
       role,
       name: catalogSpecies?.name || id,
       latin: catalogSpecies?.latin || '',
-      quantity: '适量',
-      count: 1,
     });
     if (role === 'main') hasMain = true;
   }
@@ -348,8 +336,6 @@ export function buildBouquetIngredients(rawBouquet = {}) {
       speciesId: id,
       name: info.name,
       latin: info.latin,
-      quantity: info.quantity,
-      count: info.count,
       isNewSpecies: false,
       imagePath: '',
     };

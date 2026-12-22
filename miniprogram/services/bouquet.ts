@@ -90,6 +90,10 @@ export async function getBouquetById(id: string): Promise<BouquetItem | null> {
   return mockDelay(found);
 }
 
+function cleanSummaryText(value?: string): string {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
 export async function getRecipeCardByBouquetId(
   bouquetId: string,
   overrides?: {
@@ -111,7 +115,11 @@ export async function getRecipeCardByBouquetId(
     sizeSpec: bouquet.sizeSpec,
     coverImageKey: bouquet.coverImageKey,
     orb: bouquet.orb,
-    recipeSummary: bouquet.recipeSummary,
+    recipeSummary: {
+      main: cleanSummaryText(bouquet.recipeSummary.main),
+      secondary: cleanSummaryText(bouquet.recipeSummary.secondary),
+      foliage: cleanSummaryText(bouquet.recipeSummary.foliage),
+    },
     vaseLife: bouquet.vaseLife,
     selectedPrefs: overrides?.selectedPrefs ?? ['允许当日同色系微调'],
     customNote: overrides?.customNote ?? '',
@@ -284,7 +292,7 @@ function overlapCount(a: readonly string[], b: readonly string[]): number {
   return count;
 }
 
-/** 详情页「相似灵感」纯召回：同簇异包装 → 同形态主花交集 → 同色调互补，严格排除自身 */
+/** 详情页「相似花束」纯召回：同簇异包装 → 同形态主花交集 → 同色调互补，严格排除自身 */
 export function pickSimilarBouquets(
   bouquetId: string,
   catalog: readonly BouquetItem[],

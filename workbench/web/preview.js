@@ -64,27 +64,11 @@ export function escapeHtml(value) {
 
 export const escapeAttr = escapeHtml;
 
-function countFromIngredient(ingredient) {
-  if (Number.isFinite(Number(ingredient?.count)) && Number(ingredient.count) > 0) {
-    return Number(ingredient.count);
-  }
-  const match = String(ingredient?.quantity || '').match(/\d+/);
-  return match ? Math.max(1, Number(match[0])) : 1;
-}
-
-function quantityFromIngredient(ingredient) {
-  if (typeof ingredient?.quantity === 'string' && ingredient.quantity.trim()) {
-    return ingredient.quantity.trim();
-  }
-  return `${countFromIngredient(ingredient)} 枝`;
-}
-
 function ingredientLine(ingredient) {
-  const name =
-    typeof ingredient?.name === 'string' && ingredient.name.trim()
-      ? ingredient.name.trim()
-      : String(ingredient?.speciesId || '花材');
-  return `${name} ${quantityFromIngredient(ingredient)}`;
+  return (
+    (typeof ingredient?.name === 'string' && ingredient.name.trim()) ||
+    String(ingredient?.speciesId || '花材')
+  );
 }
 
 function stringList(value) {
@@ -106,7 +90,7 @@ function monthList(value) {
   return months.sort((a, b) => a - b);
 }
 
-/** 与 workbench/shared/schema.mjs 1:1 一致的 3 行配方摘要派生（仅花材与叶材） */
+/** 与 workbench/shared/schema.mjs 1:1 一致的 3 行配方摘要派生（仅品种名，零数量） */
 export function deriveRecipeSummary(ingredients = []) {
   const list = Array.isArray(ingredients) ? ingredients : [];
   const byRole = { main: [], secondary: [], foliage: [] };
@@ -115,8 +99,14 @@ export function deriveRecipeSummary(ingredients = []) {
     const role = ROLE_ORDER.includes(ingredient.role) ? ingredient.role : 'secondary';
     byRole[role].push(ingredient);
   }
-  const lineFor = (role) =>
-    byRole[role].length > 0 ? byRole[role].map(ingredientLine).join(' · ') : '';
+  const lineFor = (role) => {
+    const names = [];
+    for (const item of byRole[role]) {
+      const name = ingredientLine(item);
+      if (name && !names.includes(name)) names.push(name);
+    }
+    return names.join('、');
+  };
   return {
     main: lineFor('main') || '—',
     secondary: lineFor('secondary'),
@@ -273,7 +263,12 @@ function buildStemsView(job, ingredients, assets) {
       ingredient.imageUrl ||
       stem?.imageUrl ||
       '';
-    const quantity = quantityFromIngredient(ingredient);
+    const role = ROLE_ORDER.includes(ingredient.role)
+      ? ingredient.role
+      : ROLE_ORDER.includes(stem?.role)
+        ? stem.role
+        : 'secondary';
+    const roleLabel = ROLE_LABELS[role] || '配花';
     result.push({
       id: stem?.id || `${key}-${index}`,
       speciesId: ingredient.speciesId || stem?.speciesId || '',
@@ -282,9 +277,10 @@ function buildStemsView(job, ingredients, assets) {
         stem?.name ||
         '花材',
       latin: (typeof ingredient.latin === 'string' && ingredient.latin.trim()) || stem?.latin || '',
-      quantity,
+      role,
+      roleLabel,
       vaseLife: stem?.vaseLife || '',
-      caption: [quantity, stem?.vaseLife || ''].filter(Boolean).join(' · '),
+      caption: roleLabel,
       imageUrl,
     });
   }
@@ -477,7 +473,23 @@ export function buildPreviewModel({
 function renderStemList(model) {
   const stems = Array.isArray(model.stems) ? model.stems : [];
   if (stems.length === 0) {
-    return '<div class="pv-empty-note">暂无花材百科条目</div>';
+    const fallbackRows = [
+      { role: '材质', text: model.recipe?.main && model.recipe.main !== '—' ? model.recipe.main : '' },
+      { role: '配花', text: model.recipe?.secondary || '' },
+      { role: '叶材', text: model.recipe?.foliage || '' },
+    ].filter((row) => Boolean(row.text && row.text.trim()));
+    if (fallbackRows.length > 0) {
+      return `<div class="pv-material-list">${fallbackRows
+        .map(
+          (row) => `
+          <div class="pv-material-row">
+            <span class="pv-material-role">${escapeHtml(row.role)}</span>
+            <span class="pv-material-text">${escapeHtml(row.text)}</span>
+          </div>`,
+        )
+        .join('')}</div>`;
+    }
+    return '<div class="pv-empty-note">暂无所用花材</div>';
   }
   return stems
     .map(
@@ -490,7 +502,7 @@ function renderStemList(model) {
         }</div>
         <div class="pv-stem-info">
           <div class="pv-stem-name">${escapeHtml(stem.name)}</div>
-          <div class="pv-stem-sub">${escapeHtml(stem.caption || stem.latin || '花材')}</div>
+          <div class="pv-stem-sub">${escapeHtml(stem.caption || stem.roleLabel || '花材')}</div>
         </div>
         <span class="pv-stem-chev" aria-hidden="true">›</span>
       </div>`,
@@ -557,13 +569,6 @@ function renderDetail(model, ui) {
   const heroImage = assets.cover
     ? `<img class="pv-detail-hero-img cover" src="${escapeAttr(assets.cover)}" alt="成品主图" draggable="false">`
     : '<div class="pv-hero-empty">暂无成品主图</div>';
-  const materials = ROLE_ORDER.map(
-    (role) => `
-      <div class="pv-material-row" data-pv-recipe-row="${role}" ${model.recipe[role] ? '' : 'hidden'}>
-        <span class="pv-material-role">${ROLE_LABELS[role]}</span>
-        <span class="pv-material-text tabular" data-pv="recipe-${role}">${escapeHtml(model.recipe[role])}</span>
-      </div>`,
-  ).join('');
   const content = `
     <div class="pv pv-detail">
       <div class="pv-detail-hero">
@@ -585,11 +590,7 @@ function renderDetail(model, ui) {
           <div class="pv-meta-line tabular"><span data-pv="sizeSpec">${escapeHtml(model.sizeSpec)}</span> · <span data-pv="vaseLife">${escapeHtml(model.vaseLife)}</span></div>
         </div>
         <section class="pv-section">
-          <h3 class="pv-sec-title">花材清单</h3>
-          <div class="pv-material-list">${materials}</div>
-        </section>
-        <section class="pv-section">
-          <h3 class="pv-sec-title">花材百科</h3>
+          <h3 class="pv-sec-title">所用花材</h3>
           <div class="pv-stem-list" data-pv-list="stems">${renderStemList(model)}</div>
         </section>
       </div>
@@ -943,7 +944,7 @@ export function syncPhoneLive(root, model) {
         const nameEl = card.querySelector('.pv-stem-name');
         if (nameEl && nameEl.textContent !== stem.name) nameEl.textContent = stem.name;
         const subEl = card.querySelector('.pv-stem-sub');
-        const caption = stem.caption || stem.latin || '花材';
+        const caption = stem.caption || stem.roleLabel || '花材';
         if (subEl && subEl.textContent !== caption) subEl.textContent = caption;
         const img = card.querySelector('img');
         if (img && stem.imageUrl && img.getAttribute('src') !== stem.imageUrl) {

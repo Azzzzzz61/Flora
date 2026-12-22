@@ -207,27 +207,15 @@ function normalizeRole(role) {
   return STEM_ROLES.includes(role) ? role : 'secondary';
 }
 
-function countFromIngredient(ingredient) {
-  if (Number.isFinite(Number(ingredient?.count)) && Number(ingredient.count) > 0) {
-    return Number(ingredient.count);
-  }
-  const match = String(ingredient?.quantity || ingredient?.countText || '').match(/\d+/);
-  return match ? Math.max(1, Number(match[0])) : 1;
-}
-
-function quantityFromIngredient(ingredient) {
-  if (isNonEmptyString(ingredient?.quantity)) return ingredient.quantity.trim();
-  if (isNonEmptyString(ingredient?.countText)) return ingredient.countText.trim();
-  return `${countFromIngredient(ingredient)} 枝`;
+function cleanText(value) {
+  return typeof value === 'string' ? value.trim() : '';
 }
 
 function ingredientLine(ingredient) {
-  const name = isNonEmptyString(ingredient?.name) ? ingredient.name.trim() : String(ingredient?.speciesId || '花材');
-  const qty = quantityFromIngredient(ingredient);
-  return `${name} ${qty}`;
+  return cleanText(ingredient?.name) || cleanText(ingredient?.speciesId) || '花材';
 }
 
-/** 由结构化 ingredients 派生 3 行配方摘要（主花 / 配花 / 叶材） */
+/** 由结构化 ingredients 派生 3 行配方摘要（主花 / 配花 / 叶材，仅品种名零数量） */
 export function deriveRecipeSummary(input) {
   const ingredients = unwrapIngredients(input);
   const byRole = Object.fromEntries(ROLE_ORDER.map((role) => [role, []]));
@@ -236,8 +224,14 @@ export function deriveRecipeSummary(input) {
     const role = normalizeRole(ingredient.role);
     byRole[role].push(ingredient);
   }
-  const lineFor = (role) =>
-    byRole[role].length > 0 ? byRole[role].map(ingredientLine).join(' · ') : '';
+  const lineFor = (role) => {
+    const names = [];
+    for (const item of byRole[role]) {
+      const name = ingredientLine(item);
+      if (name && !names.includes(name)) names.push(name);
+    }
+    return names.join('、');
+  };
   return {
     main: lineFor('main') || '—',
     secondary: lineFor('secondary'),
@@ -407,7 +401,6 @@ export function deriveStems(input, context = {}) {
       isMain: role === 'main',
       name: baseName,
       latin: (isNonEmptyString(ingredient.latin) && ingredient.latin.trim()) || species?.latin || '',
-      quantity: quantityFromIngredient(ingredient),
       imageKey,
       orb,
       season: (isNonEmptyString(ingredient.season) && ingredient.season.trim()) || species?.season || '当季供应',
@@ -558,8 +551,11 @@ export function validateBouquet(input, options = {}) {
       else if (stem.isMain !== (stem.role === 'main')) {
         pushError(details, `${prefix}.isMain`, 'isMain 必须与 role === main 一致');
       }
-      for (const key of ['name', 'latin', 'quantity', 'season', 'vaseLife', 'scent', 'meaning', 'altText']) {
+      for (const key of ['name', 'latin', 'season', 'vaseLife', 'scent', 'meaning', 'altText']) {
         if (!isNonEmptyString(stem[key])) pushError(details, `${prefix}.${key}`, `${key} 必填`);
+      }
+      if (stem.quantity !== undefined && stem.quantity !== null && typeof stem.quantity !== 'string') {
+        pushError(details, `${prefix}.quantity`, 'quantity 若存在必须是字符串');
       }
       if (!isSafeRelativeMediaKey(stem.imageKey)) {
         pushError(details, `${prefix}.imageKey`, 'imageKey 必须是安全相对路径');
@@ -733,21 +729,18 @@ export function isValidFlowerSpecies(input, options = {}) {
 
 export function normalizeIngredient(raw = {}) {
   const role = normalizeRole(raw.role);
-  const count = countFromIngredient(raw);
-  const quantity = quantityFromIngredient({ ...raw, count });
   const speciesId = isNonEmptyString(raw.speciesId) ? raw.speciesId.trim() : '';
+  // 全链路只记花材品种与角色，主动剥离历史 count / countText / quantity 字段
   const ingredient = {
     role,
     speciesId: speciesId || null,
     name: isNonEmptyString(raw.name) ? raw.name.trim() : '',
     latin: isNonEmptyString(raw.latin) ? raw.latin.trim() : '',
-    quantity,
-    count,
     isNewSpecies: Boolean(raw.isNewSpecies),
     imagePath: isNonEmptyString(raw.imagePath) ? raw.imagePath.trim() : '',
   };
   if (isNonEmptyString(raw.id)) ingredient.id = raw.id.trim();
-  for (const key of ['petSafe', 'petLabel', 'season', 'vaseLife', 'careDifficulty', 'scent', 'meaning']) {
+  for (const key of ['vibe', 'petSafe', 'petLabel', 'season', 'vaseLife', 'careDifficulty', 'scent', 'meaning']) {
     if (raw[key] !== undefined) ingredient[key] = raw[key];
   }
   if (isHexOrb(raw.orb)) ingredient.orb = raw.orb.map((c) => c.toUpperCase());

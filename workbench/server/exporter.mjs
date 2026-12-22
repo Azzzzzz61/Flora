@@ -284,7 +284,6 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
       isMain: Boolean(stem.isMain),
       name: stem.name,
       latin: stem.latin,
-      quantity: stem.quantity,
       imageKey: stem.imageKey,
       orb: Array.isArray(stem.orb) ? stem.orb.map((c) => String(c).toUpperCase()) : stem.orb,
       season: stem.season,
