@@ -63,11 +63,18 @@
 
     <!-- 面一：花语故事 -->
     <view wx:if="{{activeTab === 'story'}}" class="face-panel">
-      <view wx:if="{{storyQuote || storyBody}}" class="story-blush">
-        <text class="story-eyebrow">花语 · FLORA NOTE</text>
-        <text wx:if="{{storyQuote}}" class="story-quote">{{storyQuote}}</text>
-        <view wx:if="{{storyQuote && storyBody}}" class="story-rule" aria-hidden="true"></view>
-        <text wx:if="{{storyBody}}" class="story-body">{{storyBody}}</text>
+      <view wx:if="{{storyQuote || storyBody}}" class="story-blush" style="{{storyMist.cardStyle}}">
+        <view class="story-mist-layer" aria-hidden="true">
+          <view class="story-mist-blob story-mist-a" style="{{storyMist.blobAStyle}}"></view>
+          <view class="story-mist-blob story-mist-b" style="{{storyMist.blobBStyle}}"></view>
+          <view class="story-mist-blob story-mist-c" style="{{storyMist.blobCStyle}}"></view>
+        </view>
+        <view class="story-content">
+          <text class="story-eyebrow">花语 · FLORA NOTE</text>
+          <text wx:if="{{storyQuote}}" class="story-quote">{{storyQuote}}</text>
+          <view wx:if="{{storyQuote && storyBody}}" class="story-rule" style="{{storyMist.ruleStyle}}" aria-hidden="true"></view>
+          <text wx:if="{{storyBody}}" class="story-body">{{storyBody}}</text>
+        </view>
       </view>
 
       <view wx:if="{{archive && archive.hasAny}}" class="editorial-section archive-section">

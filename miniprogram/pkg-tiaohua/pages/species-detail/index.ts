@@ -5,6 +5,7 @@ import { listSpecies } from '../../../services/species';
 import type { FlowerSpecies, StemSpec } from '../../../types/species';
 import { getNavMetrics } from '../../../utils/nav';
 import { getSpeciesPetDetail, petPillLabelOf, petToneOf, resolveSpeciesPet, type PetTone } from '../../utils/pet-safety';
+import { buildStoryMistStyle, type StoryMistStyle } from '../../utils/story-mist';
 
 type Entry = FlowerSpecies | StemSpec;
 
@@ -56,6 +57,7 @@ Page({
     message: '正在加载图鉴…',
     storyQuote: '',
     storyBody: '',
+    storyMist: buildStoryMistStyle(null) as StoryMistStyle,
     archive: null as ArchiveView | null,
     attrs: { scent: '', vaseLife: '', careLevel: '' } as AttrView,
     vaseLifeLabel: '',
@@ -138,6 +140,7 @@ Page({
           hasAny: Boolean(archiveGiftFor.length || archiveZodiac || archiveBirthMonth),
         }
       : null;
+    const orbSource = entry.orb && entry.orb.length ? entry.orb : baseSpecies?.orb || null;
     this.setData({
       species: entry,
       expanded: false,
@@ -151,6 +154,7 @@ Page({
       related,
       storyQuote: flower ? flower.meaningShort : stem ? stem.meaning : '',
       storyBody: flower ? flower.story : baseSpecies ? baseSpecies.story : '',
+      storyMist: buildStoryMistStyle(orbSource),
       archive,
       attrs: {
         scent: entry.scent,

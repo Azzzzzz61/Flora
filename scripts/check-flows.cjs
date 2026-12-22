@@ -2007,8 +2007,118 @@ async function wave3Polish() {
   assert.ok(appWxss.includes('284x60') && !appWxss.includes('216x60'));
 }
 
+// 单花详情页花语诗笺 · 方案 1 三色 1:1:1 均衡动态花雾背景全量 63 款回归与对比度门禁。
+async function storyMist() {
+  const { buildStoryMistStyle, FALLBACK_ORB, parseHex, relLum } = load('pkg-tiaohua/utils/story-mist');
+  const { MOCK_SPECIES } = load('mock/species');
+  assert.equal(MOCK_SPECIES.length, 63, 'MOCK_SPECIES 应包含全量 63 款单花');
+
+  const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+  const BLOB_RE = /^background:radial-gradient\(closest-side, rgba\(\d{1,3}, \d{1,3}, \d{1,3}, 0\.\d+\) 0%, rgba\(\d{1,3}, \d{1,3}, \d{1,3}, 0\.\d+\) 44%, rgba\(\d{1,3}, \d{1,3}, \d{1,3}, 0\.\d+\) 74%, rgba\(\d{1,3}, \d{1,3}, \d{1,3}, 0\) 100%\);$/;
+
+  const checkResult = (res, label) => {
+    assert.match(res.borderColor, HEX_RE, label + ' borderColor 须为 6 位 hex');
+    assert.match(res.ruleColor, HEX_RE, label + ' ruleColor 须为 6 位 hex');
+    assert.equal(res.cardStyle, `border-color:${res.borderColor};`, label + ' cardStyle');
+    assert.equal(res.ruleStyle, `background-color:${res.ruleColor};`, label + ' ruleStyle');
+    assert.equal(res.pigments.length, 3, label + ' pigments length');
+    assert.equal(res.alphas.length, 3, label + ' alphas length');
+    for (const p of res.pigments) {
+      assert.match(p, HEX_RE, label + ' pigment hex');
+      assert.ok(relLum(parseHex(p)) >= 0.56, label + ' pigment 相对亮度需 >= 0.56: ' + p);
+    }
+    for (const style of [res.blobAStyle, res.blobBStyle, res.blobCStyle]) {
+      assert.match(style, BLOB_RE, label + ' blob style 格式合法');
+      assert.ok(!/NaN|undefined|var\(/.test(style), label + ' blob style 不含 NaN/undefined/var()');
+    }
+    const alphaSpread = Math.max(...res.alphas) - Math.min(...res.alphas);
+    assert.ok(alphaSpread <= 0.03 + 1e-9, `${label} 三团透明度差值须 <= 0.03，实际=${alphaSpread.toFixed(4)}`);
+    assert.ok(res.worstCaseContrast.eyebrow >= 4.5, `${label} 眉标对比度须 >= 4.5，实际=${res.worstCaseContrast.eyebrow.toFixed(2)}`);
+    assert.ok(res.worstCaseContrast.body >= 4.5, `${label} 正文对比度须 >= 4.5，实际=${res.worstCaseContrast.body.toFixed(2)}`);
+    assert.ok(res.worstCaseContrast.quote >= 7.0, `${label} 金句对比度须 >= 7.0，实际=${res.worstCaseContrast.quote.toFixed(2)}`);
+  };
+
+  // 1) null / undefined / 空数组 / 非法 hex 兜底至春季三色，零抛错、零 NaN
+  const expectedFallback = buildStoryMistStyle(FALLBACK_ORB);
+  checkResult(expectedFallback, 'fallback-spring');
+  assert.equal(expectedFallback.isWhiteFlower, false);
+  for (const invalid of [null, undefined, [], ['#FFB3C7'], ['#ZZZZZZ', '#123', ''], ['#FFB3C7', 'not-hex', '#79AE7A']]) {
+    const out = buildStoryMistStyle(invalid);
+    assert.deepEqual(out, expectedFallback, '非法 orb 兜底应与春季三色完全一致');
+    checkResult(out, 'invalid-' + JSON.stringify(invalid));
+  }
+
+  // 2) 全量 63 款遍历校验与最低对比度统计
+  let minEyebrow = { value: Infinity, id: '', name: '' };
+  let minBody = { value: Infinity, id: '', name: '' };
+  let minQuote = { value: Infinity, id: '', name: '' };
+  const byId = new Map();
+
+  for (const sp of MOCK_SPECIES) {
+    const res = buildStoryMistStyle(sp.orb);
+    checkResult(res, sp.id);
+    byId.set(sp.id, { sp, res });
+    if (res.worstCaseContrast.eyebrow < minEyebrow.value) {
+      minEyebrow = { value: res.worstCaseContrast.eyebrow, id: sp.id, name: sp.name };
+    }
+    if (res.worstCaseContrast.body < minBody.value) {
+      minBody = { value: res.worstCaseContrast.body, id: sp.id, name: sp.name };
+    }
+    if (res.worstCaseContrast.quote < minQuote.value) {
+      minQuote = { value: res.worstCaseContrast.quote, id: sp.id, name: sp.name };
+    }
+  }
+
+  // 3) 6 款典型纯白花必须触发白花模式且三团颜料绝不为 #FFFFFF 透明失效
+  for (const id of ['lily-of-the-valley', 'orchid', 'sweet-pea-white', 'rose-avalanche', 'lily', 'calla']) {
+    const entry = byId.get(id);
+    assert.ok(entry, '应存在典型纯白花: ' + id);
+    assert.equal(entry.res.isWhiteFlower, true, id + ' 必须触发白花模式');
+    assert.equal(entry.res.pigments[0], '#ECDDC4', id + ' pigA 应为暖奶杏 #ECDDC4');
+    assert.ok(entry.res.pigments.every(hex => hex !== '#FFFFFF'), id + ' 不得出现 #FFFFFF 失效雾团');
+  }
+  assert.equal(byId.get('sweet-pea-white').res.pigments[1], '#DCE4DF', 'sweet-pea-white orb[1]=#FFFFFF 应回退护瓣淡雾绿 #DCE4DF');
+
+  // 4) 单花详情页 wired 状态校验（默认态、常规花材、stem 兜底）
+  const spPage = page('species-detail');
+  assert.deepEqual(spPage.data.storyMist, expectedFallback, 'species-detail 初始 storyMist 应为春季安全兜底');
+  await spPage.onLoad({ id: 'mum-burgundy-pompon' });
+  assert.deepEqual(spPage.data.storyMist, byId.get('mum-burgundy-pompon').res, 'species-detail onLoad 应注入对应花材的动态花雾');
+  const stemPage = page('species-detail');
+  stemPage.speciesMap = new Map(MOCK_SPECIES.map(sp => [sp.id, sp]));
+  const baseSweetPea = MOCK_SPECIES.find(sp => sp.id === 'sweet-pea-white');
+  stemPage.showEntry({ ...baseSweetPea, role: 'main', speciesId: 'sweet-pea-white', orb: [] });
+  assert.deepEqual(stemPage.data.storyMist, byId.get('sweet-pea-white').res, 'stem 模式缺 orb 时应回退 baseSpecies.orb');
+  stemPage.showEntry({ ...baseSweetPea, role: 'main', speciesId: 'missing', orb: [] });
+  assert.deepEqual(stemPage.data.storyMist, expectedFallback, 'stem 模式无对应 species 时安全回退春季三色');
+
+  // 5) 模板与样式兼容红线校验
+  const wxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxml'), 'utf8');
+  const wxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxss'), 'utf8');
+  assert.ok(wxml.includes('wx:if="{{storyQuote || storyBody}}"')
+    && wxml.includes('style="{{storyMist.cardStyle}}"')
+    && wxml.includes('class="story-mist-layer" aria-hidden="true"')
+    && wxml.includes('style="{{storyMist.blobAStyle}}"')
+    && wxml.includes('style="{{storyMist.blobBStyle}}"')
+    && wxml.includes('style="{{storyMist.blobCStyle}}"')
+    && wxml.includes('class="story-content"')
+    && wxml.includes('style="{{storyMist.ruleStyle}}"'),
+  'species-detail/index.wxml 必须完整绑定诗笺花雾层与内容层');
+  assert.ok(wxss.includes('prefers-reduced-motion')
+    && wxss.includes('.story-mist-blob { animation: none !important; }')
+    && !/filter\s*:\s*blur/i.test(wxss)
+    && !/\binset\s*:/i.test(wxss),
+  'species-detail/index.wxss 须支持 prefers-reduced-motion 且禁止使用 filter: blur 与 inset:');
+
+  console.log(
+    `  [storyMist 63/63] min eyebrow=${minEyebrow.value.toFixed(2)} (${minEyebrow.name}/${minEyebrow.id}), `
+    + `body=${minBody.value.toFixed(2)} (${minBody.name}/${minBody.id}), `
+    + `quote=${minQuote.value.toFixed(2)} (${minQuote.name}/${minQuote.id})`,
+  );
+}
+
 (async () => {
-  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, search, advisor, recipes, profileAndLogin]) {
+  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, search, advisor, recipes, profileAndLogin]) {
     await test();
     console.log('✓ ' + test.name);
   }
