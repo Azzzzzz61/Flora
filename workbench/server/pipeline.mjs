@@ -50,6 +50,7 @@ import {
   isValidSpeciesId,
   pickSpeciesFields,
 } from './species-store.mjs';
+import { readStudioPrefs } from './store.mjs';
 
 const DEFAULT_SOURCE_NOTE = '用户上传参考图，已获授权用于 Flora Studio 标准化花束建档与展示。';
 const DEFAULT_COPYRIGHT_NOTE = '参考图与生成素材仅用于 Flora 平台标准化图鉴与工作台展示，请确认素材授权范围。';
@@ -1690,7 +1691,15 @@ function seedDrafts() {
  * 首次启动若缺少内置示范任务，自动预置 3 个真实感示范任务并跑通流水线。
  * （Flora 14 款基准花束由 store 预加载，二者互不冲突且不覆盖已有用户数据）
  */
-export async function ensureSeedJobs({ store, config, speciesStore = null }) {
+export async function ensureSeedJobs({ store, config, speciesStore = null, env = undefined }) {
+  const dataDir = store?.dataDir || config?.dataDir || '';
+  const prefs = readStudioPrefs(dataDir, env);
+  if (prefs.skipSeedJobs === true) {
+    return {
+      seeded: false,
+      ids: store.listJobs().map((job) => job.id),
+    };
+  }
   const existingIds = new Set(store.listJobs().map((job) => job && job.id).filter(Boolean));
   const seeds = seedDrafts();
   const ids = [];

@@ -26,7 +26,7 @@ import { computePetSafety, findPetRecord, reconcilePetRecord, runAutoQA, runSpec
 import { buildExportBouquet, exportBouquet } from '../server/exporter.mjs';
 import { depositJobNewSpeciesToLibrary } from '../server/pipeline.mjs';
 import { startServer } from '../server/index.mjs';
-import { createStore } from '../server/store.mjs';
+import { createStore, readStudioPrefs } from '../server/store.mjs';
 import { createSpeciesStore } from '../server/species-store.mjs';
 import { extractSpeciesDraft } from '../server/providers/vision.mjs';
 
@@ -2211,6 +2211,156 @@ async function main() {
     checkEqual([craftPackage.bouquet.materialType, craftPackage.bouquet.petSafe, craftPackage.bouquet.stems,
       craftPackage.newSpecies], ['artificial', false, [], []], '仿真导出禁止安全标与植物条目');
     checkEqual(sha256File(libraryFile), beforeApproval, '签核导出不得改变花鉴母库');
+
+    step('防复活配置（studio-prefs.json 与环境变量）：跳过 3 条演示与 14 条 flora-base');
+    const prefsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-studio-prefs-test-'));
+    let prefsApp = null;
+    let envOnlyApp = null;
+    try {
+      const prefsDataDir = path.join(prefsRoot, 'data');
+      const prefsDistDir = path.join(prefsRoot, 'dist-packages');
+      fs.mkdirSync(prefsDataDir, { recursive: true });
+      const cleanEnv = {
+        ...process.env,
+        STUDIO_PORT: '0',
+        VISION_PROVIDER: 'demo',
+        IMAGE_PROVIDER: 'demo',
+        VISION_API_KEY: SECRET_VISION,
+        IMAGE_API_KEY: SECRET_IMAGE,
+        FLORA_SKIP_SEED_JOBS: '',
+        FLORA_SKIP_FLORA_BASE: '',
+      };
+      checkEqual(
+        readStudioPrefs(prefsDataDir, cleanEnv),
+        { skipSeedJobs: false, skipFloraBase: false },
+        '缺少 studio-prefs.json 时默认不跳过预加载',
+      );
+      fs.writeFileSync(path.join(prefsDataDir, 'studio-prefs.json'), '{}\n', 'utf8');
+      checkEqual(
+        readStudioPrefs(prefsDataDir, cleanEnv),
+        { skipSeedJobs: false, skipFloraBase: false },
+        'studio-prefs.json 缺少字段时默认不跳过预加载',
+      );
+      checkEqual(
+        readStudioPrefs(prefsDataDir, {
+          ...cleanEnv,
+          FLORA_SKIP_SEED_JOBS: '1',
+          FLORA_SKIP_FLORA_BASE: '1',
+        }),
+        { skipSeedJobs: true, skipFloraBase: true },
+        '环境变量 FLORA_SKIP_SEED_JOBS=1 与 FLORA_SKIP_FLORA_BASE=1 应覆盖为 true',
+      );
+
+      fs.writeFileSync(
+        path.join(prefsDataDir, 'studio-prefs.json'),
+        JSON.stringify({ skipSeedJobs: true, skipFloraBase: true }, null, 2) + '\n',
+        'utf8',
+      );
+      checkEqual(
+        readStudioPrefs(prefsDataDir, cleanEnv),
+        { skipSeedJobs: true, skipFloraBase: true },
+        'readStudioPrefs 应正确读取 studio-prefs.json 中的防复活配置',
+      );
+
+      prefsApp = await startServer({
+        port: 0,
+        dataDir: prefsDataDir,
+        distDir: prefsDistDir,
+        env: cleanEnv,
+      });
+      const emptyJobsRes = await requestJson(prefsApp.url, '/api/jobs');
+      checkEqual(emptyJobsRes.status, 200, '防复活模式空库 GET /api/jobs 应返回 200');
+      checkEqual(emptyJobsRes.body.jobs.length, 0, '防复活模式下 3 条演示与 14 条 flora-base 均不得复活');
+      const emptyClustersRes = await requestJson(prefsApp.url, '/api/clusters');
+      checkEqual(emptyClustersRes.status, 200, '防复活模式空库 GET /api/clusters 应返回 200');
+      checkEqual(emptyClustersRes.body.totalJobs, 0, '防复活模式空库聚类总数应为 0');
+      const prefsSpeciesRes = await requestJson(prefsApp.url, '/api/species');
+      checkEqual(prefsSpeciesRes.status, 200, '防复活模式 GET /api/species 应正常运行');
+      check(prefsSpeciesRes.body.species.length > 0, '防复活模式单花母库应正常加载');
+
+      const realForm = new FormData();
+      realForm.append('coverImage', new Blob([imageBuffer], { type: 'image/jpeg' }), 'real-shop.jpg');
+      realForm.append(
+        'ingredients',
+        JSON.stringify([
+          { speciesId: 'rose', name: '荔枝玫瑰', role: 'main', countText: '5 枝' },
+          { speciesId: 'spiraea', name: '雪柳', role: 'foliage', countText: '2 枝' },
+        ]),
+      );
+      realForm.append(
+        'bouquet',
+        JSON.stringify({
+          name: '防复活真实花店测试束',
+          shortName: '真实花店束',
+          form: 'bouquet',
+          petSafe: true,
+        }),
+      );
+      const createRealRes = await requestJson(prefsApp.url, '/api/jobs', { method: 'POST', body: realForm });
+      checkEqual(createRealRes.status, 201, '防复活模式下写入真实花店任务应返回 201');
+      const realJobId = createRealRes.body.id;
+
+      await prefsApp.close();
+      prefsApp = null;
+      prefsApp = await startServer({
+        port: 0,
+        dataDir: prefsDataDir,
+        distDir: prefsDistDir,
+        env: cleanEnv,
+      });
+      const restartedPrefsJobsRes = await requestJson(prefsApp.url, '/api/jobs');
+      checkEqual(restartedPrefsJobsRes.status, 200, '防复活模式重启后 GET /api/jobs 应返回 200');
+      checkEqual(restartedPrefsJobsRes.body.jobs.length, 1, '防复活模式重启后应仅保留 1 条真实花店任务');
+      checkEqual(restartedPrefsJobsRes.body.jobs[0].id, realJobId, '防复活模式重启后应精准保留原真实任务 ID');
+      check(
+        !restartedPrefsJobsRes.body.jobs.some(
+          (job) =>
+            job.origin === 'flora-base' ||
+            ['lychee-spiraea', 'cappuccino-bucket', 'blue-star-bouquet'].includes(job.id),
+        ),
+        '防复活模式重启后不得出现任何 flora-base 或演示任务',
+      );
+      const restartedClustersRes = await requestJson(prefsApp.url, '/api/clusters');
+      checkEqual(restartedClustersRes.status, 200, '防复活模式重启后 GET /api/clusters 应返回 200');
+      checkEqual(restartedClustersRes.body.totalJobs, 1, '防复活模式重启后聚类总数应为 1');
+
+      const envDataDir = path.join(prefsRoot, 'env-only-data');
+      const envDistDir = path.join(prefsRoot, 'env-only-dist');
+      envOnlyApp = await startServer({
+        port: 0,
+        dataDir: envDataDir,
+        distDir: envDistDir,
+        env: {
+          ...cleanEnv,
+          FLORA_SKIP_SEED_JOBS: '1',
+          FLORA_SKIP_FLORA_BASE: '1',
+        },
+      });
+      const envJobsRes = await requestJson(envOnlyApp.url, '/api/jobs');
+      checkEqual(envJobsRes.status, 200, '纯环境变量防复活模式 GET /api/jobs 应返回 200');
+      checkEqual(envJobsRes.body.jobs.length, 0, '纯环境变量防复活模式同样应跳过 17 条占位/演示任务');
+      info('防复活配置（studio-prefs.json 与环境变量双通道）及重启幂等性通过');
+    } finally {
+      if (envOnlyApp) {
+        try {
+          await envOnlyApp.close();
+        } catch {
+          // 忽略关闭异常
+        }
+      }
+      if (prefsApp) {
+        try {
+          await prefsApp.close();
+        } catch {
+          // 忽略关闭异常
+        }
+      }
+      try {
+        fs.rmSync(prefsRoot, { recursive: true, force: true });
+      } catch {
+        // 忽略清理异常
+      }
+    }
 
     step('收尾校验：mock 原图与品牌图标未被修改');
     checkEqual(sha256File(MOCK_IMAGE), mockBefore, 'miniprogram/assets/mock 原始图片不得被修改');

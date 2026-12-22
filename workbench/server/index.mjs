@@ -1740,12 +1740,12 @@ export async function startServer(options = {}) {
     throw new Error('端口号不合法');
   }
   const host = options.host || '127.0.0.1';
-  const store = createStore({ dataDir: config.dataDir, distDir: config.distDir });
+  const store = createStore({ dataDir: config.dataDir, distDir: config.distDir, env: options.env });
   store.init();
   const speciesStore = createSpeciesStore({ dataDir: config.dataDir, distDir: config.distDir });
   speciesStore.init();
   if (options.seed !== false) {
-    await ensureSeedJobs({ store, config, speciesStore });
+    await ensureSeedJobs({ store, config, speciesStore, env: options.env });
   }
   const handler = createRequestHandler({ store, speciesStore, config });
   const server = http.createServer((req, res) => {

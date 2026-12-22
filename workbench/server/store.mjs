@@ -7,6 +7,45 @@ import { PET_SAFETY_DB, runAutoQA } from './auto-qa.mjs';
 
 export const JOB_ID_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}$/;
 export const JOBS_STORE_VERSION = 2;
+export const STUDIO_PREFS_FILE = 'studio-prefs.json';
+
+function isEnvFlagEnabled(env, key) {
+  const raw = env && typeof env === 'object' ? env[key] : undefined;
+  if (typeof raw !== 'string') return false;
+  const normalized = raw.trim().toLowerCase();
+  return normalized === '1' || normalized === 'true';
+}
+
+/**
+ * 读取 <dataDir>/studio-prefs.json 持久化偏好，并支持环境变量覆盖。
+ * 文件不存在或字段缺失时默认 { skipSeedJobs: false, skipFloraBase: false }。
+ */
+export function readStudioPrefs(dataDir, env = process.env) {
+  const prefs = {
+    skipSeedJobs: false,
+    skipFloraBase: false,
+  };
+  if (typeof dataDir === 'string' && dataDir.trim()) {
+    const prefsPath = path.join(path.resolve(dataDir), STUDIO_PREFS_FILE);
+    if (fs.existsSync(prefsPath)) {
+      try {
+        const raw = fs.readFileSync(prefsPath, 'utf8').trim();
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            if (parsed.skipSeedJobs === true) prefs.skipSeedJobs = true;
+            if (parsed.skipFloraBase === true) prefs.skipFloraBase = true;
+          }
+        }
+      } catch {
+        // 配置文件异常时回退默认值，不阻断工作台启动
+      }
+    }
+  }
+  if (isEnvFlagEnabled(env, 'FLORA_SKIP_SEED_JOBS')) prefs.skipSeedJobs = true;
+  if (isEnvFlagEnabled(env, 'FLORA_SKIP_FLORA_BASE')) prefs.skipFloraBase = true;
+  return prefs;
+}
 
 const LEGACY_JOB_KEYS = new Set([
   'spin',
@@ -308,6 +347,7 @@ export function createStore(options = {}) {
   if (!options.dataDir) throw new Error('createStore 需要 dataDir');
   const dataDir = path.resolve(options.dataDir);
   const distDir = path.resolve(options.distDir || path.join(dataDir, 'dist-packages'));
+  const env = options.env;
   const jobsFile = path.join(dataDir, 'jobs.json');
   const jobsRoot = path.join(dataDir, 'jobs');
   let jobs = [];
@@ -322,6 +362,8 @@ export function createStore(options = {}) {
   }
 
   function ensureFloraBaseJobs(timestamp) {
+    const prefs = readStudioPrefs(dataDir, env);
+    if (prefs.skipFloraBase === true) return false;
     let added = false;
     const existingIds = new Set(jobs.map((job) => job && job.id).filter(Boolean));
     for (const catalogItem of loadFloraBouquetCatalog()) {
