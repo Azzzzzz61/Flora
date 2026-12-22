@@ -8,6 +8,39 @@
       <flora-watermark size="md" offsetBottom="{{10}}" offsetRight="{{12}}" />
     </view>
 
+    <view wx:if="{{cultivarOptions.length >= 2}}" class="cultivar-switcher">
+      <view wx:if="{{!cultivarScrollable}}" class="cultivar-row cultivar-row--centered" role="tablist" aria-label="同属品种切换">
+        <view wx:for="{{cultivarOptions}}" wx:key="id" id="{{item.domId}}"
+          class="cultivar-item {{item.active ? 'is-active' : ''}}"
+          role="tab" aria-selected="{{item.active}}" aria-label="{{item.name}}"
+          data-id="{{item.id}}" bindtap="onSelectCultivar"
+          hover-class="cultivar-item--pressed" hover-stay-time="80">
+          <view class="cultivar-thumb-wrap">
+            <image class="cultivar-thumb" src="{{item.imageUrl}}" mode="aspectFit" lazy-load="{{true}}" />
+          </view>
+        </view>
+      </view>
+      <view wx:else class="cultivar-scroll-wrap">
+        <scroll-view class="cultivar-scroll" scroll-x enhanced="{{true}}" show-scrollbar="{{false}}"
+          scroll-left="{{cultivarScrollLeft}}" scroll-with-animation="{{cultivarScrollAnimated}}"
+          bindscroll="onCultivarScroll">
+          <view class="cultivar-track" role="tablist" aria-label="同属品种切换">
+            <view wx:for="{{cultivarOptions}}" wx:key="id" id="{{item.domId}}"
+              class="cultivar-item {{item.active ? 'is-active' : ''}}"
+              role="tab" aria-selected="{{item.active}}" aria-label="{{item.name}}"
+              data-id="{{item.id}}" bindtap="onSelectCultivar"
+              hover-class="cultivar-item--pressed" hover-stay-time="80">
+              <view class="cultivar-thumb-wrap">
+                <image class="cultivar-thumb" src="{{item.imageUrl}}" mode="aspectFit" lazy-load="{{true}}" />
+              </view>
+            </view>
+          </view>
+        </scroll-view>
+        <view class="cultivar-fade-left {{cultivarFadeLeft ? 'is-visible' : ''}}" aria-hidden="true"></view>
+        <view class="cultivar-fade-right {{cultivarFadeRight ? 'is-visible' : ''}}" aria-hidden="true"></view>
+      </view>
+    </view>
+
     <view class="wiki-head">
       <view>
         <text class="wiki-name">{{species.name}}</text>

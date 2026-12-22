@@ -4,6 +4,11 @@ import { getBouquetById, listBouquets } from '../../../services/bouquet';
 import { listSpecies } from '../../../services/species';
 import type { FlowerSpecies, StemSpec } from '../../../types/species';
 import { getNavMetrics } from '../../../utils/nav';
+import {
+  buildCultivarSwitcherItems,
+  getCultivarSiblings,
+  type CultivarSwitcherItem,
+} from '../../utils/cultivar-group';
 import { getSpeciesPetDetail, petPillLabelOf, petToneOf, resolveSpeciesPet, type PetTone } from '../../utils/pet-safety';
 import { buildStoryMistStyle, type StoryMistStyle } from '../../utils/story-mist';
 
@@ -40,7 +45,39 @@ function formatVaseLife(raw: string, foliage: boolean): VaseLifeView {
   };
 }
 
+const CULTIVAR_ITEM_SIZE = 48;
+const CULTIVAR_ITEM_GAP = 10;
+const CULTIVAR_ITEM_STEP = CULTIVAR_ITEM_SIZE + CULTIVAR_ITEM_GAP;
+const CULTIVAR_TRACK_PADDING_LEFT = 2;
+const CULTIVAR_TRACK_PADDING_RIGHT = 22;
+const CULTIVAR_HORIZONTAL_INSET = 32;
+const CULTIVAR_FADE_THRESHOLD = 4;
+
+function getCultivarViewportWidth(): number {
+  let windowWidth = 375;
+  try {
+    const info = typeof wx.getWindowInfo === 'function' ? wx.getWindowInfo() : null;
+    if (info && typeof info.windowWidth === 'number' && info.windowWidth > 0) {
+      windowWidth = info.windowWidth;
+    }
+  } catch (_) {
+    // 兜底默认 375px 屏宽
+  }
+  return Math.max(0, windowWidth - CULTIVAR_HORIZONTAL_INSET);
+}
+
+function estimateCultivarTrackWidth(count: number): number {
+  if (count <= 0) return 0;
+  return (
+    CULTIVAR_TRACK_PADDING_LEFT +
+    count * CULTIVAR_ITEM_SIZE +
+    Math.max(0, count - 1) * CULTIVAR_ITEM_GAP +
+    CULTIVAR_TRACK_PADDING_RIGHT
+  );
+}
+
 Page({
+  allSpecies: [] as FlowerSpecies[],
   speciesMap: new Map<string, FlowerSpecies>(),
   bouquets: [] as (BouquetTile & { speciesIds: readonly string[] })[],
   petFlashTimer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -50,6 +87,12 @@ Page({
     activeTab: 'story' as DetailTab,
     scrolled: false,
     imageUrl: '',
+    cultivarOptions: [] as CultivarSwitcherItem[],
+    cultivarScrollable: false,
+    cultivarScrollLeft: 0,
+    cultivarScrollAnimated: false,
+    cultivarFadeLeft: false,
+    cultivarFadeRight: false,
     related: [] as BouquetTile[],
     foliage: false,
     months: [] as { month: number; peak: boolean; current: boolean }[],
@@ -80,18 +123,18 @@ Page({
   async onLoad(options: Record<string, string | undefined>) {
     try {
       const stemMode = options.mode === 'stem';
-      const entries: readonly Entry[] = stemMode
-        ? (await getBouquetById(options.bouquetId || ''))?.stems || []
-        : await listSpecies();
-      const [bouquets, speciesList] = await Promise.all([
+      const [speciesList, bouquets, bouquet] = await Promise.all([
+        listSpecies(),
         listBouquets(),
-        stemMode ? listSpecies() : Promise.resolve<readonly FlowerSpecies[]>([]),
+        stemMode ? getBouquetById(options.bouquetId || '') : Promise.resolve(null),
       ]);
+      this.allSpecies = [...speciesList];
       this.speciesMap = new Map(speciesList.map((sp) => [sp.id, sp]));
       this.bouquets = bouquets.map((b) => ({
         id: b.id, name: b.name, shortName: b.shortName, speciesIds: b.speciesIds,
         imageUrl: resolveMediaUrl(b.coverImageKey),
       }));
+      const entries: readonly Entry[] = stemMode ? bouquet?.stems || [] : speciesList;
       const id = stemMode ? options.stemId : options.id || options.speciesId;
       const selected = id ? entries.find((item) => item.id === id)
         : stemMode && options.speciesId
@@ -101,13 +144,17 @@ Page({
         this.setData({ message: '未找到这份花材图鉴' });
         return;
       }
-      this.showEntry(selected);
+      this.showEntry(selected, false);
     } catch {
       this.setData({ message: '图鉴加载失败，请返回重试' });
     }
   },
 
-  showEntry(entry: Entry) {
+  showEntry(entry: Entry, animateScroll = false) {
+    if (this.petFlashTimer !== undefined) {
+      clearTimeout(this.petFlashTimer);
+      this.petFlashTimer = undefined;
+    }
     let flower: FlowerSpecies | null = null;
     let stem: StemSpec | null = null;
     if ('role' in entry) {
@@ -119,6 +166,24 @@ Page({
     const foliage = flower ? flower.category === 'foliage' : Boolean(stem && stem.role === 'foliage');
     const baseSpecies = stem?.speciesId ? this.speciesMap.get(stem.speciesId) : undefined;
     const source = flower || baseSpecies || null;
+    const siblingTargetId = flower ? flower.id : (stem?.speciesId || baseSpecies?.id || '');
+    const activeSpeciesId = siblingTargetId;
+    const speciesPool = this.allSpecies.length ? this.allSpecies : Array.from(this.speciesMap.values());
+    const siblings = getCultivarSiblings(speciesPool, siblingTargetId);
+    const cultivarOptions = buildCultivarSwitcherItems(siblings, activeSpeciesId, resolveMediaUrl);
+    const cultivarScrollable = cultivarOptions.length > 5;
+    let cultivarScrollLeft = 0;
+    let cultivarFadeLeft = false;
+    let cultivarFadeRight = false;
+    if (cultivarScrollable) {
+      const viewportWidth = getCultivarViewportWidth();
+      const maxScroll = Math.max(0, estimateCultivarTrackWidth(cultivarOptions.length) - viewportWidth);
+      const activeIndex = Math.max(0, cultivarOptions.findIndex((item) => item.active));
+      const itemCenter = CULTIVAR_TRACK_PADDING_LEFT + activeIndex * CULTIVAR_ITEM_STEP + CULTIVAR_ITEM_SIZE / 2;
+      cultivarScrollLeft = Math.max(0, Math.min(maxScroll, Math.round(itemCenter - viewportWidth / 2)));
+      cultivarFadeLeft = cultivarScrollLeft > CULTIVAR_FADE_THRESHOLD;
+      cultivarFadeRight = cultivarScrollLeft < maxScroll - CULTIVAR_FADE_THRESHOLD;
+    }
     const currentMonth = new Date().getMonth() + 1;
     const related = this.bouquets.filter((b) => isStem
       ? Boolean(stem && stem.relatedBouquetIds.includes(b.id))
@@ -145,6 +210,12 @@ Page({
       species: entry,
       expanded: false,
       foliage,
+      cultivarOptions,
+      cultivarScrollable,
+      cultivarScrollLeft,
+      cultivarScrollAnimated: animateScroll,
+      cultivarFadeLeft,
+      cultivarFadeRight,
       months: source ? Array.from({ length: 12 }, (_, index) => ({
         month: index + 1,
         peak: source.peakMonths.includes(index + 1),
@@ -216,6 +287,40 @@ Page({
     const url = this.data.imageUrl;
     if (!url) return;
     wx.previewImage({ urls: [url], current: url });
+  },
+
+  onCultivarScroll(e: WechatMiniprogram.ScrollViewScroll) {
+    if (!this.data.cultivarScrollable) return;
+    const detail = e.detail as { scrollLeft?: number; scrollWidth?: number } | undefined;
+    const scrollLeft = typeof detail?.scrollLeft === 'number' ? detail.scrollLeft : 0;
+    const scrollWidth = typeof detail?.scrollWidth === 'number' && detail.scrollWidth > 0
+      ? detail.scrollWidth
+      : estimateCultivarTrackWidth(this.data.cultivarOptions.length);
+    const maxScroll = Math.max(0, scrollWidth - getCultivarViewportWidth());
+    const cultivarFadeLeft = scrollLeft > CULTIVAR_FADE_THRESHOLD;
+    const cultivarFadeRight = scrollLeft < maxScroll - CULTIVAR_FADE_THRESHOLD;
+    if (
+      cultivarFadeLeft !== this.data.cultivarFadeLeft ||
+      cultivarFadeRight !== this.data.cultivarFadeRight
+    ) {
+      this.setData({ cultivarFadeLeft, cultivarFadeRight });
+    }
+  },
+
+  onSelectCultivar(e: WechatMiniprogram.BaseEvent) {
+    const id = (e.currentTarget.dataset as { id?: string }).id;
+    if (!id) return;
+    const current = this.data.species;
+    if (current && !('role' in current) && current.id === id) return;
+    const target = this.speciesMap.get(id);
+    if (!target) return;
+    try {
+      wx.vibrateShort({ type: 'light' });
+    } catch (_) {
+      // 忽略不支持轻震动的环境
+    }
+    this.setData({ cultivarScrollAnimated: true });
+    this.showEntry(target, true);
   },
 
   onSwitchTab(e: WechatMiniprogram.BaseEvent) {

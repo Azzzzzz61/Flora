@@ -25,6 +25,108 @@
   mix-blend-mode: multiply;
 }
 
+/* 同属品种圆图切换器：2–5 款居中静排，6 款及以上横滑 + 左右白雾渐隐 */
+.cultivar-switcher {
+  width: 100%;
+  margin: -2px 0 2px;
+}
+
+.cultivar-row--centered {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.cultivar-scroll-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.cultivar-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.cultivar-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 22px 0 2px;
+}
+
+.cultivar-item {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  padding: 2px;
+  border: 1.5px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: border-color 180ms ease, transform 140ms ease;
+}
+
+.cultivar-item.is-active {
+  border-color: var(--fg);
+}
+
+.cultivar-item--pressed {
+  transform: scale(0.92);
+}
+
+.cultivar-thumb-wrap {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: var(--surface-warm);
+  border: 1px solid rgba(11, 5, 29, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.cultivar-item.is-active .cultivar-thumb-wrap {
+  border-color: transparent;
+}
+
+.cultivar-thumb {
+  width: 34px;
+  height: 34px;
+  mix-blend-mode: multiply;
+}
+
+.cultivar-fade-left,
+.cultivar-fade-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.cultivar-fade-left {
+  left: 0;
+  background: linear-gradient(90deg, #FFFFFF 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.cultivar-fade-right {
+  right: 0;
+  background: linear-gradient(270deg, #FFFFFF 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.cultivar-fade-left.is-visible,
+.cultivar-fade-right.is-visible {
+  opacity: 1;
+}
+
 .wiki-head {
   display: flex;
   align-items: center;
@@ -601,9 +703,13 @@
 .month.current { box-shadow: inset 0 0 0 2px var(--fg); }
 
 @media (prefers-reduced-motion: reduce) {
+  .cultivar-item,
+  .cultivar-fade-left,
+  .cultivar-fade-right,
   .underline-tab,
   .pet-safety-row,
   .related-row .related-card { transition: none; }
+  .cultivar-item--pressed,
   .related-row .related-card:active,
   .related-row .related-card.is-pressed { transform: none; opacity: 0.85; }
   .story-mist-blob { animation: none !important; }

@@ -240,7 +240,7 @@ async function huajian() {
     && speciesDetailWxml.includes('careSteps'),
   '单花详情页采用同排中性供应标 + 紧凑养宠胶囊 + 剧毒细提醒 + 下方安全说明锚点，且移除顶部大号 pet-note 框');
   assert.ok(!speciesDetailWxml.includes('chip-row') && !speciesDetailWxml.includes('wiki-chip')
-    && !speciesDetailWxml.includes('onSelect') && speciesDetailWxml.includes('specimen-box'),
+    && !speciesDetailWxml.includes('bindtap="onSelect"') && speciesDetailWxml.includes('specimen-box'),
   '花材详情页已移除顶部花名快速切换条');
   assert.ok(!speciesDetailWxml.includes('适配花器') && !speciesDetailWxml.includes('同色系平替'),
     '花材详情页买养百科已移除适配花器与同色系平替两张冗余卡片');
@@ -2117,8 +2117,218 @@ async function storyMist() {
   );
 }
 
+// 单花详情页同属品种圆图切换器 · cultivar-group 全量 63 款 + 48 stem + 交互与样式门禁。
+async function cultivarGroup() {
+  const {
+    extractGenus,
+    getCultivarSiblings,
+    buildCultivarSwitcherItems,
+  } = load('pkg-tiaohua/utils/cultivar-group');
+  const { resolveMediaUrl } = load('config/media');
+  const { MOCK_SPECIES } = load('mock/species');
+  const { MOCK_BOUQUETS } = load('mock/bouquets');
+
+  assert.equal(MOCK_SPECIES.length, 63, 'MOCK_SPECIES 应包含全量 63 款单花');
+
+  // 1) extractGenus 规范化与边界兜底
+  assert.equal(extractGenus("Rosa 'Pink O'Hara' · 荔枝玫瑰"), 'Rosa');
+  assert.equal(extractGenus('  rosa  hybrida · 玫瑰'), 'Rosa');
+  assert.equal(extractGenus('PAEONIA lactiflora'), 'Paeonia');
+  for (const invalid of [null, undefined, '', '   ', ' · 玫瑰', '123玫瑰', '中文属名 · 花']) {
+    assert.equal(extractGenus(invalid), '', '空或非法拉丁名应返回空串: ' + JSON.stringify(invalid));
+  }
+
+  // 2) 全量 63 款精准聚合为 9 个多品种属（30 款）与 33 款独苗
+  const expectedMultiGenera = {
+    Rosa: 13,
+    Paeonia: 3,
+    Chrysanthemum: 2,
+    Eucalyptus: 2,
+    Eustoma: 2,
+    Gerbera: 2,
+    Lilium: 2,
+    Phalaenopsis: 2,
+    Tulipa: 2,
+  };
+  const multiByGenus = new Map();
+  let multiCount = 0;
+  let singletonCount = 0;
+
+  for (const sp of MOCK_SPECIES) {
+    const genus = extractGenus(sp.latin);
+    assert.ok(genus.length > 0, sp.id + ' 应提取出有效属名');
+    const siblings = getCultivarSiblings(MOCK_SPECIES, sp.id);
+    if (siblings.length >= 2) {
+      multiCount++;
+      multiByGenus.set(genus, siblings.map(item => item.id));
+      assert.equal(siblings.length, expectedMultiGenera[genus], `${sp.id} 所属 ${genus} 数量应精准匹配`);
+      // 保持 allSpecies 原顺序
+      const positions = siblings.map(item => MOCK_SPECIES.findIndex(raw => raw.id === item.id));
+      for (let i = 1; i < positions.length; i++) {
+        assert.ok(positions[i] > positions[i - 1], `${genus} 兄弟顺序必须与 MOCK_SPECIES 保持一致`);
+      }
+      // 渲染项校验：id 唯一、名称与图片非空、且恰好 1 项 active === true
+      const items = buildCultivarSwitcherItems(siblings, sp.id, resolveMediaUrl);
+      assert.equal(items.length, siblings.length);
+      assert.equal(new Set(items.map(item => item.id)).size, items.length, `${genus} id 必须唯一`);
+      assert.equal(items.filter(item => item.active).length, 1, `${sp.id} 必须恰好 1 项激活`);
+      assert.equal(items.find(item => item.active)?.id, sp.id);
+      for (const item of items) {
+        assert.equal(item.domId, 'cultivar-' + item.id);
+        assert.ok(item.name && item.name.trim().length > 0, item.id + ' 名称非空');
+        assert.ok(item.imageUrl && item.imageUrl.startsWith('/assets/mock/'), item.id + ' 图片非空');
+      }
+    } else {
+      singletonCount++;
+      assert.deepEqual(siblings, [], sp.id + ' 独苗必须返回 []');
+      assert.ok(!(genus in expectedMultiGenera), sp.id + ' 不应落入多品种属');
+    }
+  }
+  assert.equal(multiByGenus.size, 9, '多品种属总数应为 9 个');
+  assert.equal(multiCount, 30, '多品种属覆盖单花总数应为 30 款');
+  assert.equal(singletonCount, 33, '独苗单花总数应为 33 款');
+  for (const [genus, count] of Object.entries(expectedMultiGenera)) {
+    assert.equal(multiByGenus.get(genus)?.length, count, `${genus} 应有 ${count} 款`);
+  }
+
+  // 3) MOCK_BOUQUETS 全部 48 个 stem 映射无报错（25 个命中多品种属 >= 2，23 个返回 []）
+  let totalStems = 0;
+  let stemMultiHits = 0;
+  let stemSingletons = 0;
+  for (const b of MOCK_BOUQUETS) {
+    for (const stem of b.stems) {
+      totalStems++;
+      const siblings = getCultivarSiblings(MOCK_SPECIES, stem.speciesId || '');
+      if (siblings.length >= 2) {
+        stemMultiHits++;
+        const items = buildCultivarSwitcherItems(siblings, stem.speciesId || '', resolveMediaUrl);
+        assert.equal(items.filter(item => item.active).length, 1, `${b.id}/${stem.id} 应唯一命中自身`);
+      } else {
+        stemSingletons++;
+        assert.deepEqual(siblings, [], `${b.id}/${stem.id} 非多品种应返回 []`);
+      }
+    }
+  }
+  assert.equal(totalStems, 48, 'MOCK_BOUQUETS 应含 48 个 stem');
+  assert.equal(stemMultiHits, 25, '48 个 stem 中应有 25 个命中多品种属');
+  assert.equal(stemSingletons, 23, '48 个 stem 中应有 23 个返回 []');
+
+  // 4) 空 ID / 未知 ID / 缺失拉丁名安全返回 [] 不抛错
+  assert.deepEqual(getCultivarSiblings(MOCK_SPECIES, ''), []);
+  assert.deepEqual(getCultivarSiblings(MOCK_SPECIES, 'unknown-species-id'), []);
+  assert.deepEqual(getCultivarSiblings([], 'rose'), []);
+  const brokenSpecies = [
+    { ...MOCK_SPECIES[0], id: 'no-latin-1', latin: '' },
+    { ...MOCK_SPECIES[1], id: 'no-latin-2', latin: '   ' },
+  ];
+  assert.deepEqual(getCultivarSiblings(brokenSpecies, 'no-latin-1'), []);
+
+  // 5) 单花详情页集成交互：横滑/居中切换、滚动渐隐、原地切换保留 tab、清理 petFlashTimer 与 stem 跳回
+  const prevVibrate = wx.vibrateShort;
+  const vibrateCalls = [];
+  wx.vibrateShort = opts => vibrateCalls.push(opts);
+  try {
+    // 5a) 玫瑰 13 款：首进居中估算 + 无动画 + 左右白雾渐隐
+    const rosePage = page('species-detail');
+    await rosePage.onLoad({ id: 'rose-luoshen' });
+    assert.equal(rosePage.data.cultivarOptions.length, 13);
+    assert.equal(rosePage.data.cultivarScrollable, true);
+    assert.equal(rosePage.data.cultivarScrollAnimated, false);
+    assert.ok(rosePage.data.cultivarScrollLeft > 0, '中段玫瑰首次进入应自动居中滚动');
+    assert.equal(rosePage.data.cultivarFadeLeft, true);
+    assert.equal(rosePage.data.cultivarFadeRight, true);
+
+    // 滚动监听：仅在布尔值变化时才 setData
+    let scrollSetDataCalls = 0;
+    const origSetData = rosePage.setData.bind(rosePage);
+    rosePage.setData = function trackedSetData(changes, done) {
+      scrollSetDataCalls++;
+      return origSetData(changes, done);
+    };
+    rosePage.onCultivarScroll({ detail: { scrollLeft: 180, scrollWidth: 768 } });
+    assert.equal(scrollSetDataCalls, 0, '左右遮罩布尔值未变化时不触发多余 setData');
+    rosePage.onCultivarScroll({ detail: { scrollLeft: 0, scrollWidth: 768 } });
+    assert.equal(scrollSetDataCalls, 1);
+    assert.equal(rosePage.data.cultivarFadeLeft, false);
+    assert.equal(rosePage.data.cultivarFadeRight, true);
+    rosePage.onCultivarScroll({ detail: { scrollLeft: 425, scrollWidth: 768 } });
+    assert.equal(scrollSetDataCalls, 2);
+    assert.equal(rosePage.data.cultivarFadeLeft, true);
+    assert.equal(rosePage.data.cultivarFadeRight, false);
+    rosePage.setData = origSetData;
+
+    // 切至买养百科并触发 petFlashTimer，再点击当前同款不刷新，点击另一品种原地切换并清 timer、保留 care tab
+    rosePage.onSwitchTab(tap({ tab: 'care' }));
+    rosePage.onJumpToPetSafety();
+    assert.ok(rosePage.petFlashTimer !== undefined);
+    const vibBefore = vibrateCalls.length;
+    rosePage.onSelectCultivar(tap({ id: 'rose-luoshen' }));
+    assert.equal(vibrateCalls.length, vibBefore, 'flower 模式下重复点击当前品种不重复刷新');
+    route = '';
+    rosePage.onSelectCultivar(tap({ id: 'rose-pink-avalanche' }));
+    assert.equal(route, '', '切换同属品种原地刷新不压新页面栈');
+    assert.equal(rosePage.data.species.id, 'rose-pink-avalanche');
+    assert.equal(rosePage.data.activeTab, 'care', '切换同属品种保留当前 tab');
+    assert.equal(rosePage.petFlashTimer, undefined, '切换同属品种清理旧 petFlashTimer');
+    assert.equal(rosePage.data.petSafetyFlash, false);
+    assert.equal(rosePage.data.cultivarScrollAnimated, true);
+    assert.equal(rosePage.data.cultivarFadeLeft, true);
+    assert.equal(rosePage.data.cultivarFadeRight, false);
+    assert.deepEqual(vibrateCalls.at(-1), { type: 'light' });
+
+    // 5b) 芍药 3 款：居中静排不横滑
+    const peonyPage = page('species-detail');
+    await peonyPage.onLoad({ id: 'peony' });
+    assert.equal(peonyPage.data.cultivarOptions.length, 3);
+    assert.equal(peonyPage.data.cultivarScrollable, false);
+    assert.equal(peonyPage.data.cultivarScrollLeft, 0);
+    assert.equal(peonyPage.data.cultivarFadeLeft, false);
+    assert.equal(peonyPage.data.cultivarFadeRight, false);
+
+    // 5c) 独苗：完全隐藏切换器
+    const singlePage = page('species-detail');
+    await singlePage.onLoad({ id: 'hydrangea' });
+    assert.deepEqual(singlePage.data.cultivarOptions, []);
+    assert.equal(singlePage.data.cultivarScrollable, false);
+
+    // 5d) stem 模式：映射对应属，且点击同属自身可跳回完整 FlowerSpecies
+    const stemPage = page('species-detail');
+    await stemPage.onLoad({ mode: 'stem', bouquetId: 'pink-rose-basket', stemId: 'pink-rose-basket-rose-1' });
+    assert.equal(stemPage.data.cultivarOptions.length, 13);
+    assert.equal(stemPage.data.cultivarOptions.find(item => item.active)?.id, 'rose');
+    stemPage.onSelectCultivar(tap({ id: 'rose' }));
+    assert.equal('role' in stemPage.data.species, false, 'stem 模式点击同属自身应切换为完整单花档案');
+    assert.equal(stemPage.data.species.id, 'rose');
+  } finally {
+    if (prevVibrate === undefined) delete wx.vibrateShort;
+    else wx.vibrateShort = prevVibrate;
+  }
+
+  // 6) 静态模板与样式红线校验
+  const wxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxml'), 'utf8');
+  const wxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxss'), 'utf8');
+  const specimenIdx = wxml.indexOf('class="specimen-box"');
+  const switcherIdx = wxml.indexOf('class="cultivar-switcher"');
+  const headIdx = wxml.indexOf('class="wiki-head"');
+  assert.ok(specimenIdx >= 0 && switcherIdx > specimenIdx && headIdx > switcherIdx,
+    'cultivar-switcher 必须位于 specimen-box 正下方、wiki-head 正上方');
+  assert.ok(wxml.includes('wx:if="{{cultivarOptions.length >= 2}}"')
+    && wxml.includes('cultivar-row cultivar-row--centered')
+    && wxml.includes('cultivar-scroll-wrap')
+    && wxml.includes('bindscroll="onCultivarScroll"')
+    && wxml.includes('bindtap="onSelectCultivar"')
+    && wxml.includes('cultivar-fade-left')
+    && wxml.includes('cultivar-fade-right'),
+  'species-detail/index.wxml 必须完整渲染同属品种圆图切换器');
+  assert.ok(!/\binset\s*:/i.test(wxss)
+    && !/filter\s*:\s*blur/i.test(wxss)
+    && wxss.includes('mix-blend-mode: multiply')
+    && wxss.includes('prefers-reduced-motion'),
+  'species-detail/index.wxss 无 inset:、无 filter: blur、含 mix-blend-mode: multiply 与 prefers-reduced-motion');
+}
+
 (async () => {
-  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, search, advisor, recipes, profileAndLogin]) {
+  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, search, advisor, recipes, profileAndLogin]) {
     await test();
     console.log('✓ ' + test.name);
   }
