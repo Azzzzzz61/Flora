@@ -24,7 +24,7 @@ Page({
   async onLoad(options: Record<string, string | undefined>) {
     try {
       this.advisorGreeting = options.greeting || '';
-      const bouquetId = options.id || 'lychee';
+      const bouquetId = options.id || 'marigold-sculpture';
       const [bouquet, similar] = await Promise.all([
         getBouquetById(bouquetId),
         listSimilarBouquets(bouquetId, 4).catch(() => []),

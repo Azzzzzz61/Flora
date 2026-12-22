@@ -1589,7 +1589,7 @@ function readMockBuffer(key) {
 function seedDrafts() {
   return {
     'lychee-spiraea': {
-      images: ['guanghua/bouquet-lychee-rose.jpg', 'tiaohua/stem-lychee-rose.jpg'],
+      images: ['tiaohua/bouquet-pink-rose-basket.jpg', 'tiaohua/species-rose.jpg'],
       userPrompt: '保持浅粉荔枝玫瑰与奶白雾面纸，去掉原图手部与杂物，画面干净通透。',
       sourceNote: 'Flora 本地示例任务 · 参考图取自 miniprogram/assets/mock 标准图库本地演示授权。',
       copyrightNote: '仅用于 Flora 本地工作台演示与标准化图鉴建档，原图版权归 Flora 项目所有。',
@@ -1620,7 +1620,7 @@ function seedDrafts() {
       },
     },
     'cappuccino-bucket': {
-      images: ['guanghua/bouquet-cappuccino-rose.jpg', 'tiaohua/form-bucket.jpg'],
+      images: ['tiaohua/bouquet-champagne-orchid-bouquet.jpg', 'tiaohua/bouquet-red-rose-wing-bucket.jpg'],
       userPrompt: '保留奶油卡布奇诺玫瑰与奶白抱抱桶，去掉背景杂物，保留复古暖调质感。',
       sourceNote: 'Flora 本地示例任务 · 参考图取自 miniprogram/assets/mock 标准图库本地演示授权。',
       copyrightNote: '仅用于 Flora 本地工作台演示与标准化图鉴建档，原图版权归 Flora 项目所有。',
@@ -1651,7 +1651,7 @@ function seedDrafts() {
       },
     },
     'blue-star-bouquet': {
-      images: ['guanghua/bouquet-peony-iris.jpg', 'tiaohua/stem-spiraea.jpg'],
+      images: ['tiaohua/bouquet-ice-blue-rose-bouquet.jpg', 'tiaohua/species-spiraea.jpg'],
       userPrompt: '保持雾蓝清透蓝星花与白色包装，极简纯白背景，突出轻盈法式手捧线条。',
       sourceNote: 'Flora 本地示例任务 · 参考图取自 miniprogram/assets/mock 标准图库本地演示授权。',
       copyrightNote: '仅用于 Flora 本地工作台演示与标准化图鉴建档，原图版权归 Flora 项目所有。',

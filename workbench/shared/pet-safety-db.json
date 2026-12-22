@@ -3670,5 +3670,80 @@
     "petLabel": "养宠慎用 · 请远离猫狗",
     "riskNote": "ASPCA 猫狗名录中未见本种的明确无毒记录，按未确认安全处理。染色干花的染料及保存处理所用成分不明，请放在猫狗接触不到的地方，避免误食。",
     "source": "ASPCA"
+  },
+  {
+    "id": "clematis-lavender",
+    "names": [
+      "浅紫白铁线莲",
+      "浅紫铁线莲",
+      "薰衣草紫铁线莲"
+    ],
+    "latin": "Clematis × hybrida",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒 · 请高处摆放",
+    "riskNote": "ASPCA 明确将铁线莲属（Clematis spp.）列为对猫狗有毒，含原白头翁素刺激苷，误食可致流涎、呕吐与腹泻。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "eucalyptus-bleached",
+    "names": [
+      "漂白永生尤加利",
+      "漂白尤加利",
+      "永生白尤加利"
+    ],
+    "latin": "Eucalyptus cinerea",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠请高处摆放，避免误食",
+    "riskNote": "ASPCA 列为对猫狗有毒，含桉叶油素；误食可引起流涎、呕吐、腹泻、嗜睡与共济失调，精油同样须避免接触。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "gerbera-black-eye-pink",
+    "names": [
+      "黑心重瓣粉非洲菊",
+      "黑心粉非洲菊",
+      "重瓣粉扶郎花"
+    ],
+    "latin": "Gerbera jamesonii",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 明确将非洲菊（Gerbera Daisy）列为猫狗安全植物，无已知毒性；仍建议避免宠物啃咬。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "mum-burgundy-pompon",
+    "names": [
+      "酒红圆球菊",
+      "酒红乒乓菊",
+      "暗红圆球菊"
+    ],
+    "latin": "Chrysanthemum × morifolium",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将菊属植物列为对猫狗有毒（含除虫菊酯等成分），误食可致呕吐腹泻流涎，养宠请高处摆放。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "sweet-pea-white",
+    "names": [
+      "纯白香豌豆",
+      "白色香豌豆",
+      "白香豌豆"
+    ],
+    "latin": "Lathyrus odoratus",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 数据库记录香豌豆（Lathyrus odoratus）含氨基丙腈成分具潜在毒性，按严格保守标准请远离宠物。",
+    "source": "ASPCA"
   }
 ]

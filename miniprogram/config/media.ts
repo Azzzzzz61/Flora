@@ -80,6 +80,7 @@ export function resolveMediaUrl(assetKey: string): string {
     assetKey.startsWith('http://') ||
     assetKey.startsWith('https://') ||
     assetKey.startsWith('/assets/') ||
+    assetKey.startsWith('/pkg-guanghua/assets/') ||
     assetKey.startsWith('wxfile://')
   ) {
     return assetKey;

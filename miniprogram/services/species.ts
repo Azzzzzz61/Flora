@@ -1,6 +1,7 @@
 import { FEATURES, type SeasonKey } from '../config/features';
 import { getSeasonMeta } from '../config/seasons';
-import { HUAJIAN_COLLECTIONS, MOCK_LYCHEE_STEMS, MOCK_SPECIES, SPECIES_FILTER_OPTIONS, type SpeciesFilterOption } from '../mock/species';
+import { HUAJIAN_COLLECTIONS, MOCK_SPECIES, SPECIES_FILTER_OPTIONS, type SpeciesFilterOption } from '../mock/species';
+import { MOCK_BOUQUETS } from '../mock/bouquets';
 import type {
   FlowerSpecies,
   HuajianCollection,
@@ -127,6 +128,9 @@ export async function getStemSpecById(stemId: string): Promise<StemSpec | null> 
   if (!FEATURES.USE_MOCK_DATA) {
     return apiRequest<StemSpec | null>({ path: `/v1/stems/${encodeURIComponent(stemId)}` });
   }
-  const found = MOCK_LYCHEE_STEMS.find((s) => s.id === stemId) || null;
-  return mockDelay(found);
+  for (const bouquet of MOCK_BOUQUETS) {
+    const found = bouquet.stems.find((s) => s.id === stemId);
+    if (found) return mockDelay(found);
+  }
+  return mockDelay(null);
 }

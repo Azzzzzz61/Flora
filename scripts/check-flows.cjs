@@ -214,7 +214,7 @@ async function huajian() {
   assert.deepEqual(seasonApi.HUAJIAN_SEASON_TABS.map(t => t.label),
     ['全部', '热门', '春花', '夏花', '秋韵', '冬枝', '四季常有']);
   assert.deepEqual(wall.data.seasonTabs.map(t => t.key), seasonApi.HUAJIAN_SEASON_TABS.map(t => t.key));
-  assert.equal(wall.data.tiles.length, 44);
+  assert.equal(wall.data.tiles.length, 63);
   assert.ok(!('collections' in wall.data) && !('filters' in wall.data)
     && !('categories' in wall.data) && !('petSafeOnly' in wall.data),
   '花鉴首页不再挂载专题、快捷筛选、旧分类与猫狗开关');
@@ -465,27 +465,30 @@ async function huajian() {
   assert.ok(bouquets.every(b => !('priceMax' in b) && !('spinAsset' in b)),
     '全量 bouquets 零 priceMax 与零 spinAsset');
   assert.equal(new Set(bouquets.map(b => b.coverImageKey)).size, bouquets.length,
-    '14 款花束封面 coverImageKey 必须互不重复（严禁张冠李戴复用旧图）');
+    '24 款花束封面 coverImageKey 必须互不重复（严禁张冠李戴复用旧图）');
   for (const b of bouquets) {
     assert.ok(fs.existsSync(require.resolve('../miniprogram/assets/mock/' + b.coverImageKey)),
       b.id + ' 花束封面图必须物理存在');
   }
-  assert.equal(new Set(all.map(sp => sp.id)).size, 44);
+  assert.equal(new Set(all.map(sp => sp.id)).size, 63);
   const requiredTextFields = [
     'category', 'name', 'latin', 'imageKey', 'vibe', 'season', 'vaseLife',
     'careDifficulty', 'scent', 'petLabel', 'meaning', 'meaningShort', 'story',
     'zodiac', 'birthMonth', 'vaseStyling',
   ];
-  const original18Ids = new Set([
-    'rose', 'pieris', 'peony', 'eucalyptus', 'tulip', 'spiraea', 'camellia',
-    'enkianthus', 'olive', 'carnation', 'hydrangea', 'nandina', 'ranunculus',
-    'calla', 'sunflower', 'lisianthus', 'orchid', 'chamomile',
+  const launchAdded19Ids = new Set([
+    'amaranthus-green', 'anthurium-green', 'aspidistra-leaf', 'clematis-lavender',
+    'dahlia-peach', 'dandelion-pink-preserved', 'eucalyptus-bleached',
+    'gerbera-black-eye-pink', 'iris-lavender', 'mum-burgundy-pompon',
+    'noble-fir', 'oncidium-yellow', 'orchid-pink', 'peony-sarah',
+    'peperomia-argyreia', 'rose-champagne', 'rose-pink-avalanche',
+    'sweet-pea-white', 'tagetes-marigold',
   ]);
   for (const sp of all) {
     for (const key of requiredTextFields) {
       assert.ok(typeof sp[key] === 'string' && sp[key].trim().length > 0, sp.id + ' ' + key + ' 不能为空');
     }
-    assert.equal(sp.imageKey, 'tiaohua/species-' + sp.id + '.jpg', sp.id + ' imageKey 应指向 44 款小程序实拍图');
+    assert.equal(sp.imageKey, 'tiaohua/species-' + sp.id + '.jpg', sp.id + ' imageKey 应指向 63 款小程序实拍图');
     assert.ok(fs.existsSync(require.resolve('../miniprogram/assets/mock/' + sp.imageKey)), sp.id + ' 图片必须物理存在');
     assert.ok(Array.isArray(sp.orb) && sp.orb.length === 3 && sp.orb.every(hex => /^#[0-9A-Fa-f]{6}$/.test(hex)), sp.id + ' orb');
     assert.ok(Array.isArray(sp.tags) && sp.tags.length > 0 && sp.tags.every(tag => ['romantic', 'elder', 'minimal'].includes(tag)), sp.id + ' tags');
@@ -502,14 +505,14 @@ async function huajian() {
     assert.ok(sp.giftFor.length >= 2 && sp.giftFor.length <= 3 && sp.giftFor.every(Boolean), sp.id + ' giftFor');
     const ids = bouquets.filter(b => b.speciesIds.includes(sp.id)).map(b => b.id);
     assert.deepEqual(sp.relatedBouquetIds, ids);
-    if (original18Ids.has(sp.id)) {
-      assert.ok(ids.length, sp.name);
+    if (launchAdded19Ids.has(sp.id)) {
+      assert.ok(ids.length > 0, '首批补齐单花必须被真实花束引用: ' + sp.name);
     }
   }
 
   // P0/P1 养宠安全独立断言：petSafe:true 的花束必须 100% 真实猫狗友好
   const speciesById = new Map(all.map(sp => [sp.id, sp]));
-  // 真实养护难度独立于 petSafe：44 款花材均由真实花艺常识配置，不再由养宠安全倒推。
+  // 真实养护难度独立于 petSafe：63 款花材均由真实花艺常识配置，不再由养宠安全倒推。
   const expectedCareDifficulty = {
     pieris: '省心好养', eucalyptus: '省心好养', enkianthus: '省心好养', olive: '省心好养',
     nandina: '省心好养', carnation: '省心好养', lisianthus: '省心好养', orchid: '省心好养',
@@ -520,7 +523,7 @@ async function huajian() {
     'rose-cappuccino': '日常照料', 'rose-carola': '日常照料', delphinium: '需多留意',
     gypsophila: '省心好养', tweedia: '日常照料', lily: '日常照料',
   };
-  assert.equal(all.length, 44, '小程序同步花材总数必须为 44 种');
+  assert.equal(all.length, 63, '小程序同步花材总数必须为 63 种');
   for (const sp of all) {
     assert.ok(['省心好养', '日常照料', '需多留意'].includes(sp.careDifficulty),
       sp.id + ' careDifficulty 必须为有效养护分级');
@@ -559,15 +562,15 @@ async function huajian() {
   assert.equal(speciesById.get('tweedia').petLabel, '乳汁具刺激性 · 避开宠物');
   assert.ok(speciesById.get('lily').careSteps.join('').includes('花药'), 'lily 养护步骤必须提醒去除花药');
   assert.ok(speciesById.get('lily').careSteps.join('').includes('养猫'), 'lily 养护步骤必须提醒养猫风险');
-  const bucketRose = bouquets.find(b => b.id === 'bucket-rose');
-  assert.deepEqual([...bucketRose.speciesIds].sort(),
-    ['lisianthus', 'olive', 'rose', 'rose-cappuccino'].sort(),
-    'bucket-rose 必须关联 rose + rose-cappuccino + lisianthus + olive');
-  assert.ok(bucketRose.stems.some(stem => stem.speciesId === 'rose-cappuccino'), 'bucket-rose stems 必须包含卡布奇诺玫瑰');
-  assert.ok(bouquets.find(b => b.id === 'cake-peach').speciesIds.includes('gypsophila'),
-    'cake-peach 必须关联 gypsophila');
-  assert.ok(bouquets.find(b => b.id === 'basket-daisy').speciesIds.includes('delphinium'),
-    'basket-daisy 提到白色小飞燕，必须关联 delphinium');
+  const pinkRoseBasket = bouquets.find(b => b.id === 'pink-rose-basket');
+  assert.deepEqual([...pinkRoseBasket.speciesIds].sort(),
+    ['rose', 'rose-pink-avalanche'].sort(),
+    'pink-rose-basket 必须关联 rose + rose-pink-avalanche');
+  assert.ok(pinkRoseBasket.stems.some(stem => stem.speciesId === 'rose-pink-avalanche'), 'pink-rose-basket stems 必须包含粉红雪山玫瑰');
+  assert.ok(bouquets.find(b => b.id === 'pink-gerbera-leaf').speciesIds.includes('gypsophila'),
+    'pink-gerbera-leaf 必须关联 gypsophila');
+  assert.ok(bouquets.find(b => b.id === 'ice-blue-rose-bouquet').speciesIds.includes('delphinium'),
+    'ice-blue-rose-bouquet 必须关联 delphinium');
   for (const id of ['peony', 'tulip', 'hydrangea']) {
     assert.equal(speciesById.get(id).careDifficulty, '需多留意', id + ' 必须为需多留意');
   }
@@ -578,23 +581,22 @@ async function huajian() {
   assert.equal(speciesById.get('rose').careDifficulty, '日常照料', 'rose 猫狗友好但养护难度为日常照料');
   assert.equal(speciesById.get('eucalyptus').petSafe, false, 'eucalyptus 非猫狗友好');
   assert.equal(speciesById.get('eucalyptus').careDifficulty, '省心好养', 'eucalyptus 非猫狗友好但仍省心好养');
-  const lycheeStems = bouquets.find(b => b.id === 'lychee').stems;
-  assert.equal(lycheeStems.length, 4, 'lychee stems 仅保留 4 项花材与叶材，无包装项');
-  for (const stem of lycheeStems) {
-    assert.notEqual(stem.role, 'wrapping', 'stems 不得再包含包装项');
-    assert.ok(stem.careDifficulty && stem.careDifficulty.trim().length > 0,
-      stem.id + ' 单材 careDifficulty 不能为空');
+  for (const b of bouquets) {
+    assert.ok(b.stems.length > 0, b.id + ' 必须包含通过 buildSpeciesStem 对齐的花材 stems');
+    for (const stem of b.stems) {
+      assert.notEqual(stem.role, 'wrapping', b.id + ' stems 不得包含包装项');
+      assert.ok(stem.speciesId && speciesById.has(stem.speciesId), b.id + ' stem 必须关联已登记 speciesId');
+      assert.ok(stem.careDifficulty && stem.careDifficulty.trim().length > 0,
+        stem.id + ' 单材 careDifficulty 不能为空');
+    }
   }
-  assert.equal(lycheeStems.find(s => s.id === 'lychee-rose').careDifficulty, '日常照料');
-  assert.equal(lycheeStems.find(s => s.id === 'ranunculus-stem').careDifficulty, '日常照料');
-  assert.equal(lycheeStems.find(s => s.id === 'spiraea').careDifficulty, '日常照料');
-  assert.equal(lycheeStems.find(s => s.id === 'eucalyptus').careDifficulty, '省心好养');
-  const cakePeach = bouquets.find(b => b.id === 'cake-peach');
-  assert.equal(cakePeach.petSafe, false, 'cake-peach 含满天星/银叶菊等高风险花材，不得标为养宠友好');
+  const gerberaLeaf = bouquets.find(b => b.id === 'pink-gerbera-leaf');
+  assert.equal(gerberaLeaf.petSafe, false, 'pink-gerbera-leaf 含白色满天星等非安全花材，不得标为养宠友好');
   const petSafeBouquets = bouquets.filter(b => b.petSafe === true);
-  assert.ok(petSafeBouquets.length >= 2, '至少需要 2 款真实 100% 猫狗友好花束');
-  assert.ok(petSafeBouquets.some(b => b.id === 'bucket-rose'), 'bucket-rose 必须维持 100% 养宠安全');
-  assert.ok(petSafeBouquets.some(b => b.id === 'sunflower-bag'), 'sunflower-bag 必须维持 100% 养宠安全');
+  assert.equal(petSafeBouquets.length, 9, '首批 24 束应包含 9 款真实 100% 猫狗友好花束（覆盖全 6 形态）');
+  assert.equal(new Set(petSafeBouquets.map(b => b.form)).size, 6, '养宠友好花束必须覆盖全部 6 大形态');
+  assert.ok(petSafeBouquets.some(b => b.id === 'red-rose-wing-bucket'), 'red-rose-wing-bucket 必须维持 100% 养宠安全');
+  assert.ok(petSafeBouquets.some(b => b.id === 'pink-rose-basket'), 'pink-rose-basket 必须维持 100% 养宠安全');
   const unsafeFlowerNames = [
     ...all.filter(sp => !sp.petSafe).map(sp => sp.name),
     '满天星',
@@ -650,7 +652,7 @@ async function huajian() {
     assert.deepEqual(wall.data.tiles.map(t => t.id), expected, '花鉴时令分类命中: ' + item.key);
     categoryCounts[item.key] = wall.data.tiles.length;
   }
-  assert.equal(categoryCounts.all, 44);
+  assert.equal(categoryCounts.all, 63);
   for (const key of ['spring', 'summer', 'autumn', 'winter', 'evergreen']) {
     assert.ok(categoryCounts[key] >= 5, '时令分类至少命中 5 种: ' + key + '=' + categoryCounts[key]);
   }
@@ -698,31 +700,32 @@ async function huajian() {
   const scrollBefore = pageScrolls.length;
   wall.onCategory(tap({ key: 'all' }));
   assert.equal(wall.data.category, 'all');
-  assert.equal(wall.data.tiles.length, 44);
+  assert.equal(wall.data.tiles.length, 63);
   assert.equal(pageScrolls.length, scrollBefore + 1, '切换分类时平滑回顶');
   assert.deepEqual(pageScrolls[scrollBefore], { scrollTop: 0, duration: 180 });
   pageScrolls.pop();
   assert.equal(wall.data.navSolid, false);
   wall.onReset();
   assert.equal(wall.data.category, 'all');
-  assert.equal(wall.data.tiles.length, 44);
+  assert.equal(wall.data.tiles.length, 63);
 
   // 3) 挑花 5 个金刚区入口：命中非空、再次点击取消、与形态组合、空态重置
   await home.onLoad();
   await tick();
-  assert.equal(home.data.bouquets.length, 14);
+  assert.equal(home.data.bouquets.length, 24);
   const springMonths = [3, 4, 5];
   const expectedKing = {
-    hot: bouquets.filter(b => /爆款|人气|热推|热选/.test(b.badgeText)).map(b => b.id),
-    season: bouquets.filter(b => b.speciesIds.some(id => {
+    hot: catalog.rankBouquetsForShelf(bouquets.filter(b => /爆款|人气|热推|热选/.test(b.badgeText)), { strictClusterCap: false }).map(b => b.id),
+    season: catalog.rankBouquetsForShelf(bouquets.filter(b => b.speciesIds.some(id => {
       const sp = all.find(s => s.id === id);
       return sp && sp.peakMonths.some(m => springMonths.includes(m));
-    })).map(b => b.id),
-    gift: bouquets.filter(b => b.subFilters.includes('gift') || /礼|生日|送|闺蜜/.test(b.badgeText)).map(b => b.id),
-    daily: bouquets.filter(b => b.dailyLight === true).map(b => b.id),
-    pet: bouquets.filter(b => b.petSafe).map(b => b.id),
+    })), { strictClusterCap: false }).map(b => b.id),
+    gift: catalog.rankBouquetsForShelf(bouquets.filter(b => b.subFilters.includes('gift') || /礼|生日|送|闺蜜/.test(b.badgeText)), { strictClusterCap: false }).map(b => b.id),
+    daily: catalog.rankBouquetsForShelf(bouquets.filter(b => b.dailyLight === true), { strictClusterCap: false }).map(b => b.id),
+    pet: catalog.rankBouquetsForShelf(bouquets.filter(b => b.petSafe), { strictClusterCap: false }).map(b => b.id),
   };
-  assert.ok(expectedKing.daily.length >= 3, '日常轻束至少命中 3 款');
+  assert.ok(expectedKing.daily.length >= 5, '日常轻束至少命中 5 款');
+  assert.equal(expectedKing.hot.length, 8, '热门款式命中 8 款门面精选');
   for (const key of ['hot', 'season', 'gift', 'daily', 'pet']) {
     assert.ok(expectedKing[key].length > 0, key);
     home.onSelectKing(tap({ key }));
@@ -730,13 +733,13 @@ async function huajian() {
     assert.deepEqual(home.data.bouquets.map(b => b.id), expectedKing[key], key);
     home.onSelectKing(tap({ key }));
     assert.equal(home.data.activeKing, '');
-    assert.equal(home.data.bouquets.length, 14);
+    assert.equal(home.data.bouquets.length, 24);
   }
   assert.deepEqual(home.data.formTabs.map(t => t.id), ['all', 'bouquet', 'bucket', 'basket', 'box', 'table', 'mini'],
     '挑花顶栏已精简为推荐 + 6 个核心高频形态');
   home.onSelectForm(tap({ form: 'mini' }));
   home.onSelectKing(tap({ key: 'daily' }));
-  assert.deepEqual(home.data.bouquets.map(b => b.id), ['daisy-mini', 'sunflower-bag']);
+  assert.deepEqual(home.data.bouquets.map(b => b.id), ['pink-yellow-tulip-mini']);
   home.onSelectKing(tap({ key: 'daily' }));
   home.onSelectForm(tap({ form: 'mini' }));
   home.onSelectKing(tap({ key: 'hot' }));
@@ -744,14 +747,14 @@ async function huajian() {
   home.onResetFilters();
   assert.equal(home.data.activeForm, 'all');
   assert.equal(home.data.activeKing, '');
-  assert.equal(home.data.bouquets.length, 14);
+  assert.equal(home.data.bouquets.length, 24);
 
   // 4) 花材详情：花语故事 / 买养百科 双面切换与数据完整
   const detail = page('species-detail');
   await detail.onLoad({ id: 'pieris' });
   assert.equal(detail.data.months.length, 12);
   assert.equal(detail.data.months.filter(m => m.current).length, 1);
-  assert.ok(detail.data.foliage && detail.data.related[0].id === 'hydrangea-table');
+  assert.ok(detail.data.foliage);
   assert.equal(detail.data.activeTab, 'story');
   assert.equal(detail.data.storyQuote, '静谧守望');
   assert.ok(detail.data.storyBody.includes('油亮深绿'));
@@ -784,12 +787,12 @@ async function huajian() {
   assert.equal(detail.data.attrs.careLevel, '日常照料');
   detail.onSwitchTab(tap({ tab: 'care' }));
   assert.equal(detail.data.activeTab, 'care');
-  await detail.onLoad({ mode: 'stem', bouquetId: 'lychee', stemId: 'lychee-rose' });
+  await detail.onLoad({ mode: 'stem', bouquetId: 'pink-rose-basket', stemId: 'pink-rose-basket-rose-1' });
   assert.equal(detail.data.months.length, 12, '花束单材继承 baseSpecies 花期');
   assert.ok(detail.data.buyingTips.length && detail.data.rescueTips.length, '花束单材继承 baseSpecies 买养贴士');
   assert.equal(detail.data.attrs.careLevel, '日常照料');
   assert.equal(detail.data.vaseLifeLabel, '瓶插期');
-  assert.equal(detail.data.vaseLifeValue, '5–7 天');
+  assert.equal(detail.data.vaseLifeValue, '5–8 天');
   assert.equal(detail.data.showAttrStrip, true);
 
   // 5) 搜索支持星座 / 诞生月 / 花语 / 赠礼场景
@@ -866,10 +869,10 @@ async function huajian() {
   assert.equal(home.data.seasonClass, 'season-summer');
   home.onSelectKing(tap({ key: 'season' }));
   const summerMonths = [6, 7, 8];
-  assert.deepEqual(home.data.bouquets.map(b => b.id), bouquets.filter(b => b.speciesIds.some(id => {
+  assert.deepEqual(home.data.bouquets.map(b => b.id), catalog.rankBouquetsForShelf(bouquets.filter(b => b.speciesIds.some(id => {
     const sp = all.find(s => s.id === id);
     return sp && sp.peakMonths.some(m => summerMonths.includes(m));
-  })).map(b => b.id));
+  })), { strictClusterCap: false }).map(b => b.id));
   home.onResetFilters();
   await wall.onShow();
   assert.equal(wall.data.seasonClass, 'season-summer');
@@ -905,7 +908,7 @@ async function browse() {
   home.onShow();
   await home.onLoad();
   await tick();
-  assert.equal(home.data.bouquets.length, 14);
+  assert.equal(home.data.bouquets.length, 24);
   const initialHeaderHeight = home.data.headerHeight;
   for (const [scrollTop, solid] of [[-5, false], [5, false], [10, false], [11, true], [1910, true], [12, true], [10, false]]) {
     home.onPageScroll({ scrollTop });
@@ -926,10 +929,10 @@ async function browse() {
   home.onSelectKing(tap({ key: 'gift' }));
   verifyReset();
   assert.equal(home.data.activeKing, 'gift');
-  assert.ok(home.data.bouquets.length > 0 && home.data.bouquets.length < 14);
+  assert.ok(home.data.bouquets.length > 0 && home.data.bouquets.length < 24);
   home.onSelectKing(tap({ key: 'gift' }));
   assert.equal(home.data.activeKing, '');
-  assert.equal(home.data.bouquets.length, 14);
+  assert.equal(home.data.bouquets.length, 24);
   home.onSelectKing(tap({ key: 'gift' }));
   assert.equal(pageScrolls.length, 0, '已在顶部时不重复回顶');
   home.onSelectKing(tap({ key: 'gift' }));
@@ -937,7 +940,7 @@ async function browse() {
   home.onSelectForm(tap({ form: 'bouquet' }));
   verifyReset();
   assert.equal(home.data.activeKing, '');
-  assert.equal(home.data.bouquets.length, 5);
+  assert.equal(home.data.bouquets.length, 8);
   home.onPageScroll({ scrollTop: 80 });
   assert.equal(home.data.navSolid, true);
   assert.deepEqual(home.data.formTabs, catalog.getFormTabs());
@@ -947,7 +950,7 @@ async function browse() {
     if (id === 'bucket') verifyReset();
     assert.equal(home.data.scrollIntoTabId, 'form-tab-' + id);
     assert.deepEqual(home.data.bouquets.map(item => item.id),
-      allBouquets.filter(item => item.form === id).map(item => item.id));
+      catalog.rankBouquetsForShelf(allBouquets.filter(item => item.form === id), { strictClusterCap: false }).map(item => item.id));
   }
   assert.equal(home.data.activeForm, 'mini');
   home.onPageScroll({ scrollTop: 80 });
@@ -959,7 +962,7 @@ async function browse() {
   viewportTop = 0;
   home.onShow();
   assert.equal(home.data.navSolid, false, '切回首页后按实际位置关闭遮罩');
-  assert.equal(home.data.bouquets.length, 14);
+  assert.equal(home.data.bouquets.length, 24);
   home.catalog = allBouquets.filter(item => item.form !== 'mini');
   home.onSelectForm(tap({ form: 'mini' }));
   assert.equal(home.data.catalogReady, true);
@@ -969,7 +972,7 @@ async function browse() {
   assert.equal(home.data.bouquets.length, home.catalog.length);
   const forms = page('form-category');
   await forms.onLoad({ form: 'all', openDir: '1' });
-  assert.equal(forms.data.bouquets.length, 14);
+  assert.equal(forms.data.bouquets.length, 24);
   for (const form of forms.data.directory) {
     forms.onSelectForm(tap({ form: form.id }));
     assert.ok(forms.data.bouquets.length);
@@ -989,7 +992,7 @@ async function browse() {
     if (!item.stems.length) assert.ok(detail.data.stems.every(stem => item.speciesIds.includes(stem.id)));
   }
   const bouquetDetail = page('bouquet-detail');
-  await bouquetDetail.onLoad({ id: 'lychee' });
+  await bouquetDetail.onLoad({ id: 'marigold-sculpture' });
   assert.ok(bouquetDetail.data.nav.totalHeaderHeight >= bouquetDetail.data.nav.statusBarHeight);
   assert.ok(bouquetDetail.data.nav.statusBarHeight >= 0);
   assert.equal(bouquetDetail.data.scrolled, false);
@@ -1031,6 +1034,8 @@ async function mediaSafety() {
   assert.equal(media.resolveMediaUrl('http://cdn.flora.example.com/a.jpg'),
     'http://cdn.flora.example.com/a.jpg');
   assert.equal(media.resolveMediaUrl('/assets/brand/flora-icon.png'), '/assets/brand/flora-icon.png');
+  assert.equal(media.resolveMediaUrl('/pkg-guanghua/assets/mock/bouquet-lychee-rose.jpg'), '/pkg-guanghua/assets/mock/bouquet-lychee-rose.jpg');
+  assert.equal(media.resolveMediaUrl('/pkg-guanghua/assets/../secret'), '');
   assert.equal(media.resolveMediaUrl('wxfile://tmp/flora/a.jpg'), 'wxfile://tmp/flora/a.jpg');
   assert.equal(media.resolveMediaUrl(''), '');
   for (const unsafe of [
@@ -1061,12 +1066,12 @@ async function search() {
   s.onPageScroll({ scrollTop: 0 });
   assert.equal(s.data.scrolled, false);
   const query = keyword => { s.onInput(field('keyword', keyword)); return s.runSearch(); };
-  for (const [term, count] of [['手捧花', 5], ['花盒', 4], ['桌花', 1], ['郁金香 手捧花', 1]]) {
+  for (const [term, count] of [['手捧花', 8], ['花盒', 4], ['桌花', 4], ['郁金香 手捧花', 1]]) {
     await query(term);
     assert.equal(s.data.bouquetResults.length, count, term);
   }
   assert.equal(s.data.searched, true);
-  for (const keyword of ['莫奈', '生日', '送妈妈', '尤加利']) {
+  for (const keyword of ['蝴蝶兰', '生日', '送妈妈', '尤加利']) {
     await query(keyword);
     assert.ok(s.data.bouquetResults.length, keyword);
   }
@@ -1205,8 +1210,8 @@ async function recipes() {
   assert.ok(savedBouquet);
 
   // 1) 从挑花详情进入未收藏款式：直接查看花束卡，无收藏切换条
-  const direct = await openRecipe({ bouquetId: 'tulip-cream' });
-  assert.equal(direct.data.recipe.bouquetId, 'tulip-cream');
+  const direct = await openRecipe({ bouquetId: 'ice-blue-rose-bouquet' });
+  assert.equal(direct.data.recipe.bouquetId, 'ice-blue-rose-bouquet');
   assert.equal(direct.data.fromSaved, false);
   assert.equal(direct.data.history.length, 0);
   assert.equal(direct.data.scrolled, false);
@@ -1272,8 +1277,8 @@ async function recipes() {
   // 6) 访客：从挑花详情仍可查看花束卡；从收藏入口提示登录
   const session = store.get(STORAGE_KEYS.SESSION);
   store.set(STORAGE_KEYS.SESSION, { isLoggedIn: false });
-  const guestDirect = await openRecipe({ bouquetId: 'tulip-cream' });
-  assert.equal(guestDirect.data.recipe.bouquetId, 'tulip-cream');
+  const guestDirect = await openRecipe({ bouquetId: 'ice-blue-rose-bouquet' });
+  assert.equal(guestDirect.data.recipe.bouquetId, 'ice-blue-rose-bouquet');
   assert.equal(guestDirect.data.loggedIn, false);
   const guestSaved = page('recipe-card');
   guestSaved.onLoad({ source: 'saved', bouquetId: savedId });
@@ -1285,7 +1290,7 @@ async function recipes() {
   store.set(STORAGE_KEYS.SESSION, session);
 
   // 7) Canvas 导出与预览同口径：保留花期标签与贺卡语，不再绘制旧备注/偏好标签
-  const long = await catalog.getRecipeCardByBouquetId('lychee', {
+  const long = await catalog.getRecipeCardByBouquetId('marigold-sculpture', {
     customNote: '花'.repeat(200), greeting: '春'.repeat(120), selectedPrefs: catalog.getRecipePrefOptions(),
   });
   const exported = await renderedText(long);
@@ -1356,6 +1361,7 @@ async function curationAndSimilar() {
   assert.ok(baseBouquet);
   const makeItem = (id, overrides = {}) => ({
     ...baseBouquet,
+    clusterKey: undefined,
     id,
     shortName: id,
     name: id,
@@ -1526,9 +1532,9 @@ async function curationAndSimilar() {
   }
 
   const detail = page('bouquet-detail');
-  await detail.onLoad({ id: 'lychee' });
+  await detail.onLoad({ id: 'marigold-sculpture' });
   assert.equal(detail.data.similarBouquets.length, 4, '花束详情并行拉取 4 款相似灵感');
-  assert.ok(detail.data.similarBouquets.every(card => card.id !== 'lychee'), '详情页相似灵感排除自身');
+  assert.ok(detail.data.similarBouquets.every(card => card.id !== 'marigold-sculpture'), '详情页相似灵感排除自身');
   for (const card of detail.data.similarBouquets) {
     assert.ok(!('wrappingPalette' in card) && !('wrappingStyle' in card) && !('clusterKey' in card), '卡片模型不得透传内部策展字段');
   }

@@ -34,7 +34,7 @@ const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(THIS_DIR, '..', '..');
 const WORKBENCH = path.join(ROOT, 'workbench');
 const MEDIA_TOOLS = path.join(WORKBENCH, 'server', 'media-tools.py');
-const MOCK_IMAGE = path.join(ROOT, 'miniprogram', 'assets', 'mock', 'guanghua', 'bouquet-lychee-rose.jpg');
+const MOCK_IMAGE = path.join(ROOT, 'miniprogram', 'assets', 'mock', 'tiaohua', 'bouquet-marigold-sculpture.jpg');
 const MOCK_SPECIES_IMAGE = path.join(ROOT, 'miniprogram', 'assets', 'mock', 'tiaohua', 'species-peony.jpg');
 const BRAND_ICON = path.join(ROOT, 'miniprogram', 'assets', 'brand', 'flora-icon.png');
 
@@ -925,14 +925,14 @@ async function main() {
     checkEqual(migratedJob.status, 'published', '旧版 exported 状态应无痛迁移为 published');
     checkEqual(migratedJob.publishedAt, '2024-01-01T00:00:00.000Z', '旧版已发布任务应补齐 publishedAt');
     const legacyBaseJobs = legacyStore.listJobs().filter((job) => job.origin === 'flora-base');
-    checkEqual(legacyBaseJobs.length, 14, '升级旧版 jobs.json 时应自动补齐 Flora 14 款基准花束');
+    checkEqual(legacyBaseJobs.length, 24, '升级旧版 jobs.json 时应自动补齐 Flora 24 款基准花束');
     check(
       legacyBaseJobs.every((job) => job.status === 'published'),
       '补齐的基准花束状态均应为 published',
     );
     info('旧版 jobs.json 自动迁移无异常');
 
-    step('启动随机端口服务、校验品牌图标与花材库预加载 127 种（44 小程序 + 83 母库）');
+    step('启动随机端口服务、校验品牌图标与花材库预加载 139 种（63 小程序 + 76 母库）');
     app = await startServer({
       port: 0,
       dataDir,
@@ -954,9 +954,9 @@ async function main() {
     checkEqual(statusRes.status, 200, '/api/status 应返回 200');
     const status = statusRes.body;
     checkEqual(status.mode, 'demo', 'demo provider 应进入 demo 模式');
-    checkEqual(status.catalogCount, 127, '/api/status 应列出 Flora 全量 127 种花鉴词表');
-    checkEqual(status.catalog.length, 127, '/api/status catalog 长度应为 127');
-    check(status.speciesCount >= 127, '/api/status 应返回花材库数量');
+    checkEqual(status.catalogCount, 139, '/api/status 应列出 Flora 全量 139 种花鉴词表');
+    checkEqual(status.catalog.length, 139, '/api/status catalog 长度应为 139');
+    check(status.speciesCount >= 139, '/api/status 应返回花材库数量');
     check(status.hasVisionKey === true && status.hasImageKey === true, '状态应只暴露 hasVisionKey / hasImageKey 布尔值');
     assertNoSecrets(statusRes.text, '/api/status');
     const catalogIds = new Set(status.catalog.map((sp) => sp.id));
@@ -987,8 +987,8 @@ async function main() {
     checkEqual(speciesRes.status, 200, 'GET /api/species 应返回 200');
     check(Array.isArray(speciesRes.body.species) && Array.isArray(speciesRes.body.items), 'GET /api/species 应返回 species/items 数组');
     checkEqual(speciesRes.body.species.length, speciesRes.body.items.length, 'species 与 items 数量应一致');
-    check(Boolean(speciesRes.body.counts) && speciesRes.body.counts.floraBase === 127, '花材库应预加载 Flora 全量 127 种花材');
-    check(speciesRes.body.counts.total >= 127, '花材库总数应不少于 127');
+    check(Boolean(speciesRes.body.counts) && speciesRes.body.counts.floraBase === 139, '花材库应预加载 Flora 全量 139 种花材');
+    check(speciesRes.body.counts.total >= 139, '花材库总数应不少于 139');
     const speciesIds = new Set(speciesRes.body.items.map((item) => item.id));
     for (const id of FLORA_BASE_IDS) check(speciesIds.has(id), `花材库应预加载 ${id}`);
     for (const id of [
@@ -1026,8 +1026,8 @@ async function main() {
     }
     const mpSynced = speciesRes.body.items.filter((sp) => sp.syncScope === 'miniprogram');
     const studioMasterOnly = speciesRes.body.items.filter((sp) => sp.syncScope === 'studio-master');
-    checkEqual(mpSynced.length, 44, '小程序同步花材应精准为 44 款');
-    checkEqual(studioMasterOnly.length, 83, '工作台母库专属花材应精准为 83 款');
+    checkEqual(mpSynced.length, 63, '小程序同步花材应精准为 63 款');
+    checkEqual(studioMasterOnly.length, 76, '工作台母库专属花材应精准为 76 款');
     for (const conservativeId of ['water-lily', 'eryngium', 'leucospermum', 'lotus-pod', 'persimmon-branch']) {
       const item = speciesRes.body.items.find((sp) => sp.id === conservativeId);
       checkEqual(item.petSafe, false, `未入 ASPCA 独立白名单或带尖刺/硬果核的 ${conservativeId} 必须保守标为 petSafe=false`);
@@ -1104,10 +1104,10 @@ async function main() {
     const lilyItem = speciesRes.body.items.find((item) => item.id === 'lily');
     checkEqual(lilyItem.petSafe, false, 'lily 必须标记为 petSafe=false');
     check(
-      speciesRes.body.items.filter((item) => item.origin === 'flora-base').length === 127,
-      '花材库预加载的 Flora 基准花材应为 127 种',
+      speciesRes.body.items.filter((item) => item.origin === 'flora-base').length === 139,
+      '花材库预加载的 Flora 基准花材应为 139 种',
     );
-    check(speciesRes.body.counts.published >= 127, '花材库 counts 应统计 published 状态');
+    check(speciesRes.body.counts.published >= 139, '花材库 counts 应统计 published 状态');
     assertNoSecrets(speciesRes.text, 'GET /api/species');
 
     const roseRes = await requestJson(app.url, '/api/species/rose');
@@ -1136,9 +1136,9 @@ async function main() {
     const brandEnRes = await fetch(`${app.url}/brand/flora-wordmark-en.png`);
     checkEqual(brandEnRes.status, 200, 'GET /brand/flora-wordmark-en.png 应返回 200');
     check((brandEnRes.headers.get('content-type') || '').startsWith('image/png'), 'Flora 艺术英文应返回 image/png');
-    info(`品牌图标 PNG ${brandBytes.length} bytes；花材库预加载 ${speciesRes.body.counts.total} 种（44 小程序 + 83 母库 = 127）`);
+    info(`品牌图标 PNG ${brandBytes.length} bytes；花材库预加载 ${speciesRes.body.counts.total} 种（63 小程序 + 76 母库 = 139）`);
 
-    // 旧版物种库（仅含人工修改过的 1 条记录）增量同步到 127 款基准花材，且不覆盖用户修改
+    // 旧版物种库（仅含人工修改过的 1 条记录）增量同步到 139 款基准花材，且不覆盖用户修改
     const legacySpeciesDataDir = path.join(tempRoot, 'legacy-species-data');
     fs.mkdirSync(path.join(legacySpeciesDataDir, 'species'), { recursive: true });
     fs.writeFileSync(
@@ -1164,7 +1164,7 @@ async function main() {
     });
     legacySpeciesStore.init();
     const legacySpeciesList = legacySpeciesStore.listSpecies();
-    checkEqual(legacySpeciesList.length, 127, '旧版 species.json 应自动增量补齐到 127 款基准花材');
+    checkEqual(legacySpeciesList.length, 139, '旧版 species.json 应自动增量补齐到 139 款基准花材');
     checkEqual(
       legacySpeciesList.find((item) => item.id === 'rose').name,
       '我改过的荔枝玫瑰',
@@ -1173,32 +1173,42 @@ async function main() {
     const legacySpeciesIds = new Set(legacySpeciesList.map((item) => item.id));
     for (const id of FLORA_BASE_IDS) check(legacySpeciesIds.has(id), `增量同步后应含基准花材 ${id}`);
     check(
-      legacySpeciesList.filter((item) => item.origin === 'flora-base').length === 127,
-      '增量同步后 127 款基准花材 origin 均为 flora-base',
+      legacySpeciesList.filter((item) => item.origin === 'flora-base').length === 139,
+      '增量同步后 139 款基准花材 origin 均为 flora-base',
     );
 
-    step('校验 Flora 14 款基准花束预加载与 3 个内置示例任务');
+    step('校验 Flora 24 款基准花束预加载与 3 个内置示例任务');
     const jobsRes = await requestJson(app.url, '/api/jobs');
     checkEqual(jobsRes.status, 200, 'GET /api/jobs 应返回 200');
-    checkEqual(jobsRes.body.jobs.length, 17, '首次启动应预置 14 款 Flora 基准花束 + 3 个示例任务');
+    checkEqual(jobsRes.body.jobs.length, 27, '首次启动应预置 24 款 Flora 基准花束 + 3 个示例任务');
     assertNoSecrets(jobsRes.text, 'GET /api/jobs');
     const floraBaseJobs = jobsRes.body.jobs.filter((job) => job.origin === 'flora-base');
-    checkEqual(floraBaseJobs.length, 14, '应预加载全部 14 款 Flora 基准花束');
+    checkEqual(floraBaseJobs.length, 24, '应预加载全部 24 款 Flora 基准花束');
     const baseBouquetIds = [
-      'lychee',
-      'bucket-rose',
-      'cake-peach',
-      'basket-daisy',
-      'peony-iris',
-      'tulip-cream',
-      'cappuccino',
-      'white-green',
-      'hydrangea-table',
-      'daisy-mini',
-      'camellia-calla',
-      'camellia-carnation',
-      'peony-hydrangea',
-      'sunflower-bag',
+      'marigold-sculpture',
+      'tulip-moss-box',
+      'red-rose-wing-bucket',
+      'pink-gerbera-leaf',
+      'white-orchid-vase',
+      'pink-rose-basket',
+      'champagne-orchid-bouquet',
+      'red-rose-acrylic-box',
+      'noble-fir-bucket',
+      'calla-green-cascade',
+      'lavender-iris-mini',
+      'burgundy-anthurium-table',
+      'ice-blue-rose-bouquet',
+      'bunny-sweetpea-box',
+      'calla-arc-bouquet',
+      'pink-yellow-tulip-mini',
+      'black-cone-red-rose',
+      'manta-oat-bouquet',
+      'pink-orchid-pot',
+      'white-rose-ribbon-box',
+      'blue-delphinium-basket',
+      'pink-dandelion-preserved',
+      'black-manta-bouquet',
+      'pink-peony-basket',
     ];
     for (const baseBouquetId of baseBouquetIds) {
       const baseJob = floraBaseJobs.find((job) => job.id === `flora-${baseBouquetId}`);
@@ -1238,31 +1248,32 @@ async function main() {
         `基准花束 flora-${baseBouquetId} 应可直接展示完整花材叶材配方且不含包装项`,
       );
     }
-    const baseLychee = floraBaseJobs.find((job) => job.id === 'flora-lychee');
-    checkEqual(baseLychee.explodedUrl, undefined, '基准花束不应再提供 explodedUrl');
+    const baseFirst = floraBaseJobs.find((job) => job.id === 'flora-pink-rose-basket');
+    checkEqual(baseFirst.explodedUrl, undefined, '基准花束不应再提供 explodedUrl');
     check(
-      baseLychee.bouquet.recipeSummary.main.includes('荔枝玫瑰'),
+      baseFirst.bouquet.recipeSummary.main.includes('荔枝玫瑰'),
       '基准花束应保留基准配方文案',
     );
-    const baseCake = floraBaseJobs.find((job) => job.id === 'flora-cake-peach');
-    checkEqual(baseCake.bouquet.form, 'box', '原蛋糕花应已归入花盒 form=box');
-    const baseBucket = floraBaseJobs.find((job) => job.id === 'flora-bucket-rose');
+    const baseBox = floraBaseJobs.find((job) => job.id === 'flora-tulip-moss-box');
+    checkEqual(baseBox.bouquet.form, 'box', '粉郁金香花盒应归入花盒 form=box');
+    const baseChampagne = floraBaseJobs.find((job) => job.id === 'flora-champagne-orchid-bouquet');
     check(
-      baseBucket.ingredients.some((item) => item.speciesId === 'rose-cappuccino') &&
-        baseBucket.ingredients.some((item) => item.speciesId === 'rose') &&
-        baseBucket.ingredients.some((item) => item.speciesId === 'lisianthus') &&
-        baseBucket.ingredients.some((item) => item.speciesId === 'olive'),
-      'flora-bucket-rose 应关联 rose + rose-cappuccino + lisianthus + olive',
+      baseChampagne.ingredients.some((item) => item.speciesId === 'rose-cream-bubble') &&
+        baseChampagne.ingredients.some((item) => item.speciesId === 'rose-champagne') &&
+        baseChampagne.ingredients.some((item) => item.speciesId === 'orchid'),
+      'flora-champagne-orchid-bouquet 应关联 rose-cream-bubble + rose-champagne + orchid',
     );
     check(
-      baseCake.ingredients.some((item) => item.speciesId === 'gypsophila'),
-      'flora-cake-peach 应关联 gypsophila',
+      floraBaseJobs.find((job) => job.id === 'flora-pink-gerbera-leaf').ingredients.some(
+        (item) => item.speciesId === 'gypsophila',
+      ),
+      'flora-pink-gerbera-leaf 应关联 gypsophila',
     );
     check(
-      floraBaseJobs.find((job) => job.id === 'flora-basket-daisy').ingredients.some(
+      floraBaseJobs.find((job) => job.id === 'flora-ice-blue-rose-bouquet').ingredients.some(
         (item) => item.speciesId === 'delphinium',
       ),
-      'flora-basket-daisy 应关联 delphinium',
+      'flora-ice-blue-rose-bouquet 应关联 delphinium',
     );
     const seedLychee = jobsRes.body.jobs.find((job) => job.id === 'lychee-spiraea');
     const seedCappuccino = jobsRes.body.jobs.find((job) => job.id === 'cappuccino-bucket');
@@ -1301,7 +1312,7 @@ async function main() {
     info(`基准花束 ${floraBaseJobs.length} 款已预加载；示例任务：${seedLychee.id}(${seedLychee.status}) / ${seedCappuccino.id}(${seedCappuccino.status}) / ${seedBlue.id}(${seedBlue.status})`);
 
     step('校验 /catalog-files 只读托管基准图与路径穿越拦截');
-    const catalogCoverRes = await fetch(`${app.url}/catalog-files/guanghua/bouquet-lychee-rose.jpg`);
+    const catalogCoverRes = await fetch(`${app.url}/catalog-files/tiaohua/bouquet-marigold-sculpture.jpg`);
     checkEqual(catalogCoverRes.status, 200, 'GET /catalog-files 基准封面应返回 200');
     check(
       (catalogCoverRes.headers.get('content-type') || '').startsWith('image/jpeg'),
@@ -1312,11 +1323,11 @@ async function main() {
       catalogCoverBytes.equals(fs.readFileSync(MOCK_IMAGE)),
       '/catalog-files 应只读返回 miniprogram/assets/mock 原始基准图字节',
     );
-    const catalogHeadRes = await fetch(`${app.url}/catalog-files/guanghua/bouquet-lychee-rose.jpg`, {
+    const catalogHeadRes = await fetch(`${app.url}/catalog-files/tiaohua/bouquet-marigold-sculpture.jpg`, {
       method: 'HEAD',
     });
     checkEqual(catalogHeadRes.status, 200, 'HEAD /catalog-files 基准封面应返回 200');
-    const catalogMissingRes = await fetch(`${app.url}/catalog-files/guanghua/not-exist.jpg`);
+    const catalogMissingRes = await fetch(`${app.url}/catalog-files/tiaohua/not-exist.jpg`);
     checkEqual(catalogMissingRes.status, 404, '不存在的基准图应返回 404');
     for (const attackPath of [
       '/catalog-files/..%2f..%2fpackage.json',
@@ -1939,7 +1950,7 @@ async function main() {
     info('版本递增 v2 通过，v1 保留完整');
 
     step('Flora 基准花束直接更新发布 v1、撤回待审与恢复发布 v2');
-    const baseJobId = 'flora-cake-peach';
+    const baseJobId = 'flora-tulip-moss-box';
     const approveBaseV1 = await requestJson(app.url, `/api/jobs/${baseJobId}/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1980,18 +1991,18 @@ async function main() {
     assertNoSecrets(approveBaseV2.text, '基准花束 approve v2');
 
     step('其他基准花束可直接更新发布 v1（无爆炸图依赖）');
-    const approveLycheeRes = await requestJson(app.url, '/api/jobs/flora-lychee/approve', {
+    const approveSecondRes = await requestJson(app.url, '/api/jobs/flora-pink-rose-basket/approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ approver: '测试审校员', note: '基准花束更新发布验证' }),
     });
-    checkEqual(approveLycheeRes.status, 200, '基准花束 flora-lychee approve 应返回 200');
-    checkEqual(approveLycheeRes.body.status, 'published', '基准花束直接发布后应保持 published');
-    checkEqual(approveLycheeRes.body.version, 1, '基准花束直接发布应导出 v1');
-    const lycheePkgV1 = path.join(distDir, 'flora-lychee', 'v1');
-    check(fs.existsSync(path.join(lycheePkgV1, 'qa-report.json')), '应生成 flora-lychee v1 标准包');
-    verifyBouquetPackage(lycheePkgV1, 'flora-lychee', '', { expectEmptyNewSpecies: true });
-    assertNoSecrets(approveLycheeRes.text, '基准花束 flora-lychee approve');
+    checkEqual(approveSecondRes.status, 200, '基准花束 flora-pink-rose-basket approve 应返回 200');
+    checkEqual(approveSecondRes.body.status, 'published', '基准花束直接发布后应保持 published');
+    checkEqual(approveSecondRes.body.version, 1, '基准花束直接发布应导出 v1');
+    const secondPkgV1 = path.join(distDir, 'flora-pink-rose-basket', 'v1');
+    check(fs.existsSync(path.join(secondPkgV1, 'qa-report.json')), '应生成 flora-pink-rose-basket v1 标准包');
+    verifyBouquetPackage(secondPkgV1, 'flora-pink-rose-basket', '', { expectEmptyNewSpecies: true });
+    assertNoSecrets(approveSecondRes.text, '基准花束 flora-pink-rose-basket approve');
 
     step('待补单花延迟模式：deferNewSpeciesSpecimens 不阻塞花束建档且保留 ASPCA 门禁');
     const deferForm = new FormData();
@@ -2180,7 +2191,7 @@ async function main() {
     const restartedJob = restartedJobsRes.body.jobs.find((job) => job.id === jobId);
     checkEqual(restartedJob.sourceMeta.draftId, sourceMeta.draftId, '重启迁移保留 draftId');
     checkEqual(restartedJob.bouquet.wrappingStyle, 'organza-lace', '重启迁移保留包装风格');
-    checkEqual(restartedBaseJobs.length, 14, '重启后基准花束数量应保持 14');
+    checkEqual(restartedBaseJobs.length, 24, '重启后基准花束数量应保持 24');
     const cakeAfterRestart = restartedJobsRes.body.jobs.find((job) => job.id === baseJobId);
     checkEqual(cakeAfterRestart.status, 'published', '重启后用户重新发布状态不应被覆盖');
     checkEqual(cakeAfterRestart.exports.length, 2, '重启后用户导出历史不应被覆盖');
@@ -2212,7 +2223,7 @@ async function main() {
       craftPackage.newSpecies], ['artificial', false, [], []], '仿真导出禁止安全标与植物条目');
     checkEqual(sha256File(libraryFile), beforeApproval, '签核导出不得改变花鉴母库');
 
-    step('防复活配置（studio-prefs.json 与环境变量）：跳过 3 条演示与 14 条 flora-base');
+    step('防复活配置（studio-prefs.json 与环境变量）：跳过 3 条演示与 24 条 flora-base');
     const prefsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-studio-prefs-test-'));
     let prefsApp = null;
     let envOnlyApp = null;
@@ -2270,7 +2281,7 @@ async function main() {
       });
       const emptyJobsRes = await requestJson(prefsApp.url, '/api/jobs');
       checkEqual(emptyJobsRes.status, 200, '防复活模式空库 GET /api/jobs 应返回 200');
-      checkEqual(emptyJobsRes.body.jobs.length, 0, '防复活模式下 3 条演示与 14 条 flora-base 均不得复活');
+      checkEqual(emptyJobsRes.body.jobs.length, 0, '防复活模式下 3 条演示与 24 条 flora-base 均不得复活');
       const emptyClustersRes = await requestJson(prefsApp.url, '/api/clusters');
       checkEqual(emptyClustersRes.status, 200, '防复活模式空库 GET /api/clusters 应返回 200');
       checkEqual(emptyClustersRes.body.totalJobs, 0, '防复活模式空库聚类总数应为 0');
@@ -2338,7 +2349,7 @@ async function main() {
       });
       const envJobsRes = await requestJson(envOnlyApp.url, '/api/jobs');
       checkEqual(envJobsRes.status, 200, '纯环境变量防复活模式 GET /api/jobs 应返回 200');
-      checkEqual(envJobsRes.body.jobs.length, 0, '纯环境变量防复活模式同样应跳过 17 条占位/演示任务');
+      checkEqual(envJobsRes.body.jobs.length, 0, '纯环境变量防复活模式同样应跳过 27 条占位/演示任务');
       info('防复活配置（studio-prefs.json 与环境变量双通道）及重启幂等性通过');
     } finally {
       if (envOnlyApp) {

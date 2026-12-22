@@ -112,7 +112,7 @@ Page({
     try {
       const session = await getUserSession();
       const saved = session.isLoggedIn ? await listSavedBouquets() : [];
-      const id = this.requestedId || 'lychee';
+      const id = this.requestedId || 'marigold-sculpture';
       const relevant = this.data.fromSaved ? saved : saved.filter(r => r.bouquetId === id);
       const cards = await Promise.all(relevant.map(savedRecipe));
       this.cards = cards.filter((card): card is BouquetRecipeCard => !!card);
