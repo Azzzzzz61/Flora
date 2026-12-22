@@ -3644,5 +3644,31 @@
     "petLabel": "养宠慎用 · 请远离猫狗",
     "riskNote": "ASPCA 所列无毒的 Viburnum lentago 与本种不同。苏黎世大学兽医毒理库将欧洲荚蒾列为有毒，误食可致流涎、呕吐和腹泻。",
     "source": "ASPCA"
+  },
+  {
+    "id": "peperomia-argyreia",
+    "names": [
+      "西瓜皮椒草"
+    ],
+    "latin": "Peperomia argyreia",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将西瓜皮椒草（Watermelon Peperomia）明确列为对猫狗无毒。仍建议避免宠物啃食叶片。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "dandelion-pink-preserved",
+    "names": [
+      "干花粉绒蒲公英"
+    ],
+    "latin": "Taraxacum officinale",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 猫狗名录中未见本种的明确无毒记录，按未确认安全处理。染色干花的染料及保存处理所用成分不明，请放在猫狗接触不到的地方，避免误食。",
+    "source": "ASPCA"
   }
 ]

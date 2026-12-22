@@ -481,6 +481,7 @@ async function main() {
       'Setaria viridis',
       'Symphoricarpos albus',
       'Tagetes erecta',
+      'Taraxacum officinale',
       'Tillandsia usneoides',
       "Tulipa gesneriana 'Viridiflora'",
       'Vanda coerulea',
@@ -500,6 +501,7 @@ async function main() {
       'Foeniculum vulgare',
       'Liriope muscari',
       'Muscari armeniacum',
+      'Peperomia argyreia',
       "Rosa 'Eva'",
       "Rosa 'White O'Hara'",
       'Stephanotis floribunda',
@@ -516,6 +518,18 @@ async function main() {
       const match = reconcilePetRecord('dahlia-pink', name, latin, petDb);
       check(match.record?.id === 'dahlia-pink' && !match.unmatchedFields.length, `${name} 应三字段精确命中`);
     }
+    for (const [id, name, latin] of [
+      ['peperomia-argyreia', '西瓜皮椒草', 'Peperomia argyreia'],
+      ['dandelion-pink-preserved', '干花粉绒蒲公英', 'Taraxacum officinale'],
+    ]) {
+      const match = reconcilePetRecord(id, name, latin, petDb);
+      check(match.record?.id === id && !match.conflict && !match.unmatchedFields.length, `${name} 应三字段精确命中`);
+    }
+    const dandelion = findPetRecord('', '', 'Taraxacum officinale', petDb);
+    check(
+      /未见.*无毒/.test(dandelion?.riskNote) && /染色.*干花/.test(dandelion?.riskNote) && /保存/.test(dandelion?.riskNote),
+      '蒲公英应区分名录缺少无毒依据与染色干花的保存处理风险',
+    );
     const hybridLily = findPetRecord('', '', 'Lilium × hybrida', petDb);
     check(
       hybridLily?.catSafe === false && hybridLily.dogSafe === true && hybridLily.petSafe === false &&
@@ -543,6 +557,7 @@ async function main() {
     for (const latin of [
       'Bryophyta spp.', 'Nerine bowdenii', 'Alstroemeria aurea',
       'Lilium × hybrida', 'Vitis vinifera', 'Gloriosa superba', "Zantedeschia 'Odessa'",
+      'Taraxacum officinale',
     ]) {
       const ingredients = [{ latin: "Rosa 'Eva'" }, { latin }];
       const qa = runAutoQA({ bouquet: { petSafe: true }, ingredients }, { petSafetyDb: petDb });
