@@ -1950,12 +1950,12 @@ function renderSpeciesEditor(mount) {
               <textarea class="field-input field-textarea" rows="3" data-species-edit="story" placeholder="克制完整的花语故事…">${escapeHtml(sp.story || sp.meaning || '')}</textarea>
             </label>
             <label class="field">
-              <span class="field-label">星座</span>
-              <input type="text" class="field-input" data-species-edit="zodiac" value="${escapeAttr(sp.zodiac || '')}" placeholder="如 金牛座 · 天秤座">
+              <span class="field-label">对应星座 <em>可选 · 仅公认传统花填写</em></span>
+              <input type="text" class="field-input" data-species-edit="zodiac" value="${escapeAttr(sp.zodiac || '')}" placeholder="留空自动隐藏，如 金牛座 · 天秤座">
             </label>
             <label class="field">
-              <span class="field-label">诞生月</span>
-              <input type="text" class="field-input" data-species-edit="birthMonth" value="${escapeAttr(sp.birthMonth || '')}" placeholder="如 六月诞生花">
+              <span class="field-label">传统诞生月 <em>可选 · 仅公认传统花填写</em></span>
+              <input type="text" class="field-input" data-species-edit="birthMonth" value="${escapeAttr(sp.birthMonth || '')}" placeholder="留空自动隐藏，如 六月诞生花">
             </label>
             <label class="field field-span2">
               <span class="field-label">适合送谁 <em>顿号或逗号分隔</em></span>

@@ -246,8 +246,6 @@ export function buildExportNewSpecies(newSpeciesList = []) {
       meaning: sp.meaning,
       meaningShort: sp.meaningShort,
       story: sp.story,
-      zodiac: sp.zodiac,
-      birthMonth: sp.birthMonth,
       giftFor: cloneJson(sp.giftFor),
       careSteps: cloneJson(sp.careSteps),
       buyingTips: cloneJson(sp.buyingTips),
@@ -256,6 +254,8 @@ export function buildExportNewSpecies(newSpeciesList = []) {
       alternatives: cloneJson(sp.alternatives),
       relatedBouquetIds: cloneJson(sp.relatedBouquetIds),
     };
+    if (typeof sp.zodiac === 'string' && sp.zodiac.trim()) item.zodiac = sp.zodiac.trim();
+    if (typeof sp.birthMonth === 'string' && sp.birthMonth.trim()) item.birthMonth = sp.birthMonth.trim();
     if (typeof sp.longLasting === 'boolean') item.longLasting = sp.longLasting;
     if (typeof sp.shortMeta === 'string' && sp.shortMeta.trim()) item.shortMeta = sp.shortMeta.trim();
     return item;
@@ -695,8 +695,6 @@ export function buildExportSpeciesRecord(species) {
     meaning: species.meaning,
     meaningShort: species.meaningShort,
     story: species.story,
-    zodiac: species.zodiac,
-    birthMonth: species.birthMonth,
     giftFor: cloneJson(species.giftFor),
     careSteps: cloneJson(species.careSteps),
     buyingTips: cloneJson(species.buyingTips),
@@ -706,6 +704,12 @@ export function buildExportSpeciesRecord(species) {
     relatedBouquetIds: cloneJson(species.relatedBouquetIds),
     userPrompt: typeof species.userPrompt === 'string' ? species.userPrompt : '',
   };
+  if (typeof species.zodiac === 'string' && species.zodiac.trim()) {
+    exported.zodiac = species.zodiac.trim();
+  }
+  if (typeof species.birthMonth === 'string' && species.birthMonth.trim()) {
+    exported.birthMonth = species.birthMonth.trim();
+  }
   if (typeof species.longLasting === 'boolean') exported.longLasting = species.longLasting;
   if (typeof species.shortMeta === 'string' && species.shortMeta.trim()) {
     exported.shortMeta = species.shortMeta.trim();

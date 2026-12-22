@@ -267,9 +267,16 @@ async function huajian() {
   '标本展台绑定点击预览大图与无障碍标签');
   const giftIndex = speciesDetailWxml.indexOf('适合送谁');
   const zodiacIndex = speciesDetailWxml.indexOf('对应星座');
-  const birthIndex = speciesDetailWxml.indexOf('诞生月 / 代表季');
+  const birthIndex = speciesDetailWxml.indexOf('传统诞生月');
   assert.ok(giftIndex >= 0 && giftIndex < zodiacIndex && zodiacIndex < birthIndex,
-    '花之档案行序为 适合送谁 → 对应星座 → 诞生月 / 代表季');
+    '花之档案行序为 适合送谁 → 对应星座 → 传统诞生月');
+  assert.ok(!speciesDetailWxml.includes('诞生月 / 代表季'),
+    '花之档案行标题已由「诞生月 / 代表季」更新为「传统诞生月」');
+  assert.ok(speciesDetailWxml.includes('wx:if="{{archive && archive.hasAny}}"')
+    && speciesDetailWxml.includes('wx:if="{{archive.giftFor.length}}"')
+    && speciesDetailWxml.includes('wx:if="{{archive.zodiac}}"')
+    && speciesDetailWxml.includes('wx:if="{{archive.birthMonth}}"'),
+  '花之档案整块及三行均具备 wx:if 缺省隐藏防御');
   assert.ok(!bouquetDetailWxml.includes('mist-orb') && !bouquetDetailTs.includes('mist-orb')
     && !bouquetDetailJson.includes('mist-orb') && !bouquetDetailJson.includes('"mist-orb"'),
   '花束详情已移除 mist-orb 组件引用');
@@ -481,7 +488,7 @@ async function huajian() {
   const requiredTextFields = [
     'category', 'name', 'latin', 'imageKey', 'vibe', 'season', 'vaseLife',
     'careDifficulty', 'scent', 'petLabel', 'meaning', 'meaningShort', 'story',
-    'zodiac', 'birthMonth', 'vaseStyling',
+    'vaseStyling',
   ];
   const launchAdded19Ids = new Set([
     'amaranthus-green', 'anthurium-green', 'aspidistra-leaf', 'clematis-lavender',
@@ -513,8 +520,10 @@ async function huajian() {
     assert.equal(sp.careSteps.length, 3);
     assert.ok(sp.meaningShort.length >= 4 && sp.meaningShort.length <= 6, sp.id + ' meaningShort');
     assert.ok(sp.story.length >= 35 && sp.story.length <= 65, sp.id + ' story');
-    assert.ok(sp.zodiac.length >= 3, sp.id + ' zodiac');
-    assert.ok(sp.birthMonth.length >= 4, sp.id + ' birthMonth');
+    assert.ok(sp.zodiac === undefined || (typeof sp.zodiac === 'string' && sp.zodiac.trim().length >= 3),
+      sp.id + ' zodiac 若存在须为合法非空星座');
+    assert.ok(sp.birthMonth === undefined || (typeof sp.birthMonth === 'string' && sp.birthMonth.trim().length >= 4),
+      sp.id + ' birthMonth 若存在须为合法传统诞生花');
     assert.ok(sp.giftFor.length >= 2 && sp.giftFor.length <= 3 && sp.giftFor.every(Boolean), sp.id + ' giftFor');
     const ids = bouquets.filter(b => b.speciesIds.includes(sp.id)).map(b => b.id);
     assert.deepEqual(sp.relatedBouquetIds, ids);
@@ -531,6 +540,48 @@ async function huajian() {
       assert.equal(sp.petLabel, row.petLabel, sp.id + ' 养宠提示必须与毒理库一致');
     }
   }
+
+  // 传统花之档案口径回归：叶材零星座/除冬青外零诞生月 + 同属 100% 唯一零冲突
+  const genusOf = latin => String(latin || '').split('·')[0].trim().split(/\s+/)[0].toLowerCase();
+  const genusBirthMonths = new Map();
+  const genusZodiacs = new Map();
+  for (const sp of all) {
+    const genus = genusOf(sp.latin);
+    if (sp.category === 'foliage') {
+      assert.equal(sp.zodiac, undefined, sp.id + ' 叶材严禁硬编对应星座');
+      if (genus === 'ilex') {
+        assert.equal(sp.birthMonth, '十二月诞生花', sp.id + ' 冬青应为十二月诞生花');
+      } else {
+        assert.equal(sp.birthMonth, undefined, sp.id + ' 非冬青叶材严禁填写诞生月');
+      }
+    }
+    if (sp.birthMonth) {
+      if (!genusBirthMonths.has(genus)) genusBirthMonths.set(genus, new Set());
+      genusBirthMonths.get(genus).add(sp.birthMonth);
+    }
+    if (sp.zodiac) {
+      if (!genusZodiacs.has(genus)) genusZodiacs.set(genus, new Set());
+      genusZodiacs.get(genus).add(sp.zodiac);
+    }
+  }
+  for (const [genus, set] of genusBirthMonths.entries()) {
+    assert.equal(set.size, 1, `同属 ${genus} 的 birthMonth 存在冲突: ${[...set].join(', ')}`);
+  }
+  for (const [genus, set] of genusZodiacs.entries()) {
+    assert.equal(set.size, 1, `同属 ${genus} 的 zodiac 存在冲突: ${[...set].join(', ')}`);
+  }
+  const roses = all.filter(sp => genusOf(sp.latin) === 'rosa');
+  assert.ok(roses.length >= 13 && roses.every(sp => sp.birthMonth === '六月诞生花' && sp.zodiac === '金牛座 · 天秤座'),
+    '全部玫瑰（Rosa 属）必须 100% 统一为六月诞生花 / 金牛座 · 天秤座');
+  const carnations = all.filter(sp => /^Dianthus\s+caryophyllus\b/i.test(sp.latin));
+  assert.ok(carnations.length >= 1 && carnations.every(sp => sp.birthMonth === '一月诞生花' && sp.zodiac === '摩羯座'),
+    '全部康乃馨（Dianthus caryophyllus）必须 100% 统一为一月诞生花 / 摩羯座');
+  const delphiniums = all.filter(sp => genusOf(sp.latin) === 'delphinium');
+  assert.ok(delphiniums.length >= 1 && delphiniums.every(sp => sp.birthMonth === '七月诞生花' && sp.zodiac === '巨蟹座'),
+    '全部飞燕草（Delphinium 属）必须 100% 统一为七月诞生花 / 巨蟹座');
+  const mums = all.filter(sp => genusOf(sp.latin) === 'chrysanthemum');
+  assert.ok(mums.length >= 2 && mums.every(sp => sp.birthMonth === '十一月诞生花' && sp.zodiac === '天蝎座'),
+    '全部菊花（Chrysanthemum 属）必须 100% 统一为十一月诞生花 / 天蝎座');
 
   // P0/P1 养宠安全独立断言：petSafe:true 的花束必须 100% 真实猫狗友好
   const speciesById = new Map(all.map(sp => [sp.id, sp]));
@@ -786,6 +837,9 @@ async function huajian() {
   assert.equal(detail.data.storyQuote, '静谧守望');
   assert.ok(detail.data.storyBody.includes('油亮深绿'));
   assert.deepEqual(detail.data.archive.giftFor, ['乔迁新居', '书房清供', '长久陪伴']);
+  assert.equal(detail.data.archive.zodiac, '');
+  assert.equal(detail.data.archive.birthMonth, '');
+  assert.equal(detail.data.archive.hasAny, true);
   assert.ok(detail.data.attrs.scent && detail.data.attrs.vaseLife && detail.data.attrs.careLevel);
   assert.equal(detail.data.vaseLifeLabel, '水养期');
   assert.equal(detail.data.vaseLifeValue, '约 2–3 个月');
@@ -808,7 +862,13 @@ async function huajian() {
   assert.equal(detail.data.storyQuote, '炽热偏爱');
   assert.equal(detail.data.archive.zodiac, '金牛座 · 天秤座');
   assert.equal(detail.data.archive.birthMonth, '六月诞生花');
+  assert.equal(detail.data.archive.hasAny, true);
   assert.deepEqual(detail.data.archive.giftFor, ['恋人告白', '纪念日', '重要偏爱']);
+  await detail.onLoad({ id: 'winterberry' });
+  assert.equal(detail.data.archive.zodiac, '');
+  assert.equal(detail.data.archive.birthMonth, '十二月诞生花');
+  assert.equal(detail.data.archive.hasAny, true);
+  await detail.onLoad({ id: 'rose' });
   assert.equal(detail.data.vaseLifeLabel, '瓶插期');
   assert.equal(detail.data.vaseLifeValue, '5–8 天');
   assert.equal(detail.data.attrs.careLevel, '日常照料');
@@ -833,8 +893,14 @@ async function huajian() {
     if (keyword === '水养绿枝') assert.equal(matches.length, all.filter(sp => sp.category === 'foliage').length);
   }
   for (const [keyword, mustInclude] of [
-    ['金牛座', ['rose', 'peony', 'carnation', 'ranunculus', 'peony-coral']],
-    ['六月', ['rose', 'hydrangea', 'rose-avalanche', 'rose-ice-blue']],
+    ['金牛座', ['rose', 'rose-cappuccino', 'rose-carola', 'lily-of-the-valley']],
+    ['摩羯座', ['carnation']],
+    ['狮子座', ['sunflower']],
+    ['一月', ['carnation']],
+    ['六月', ['rose', 'rose-cappuccino', 'rose-carola', 'rose-avalanche', 'rose-ice-blue']],
+    ['七月', ['delphinium']],
+    ['十一月', ['mum-pingpong-green', 'mum-burgundy-pompon']],
+    ['十二月', ['winterberry']],
     ['送妈妈', ['rose', 'camellia', 'carnation', 'hydrangea', 'nandina', 'sunflower', 'orchid']],
     ['感恩致谢', ['carnation']],
     ['闺蜜', ['tulip', 'ranunculus', 'lisianthus', 'rose-peach-avalanche']],

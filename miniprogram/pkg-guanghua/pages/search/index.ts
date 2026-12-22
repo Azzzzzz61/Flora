@@ -135,7 +135,7 @@ Page({
           sp.latin.toLowerCase().includes(query) ||
           sp.name.includes(term) || term.includes(sp.name) ||
           sp.meaning.includes(term) || sp.meaningShort.includes(term) || sp.story.includes(term) ||
-          sp.zodiac.includes(term) || sp.birthMonth.includes(term) ||
+          (sp.zodiac || '').includes(term) || (sp.birthMonth || '').includes(term) ||
           sp.giftFor.some(gift => gift.includes(term) || term.includes(gift)) ||
           (sp.tags.includes('elder') && ['送长辈', '送妈妈', '母亲节'].includes(term));
       }).map(sp => ({

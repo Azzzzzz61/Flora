@@ -59,21 +59,21 @@
         <text wx:if="{{storyBody}}" class="story-body">{{storyBody}}</text>
       </view>
 
-      <view wx:if="{{archive}}" class="editorial-section archive-section">
+      <view wx:if="{{archive && archive.hasAny}}" class="editorial-section archive-section">
         <text class="section-title">花之档案</text>
         <view class="archive-list">
-          <view class="archive-row gift-row">
+          <view wx:if="{{archive.giftFor.length}}" class="archive-row gift-row">
             <text class="archive-label">适合送谁</text>
             <view class="gift-tags">
               <text wx:for="{{archive.giftFor}}" wx:key="*this" class="flora-tag flora-tag-iris">{{item}}</text>
             </view>
           </view>
-          <view class="archive-row">
+          <view wx:if="{{archive.zodiac}}" class="archive-row">
             <text class="archive-label">对应星座</text>
             <text class="archive-value">{{archive.zodiac}}</text>
           </view>
-          <view class="archive-row">
-            <text class="archive-label">诞生月 / 代表季</text>
+          <view wx:if="{{archive.birthMonth}}" class="archive-row">
+            <text class="archive-label">传统诞生月</text>
             <text class="archive-value">{{archive.birthMonth}}</text>
           </view>
         </view>

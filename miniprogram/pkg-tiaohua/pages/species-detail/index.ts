@@ -18,6 +18,7 @@ interface ArchiveView {
   readonly zodiac: string;
   readonly birthMonth: string;
   readonly giftFor: readonly string[];
+  readonly hasAny: boolean;
 }
 interface AttrView {
   readonly scent: string;
@@ -120,6 +121,19 @@ Page({
     const { latinName, cultivarCn } = splitLatin(entry.latin);
     const petLabel = entry.petLabel || '';
     const petSafe = Boolean(entry.petSafe);
+    const archiveGiftFor = source
+      ? source.giftFor.map((item) => item.trim()).filter(Boolean)
+      : [];
+    const archiveZodiac = source?.zodiac?.trim() || '';
+    const archiveBirthMonth = source?.birthMonth?.trim() || '';
+    const archive: ArchiveView | null = source
+      ? {
+          zodiac: archiveZodiac,
+          birthMonth: archiveBirthMonth,
+          giftFor: archiveGiftFor,
+          hasAny: Boolean(archiveGiftFor.length || archiveZodiac || archiveBirthMonth),
+        }
+      : null;
     this.setData({
       species: entry,
       expanded: false,
@@ -133,11 +147,7 @@ Page({
       related,
       storyQuote: flower ? flower.meaningShort : stem ? stem.meaning : '',
       storyBody: flower ? flower.story : baseSpecies ? baseSpecies.story : '',
-      archive: source ? {
-        zodiac: source.zodiac,
-        birthMonth: source.birthMonth,
-        giftFor: source.giftFor,
-      } : null,
+      archive,
       attrs: {
         scent: entry.scent,
         vaseLife: vaseLife.value,

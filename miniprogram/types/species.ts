@@ -75,10 +75,10 @@ export interface FlowerSpecies {
   readonly meaningShort: string;
   /** 35–65 字走心克制的花语故事/文化寓意 */
   readonly story: string;
-  /** 对应星座，如「金牛座 · 天秤座」 */
-  readonly zodiac: string;
-  /** 诞生月或代表季，如「六月诞生花」/「常青水养枝」 */
-  readonly birthMonth: string;
+  /** 对应星座（可选，仅公认传统花填写），如「金牛座 · 天秤座」 */
+  readonly zodiac?: string;
+  /** 传统诞生月（可选，仅传统十二月诞生花填写），如「六月诞生花」 */
+  readonly birthMonth?: string;
   /** 2–3 个适合赠送对象/场景短标签 */
   readonly giftFor: readonly string[];
   /** 醒花与养护 3 步要点 */

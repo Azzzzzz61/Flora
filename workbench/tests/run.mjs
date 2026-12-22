@@ -352,6 +352,57 @@ async function main() {
     check(!('SPIN_FRAME_COUNTS' in schemaModule), 'schema 应移除 360° 帧常量');
     checkEqual(schemaModule.BOUQUET_FORMS, ['bouquet', 'bucket', 'basket', 'box', 'table', 'mini'], '形态分类应精简为 6 项');
     checkEqual(schemaModule.STEM_ROLES, ['main', 'secondary', 'foliage'], '花材角色应仅保留 main/secondary/foliage');
+    // FlowerSpecies 可选字段回归：zodiac 与 birthMonth 缺省或空串合法，非空时校验合法性/长度/禁词
+    const optionalArchiveSample = {
+      id: 'sample-foliage',
+      category: 'foliage',
+      name: '示例绿枝',
+      latin: 'Pieris japonica · 日本马醉木',
+      vibe: '常青观叶',
+      orb: ['#DAF79A', '#E7F6EE', '#156B40'],
+      season: '全年常青观叶',
+      peakMonths: [3, 4, 5],
+      vaseLife: '水养 2–3 个月',
+      careDifficulty: '省心好养',
+      scent: '淡清木叶香',
+      petSafe: false,
+      petLabel: '对猫狗有毒，请高处摆放',
+      tags: ['minimal'],
+      meaning: '油亮深绿叶枝舒展自然，适合书房长久静置观赏。',
+      meaningShort: '静谧守望',
+      story: '油亮深绿的窄叶沿着木本枝梢层层舒展，不争艳，只用漫长青绿陪你把日子过慢。',
+      giftFor: ['乔迁新居', '书房清供'],
+      careSteps: ['去水下叶片并斜剪枝底。', '每三至五天换清水。', '置于散射光通风处。'],
+      buyingTips: ['选叶片油亮挺立的枝条。'],
+      rescueTips: ['发软时剪去黑口换清水缓养。'],
+      vaseStyling: '配厚底高口玻璃瓶留出舒展空间。',
+      alternatives: [{ name: '吊钟', hex: '#94AB81' }],
+      relatedBouquetIds: [],
+    };
+    check(
+      validateFlowerSpecies(optionalArchiveSample).valid,
+      'validateFlowerSpecies 应放行缺省 zodiac 与 birthMonth 的合法花材',
+    );
+    check(
+      validateFlowerSpecies({ ...optionalArchiveSample, zodiac: '', birthMonth: '' }).valid,
+      'validateFlowerSpecies 应放行空串 zodiac 与 birthMonth',
+    );
+    check(
+      validateFlowerSpecies({ ...optionalArchiveSample, zodiac: '金牛座 · 天秤座', birthMonth: '六月诞生花' }).valid,
+      'validateFlowerSpecies 应放行合法非空 zodiac 与 birthMonth',
+    );
+    check(
+      !validateFlowerSpecies({ ...optionalArchiveSample, zodiac: '无' }).valid,
+      'validateFlowerSpecies 应拦截无效占位或过短 zodiac',
+    );
+    check(
+      !validateFlowerSpecies({ ...optionalArchiveSample, birthMonth: '全网最低诞生花' }).valid,
+      'validateFlowerSpecies 应拦截含禁词的 birthMonth',
+    );
+    check(
+      !validateFlowerSpecies({ ...optionalArchiveSample, zodiac: 123 }).valid,
+      'validateFlowerSpecies 应拦截非字符串 zodiac',
+    );
     const sampleIngredients = [
       { role: 'main', speciesId: 'rose', name: '玫瑰', quantity: '5 枝', count: 5, isNewSpecies: false },
       { role: 'secondary', speciesId: 'spiraea', name: '雪柳', quantity: '3 枝', count: 3, isNewSpecies: false },
@@ -1098,8 +1149,6 @@ async function main() {
         'meaning',
         'meaningShort',
         'story',
-        'zodiac',
-        'birthMonth',
         'giftFor',
         'careSteps',
         'alternatives',
@@ -1107,7 +1156,50 @@ async function main() {
       ]) {
         check(item[field] !== undefined && item[field] !== null, `预加载花材 ${item.id} 应含字段 ${field}`);
       }
+      for (const optField of ['zodiac', 'birthMonth']) {
+        check(
+          item[optField] === undefined || (typeof item[optField] === 'string' && item[optField].trim().length > 0),
+          `预加载花材 ${item.id} 可选字段 ${optField} 若存在须为非空字符串`,
+        );
+      }
       check(typeof item.specimenUrl === 'string' && item.specimenUrl.startsWith(`/species-files/${item.id}/`), '花材应返回可访问 specimenUrl');
+    }
+    // 同属 100% 统一与叶材清零回归断言（覆盖全部 139 款预加载基准花材）
+    {
+      const genusBirth = new Map();
+      const genusZodiac = new Map();
+      for (const item of speciesRes.body.items.filter((sp) => sp.origin === 'flora-base')) {
+        const genus = String(item.latin || '').split('·')[0].trim().split(/\s+/)[0].toLowerCase();
+        if (item.category === 'foliage') {
+          check(item.zodiac === undefined, `基准叶材 ${item.id} 不应含 zodiac`);
+          if (genus === 'ilex') {
+            checkEqual(item.birthMonth, '十二月诞生花', `冬青 ${item.id} 应保留十二月诞生花`);
+          } else {
+            check(item.birthMonth === undefined, `非冬青叶材 ${item.id} 不应含 birthMonth`);
+          }
+        }
+        if (item.birthMonth) {
+          if (!genusBirth.has(genus)) genusBirth.set(genus, new Set());
+          genusBirth.get(genus).add(item.birthMonth);
+        }
+        if (item.zodiac) {
+          if (!genusZodiac.has(genus)) genusZodiac.set(genus, new Set());
+          genusZodiac.get(genus).add(item.zodiac);
+        }
+      }
+      for (const [genus, set] of genusBirth.entries()) {
+        checkEqual(set.size, 1, `预加载基准库同属 ${genus} birthMonth 不得冲突：${[...set].join(', ')}`);
+      }
+      for (const [genus, set] of genusZodiac.entries()) {
+        checkEqual(set.size, 1, `预加载基准库同属 ${genus} zodiac 不得冲突：${[...set].join(', ')}`);
+      }
+      const allRoses = speciesRes.body.items.filter(
+        (sp) => sp.origin === 'flora-base' && /^Rosa\b/i.test(sp.latin || ''),
+      );
+      check(
+        allRoses.length >= 20 && allRoses.every((sp) => sp.birthMonth === '六月诞生花' && sp.zodiac === '金牛座 · 天秤座'),
+        '基准库全部 Rosa 属玫瑰必须 100% 统一为六月诞生花与金牛座 · 天秤座',
+      );
     }
     check(speciesIds.has('tweedia'), 'Flora 24 款母库应含 tweedia');
     const tweediaItem = speciesRes.body.items.find((item) => item.id === 'tweedia');

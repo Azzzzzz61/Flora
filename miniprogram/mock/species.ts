@@ -77,8 +77,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "革质油亮的深绿长叶簇生枝端，枝姿舒展挺拔，一枝就能撑起满室静谧绿意。",
     meaningShort: "静谧守望",
     story: "油亮深绿的窄叶沿着木本枝梢层层舒展，像把一小片安静山林请进书房。马醉木不争艳，只用漫长青绿陪你把日子过慢。",
-    zodiac: "摩羯座 · 处女座",
-    birthMonth: "常青水养枝",
     giftFor: ["乔迁新居", "书房清供", "长久陪伴"],
     careSteps: [
       "用修枝剪斜剪枝底并轻划十字口，去掉水线以下的叶片。",
@@ -114,8 +112,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "一年仅有一季的盛大浪漫，从紧实小丸子到层叠绽放，甚至会随开放悄悄蜕色。",
     meaningShort: "盛大温柔",
     story: "古人称芍药为「花相」，不争花王之名，却把一整个春末开得盛大。它像迟来的告白，一旦盛放便毫无保留。",
-    zodiac: "金牛座 · 巨蟹座",
-    birthMonth: "五月诞生花",
     giftFor: ["恋人告白", "周年纪念", "重要时刻"],
     careSteps: [
       "选捏起来略微松软、外瓣透出花色的「棉花糖期」花苞，切忌选硬邦邦的青铁蛋。",
@@ -152,8 +148,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "银灰色圆叶能柔化浓艳花色，也适合单独风干。",
     meaningShort: "清冷松弛",
     story: "来自南半球山野的银灰叶片，带着薄荷般的清冽气息。它不喧哗，却能安抚浓烈花色，也守得住安静的日常。",
-    zodiac: "水瓶座 · 射手座",
-    birthMonth: "常青水养枝",
     giftFor: ["居家日常", "朋友小聚", "清冷审美"],
     careSteps: [
       "去掉泡水的叶片，重新斜剪枝底。",
@@ -189,8 +183,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "拥有强烈的向光性与生命力，入瓶后每天都在悄悄长高弯出慵懒优雅的法式弧度。",
     meaningShort: "法式心动",
     story: "郁金香在瓶中仍会追着光慢慢长高，弯出慵懒的弧度。它把春天的浪漫藏进杯状花苞，含蓄却让人一眼心动。",
-    zodiac: "白羊座 · 双鱼座",
-    birthMonth: "三月诞生花",
     giftFor: ["恋人告白", "闺蜜小礼", "春日问候"],
     careSteps: [
       "醒花时连包装纸一起包紧花头，放入 5–8cm 浅冷水中 2 小时，花茎会重新直挺。",
@@ -227,8 +219,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "细枝拱起，白花沿枝条次第开放，像一阵落雪。",
     meaningShort: "轻盈自在",
     story: "细枝拱起，小白花沿着枝条次第开放，像早春落下的一场轻雪。雪柳给花束留出呼吸，也提醒人把步子放轻。",
-    zodiac: "双子座 · 处女座",
-    birthMonth: "早春代表花",
     giftFor: ["春日问候", "乔迁新居", "清雅心意"],
     careSteps: [
       "剪掉水线以下的小分枝，斜剪枝底。",
@@ -264,8 +254,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "油亮深绿叶衬着层叠柔粉花瓣，克制、有风骨，像把东方古典画卷收进瓶中。",
     meaningShort: "清冷风骨",
     story: "山茶在冬春料峭时安静盛放，油亮深绿衬着层叠花瓣，自带东方风骨。它不讨好季节，却把克制开成了体面。",
-    zodiac: "摩羯座 · 天秤座",
-    birthMonth: "一月诞生花",
     giftFor: ["送长辈", "年节拜访", "清雅心意"],
     careSteps: [
       "属于木本切枝，入瓶前将枝底剪出 2cm 十字裂口或轻敲底部，大幅提升吸水量。",
@@ -302,8 +290,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "枝条疏朗，嫩叶之间偶有淡粉小钟，适合给窗边留一片绿。",
     meaningShort: "侘寂留白",
     story: "疏朗枝条间偶有淡粉小钟，像是山居窗前的一笔留白。吊钟不靠花量取胜，只以清瘦线条安放侘寂心绪。",
-    zodiac: "双鱼座 · 处女座",
-    birthMonth: "常青水养枝",
     giftFor: ["书房清供", "极简家居", "安静陪伴"],
     careSteps: [
       "顺着枝形剪去交叉细枝，清理水下叶。",
@@ -339,8 +325,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "银绿叶背随光线明暗变化，细长枝条带来轻松的地中海气息。",
     meaningShort: "平和安宁",
     story: "地中海的风吹过银绿叶背，橄榄枝自古象征和平与丰足。一支带果的细枝，就能把阳光与松弛带进房间。",
-    zodiac: "天秤座 · 射手座",
-    birthMonth: "常青水养枝",
     giftFor: ["乔迁新居", "朋友祝福", "居家日常"],
     careSteps: [
       "清掉水下叶片，斜剪木质枝底。",
@@ -377,8 +361,8 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "细密荷叶瓣自带温厚包容感，超长花期又体面耐看，是送妈妈与长辈的安心首选。",
     meaningShort: "温厚守护",
     story: "层叠细瓣像母亲反复叮咛的温柔，康乃馨不以浓烈取胜，却以长久花期陪伴左右。它是说不出口的感谢与惦念。",
-    zodiac: "巨蟹座 · 金牛座",
-    birthMonth: "五月诞生花",
+    zodiac: "摩羯座",
+    birthMonth: "一月诞生花",
     giftFor: ["送妈妈", "送长辈", "感恩致谢"],
     careSteps: [
       "花茎有明显节结，修剪时避开节结正中，在两节之间的中段 45° 斜剪更易吸水。",
@@ -415,8 +399,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "一枝就能撑起一整片莫奈花园的团圆与丰盈，低饱和雾蓝与浅紫格外沉静耐看。",
     meaningShort: "圆满丰盈",
     story: "一簇小花因土壤酸碱而变换蓝紫粉白，像人生不同的答案。绣球聚成饱满花球，承载着团圆与圆满的祝愿。",
-    zodiac: "巨蟹座 · 双鱼座",
-    birthMonth: "六月诞生花",
     giftFor: ["送长辈", "家宴乔迁", "美好祝愿"],
     careSteps: [
       "极其喜水，花茎底部 45° 斜剪后再纵劈 2cm，并用剪刀刮掉表皮白色木髓利于吸水。",
@@ -453,8 +435,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "羽状叶从绿转红，一小簇红果就能点亮素色花器。",
     meaningShort: "东方秋意",
     story: "霜降以后，南天竹的羽状叶由绿转红，枝头红果点亮素瓶。它是东方冬日案头最安抚人的一抹暖色与年味。",
-    zodiac: "天蝎座 · 摩羯座",
-    birthMonth: "秋冬赏果枝",
     giftFor: ["年节拜访", "东方家居", "送长辈"],
     careSteps: [
       "去除下部叶片，斜剪枝底。",
@@ -490,8 +470,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "薄如蝉翼的千层花瓣层层舒展，纤细弯曲的茎干给整束花带来灵动空气感。",
     meaningShort: "细腻浪漫",
     story: "薄如蝉翼的千层花瓣层层舒展，纤细花茎带着灵动弧度。洋牡丹像一场轻盈的春日梦，柔软却自有层次。",
-    zodiac: "双鱼座 · 金牛座",
-    birthMonth: "二月诞生花",
     giftFor: ["恋人告白", "闺蜜小礼", "甜美祝福"],
     careSteps: [
       "花茎中空偏软，瓶插坚持 5–8cm 浅水，水位过高极易引起根部发软发滑。",
@@ -528,8 +506,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "纯粹如现代雕塑的单瓣线条，不事雕琢却自带画廊级清冷高级感，最衬极简审美。",
     meaningShort: "纯粹高级",
     story: "单瓣佛焰苞干净利落，像被雕塑家削过的一道弧线。马蹄莲不事雕琢，却用极简线条撑起空间的高级感。",
-    zodiac: "摩羯座 · 水瓶座",
-    birthMonth: "十一月诞生花",
     giftFor: ["重要场合", "极简审美", "婚礼祝福"],
     careSteps: [
       "茎秆光滑肉质且水分充足，插瓶只需 5–7cm 浅水，每天换水并用清水冲净茎底黏液。",
@@ -566,8 +542,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "坦率明朗的金色阳光能量，不挑人也不显矫情，送朋友鼓励、毕业或祝愿都很提气。",
     meaningShort: "明亮治愈",
     story: "向日葵把整片阳光收进金色花盘，永远面向明亮的方向。它不擅长含蓄，却能把勇气与好心情直接递到人手里。",
-    zodiac: "狮子座 · 白羊座",
-    birthMonth: "七月诞生花",
+    zodiac: "狮子座",
     giftFor: ["朋友打气", "毕业祝福", "生日惊喜"],
     careSteps: [
       "花茎带绒毛易滋生细菌，务必摘除水位以下全部叶片，保持中等水位并每 2 天换水。",
@@ -604,8 +579,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "花瓣像轻柔丝绸般卷出细边，单枝多头又格外耐放，是花艺师私藏的氛围感万金油。",
     meaningShort: "轻盈柔情",
     story: "花瓣像丝绸般卷出细边，一枝能开成好几朵。洋桔梗不争主角，却用绵长花期与柔和姿态，把日常装点得体面。",
-    zodiac: "处女座 · 天秤座",
-    birthMonth: "夏秋代表花",
     giftFor: ["闺蜜小礼", "办公桌花", "温柔致谢"],
     careSteps: [
       "一枝常带多个盛开花朵与青涩小花苞，拆束时剪掉顶端过小不开的青苞可省营养。",
@@ -642,8 +615,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "舒展垂坠的蝴蝶弧线自带东方雅致贵气，送长辈、乔迁或极简空间摆花都极有分寸。",
     meaningShort: "雅致贵气",
     story: "花梗弯成舒展弧线，花朵如蝶停驻，蝴蝶兰自带东方雅意。它不急着盛放，却把分寸与贵气拿捏得刚刚好。",
-    zodiac: "天秤座 · 摩羯座",
-    birthMonth: "十月诞生花",
     giftFor: ["送长辈", "乔迁开业", "重要礼赠"],
     careSteps: [
       "切花蝴蝶兰怕闷热与干燥直吹，保持 18–24℃ 散射光环境能显著拉长花期。",
@@ -680,7 +651,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "像把清晨微风和野地阳光一把拢进手心，细碎白瓣黄心最擅长点亮松弛的日常心情。",
     meaningShort: "微风松弛",
     story: "细碎白瓣围着明黄花心，像把清晨微风和野地阳光拢进手里。洋甘菊不抢眼，却最擅长把紧绷的日子轻轻放松。",
-    zodiac: "双子座 · 白羊座",
     birthMonth: "四月诞生花",
     giftFor: ["朋友打气", "日常悦己", "清新问候"],
     careSteps: [
@@ -719,8 +689,8 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "低饱和奶油棕自带午后咖啡馆的松弛滤镜，复古却不沉闷，是秋冬最耐看的温柔主角。",
     meaningShort: "复古温柔",
     story: "像午后街角咖啡馆的一杯温热拿铁，卡布奇诺玫瑰把奶油棕与柔雾粉揉进花瓣，克制又体贴地替人说出偏爱。",
-    zodiac: "处女座 · 天秤座",
-    birthMonth: "九月诞生花",
+    zodiac: "金牛座 · 天秤座",
+    birthMonth: "六月诞生花",
     giftFor: ["恋人告白", "纪念日", "日常悦己"],
     careSteps: [
       "最外层略带焦糖色或微绿的保护瓣是天然护花衣，可保留一层护住花型。",
@@ -758,8 +728,8 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "饱和度克制的经典正红自带郑重仪式感，不用多余装饰就能把心意表达得清晰而坚定。",
     meaningShort: "热忱坚定",
     story: "卡罗拉红玫瑰以丝绒般正红花瓣和挺直花颈，成为告白与纪念日的经典选择。它不喧哗，却把热忱与承诺开得郑重而长久。",
-    zodiac: "白羊座 · 狮子座",
-    birthMonth: "二月诞生花",
+    zodiac: "金牛座 · 天秤座",
+    birthMonth: "六月诞生花",
     giftFor: ["恋人告白", "周年纪念", "郑重祝福"],
     careSteps: [
       "轻拆包装保留外层完整保护瓣，去除水位线以下全部叶片，避免叶片泡水发黏。",
@@ -797,8 +767,8 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "蓝紫花穗像轻盈掠过窗边的燕群，给花束带来清透的纵向线条与自由气息。",
     meaningShort: "自由轻盈",
     story: "飞燕草沿着细长花穗次第盛放，像一群掠过晴空的蓝紫色小燕。它不喧哗，却用清透的线条把夏天的风悄悄带进房间。",
-    zodiac: "双鱼座 · 双子座",
-    birthMonth: "五月诞生花",
+    zodiac: "巨蟹座",
+    birthMonth: "七月诞生花",
     giftFor: ["清冷心意", "毕业祝福", "生日惊喜"],
     careSteps: [
       "花穗上的小花由下往上依次开放，运输中掉几片外瓣属于正常现象。",
@@ -835,8 +805,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "细碎白花像把一小片星空揉进花束，轻轻填充缝隙，也让整束花多一层朦胧呼吸感。",
     meaningShort: "清澈陪伴",
     story: "白色满天星细小如星屑，常被花艺师用来填补花束间隙，像安静的陪伴。它不抢主角，却让每一朵主花都显得更温柔明亮。",
-    zodiac: "巨蟹座 · 双鱼座",
-    birthMonth: "八月诞生花",
     giftFor: ["日常悦己", "生日惊喜", "温柔致谢"],
     careSteps: [
       "细碎花枝极易缠绕，拆束时先松开底部扎带，轻轻抖散再修剪。",
@@ -874,8 +842,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "细小天蓝花朵缀在细软枝条上，像把一小片晴空折进花束，安静又透亮。",
     meaningShort: "彼此信任",
     story: "蓝星花把细小的天蓝色花朵缀在细软枝条上，像把一小片晴空折进花束。它安静又透亮，适合替那些说不出口的惦念轻轻发声。",
-    zodiac: "水瓶座 · 射手座",
-    birthMonth: "七月诞生花",
     giftFor: ["生日惊喜", "清冷心意", "朋友祝福"],
     careSteps: [
       "蓝星花茎叶折断会流出白色乳汁，修剪时戴手套或垫纸，避免乳汁沾到皮肤与衣物。",
@@ -913,8 +879,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "纯白花筒与清甜浓香自带仪式感，一支就足以点亮房间，也被视作百年好合的祝愿。",
     meaningShort: "纯澈百年",
     story: "白色香水百合以修长花筒和清甜浓香成为祝福与典礼上的经典花材。它象征纯澈与百年好合，也提醒人把最郑重的心意郑重说出。",
-    zodiac: "天秤座 · 处女座",
-    birthMonth: "五月诞生花",
     giftFor: ["乔迁新居", "婚礼祝福", "郑重答谢"],
     careSteps: [
       "百合花苞半开时，用纸巾轻轻摘除花药（花蕊顶端褐色花粉囊），既能延长花期，也能防止花粉沾到衣物与桌面。",
@@ -951,7 +915,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "洁白高心花瓣外缘轻带一抹玉青，清冷高级，婚礼与极简白绿花束的常青主花。",
     meaningShort: "纯粹清冷",
     story: "雪山白玫瑰并不追求刺眼的漂白，最外两片微微泛青的保护瓣像清晨雪坡上的薄霜，把克制的偏爱写得极干净。",
-    zodiac: "处女座 · 水瓶座",
+    zodiac: "金牛座 · 天秤座",
     birthMonth: "六月诞生花",
     giftFor: ["极简审美", "婚礼手捧", "送挚友"],
     careSteps: [
@@ -1025,7 +989,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "纯白雪山花瓣轻蘸晴空碎冰蓝，像把夏夜的星河与温柔海风一起送给你。",
     meaningShort: "星河偏爱",
     story: "碎冰蓝不是浓重的工业深蓝，而是只在雪白花瓣卷边处轻轻晕开一圈冰蓝色，像海浪拂过白沙留下的微凉印记。",
-    zodiac: "水瓶座 · 双鱼座",
+    zodiac: "金牛座 · 天秤座",
     birthMonth: "六月诞生花",
     giftFor: ["七夕告白", "纪念日", "男生女生皆宜"],
     careSteps: [
@@ -1062,7 +1026,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "饱满圆润的蜜桃奶油粉包子花型，自带淡淡荔枝清香，韩式温柔花束常年人气王。",
     meaningShort: "翩若惊鸿",
     story: "取名自《洛神赋》，它的粉不甜腻也不俗气，越开越像一团蓬松柔软的粉色云朵，把春天的浪漫具象化。",
-    zodiac: "双鱼座 · 天秤座",
+    zodiac: "金牛座 · 天秤座",
     birthMonth: "六月诞生花",
     giftFor: ["恋爱纪念", "闺蜜惊喜", "春日表白"],
     careSteps: [
@@ -1099,7 +1063,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "最经典的高心古典粉玫瑰，花瓣层叠紧实、开品稳重，表达明朗直白的爱与赞美。",
     meaningShort: "优雅宠爱",
     story: "以优雅温婉的气质闻名花市多年，戴安娜从花苞到盛开都保持着利落舒展的高心弧度，是不费力的日常浪漫。",
-    zodiac: "巨蟹座 · 天秤座",
+    zodiac: "金牛座 · 天秤座",
     birthMonth: "六月诞生花",
     giftFor: ["日常小确幸", "生日祝福", "表白送礼"],
     careSteps: [
@@ -1136,7 +1100,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "自带灰粉与藕紫拿铁调的高级莫兰迪色，不甜不腻，低调文艺审美人士的心头好。",
     meaningShort: "克制文艺",
     story: "如果说卡布奇诺是暖调焦糖拿铁，曼塔便是添了一抹冷调烟紫的灰粉玫瑰，像老电影里温柔泛黄的胶片色调。",
-    zodiac: "天秤座 · 水瓶座",
+    zodiac: "金牛座 · 天秤座",
     birthMonth: "六月诞生花",
     giftFor: ["文艺礼物", "极简复古", "审美控"],
     careSteps: [
@@ -1173,7 +1137,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "斗南花市常年人气销冠多头玫瑰，一枝绽放 4–6 朵明亮橘色小花，元气满满超耐开。",
     meaningShort: "热烈元气",
     story: "一枝抵得上半束的热闹感，橙色芭比像把秋日落日与新鲜柑橘一起装进花瓶，连最普通的书桌都能瞬间点亮。",
-    zodiac: "射手座 · 白羊座",
+    zodiac: "金牛座 · 天秤座",
     birthMonth: "六月诞生花",
     giftFor: ["乔迁暖屋", "毕业打气", "日常提亮"],
     careSteps: [
@@ -1210,7 +1174,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "一枝簇拥数颗圆滚滚的奶杏色重瓣小包子，软糯精致，是近年来最受追捧的法式甜心花材。",
     meaningShort: "软糯偏爱",
     story: "每一朵小花都像刚出炉的奶油泡芙，层层叠叠裹着暖杏花心，凑近看满是法式甜品店般的细腻温柔。",
-    zodiac: "金牛座 · 双鱼座",
+    zodiac: "金牛座 · 天秤座",
     birthMonth: "六月诞生花",
     giftFor: ["闺蜜下午茶", "甜美生日", "桌花自留"],
     careSteps: [
@@ -1247,8 +1211,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "从浓烈珊瑚橘一天天褪成蜜桃粉、再变为奶油象牙白，每天都在上演一场温柔变色魔术。",
     meaningShort: "每日惊艳",
     story: "落日珊瑚是春末最让人舍不得移开眼的芍药：初开如橘色晚霞，三天后柔和成珊瑚粉，临谢前化作月光奶白。",
-    zodiac: "金牛座 · 双子座",
-    birthMonth: "五月诞生花",
     giftFor: ["五月限定", "高阶花友", "惊喜告白"],
     careSteps: [
       "温水湿棉片轻擦花苞表面黏液，帮助花瓣顺利打开。",
@@ -1284,8 +1246,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "像把清晨初照融化黄油般的春光握在手里，明朗轻快，自带治愈好心情。",
     meaningShort: "向光欢喜",
     story: "郁金香在花瓶里会继续悄悄长高并追着阳光弯出柔和弧线，鹅黄色更是把整个春天的明媚写得毫不费力。",
-    zodiac: "双子座 · 射手座",
-    birthMonth: "三月诞生花",
     giftFor: ["闺蜜打气", "春日桌花", "明媚日常"],
     careSteps: [
       "郁金香喜浅水，瓶中仅留 3–5cm 凉清水即可，水多易烂茎。",
@@ -1321,8 +1281,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "满树青玉雪球落进花瓶，由初开嫩豆绿渐变为皎洁奶白，是中式庭院与东方美学顶流切枝。",
     meaningShort: "青玉满枝",
     story: "木绣球并非草本绣球，而是自带苍劲木质枝条的春日雪球，刚剪下时泛着清透青苹果绿，慢慢在瓶中晕开成温润奶白。",
-    zodiac: "双子座 · 处女座",
-    birthMonth: "四月限定枝",
     giftFor: ["东方美学", "乔迁书房", "春季限定"],
     careSteps: [
       "木本切枝吸水性关键在切口：斜剪后再十字劈开底部 3–4cm，刮掉少许表皮。",
@@ -1358,8 +1316,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "柔嫩清透的抹茶奶绿重瓣荷叶边，温柔不抢戏，是白绿清新风花束百搭的“高级滤镜”。",
     meaningShort: "清透舒展",
     story: "浅绿洋桔梗有着玫瑰般的层叠花型与更轻盈的丝绸质感，一枝常带多朵花苞，插在瓶里总显得安静又体面。",
-    zodiac: "处女座 · 金牛座",
-    birthMonth: "夏季主力花",
     giftFor: ["养宠家庭", "夏日清凉", "极简桌花"],
     careSteps: [
       "去净水下叶，斜剪 2cm 后放中水位清水。",
@@ -1395,8 +1351,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "最经典的粉白渐变东方香水百合，花朵硕大端庄、满室生香，寓意百年好合、顺遂喜乐。",
     meaningShort: "满室芬芳",
     story: "索蚌百合是国内花店人气最高的粉百合：粉红花心向雪白花边自然晕染，一枝开出数朵大花，气场与仪式感拉满。",
-    zodiac: "巨蟹座 · 狮子座",
-    birthMonth: "五月诞生花",
     giftFor: ["送长辈祝福", "乔迁客厅", "无猫家庭"],
     careSteps: [
       "花朵一打开就用纸巾轻轻捏掉棕色雄蕊花药，防掉粉染花瓣且能延长花期。",
@@ -1432,8 +1386,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "早已告别俗气大红大黄的莫兰迪奶油粉扶郎花，花盘圆润明媚，猫狗家庭也可放心摆。",
     meaningShort: "明朗顺遂",
     story: "如今花店里的奶油色与卷边非洲菊温柔又俏皮，自带笑脸般的元气弧度，象征互敬互爱与生活明媚。",
-    zodiac: "狮子座 · 射手座",
-    birthMonth: "四月诞生花",
     giftFor: ["养宠家庭", "开业乔迁", "明媚日常"],
     careSteps: [
       "毛茸茸的空心茎最怕深水烂杆，瓶内保持 3–5cm 浅水即可！",
@@ -1469,7 +1421,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "清脆透亮的青苹果抹茶绿绒球，鲜活减龄又超耐插，在白绿与多巴胺花束里极出彩。",
     meaningShort: "青翠治愈",
     story: "绿乒乓像把一颗圆滚滚的青提挂上枝头，既能中和甜腻的粉色系，又能让极简白绿花束瞬间多一分俏皮呼吸感。",
-    zodiac: "双子座 · 处女座",
+    zodiac: "天蝎座",
     birthMonth: "十一月诞生花",
     giftFor: ["清凉夏日", "懒人常青花", "男生女生皆宜"],
     careSteps: [
@@ -1506,8 +1458,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "自带“英国梨与小苍兰”般高级冷甜果香，弯折成排的小花苞会像风铃一样逐朵盛开，对猫狗友好。",
     meaningShort: "清甜纯真",
     story: "冬春时节放一小把小苍兰在书桌，整间屋子都弥漫着干净清爽的甜香，而且猫狗家庭完全可以放心闻香赏花。",
-    zodiac: "双鱼座 · 金牛座",
-    birthMonth: "冬春香氛花",
     giftFor: ["养宠家庭", "书桌闻香", "送香氛控"],
     careSteps: [
       "去净底部残叶，斜剪 2cm 插入中浅清水。",
@@ -1543,7 +1493,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "被誉为“幸福归来”的法式高定之花，洁白玲珑的小铃铛轻垂在翠绿弧叶间，清雅绝尘。",
     meaningShort: "幸福归来",
     story: "从皇室新娘手捧到高定香水灵魂，铃兰不需要浓墨重彩，单是那一串微微低头的瓷白小铃铛，就足以令人屏息。",
-    zodiac: "金牛座 · 双鱼座",
+    zodiac: "金牛座",
     birthMonth: "五月诞生花",
     giftFor: ["高定婚礼", "幸福祝福", "无宠精致礼物"],
     careSteps: [
@@ -1580,8 +1530,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "如粉色晚霞烟雾般蓬松轻盈的羽状圆锥花穗，韩式与法式高定花束的“仙气制造机”。",
     meaningShort: "轻雾仙气",
     story: "只要在玫瑰和芍药之间斜插两枝浅粉落新妇，整束花瞬间就会冒出毛茸茸的柔和光晕，像打了电影柔光镜。",
-    zodiac: "双鱼座 · 天秤座",
-    birthMonth: "春夏仙气配花",
     giftFor: ["法式手捧", "婚礼伴手", "温柔氛围感"],
     careSteps: [
       "落新妇极其喜水！斜剪 2cm 后立刻深水醒花，日常保持高水位。",
@@ -1617,8 +1565,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "覆满雪白绒毛的蕾丝锯齿银叶，像落了一层柔软冬雪，一秒把任何花束拉出高级灰调柔焦感。",
     meaningShort: "初雪温柔",
     story: "银叶菊不是绿色，而是温柔的月光银白；摸上去像天鹅绒般绵软，是韩式莫兰迪花束和冬日婚礼的挚爱配叶。",
-    zodiac: "水瓶座 · 处女座",
-    birthMonth: "冬日初雪叶材",
     giftFor: ["高级灰调束", "冬日浪漫", "莫兰迪配色"],
     careSteps: [
       "银叶菊喜水但怕泡叶，彻底剥净水下银叶，斜剪 2cm 后深水醒花。",
@@ -1654,8 +1600,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "冬季落叶后，深褐色枝条上缀满鲜红的小圆果，常用于圣诞与新春花礼，寓意红火顺遂。",
     meaningShort: "红火顺遂",
     story: "冬天褪尽叶片后的北美冬青只留满枝朱红果，不用配任何花，单插在黑陶或青瓷瓶里，就是中国客厅最提气的岁朝景致。",
-    zodiac: "摩羯座 · 射手座",
-    birthMonth: "年宵圣诞顶流",
+    birthMonth: "十二月诞生花",
     giftFor: ["圣诞礼物", "新春年宵", "乔迁镇宅"],
     careSteps: [
       "硬木质枝底斜剪并轻砸或十字劈开 3cm 助吸水。",
@@ -1691,8 +1636,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "清亮的青柠绿穗链如细密翡翠珠串自然悬垂，为构图注入灵动生机。",
     meaningShort: "轻垂青韵",
     story: "翠绿垂丝苋带着蓬勃的青苹果绿光泽，轻垂下来时柔化了花瓶硬朗的轮廓，是现代自然风花束的常青线材。",
-    zodiac: "双子座 · 处女座",
-    birthMonth: "夏季灵动材",
     giftFor: ["自然手捧", "清新桌花", "风干摆设"],
     careSteps: [
       "摘净浸水叶片，防止绿叶在水中发黄发臭。",
@@ -1728,8 +1671,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "清透青苹果绿的蜡质心形苞片零甜腻感，自带画廊级清冷质感与近一个月超长花期。",
     meaningShort: "清冷笃定",
     story: "比起红掌的炽烈，绿掌像一块温润通透的青玉，自带安静克制的清冷气场，是现代极简架构花束最爱用的雕塑主角。",
-    zodiac: "水瓶座 · 处女座",
-    birthMonth: "四季架构主花",
     giftFor: ["极简审美", "夏日清凉", "乔迁礼物"],
     careSteps: [
       "花茎底部 45° 斜剪，插入中水位洁净清水即可。",
@@ -1765,8 +1706,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "整片纯墨绿革质长剑叶配细长挺拔叶柄，四季常青、超长待机且对猫狗完全友好。",
     meaningShort: "坚韧常青",
     story: "一叶兰在花艺师手里堪称全能底牌——既能像折纸般卷进瓶内隐匿花泥，也能单立瓶口勾勒利落东方剑叶线条，水养一月依旧青翠。",
-    zodiac: "摩羯座 · 金牛座",
-    birthMonth: "常青造型叶材",
     giftFor: ["东方插花", "极简架构", "养宠家庭"],
     careSteps: [
       "斜剪细长叶柄底部插入清水中，每周仅需换水 1–2 次。",
@@ -1802,8 +1741,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "优雅舒展的星形浅紫花瓣带着微微弧度，像藤蔓间悬垂的小灯，自带浪漫呼吸感。",
     meaningShort: "心意相牵",
     story: "铁线莲切花最擅长打破花束的拘谨，细韧的藤枝带着花头向侧面舒展，一秒营造庭院野趣。",
-    zodiac: "天秤座 · 双子座",
-    birthMonth: "五月诞生花",
     giftFor: ["法式花园风", "周年纪念", "艺术沙龙"],
     careSteps: [
       "拆束后保留顶部一两片小叶，斜剪底部 2cm 入水。",
@@ -1839,8 +1776,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "暖融融的蜜桃奶油色层层晕染，饱满柔润的花瓣像被晚霞轻吻过一样温柔治愈。",
     meaningShort: "温暖如初",
     story: "蜜桃奶油大丽花自带柔焦胶片滤镜，在粉橘渐变与暖白之间切换，一眼就让人心生暖意。",
-    zodiac: "狮子座 · 射手座",
-    birthMonth: "九月诞生花",
     giftFor: ["生日惊喜", "暖秋氛围", "纪念日"],
     careSteps: [
       "中空花梗斜剪 2–3cm，确保入水处光洁无叶。",
@@ -1876,8 +1811,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "经柔粉染色定型的蒲公英绒球种子头，蓬松通透如一层停驻的樱雾，为干花手捧添上轻盈空气感。",
     meaningShort: "轻盈如雾",
     story: "不同于盛开的鲜黄蒲公英花盘，花艺常用的粉绒蒲公英取自定型后的冠毛种子球，经柔和染色处理，定格下吹风前那一瞬的松软轮廓。",
-    zodiac: "双子座 · 双鱼座",
-    birthMonth: "四季干花材",
     giftFor: ["新娘手捧", "纪念收藏", "氛围摆件"],
     careSteps: [
       "全程保持干爽无水养护，切勿加水瓶插或对着绒球喷水加湿。",
@@ -1913,8 +1846,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "经过脱色与永生保存处理的圆叶尤加利枝，褪去绿意后呈现奶白半透质感，能柔和提亮整束干花的边界。",
     meaningShort: "留白静默",
     story: "沿用经典银叶尤加利的对生圆叶骨架，漂白永生工艺为枝条赋予象牙白与暖米灰的哑光层次，在婚礼手捧与素雅家居插花中尤为百搭。",
-    zodiac: "摩羯座 · 天秤座",
-    birthMonth: "四季永生叶",
     giftFor: ["极简家居", "婚礼手捧", "四季常备"],
     careSteps: [
       "按干花与永生花材无水养护，切勿插入清水瓶中或置于浴室潮湿环境。",
@@ -1950,8 +1881,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "层叠柔粉与奶白过渡的重瓣舌状花围绕着深邃乌黑花心，自带醒目对比度，干净利落地撑起视觉焦点。",
     meaningShort: "明朗定格",
     story: "相比常规黄心扶郎花，黑心重瓣粉非洲菊少了几分喧闹，多了韩系花艺偏爱的复古克制。一枝在手，便自带鲜明而不张扬的镜头感。",
-    zodiac: "狮子座 · 白羊座",
-    birthMonth: "四季焦点花",
     giftFor: ["新娘手捧", "朋友庆贺", "明朗日常"],
     careSteps: [
       "非洲菊绒毛茎怕深水腐烂，瓶颈仅保留 3–5cm 清凉浅水即可。",
@@ -1987,7 +1916,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "修长舒展的淡紫花瓣如蝶翼轻振，点缀一抹清亮浅黄眉斑，气质清冷而富有诗意。",
     meaningShort: "优雅消息",
     story: "荷兰鸢尾拥有独特的雕塑廓形，浅紫色款比深蓝更加柔和浪漫，带来法式画廊般的安静气息。",
-    zodiac: "双鱼座 · 天秤座",
+    zodiac: "水瓶座",
     birthMonth: "二月诞生花",
     giftFor: ["文艺送礼", "极简桌面", "春日惊喜"],
     careSteps: [
@@ -2024,8 +1953,8 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "细短密集的酒红花瓣紧簇聚成饱满小圆球，几何感利落且格外耐久耐看。",
     meaningShort: "圆满长情",
     story: "酒红圆球菊像一颗颗饱满熟透的深莓绒球，在现代混合花束中负责精准落点色彩节奏，半月依旧精神。",
-    zodiac: "金牛座 · 摩羯座",
-    birthMonth: "十月耐放花",
+    zodiac: "天蝎座",
+    birthMonth: "十一月诞生花",
     giftFor: ["耐放桌花", "秋日点缀", "长辈祝福"],
     careSteps: [
       "摘去浸水部位叶片，避免叶片迅速腐败混水。",
@@ -2061,8 +1990,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "厚实灰绿的短松针排布绵密且不易掉落，折枝间自带北欧冷冽冬林的松木清香。",
     meaningShort: "常青守候",
     story: "诺贝松是冬季花艺里当之无愧的骨架担当，即便逐步风干，灰蓝色调与质感依然沉静耐看。",
-    zodiac: "摩羯座 · 射手座",
-    birthMonth: "十二月常青枝",
     giftFor: ["冬日仪式感", "新春装饰", "居家清香"],
     careSteps: [
       "去掉入水处松针，木质茎底斜剪并轻砸或十字剖开 2cm。",
@@ -2098,8 +2025,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "纤细轻盈的分枝上缀满数十只明黄裙摆的小舞者，花期长，姿态飘逸灵动。",
     meaningShort: "灵动欣喜",
     story: "每一朵文心兰都像穿着明黄蓬蓬裙起舞的小精灵，插进花束立刻打破呆板圆润感，赋予作品跳跃的东方线条。",
-    zodiac: "射手座 · 双子座",
-    birthMonth: "四季线条兰",
     giftFor: ["养宠家庭", "中式/日式插花", "乔迁提亮"],
     careSteps: [
       "斜剪 2cm，放中水位清水养护。",
@@ -2135,8 +2060,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "如水彩腮红般轻柔的浅粉蝶翼花序，超长瓶插期可达半月，兼具东方优雅与现代高定感。",
     meaningShort: "优雅鸿运",
     story: "浅粉蝴蝶兰既有白兰的仙气，又添了一层温润的樱花红晕，一枝垂弧自然舒展，放在客厅立刻提亮全屋格调。",
-    zodiac: "天秤座 · 金牛座",
-    birthMonth: "四季高定花",
     giftFor: ["养宠家庭", "送贵宾长辈", "高定花礼"],
     careSteps: [
       "切花蝴蝶兰带保湿管时可拆管斜剪 1cm，插入中浅水位清水。",
@@ -2172,8 +2095,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "以法国传奇女演员命名的百年经典重瓣粉芍药，花头硕大蓬松如云朵，华丽又甜美。",
     meaningShort: "盛大甜梦",
     story: "自 1906 年诞生至今依然稳坐世界经典粉芍药宝座，层层银粉花瓣如舞裙般绽开，满室都是春末的蜜桃甜香。",
-    zodiac: "金牛座 · 巨蟹座",
-    birthMonth: "五月诞生花",
     giftFor: ["五月生日", "母亲节高配", "法式浪漫"],
     careSteps: [
       "去净水下叶，底部斜剪 2cm 深水醒花。",
@@ -2209,8 +2130,6 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "厚实微亮的盾形叶片自带弧形银绿瓜纹，衬着红褐色细长叶柄，让整束花有了轻盈的图形感。",
     meaningShort: "清晰留白",
     story: "原产南美林间的西瓜皮椒草，近年来被花艺师用作手捧叶裙与前景点缀。无需繁复雕饰，几片错落叶影便自带清爽现代气息。",
-    zodiac: "处女座 · 水瓶座",
-    birthMonth: "四季观叶材",
     giftFor: ["极简审美", "新娘手捧", "日常瓶插"],
     careSteps: [
       "拆束后用清水轻拭叶面灰尘，叶柄末端斜剪 1–2cm 利落切口。",
@@ -2246,7 +2165,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "温润奶油象牙香槟色不挑场合与受众，自带克制温柔的仪式感，是花店长青点单王。",
     meaningShort: "温润钟情",
     story: "芬得拉香槟玫瑰褪去了正红的张扬，把偏爱调成一杯温润的奶油香槟，无论是告白、婚礼还是日常瓶插都体面耐看。",
-    zodiac: "天秤座 · 金牛座",
+    zodiac: "金牛座 · 天秤座",
     birthMonth: "六月诞生花",
     giftFor: ["恋人告白", "婚礼纪念", "商务致谢"],
     careSteps: [
@@ -2283,7 +2202,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "清透干净的浅樱花粉裹着一层浅绿雪山外瓣，温柔克制绝不俗气，耐放且百搭。",
     meaningShort: "温柔初见",
     story: "同出雪山家族的粉红雪山以干净柔和的樱粉与微绿外瓣闻名，像初春薄雾里的一声轻唤，怎么送都不踩雷。",
-    zodiac: "巨蟹座 · 双鱼座",
+    zodiac: "金牛座 · 天秤座",
     birthMonth: "六月诞生花",
     giftFor: ["闺蜜生日", "恋人告白", "日常悦己"],
     careSteps: [
@@ -2320,7 +2239,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "洁白轻薄的波浪花瓣透出丝绸微光，幽幽散发甜润气息，像轻落在指尖的一朵云。",
     meaningShort: "纯白温柔",
     story: "白香豌豆比粉色款更添一份纯净仙气，轻轻穿插在花束间就能柔和整体轮廓并留住温柔香气。",
-    zodiac: "双鱼座 · 巨蟹座",
+    zodiac: "白羊座",
     birthMonth: "四月诞生花",
     giftFor: ["纯白婚礼风", "床头香氛", "温柔小礼"],
     careSteps: [
@@ -2357,8 +2276,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     meaning: "层层起伏的亮橘锯齿褶瓣紧聚成圆滚花球，饱含丰盈明快的光影生命力。",
     meaningShort: "炙热欢庆",
     story: "橘黄万寿菊拥有阳光般坦荡饱和的色彩与绒厚质感，在秋日主题与节庆餐桌布置里极具暖心烟火气。",
-    zodiac: "狮子座 · 射手座",
-    birthMonth: "十月欢庆花",
+    birthMonth: "十月诞生花",
     giftFor: ["秋日派对", "节庆祝福", "暖阳餐桌"],
     careSteps: [
       "彻底摘除水位线以下锯齿叶片，减少细菌与异味。",

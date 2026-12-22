@@ -199,8 +199,8 @@ function buildSpeciesEntity(record, overrides = {}) {
     rescueTips: stringList(merged.rescueTips),
     peakMonths: monthList(merged.peakMonths),
     giftFor: stringList(merged.giftFor),
-    zodiac: merged.zodiac || '',
-    birthMonth: merged.birthMonth || '',
+    zodiac: typeof merged.zodiac === 'string' ? merged.zodiac.trim() : '',
+    birthMonth: typeof merged.birthMonth === 'string' ? merged.birthMonth.trim() : '',
     imageUrl: overrides.imageUrl || merged.specimenUrl || merged.imageUrl || '',
   };
 }
@@ -741,7 +741,7 @@ function renderSpecies(model, ui) {
           <span class="pv-archive-value" data-pv="species-zodiac">${escapeHtml(sp.zodiac)}</span>
         </div>
         <div class="pv-archive-row" data-pv-row="birthMonth" ${sp.birthMonth ? '' : 'hidden'}>
-          <span class="pv-archive-label">诞生月 / 代表季</span>
+          <span class="pv-archive-label">传统诞生月</span>
           <span class="pv-archive-value" data-pv="species-birthMonth">${escapeHtml(sp.birthMonth)}</span>
         </div>
       </div>

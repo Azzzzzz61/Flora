@@ -46,8 +46,8 @@ export const DELPHINIUM_DRAFT = Object.freeze({
   meaning: '蓝紫花穗像轻盈掠过窗边的燕群，给花束带来清透的纵向线条与自由气息。',
   meaningShort: '自由轻盈',
   story: '飞燕草沿着细长花穗次第盛放，像一群掠过晴空的蓝紫色小燕。它不喧哗，却用清透的线条把夏天的风悄悄带进房间。',
-  zodiac: '双鱼座 · 双子座',
-  birthMonth: '五月诞生花',
+  zodiac: '巨蟹座',
+  birthMonth: '七月诞生花',
   giftFor: ['闺蜜小礼', '清冷心意', '毕业祝福'],
   careSteps: [
     '花穗上的小花由下往上依次开放，运输中掉几片外瓣属于正常现象。',
@@ -85,8 +85,6 @@ export const FREESIA_DRAFT = Object.freeze({
   meaning: '细长花穗串起奶黄与浅粉的小铃，带着清甜果香，为花束添一笔轻盈的春日呼吸感。',
   meaningShort: '清甜初春',
   story: '小苍兰把奶黄与浅粉的小花串在细长花穗上，闻起来像刚切开的清甜水果。它不夺目，却让整个房间都亮起柔和的春意。',
-  zodiac: '水瓶座 · 双鱼座',
-  birthMonth: '三月诞生花',
   giftFor: ['日常悦己', '生日惊喜', '朋友祝福'],
   careSteps: [
     '花穗上小花由下往上开放，运输中掉少量外瓣属于正常现象。',
@@ -410,8 +408,10 @@ function fillNewSpeciesDefaults(raw = {}, ingredient = {}, paletteFallback = ['#
       `${name}以自然线条与清雅色彩，为花束补上松弛的一笔。`,
     meaningShort,
     story,
-    zodiac: (typeof raw.zodiac === 'string' && raw.zodiac.trim()) || '双子座 · 天秤座',
-    birthMonth: (typeof raw.birthMonth === 'string' && raw.birthMonth.trim()) || '当季代表花',
+    ...(typeof raw.zodiac === 'string' && raw.zodiac.trim() ? { zodiac: raw.zodiac.trim() } : {}),
+    ...(typeof raw.birthMonth === 'string' && raw.birthMonth.trim()
+      ? { birthMonth: raw.birthMonth.trim() }
+      : {}),
     giftFor,
     careSteps: careSteps.slice(0, 5),
     alternatives,
@@ -599,7 +599,7 @@ function buildChatPrompt(catalog, options = {}) {
 1. 只输出一个 JSON 对象，不要 Markdown 代码块、不要解释文字。
 2. Flora 现有花鉴词表如下（id | 中文名 | 学名 | petSafe）：
 ${catalogLines}
-3. 如果花材不在上述词表中，必须在新花材上标记 isNewSpecies=true，并在 newSpecies 数组中给出完整 FlowerSpecies 草稿字段：id/category/name/latin/vibe/orb/season/peakMonths/vaseLife/careDifficulty/scent/petSafe/petLabel/tags/meaning/meaningShort/story/zodiac/birthMonth/giftFor/careSteps(>=3)/buyingTips/rescueTips/vaseStyling/alternatives/relatedBouquetIds。id 使用小写英文连字符。
+3. 如果花材不在上述词表中，必须在新花材上标记 isNewSpecies=true，并在 newSpecies 数组中给出完整 FlowerSpecies 草稿字段：id/category/name/latin/vibe/orb/season/peakMonths/vaseLife/careDifficulty/scent/petSafe/petLabel/tags/meaning/meaningShort/story/giftFor/careSteps(>=3)/buyingTips/rescueTips/vaseStyling/alternatives/relatedBouquetIds；其中 zodiac（对应星座）与 birthMonth（传统诞生月）为可选字段，仅公认传统花按属统一填写，其余与叶材/干花一律留空。id 使用小写英文连字符。
 4. 养宠安全是不可妥协的硬标准。逐一对照下方 ASPCA 毒理库记录；只要含任一有毒或未知植物，整束 petSafe 必须为 false，新花材 petSafe 也必须为 false，禁止把有毒植物描述为安全、无毒或可食用。
 5. ingredients 只记录真实花材与叶材（role 仅限 main / secondary / foliage），不要记录包装纸、丝带、礼盒或公仔。每项字段：role, speciesId, name, latin, quantity, count, isNewSpecies, imagePath(留空)。
 6. shortName 不超过 10 个汉字；dailyLight 可选布尔（默认 false，表示日常轻束）；orb 为 3 个 #RRGGBB；form 只能是 bouquet/bucket/basket/box/table/mini；badgeTone 只能是 lime/blush/iris/soft；subFilters 只能取 gentle/gift/long。
@@ -784,8 +784,6 @@ const GENERIC_SPECIES_BASE = Object.freeze({
   meaning: '以自然线条与清雅色彩，为花束补上松弛的一笔。',
   meaningShort: '清雅温柔',
   story: '以自然舒展的姿态参与花束层次，清雅耐看，也把季节里温柔的光悄悄留在日常里。',
-  zodiac: '双子座 · 天秤座',
-  birthMonth: '当季代表花',
   giftFor: ['日常悦己', '朋友小礼'],
   careSteps: [
     '拆束后去掉水位线以下叶片，底部斜剪入清水。',
@@ -908,7 +906,7 @@ function buildSpeciesChatPrompt(catalog, options = {}) {
 
 必须遵守：
 1. 只输出一个 JSON 对象，不要 Markdown 代码块、不要解释文字。
-2. 输出完整 FlowerSpecies 字段：id/category/name/latin/vibe/orb/season/peakMonths/vaseLife/careDifficulty/scent/petSafe/petLabel/tags/meaning/meaningShort/story/zodiac/birthMonth/giftFor/careSteps(>=3)/buyingTips/rescueTips/vaseStyling/alternatives/relatedBouquetIds。id 使用小写英文连字符，meaningShort 为 4–6 字，story 为 20–120 字。
+2. 输出完整 FlowerSpecies 字段：id/category/name/latin/vibe/orb/season/peakMonths/vaseLife/careDifficulty/scent/petSafe/petLabel/tags/meaning/meaningShort/story/giftFor/careSteps(>=3)/buyingTips/rescueTips/vaseStyling/alternatives/relatedBouquetIds；其中 zodiac（对应星座）与 birthMonth（传统诞生月）为可选字段，仅公认传统花按属填写，叶材/苔藓/干花/冷门花一律留空 ""，严禁杜撰。id 使用小写英文连字符，meaningShort 为 4–6 字，story 为 20–120 字。
 3. 养宠安全是硬门禁：逐一对照下方 ASPCA 毒理库记录精确匹配物种；有毒或未知物种 petSafe 必须为 false，严禁把有毒/未知植物描述为安全、无毒或可食用。
 4. category 只能是 cut-flower 或 foliage；tags 只能取 romantic/elder/minimal；orb 为 3 个 #RRGGBB。
 5. 文案克制真实，禁止广告词、联系方式、绝对化承诺与“可食用”等危险表述。
@@ -944,8 +942,8 @@ ${safetyLines}
     "meaning": "...",
     "meaningShort": "...",
     "story": "...",
-    "zodiac": "...",
-    "birthMonth": "...",
+    "zodiac": "",
+    "birthMonth": "",
     "giftFor": ["..."],
     "careSteps": ["...","...","..."],
     "alternatives": [{"name":"...","hex":"#RRGGBB"}],

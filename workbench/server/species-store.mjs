@@ -58,7 +58,15 @@ export function pickSpeciesFields(source = {}, fallback = {}) {
   const merged = { ...(fallback || {}), ...(source || {}) };
   const result = {};
   for (const key of SPECIES_CONTENT_FIELDS) {
-    if (merged[key] !== undefined) result[key] = merged[key];
+    if (key === 'zodiac' || key === 'birthMonth') {
+      if (typeof merged[key] === 'string' && merged[key].trim()) {
+        result[key] = merged[key].trim();
+      } else if (merged[key] !== undefined && merged[key] !== null && merged[key] !== '') {
+        result[key] = merged[key];
+      }
+    } else if (merged[key] !== undefined) {
+      result[key] = merged[key];
+    }
   }
   if (Array.isArray(result.orb)) result.orb = result.orb.map((c) => String(c).toUpperCase());
   if (Array.isArray(result.peakMonths)) result.peakMonths = result.peakMonths.map(Number);

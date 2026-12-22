@@ -1523,8 +1523,6 @@ const RUSCUS_DRAFT = {
   meaning: '油亮细长深绿叶枝线条利落，法式婚礼与抱抱桶中极耐放的高级叶材。',
   meaningShort: '沉静长青',
   story: '意大利鲁斯可斯自带修长柔韧的枝条弧度与深邃墨绿叶色，不喧宾夺主，却能稳稳撑起整束花三周不垮的骨架。',
-  zodiac: '摩羯座 · 处女座',
-  birthMonth: '四季常青叶',
   giftFor: ['极简家居', '婚礼架构', '乔迁新居'],
   careSteps: [
     '拆束后清理水位以下叶片，斜剪枝底 2cm，插入中水位清水。',
@@ -1563,8 +1561,6 @@ const TWEEDIA_DRAFT = {
   meaning: '细小蓝星聚成清澈星点，像把晴空与惦念一起放进花束。',
   meaningShort: '清澈守候',
   story: '蓝星花把细小的天蓝色花朵缀在细软枝条上，像把一小片晴空折进花束。它安静又透亮，适合替那些说不出口的惦念轻轻发声。',
-  zodiac: '双鱼座 · 巨蟹座',
-  birthMonth: '六月诞生花',
   giftFor: ['闺蜜小礼', '清冷心意', '日常悦己'],
   careSteps: [
     '拆束后去掉水位以下叶片，底部 45° 斜剪 2cm，深水醒花 2 小时。',
@@ -1964,7 +1960,17 @@ export function patchSpecies({ speciesStore, config, id, patch = {} } = {}) {
       : null;
   const source = nested ? { ...patch, ...nested } : patch;
   for (const key of SPECIES_EDITABLE_FIELDS) {
-    if (source[key] !== undefined) record[key] = source[key];
+    if (source[key] !== undefined) {
+      if (key === 'zodiac' || key === 'birthMonth') {
+        if (source[key] === null || (typeof source[key] === 'string' && !source[key].trim())) {
+          delete record[key];
+        } else {
+          record[key] = typeof source[key] === 'string' ? source[key].trim() : source[key];
+        }
+      } else {
+        record[key] = source[key];
+      }
+    }
   }
   if (Array.isArray(record.orb)) record.orb = record.orb.map((c) => String(c).toUpperCase());
   if (source.userPrompt !== undefined || source.prompt !== undefined || source.user_prompt !== undefined) {

@@ -599,6 +599,30 @@ export function isValidBouquet(input, options = {}) {
   return validateBouquet(input, options).valid;
 }
 
+const OPTIONAL_ARCHIVE_FORBIDDEN_REGEX =
+  /全网最低|最便宜|最低价|第一品牌|销量第一|国家级|世界级|顶级|极品|最佳|最好|最强|包治|根治|药到病除|绝对安全|绝对|100%|百分百|可食用|无毒无害|完全无毒|包治百病|微信|加V|vx|WeChat|QQ号|公众号|二维码|https?:\/\/|www\.|^(?:undefined|null|none|n\/a|无|暂无|未知)$/i;
+
+function validateOptionalArchiveField(details, field, value, { minLen, maxLen, label }) {
+  if (value === undefined || value === null || value === '') return;
+  if (typeof value !== 'string') {
+    pushError(details, field, `${label}若填写必须是字符串`);
+    return;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) return;
+  if (!isSafeArrayStringItem(trimmed)) {
+    pushError(details, field, `${label}不得包含控制字符或路径片段`);
+    return;
+  }
+  const len = textLength(trimmed);
+  if (len < minLen || len > maxLen) {
+    pushError(details, field, `${label}长度需为 ${minLen}–${maxLen} 字`);
+  }
+  if (OPTIONAL_ARCHIVE_FORBIDDEN_REGEX.test(trimmed)) {
+    pushError(details, field, `${label}包含禁用词或无效占位文案`);
+  }
+}
+
 /** 校验新花材草稿是否满足 FlowerSpecies 完整字段标准 */
 export function validateFlowerSpecies(input, options = {}) {
   const details = [];
@@ -624,12 +648,20 @@ export function validateFlowerSpecies(input, options = {}) {
     'petLabel',
     'meaning',
     'story',
-    'zodiac',
-    'birthMonth',
     'vaseStyling',
   ]) {
     if (!isNonEmptyString(value[key])) pushError(details, key, `${key} 必填`);
   }
+  validateOptionalArchiveField(details, 'zodiac', value.zodiac, {
+    minLen: 2,
+    maxLen: 24,
+    label: '对应星座（zodiac）',
+  });
+  validateOptionalArchiveField(details, 'birthMonth', value.birthMonth, {
+    minLen: 3,
+    maxLen: 24,
+    label: '传统诞生月（birthMonth）',
+  });
   if (!isNonEmptyString(value.meaningShort)) {
     pushError(details, 'meaningShort', 'meaningShort 必填');
   } else {
