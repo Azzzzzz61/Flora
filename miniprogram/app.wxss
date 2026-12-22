@@ -457,7 +457,7 @@ button::after {
 }
 
 .pet-pill.is-pressed {
-  opacity: 0.78;
+  opacity: 0.94;
   transform: scale(0.97);
 }
 
@@ -518,14 +518,14 @@ button::after {
 .pet-inline-tip::after {
   content: "";
   position: absolute;
-  top: -8px;
+  top: -9px;
   right: 0;
-  bottom: -8px;
+  bottom: -9px;
   left: 0;
 }
 
 .pet-inline-tip.is-pressed {
-  opacity: 0.72;
+  opacity: 0.94;
 }
 
 .pet-inline-tip--warn {

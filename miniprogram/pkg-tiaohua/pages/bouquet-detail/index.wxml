@@ -27,7 +27,7 @@
           <text class="flora-badge flora-badge--{{bouquet.badgeTone}}">{{bouquet.badgeText}}</text>
           <view wx:if="{{pet}}" class="pet-pill pet-pill--{{pet.tone}}"
             hover-class="is-pressed" hover-start-time="20" hover-stay-time="120"
-            bindtap="onTapPetPill" aria-role="button" aria-label="{{pet.text}}">
+            bindtap="onTapPetPill" aria-role="button" aria-label="{{pet.compactText || pet.text}}">
             <view class="pet-pill-ico {{pet.tone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
             <text>{{pet.pillLabel}}</text>
           </view>
@@ -36,7 +36,7 @@
         <!-- 仅风险/剧毒花束展示紧贴 meta-row 的轻盈精简一行提醒，养宠友好束顶部不再堆大绿框 -->
         <view wx:if="{{pet && pet.compactText}}" class="pet-inline-tip pet-inline-tip--{{pet.tone}} bouquet-pet-tip"
           hover-class="{{pet.speciesId ? 'is-pressed' : ''}}" hover-start-time="20" hover-stay-time="100"
-          bindtap="onOpenPetSpecies" aria-role="{{pet.speciesId ? 'button' : 'text'}}" aria-label="{{pet.text}}">
+          bindtap="onOpenPetSpecies" aria-role="{{pet.speciesId ? 'button' : 'text'}}" aria-label="{{pet.compactText}}">
           <view class="pet-inline-ico {{pet.tone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
           <text class="pet-inline-text">{{pet.compactText}}</text>
           <text wx:if="{{pet.speciesId}}" class="pet-inline-chev" aria-hidden="true">›</text>

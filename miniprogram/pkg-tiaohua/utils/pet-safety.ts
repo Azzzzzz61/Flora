@@ -1,5 +1,5 @@
 import type { BouquetItem } from '../../types/bouquet';
-import type { FlowerSpecies } from '../../types/species';
+import type { FlowerSpecies, StemSpec } from '../../types/species';
 
 /**
  * 养宠提示映射（仅基于真实 petSafe 与 petLabel 数据，不做任何推断放宽）
@@ -34,9 +34,12 @@ interface PetEntry {
   readonly rank: number;
 }
 
+const FRIENDLY_LABEL = '对猫狗友好';
+const UNVERIFIED_LABEL = '花材安全性未确认';
+
 /** 4 剧毒/严禁 · 3 有毒 · 2 轻毒/慎用/刺激 · 1 其余需留意（高处摆放等） · 0 友好 */
 export function petRiskRank(label: string, safe: boolean): number {
-  if (safe) return 0;
+  if (safe === true && label === FRIENDLY_LABEL) return 0;
   if (/剧毒|严禁/.test(label)) return 4;
   if (/轻毒|慎用|刺激/.test(label)) return 2;
   if (/有毒/.test(label)) return 3;
@@ -49,6 +52,12 @@ export function petToneOf(label: string, safe: boolean): PetTone {
   return rank === 4 ? 'danger' : 'warn';
 }
 
+/** 同为剧毒时优先展示明确覆盖猫、狗的警告，避免输入顺序缩窄提示范围。 */
+function compareRisk(a: string, b: string): number {
+  const diff = petRiskRank(a, false) - petRiskRank(b, false);
+  return diff || Number(a.includes('对猫狗剧毒')) - Number(b.includes('对猫狗剧毒'));
+}
+
 /** 单花详情页顶部紧凑胶囊短标（区分「对猫剧毒」与「猫狗剧毒」，绝不张冠李戴） */
 export function petPillLabelOf(label: string, safe: boolean): string {
   const tone = petToneOf(label, safe);
@@ -57,13 +66,30 @@ export function petPillLabelOf(label: string, safe: boolean): string {
   return /对猫(?:剧毒|严禁)/.test(label) && !/猫狗/.test(label) ? '对猫剧毒' : '猫狗剧毒';
 }
 
-export const SPECIES_PET_SAFE_DETAIL = '对猫狗友好 · 本花材经 ASPCA 核实对猫狗安全，仍建议避免宠物大量啃食';
+export const SPECIES_PET_SAFE_DETAIL = '对猫狗友好，仍请避免宠物大量啃食。';
+
+/** 单材可省略养宠字段。只有档案明确友好且单材没有反证时才沿用友好结论。 */
+export function resolveSpeciesPet(
+  species: Pick<FlowerSpecies, 'petLabel' | 'petSafe'> | null,
+  stem: Pick<StemSpec, 'petLabel' | 'petSafe'> | null,
+) {
+  const base = species?.petLabel || '';
+  const extra = stem?.petLabel || '';
+  const safe = species?.petSafe === true && base === FRIENDLY_LABEL
+    && stem?.petSafe !== false && (!extra || extra === FRIENDLY_LABEL);
+  if (safe) return { label: FRIENDLY_LABEL, safe };
+  const risk = !base || base === FRIENDLY_LABEL || compareRisk(extra, base) > 0 ? extra : base;
+  const label = risk.trim();
+  return { label: !label || label === FRIENDLY_LABEL ? UNVERIFIED_LABEL : label, safe };
+}
 
 /** 单花详情页下方「养护与安全」明细说明 */
 export function getSpeciesPetDetail(label: string, safe: boolean): string {
-  if (safe) return SPECIES_PET_SAFE_DETAIL;
+  if (petToneOf(label, safe) === 'success') return SPECIES_PET_SAFE_DETAIL;
   const clean = label.trim();
-  if (!clean) return '花材安全性未确认，养宠家庭请置于猫狗接触不到的高处并避免误食。';
+  if (!clean || clean === FRIENDLY_LABEL || clean === UNVERIFIED_LABEL) {
+    return '花材安全性未确认，养宠家庭请避免猫狗接触。';
+  }
   if (petToneOf(clean, false) === 'danger') {
     return `${clean}。请勿在养宠室内摆放，避免宠物接触花瓣、花粉、茎叶及瓶插水。`;
   }
@@ -104,22 +130,24 @@ export function getBouquetPetNote(
       verified = false;
       continue;
     }
-    if (sp.petSafe === true && sp.petLabel === '对猫狗友好') continue;
-    risks.set(id, { id, name: sp.name, label: sp.petLabel, rank: petRiskRank(sp.petLabel, false) });
+    if (sp.petSafe === true && sp.petLabel === FRIENDLY_LABEL) continue;
+    const label = sp.petLabel || '';
+    risks.set(id, { id, name: sp.name, label, rank: petRiskRank(label, false) });
   }
   for (const stem of bouquet.stems) {
     if (!stem.speciesId) verified = false;
     const label = stem.petLabel || '';
-    if (stem.petSafe !== false && (!label || label === '对猫狗友好')) continue;
+    if (stem.petSafe !== false && (!label || label === FRIENDLY_LABEL)) continue;
     const key = stem.speciesId || stem.id;
-    const rank = petRiskRank(label, false);
-    if ((risks.get(key)?.rank || 0) >= rank) continue;
+    const previous = risks.get(key);
+    if (previous && compareRisk(previous.label, label) >= 0) continue;
     risks.set(key, {
-      id: stem.speciesId && byId.has(stem.speciesId) ? stem.speciesId : '',
-      name: stem.name, label, rank,
+      // 仅单材给出更强警示，不能跳到风险更低甚至显示友好的档案。
+      id: '',
+      name: stem.name, label, rank: petRiskRank(label, false),
     });
   }
-  const risky = [...risks.values()].sort((a, b) => b.rank - a.rank);
+  const risky = [...risks.values()].sort((a, b) => compareRisk(b.label, a.label));
   if (!risky.length) {
     if (bouquet.petSafe !== true || !verified) return PET_UNVERIFIED;
     return {
@@ -148,11 +176,8 @@ export function getBouquetPetNote(
       : `含${worst.name}（猫狗需留意）`;
   const shortNames = names.slice(0, 2).join('、') + (count > 2 ? '等' : '');
   const isDanger = worst.rank === 4;
-  const compactText = isDanger
-    ? `含${worst.name}${explained || '（剧毒）'}${count > 1 ? `等 ${count} 种高危花材` : ''}，养宠家庭严禁接触${worst.id ? '，查看单花详情' : ''}`
-    : count > 1
-      ? `含${worst.name}等 ${count} 种需留意花材${worst.id ? '，点此查看单花详情' : '，请远离猫狗'}`
-      : `含${worst.name}${explained || '（猫狗需留意）'}${worst.id ? '，点此查看单花详情' : '，请远离猫狗'}`;
+  const compactText = lead + (isDanger ? '，请勿摆放，严禁接触' : '，请远离猫狗')
+    + (worst.id ? '，查看单花详情' : '');
   return {
     tone: isDanger ? 'danger' : 'warn',
     pillLabel: isDanger ? '含剧毒花材' : '猫狗慎用',

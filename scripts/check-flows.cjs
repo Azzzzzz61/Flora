@@ -1684,6 +1684,11 @@ async function petSafety() {
   assert.equal(petPillLabelOf('对猫剧毒 · 养猫家庭严禁摆放', false), '对猫剧毒');
   assert.equal(petPillLabelOf('对猫狗剧毒 · 严禁接触', false), '猫狗剧毒');
   assert.equal(petPillLabelOf('对猫狗剧毒 · 养宠家庭严禁摆放', false), '猫狗剧毒');
+  assert.equal(petPillLabelOf('对猫狗剧毒 · 严禁接触', true), '猫狗剧毒');
+  assert.equal(petPillLabelOf('', true), '猫狗慎用');
+  assert.doesNotMatch(getSpeciesPetDetail('对猫狗友好', false), /友好/);
+  assert.doesNotMatch(getSpeciesPetDetail('', true), /友好/);
+  assert.match(getSpeciesPetDetail('对猫剧毒', true), /对猫剧毒.*请勿/);
   assert.equal(getSpeciesPetDetail('对猫狗友好', true), SPECIES_PET_SAFE_DETAIL);
   for (const sp of species) {
     const pill = petPillLabelOf(sp.petLabel, sp.petSafe);
@@ -1703,6 +1708,13 @@ async function petSafety() {
   }
 
   let risky = 0;
+  function checkPetRoute(detail, id) {
+    for (const handler of ['onTapPetPill', 'onOpenPetSpecies']) {
+      route = '';
+      detail[handler]();
+      assert.equal(route, id ? '/pkg-tiaohua/pages/species-detail/index?id=' + encodeURIComponent(id) : '', handler);
+    }
+  }
   for (const b of bouquets) {
     const note = getBouquetPetNote(b, species);
     const detail = page('bouquet-detail');
@@ -1734,6 +1746,8 @@ async function petSafety() {
       assert.match(note.short, /猫狗|对猫剧毒/, b.id);
       const worst = byId.get(note.speciesId);
       assert.ok(worst && riskySpecies.includes(worst) && note.text.includes(worst.name) && note.compactText.includes(worst.name), b.id + ' 指向真实风险花材');
+      assert.match(note.compactText, /请远离猫狗|严禁接触/, b.id);
+      checkPetRoute(detail, worst.id);
       assert.equal(note.tone, riskySpecies.some(sp => petToneOf(sp.petLabel, false) === 'danger') ? 'danger' : 'warn', b.id);
       if (/有毒/.test(worst.petLabel)) assert.ok(note.text.includes('有毒') || note.text.includes('轻毒'), b.id);
     }
@@ -1747,6 +1761,13 @@ async function petSafety() {
   assert.equal(mixed.pillLabel, '含剧毒花材');
   assert.ok(mixed.compactText.includes('百合（对猫剧毒）') && mixed.compactText.includes('严禁接触'));
   assert.ok(mixed.text.includes('百合（对猫剧毒）') && mixed.text.includes('不建议摆放') && !mixed.text.includes('友好'));
+  const multi = getBouquetPetNote({ petSafe: false, speciesIds: ['lily', 'gypsophila'], stems: [] }, species);
+  assert.match(multi.compactText, /对猫剧毒.*2 种需留意花材.*请勿摆放.*严禁接触/);
+  const gloriosa = require('../workbench/shared/pet-safety-db.json').find(row => row.id === 'gloriosa-red');
+  assert.equal(petPillLabelOf(gloriosa.petLabel, gloriosa.petSafe), '猫狗剧毒');
+  const both = getBouquetPetNote({ petSafe: false, speciesIds: ['lily', 'lily-of-the-valley'], stems: [] }, species);
+  assert.equal(both.speciesId, 'lily-of-the-valley');
+  assert.match(both.compactText, /铃兰（对猫狗剧毒）/);
   for (const id of ['lily', 'lily-sorbonne', 'lily-of-the-valley']) {
     const sp = byId.get(id);
     const danger = getBouquetPetNote({ petSafe: true, speciesIds: ['rose'], stems: [
@@ -1756,6 +1777,9 @@ async function petSafety() {
     assert.equal(danger.pillLabel, '含剧毒花材', id);
     assert.ok(danger.compactText.includes(sp.name) && danger.compactText.includes('严禁接触'), id);
     assert.equal(danger.speciesId, id);
+    const simulated = page('bouquet-detail');
+    simulated.setData({ pet: danger });
+    checkPetRoute(simulated, id);
     assert.ok(danger.short.includes(sp.petLabel.split(' · ')[0]) && danger.short.includes('请勿摆放'));
     const output = fakeCanvas();
     await renderRecipeCardToTempFile(output.canvas, (await openRecipe({ bouquetId: bouquets[0].id })).data.recipe, { pet: danger });
@@ -1772,6 +1796,14 @@ async function petSafety() {
   ] }, [rose]);
   assert.equal(conflict.tone, 'warn');
   assert.equal(conflict.pillLabel, '猫狗慎用');
+  assert.equal(conflict.speciesId, '', '冲突时不能跳到标记友好的单花档案');
+  const dangerStem = { ...lily, role: 'main', speciesId: rose.id };
+  const stricter = getBouquetPetNote({ petSafe: true, speciesIds: [rose.id], stems: [dangerStem] }, [rose]);
+  assert.equal(stricter.tone, 'danger');
+  assert.doesNotMatch(stricter.compactText, /友好|查看/);
+  const unlinked = page('bouquet-detail');
+  unlinked.setData({ pet: stricter });
+  checkPetRoute(unlinked, '');
   const unknown = getBouquetPetNote({ petSafe: false, speciesIds: [], stems: [] }, []);
   assert.equal(unknown.tone, 'warn');
   assert.equal(unknown.pillLabel, '猫狗慎用');
@@ -1791,8 +1823,26 @@ async function petSafety() {
   lilyDetail.onJumpToPetSafety();
   assert.equal(lilyDetail.data.activeTab, 'care', '点击养宠胶囊切至买养百科定位安全区');
   assert.equal(lilyDetail.data.petSafetyFlash, true);
-  assert.deepEqual(pageScrolls.at(-1), { selector: '#pet-safety-anchor', duration: 260 });
+  const offsetTop = -load('utils/nav').getNavMetrics().totalHeaderHeight - 8;
+  assert.deepEqual(pageScrolls.at(-1), { selector: '#pet-safety-anchor', duration: 260, offsetTop });
+  lilyDetail.onJumpToPetSafety();
+  assert.equal(pageScrolls.length, 2);
   lilyDetail.onUnload();
+  assert.equal(lilyDetail.petFlashTimer, undefined);
+
+  const stemDetail = page('species-detail');
+  stemDetail.speciesMap = byId;
+  const stem = { ...byId.get('rose'), role: 'main', speciesId: 'lily' };
+  stemDetail.showEntry(stem);
+  assert.equal(stemDetail.data.petPillLabel, '对猫剧毒');
+  assert.match(stemDetail.data.petSafetyDetail, /严禁摆放/);
+  stemDetail.showEntry({ ...stem, speciesId: 'missing' });
+  assert.equal(stemDetail.data.petTone, 'warn');
+  assert.doesNotMatch(stemDetail.data.petSafetyDetail, /友好/);
+  stemDetail.showEntry({ ...stem, speciesId: 'rose', petLabel: '对猫狗剧毒 · 严禁接触' });
+  assert.equal(stemDetail.data.petPillLabel, '猫狗剧毒');
+  stemDetail.showEntry({ ...stem, petSafe: false, petLabel: gloriosa.petLabel });
+  assert.equal(stemDetail.data.petPillLabel, '猫狗剧毒', '同级冲突不能丢掉对狗的警告');
 
   const valleyDetail = page('species-detail');
   await valleyDetail.onLoad({ id: 'lily-of-the-valley' });
@@ -1887,12 +1937,24 @@ async function wave2Polish() {
   assert.ok(tokensCss.includes('--flora-border-input: #8D8799;')
     && tokensWxss.includes('--flora-border-input: #8D8799;')
     && tokensJson.themes.light['border-input'] === '#8D8799');
-  const luminance = hex => hex.slice(1).match(/../g).reduce((total, pair, i) => {
-    const c = parseInt(pair, 16) / 255;
+  const luminance = (hex, opacity = 1) => hex.slice(1).match(/../g).reduce((total, pair, i) => {
+    const c = opacity * parseInt(pair, 16) / 255 + (1 - opacity);
     return total + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   }, 0);
   for (const bg of ['#FFFFFF', '#F6F6F8']) {
     assert.ok((luminance(bg) + 0.05) / (luminance(tokensJson.themes.light['border-input']) + 0.05) >= 3, bg);
+  }
+  // 读取实装色值，按压态整层与白色画布合成后仍须符合 AA。
+  const colors = new Map([...tokensWxss.matchAll(/(--[\w-]+):\s*(#[\da-f]{6});/gi)].map(m => [m[1], m[2]]));
+  const rule = selector => appWxss.split(selector + ' {')[1].split('}')[0];
+  const pressed = Number(rule('.pet-pill.is-pressed').match(/opacity:\s*([\d.]+)/)[1]);
+  for (const selector of ['.flora-badge--neutral', '.pet-pill--success', '.pet-pill--warn', '.pet-pill--danger']) {
+    const css = rule(selector);
+    const fg = colors.get(css.match(/\scolor: var\((--[\w-]+)\)/)[1]);
+    const bg = colors.get(css.match(/background-color: var\((--[\w-]+)\)/)[1]);
+    for (const alpha of selector.startsWith('.pet-pill') ? [1, pressed] : [1]) {
+      assert.ok((luminance(bg, alpha) + 0.05) / (luminance(fg, alpha) + 0.05) >= 4.5, selector + ' opacity=' + alpha);
+    }
   }
   assert.ok(tokensWxss.includes('--flora-fade-white: rgba(255, 255, 255, 0.96)'));
   // P1-4 & P1-5：单花详情拉丁学名拆分 + 百合剧毒分级 danger

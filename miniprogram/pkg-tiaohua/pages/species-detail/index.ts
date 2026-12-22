@@ -3,7 +3,8 @@ import { resolveMediaUrl } from '../../../config/media';
 import { getBouquetById, listBouquets } from '../../../services/bouquet';
 import { listSpecies } from '../../../services/species';
 import type { FlowerSpecies, StemSpec } from '../../../types/species';
-import { getSpeciesPetDetail, petPillLabelOf, petToneOf, type PetTone } from '../../utils/pet-safety';
+import { getNavMetrics } from '../../../utils/nav';
+import { getSpeciesPetDetail, petPillLabelOf, petToneOf, resolveSpeciesPet, type PetTone } from '../../utils/pet-safety';
 
 type Entry = FlowerSpecies | StemSpec;
 
@@ -123,8 +124,7 @@ Page({
     const vaseLife = formatVaseLife(entry.vaseLife, foliage);
     const careLevel = flower?.careDifficulty || stem?.careDifficulty || baseSpecies?.careDifficulty || '';
     const { latinName, cultivarCn } = splitLatin(entry.latin);
-    const petLabel = entry.petLabel || '';
-    const petSafe = Boolean(entry.petSafe);
+    const { label: petLabel, safe: petSafe } = resolveSpeciesPet(source, stem);
     const archiveGiftFor = source
       ? source.giftFor.map((item) => item.trim()).filter(Boolean)
       : [];
@@ -165,8 +165,8 @@ Page({
       cultivarCn,
       petSafe,
       petLabel,
-      petTone: petLabel ? petToneOf(petLabel, petSafe) : 'warn',
-      petPillLabel: petLabel ? petPillLabelOf(petLabel, petSafe) : '',
+      petTone: petToneOf(petLabel, petSafe),
+      petPillLabel: petPillLabelOf(petLabel, petSafe),
       petSafetyDetail: getSpeciesPetDetail(petLabel, petSafe),
       petSafetyFlash: false,
       buyingTips: source ? source.buyingTips : [],
@@ -191,7 +191,11 @@ Page({
     const scrollAndHighlight = () => {
       if (this.petFlashTimer !== undefined) clearTimeout(this.petFlashTimer);
       this.setData({ petSafetyFlash: true });
-      wx.pageScrollTo({ selector: '#pet-safety-anchor', duration: 260 });
+      wx.pageScrollTo({
+        selector: '#pet-safety-anchor',
+        offsetTop: -getNavMetrics().totalHeaderHeight - 8,
+        duration: 260,
+      });
       this.petFlashTimer = setTimeout(() => {
         this.petFlashTimer = undefined;
         this.setData({ petSafetyFlash: false });
