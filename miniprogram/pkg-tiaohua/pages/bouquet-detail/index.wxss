@@ -139,6 +139,47 @@
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--fg);
+  text-wrap: balance;
+}
+
+/* 15 字及以上长标题：16 字 × 20px = 320px，375 / 360 屏均可单行放下，消除孤字掉行 */
+.detail-name.is-long {
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -0.015em;
+}
+
+/* 养宠提示：克制语义色小提示（颜色复用全局 flora-tag-success / warn / danger） */
+.pet-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.pet-ico {
+  width: 14px;
+  height: 14px;
+  margin-top: 2.5px;
+  flex-shrink: 0;
+  background: currentColor;
+  --paw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='5' cy='10.5' r='2.4'/%3E%3Ccircle cx='9.6' cy='5.6' r='2.4'/%3E%3Ccircle cx='14.4' cy='5.6' r='2.4'/%3E%3Ccircle cx='19' cy='10.5' r='2.4'/%3E%3Cpath d='M12 11.2c-3.4 0-6.4 4.3-6.4 6.9 0 1.9 1.5 2.9 3.2 2.9 1.3 0 2-.7 3.2-.7s1.9.7 3.2.7c1.7 0 3.2-1 3.2-2.9 0-2.6-3-6.9-6.4-6.9Z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--paw) center / contain no-repeat;
+  mask: var(--paw) center / contain no-repeat;
+}
+
+.pet-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.pet-more {
+  flex-shrink: 0;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .meta-badge {

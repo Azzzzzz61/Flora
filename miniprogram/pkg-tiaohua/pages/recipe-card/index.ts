@@ -1,10 +1,12 @@
 import { BRAND_ASSETS, resolveMediaUrl } from '../../../config/media';
-import { getRecipeCardByBouquetId } from '../../../services/bouquet';
+import { getBouquetById, getRecipeCardByBouquetId } from '../../../services/bouquet';
+import { listSpecies } from '../../../services/species';
 import { getUserSession, listSavedBouquets, removeSavedBouquet, restoreSavedBouquet,
   type RemovedSavedBouquet } from '../../../services/user';
 import type { SavedBouquetRecord } from '../../../types/user';
 import type { BouquetRecipeCard } from '../../../types/bouquet';
 import { renderRecipeCardToTempFile } from '../../../utils/recipe-canvas';
+import { getBouquetPetNote, type PetNote } from '../../utils/pet-safety';
 
 type ExportAction = 'save' | 'share';
 interface UndoEntry {
@@ -67,6 +69,8 @@ Page({
     recipe: null as BouquetRecipeCard | null,
     coverUrl: '', fromSaved: false, ready: false, loggedIn: false,
     showGreeting: false,
+    /** 养宠标签：与花束详情同一映射，预览与导出图同口径 */
+    pet: null as PetNote | null,
     history: [] as Array<{ id: string; label: string }>,
     undoName: '', changing: false, exporting: false, loadError: false,
     scrolled: false,
@@ -74,6 +78,7 @@ Page({
   },
   requestedId: '',
   cards: [] as BouquetRecipeCard[],
+  petNotes: {} as Record<string, PetNote>,
   advisorGreeting: '',
   undoEntry: null as UndoEntry | null,
   undoTimer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -118,11 +123,27 @@ Page({
       this.cards = cards.filter((card): card is BouquetRecipeCard => !!card);
       const current = this.cards.find(card => card.bouquetId === id)
         || (this.data.fromSaved ? this.cards[0] : await getRecipeCardByBouquetId(id));
+      await this.loadPetNotes([...this.cards, current]);
       if (this.closed) return;
       this.setData({ loggedIn: session.isLoggedIn, ready: true });
       this.display(current || null, this.data.fromSaved ? '' : this.advisorGreeting);
     } catch {
       if (!this.closed) this.setData({ loadError: true });
+    }
+  },
+
+  /** 按花束真实 petSafe 与花材明细映射养宠标签；读取失败时不显示，绝不默认标「友好」 */
+  async loadPetNotes(cards: Array<BouquetRecipeCard | null | undefined>) {
+    const ids = [...new Set(cards.filter((card): card is BouquetRecipeCard => !!card).map(card => card.bouquetId))]
+      .filter(id => !this.petNotes[id]);
+    if (!ids.length) return;
+    try {
+      const [species, bouquets] = await Promise.all([listSpecies(), Promise.all(ids.map(id => getBouquetById(id)))]);
+      bouquets.forEach(bouquet => {
+        if (bouquet) this.petNotes[bouquet.id] = getBouquetPetNote(bouquet, species);
+      });
+    } catch {
+      // 养宠标签读取失败不阻塞花束卡展示。
     }
   },
 
@@ -133,6 +154,7 @@ Page({
     this.setData({
       recipe, retryAction: '',
       showGreeting: !!recipe?.greeting.trim(),
+      pet: recipe ? this.petNotes[recipe.bouquetId] || null : null,
       history: this.cards.map(card => ({ id: card.bouquetId, label: card.shortName })),
       coverUrl: recipe ? resolveMediaUrl(recipe.coverImageKey) : '',
     });
@@ -217,7 +239,7 @@ Page({
           else reject(new Error('无法获取导出画布'));
         }).exec();
       });
-      const { tempFilePath } = await renderRecipeCardToTempFile(canvas, card);
+      const { tempFilePath } = await renderRecipeCardToTempFile(canvas, card, { pet: this.data.pet });
       if (this.closed) return;
       if (action === 'save') await saveImage(tempFilePath);
       else await shareImage(tempFilePath);

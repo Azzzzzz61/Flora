@@ -22,11 +22,18 @@
     <!-- 白色圆角正文区轻轻上浮，消除头图底部直角 -->
     <view class="detail-sheet">
       <view class="detail-head">
-        <text class="detail-name">{{bouquet.name}}</text>
+        <text class="detail-name {{nameLong ? 'is-long' : ''}}">{{bouquet.name}}</text>
         <view class="meta-badge">
           <text class="flora-tag flora-tag-{{bouquet.badgeTone}}">{{bouquet.badgeText}}</text>
         </view>
         <text class="meta-line tabular">{{bouquet.sizeSpec}} · {{bouquet.vaseLife}}</text>
+        <!-- 养宠提示：严格基于真实 petSafe 与花材明细，克制语义色小提示 -->
+        <view wx:if="{{pet}}" class="pet-note flora-tag-{{pet.tone}}" bindtap="onOpenPetSpecies"
+          aria-role="{{pet.speciesId ? 'button' : 'text'}}" aria-label="{{pet.text}}">
+          <view class="pet-ico" aria-hidden="true"></view>
+          <text class="pet-text">{{pet.text}}</text>
+          <text wx:if="{{pet.speciesId}}" class="pet-more" aria-hidden="true">›</text>
+        </view>
       </view>
 
       <!-- 无框「花材清单」：仅展示花材与叶材 -->
@@ -67,7 +74,7 @@
             wx:key="key"
             item="{{item}}"
             index="{{index}}"
-            bind:select="onOpenSimilarBouquet"
+            bind:tap="onOpenSimilarBouquet"
           />
         </view>
       </view>

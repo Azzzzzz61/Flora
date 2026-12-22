@@ -1501,6 +1501,17 @@ async function curationAndSimilar() {
   const detailJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.json'), 'utf8');
   const cardModelTs = fs.readFileSync(require.resolve('../miniprogram/components/bouquet-card/model.ts'), 'utf8');
   assert.ok(detailWxml.includes('相似灵感') && detailWxml.includes('<bouquet-card') && detailWxml.includes('onOpenSimilarBouquet'));
+  // P0-1 回归：bouquet-card 组件发出的事件名是 tap，详情页必须用 bind:tap 绑定，否则相似灵感卡片点不动
+  assert.ok(detailWxml.includes('bind:tap="onOpenSimilarBouquet"') && !detailWxml.includes('bind:select'),
+    'P0-1 相似灵感卡片必须以 bind:tap 绑定 onOpenSimilarBouquet');
+  {
+    const cardDef = component('components/bouquet-card');
+    let emitted;
+    cardDef.methods.onTap.call({ data: { item: { id: 'tulip-moss-box' } }, triggerEvent: (name, detail) => { emitted = { name, detail }; } });
+    assert.deepEqual(emitted, { name: 'tap', detail: { id: 'tulip-moss-box' } }, 'P0-1 bouquet-card 发出 tap 事件与 { id } 载荷');
+    const cardWxml = fs.readFileSync(require.resolve('../miniprogram/components/bouquet-card/index.wxml'), 'utf8');
+    assert.ok(cardWxml.includes('catchtap="onTap"'));
+  }
   assert.ok(detailJson.includes('"/components/bouquet-card/index"'));
   assert.ok(!cardModelTs.includes('wrappingPalette') && !cardModelTs.includes('wrappingStyle'), 'bouquet-card/model.ts 零透传包装字段');
   assert.ok(!cardModelTs.includes('materialType'), 'bouquet-card/model.ts 零透传 materialType');
@@ -1567,8 +1578,87 @@ async function curationAndSimilar() {
   pageStackLength = 2;
 }
 
+// P0-8 回归：养宠提示严格基于真实 petSafe 与花材明细，绝不误导安全，花束详情与花束卡同口径。
+async function petSafety() {
+  const { getBouquetPetNote, petToneOf, PET_SAFE_TEXT } = load('pkg-tiaohua/utils/pet-safety');
+  const species = await load('services/species').listSpecies();
+  const byId = new Map(species.map(sp => [sp.id, sp]));
+  const bouquets = await catalog.listBouquets();
+  const banned = /最|绝对|100%|完全|无毒|零风险|放心/;
+  let risky = 0;
+  for (const b of bouquets) {
+    const note = getBouquetPetNote(b, species);
+    const riskySpecies = b.speciesIds.map(id => byId.get(id)).filter(sp => sp && !sp.petSafe);
+    assert.ok(!banned.test(note.text + note.short), b.id + ' 养宠文案不得含绝对化用语');
+    if (b.petSafe && riskySpecies.length === 0) {
+      assert.equal(note.tone, 'success', b.id);
+      assert.equal(note.text, PET_SAFE_TEXT);
+      assert.ok(note.text.includes('猫狗友好') && note.text.includes('避免') && note.text.includes('大量啃食'));
+      assert.equal(note.speciesId, '');
+    } else {
+      risky++;
+      assert.notEqual(note.tone, 'success', b.id + ' 含风险花材绝不显示友好');
+      assert.ok(!note.text.includes('友好') && !note.short.includes('友好'), b.id);
+      assert.ok(note.text.includes('养宠家庭') && note.text.includes('点下方单花看详情'), b.id);
+      assert.ok(note.short.startsWith('养宠留意'), b.id);
+      const worst = byId.get(note.speciesId);
+      assert.ok(worst && riskySpecies.includes(worst) && note.text.includes(worst.name), b.id + ' 指向真实风险花材');
+      assert.equal(note.tone, riskySpecies.some(sp => petToneOf(sp.petLabel, false) === 'danger') ? 'danger' : 'warn', b.id);
+      if (/有毒/.test(worst.petLabel)) assert.ok(note.text.includes('有毒') || note.text.includes('轻毒'), b.id);
+    }
+  }
+  assert.equal(risky, 15, '24 款中 15 款含猫狗需留意花材');
+  // 数据不一致时从严：整束标 petSafe 但含风险花材 → 仍按风险提示
+  const lily = { id: 'lily-test', name: '百合', petSafe: false, petLabel: '对猫剧毒 · 养猫家庭严禁摆放' };
+  const rose = { id: 'rose-test', name: '玫瑰', petSafe: true, petLabel: '对猫狗友好' };
+  const mixed = getBouquetPetNote({ petSafe: true, speciesIds: ['rose-test', 'lily-test'], stems: [] }, [rose, lily]);
+  assert.equal(mixed.tone, 'danger');
+  assert.ok(mixed.text.includes('百合（对猫剧毒）') && mixed.text.includes('不建议摆放') && !mixed.text.includes('友好'));
+  const unknown = getBouquetPetNote({ petSafe: false, speciesIds: [], stems: [] }, []);
+  assert.equal(unknown.tone, 'warn');
+  assert.ok(!unknown.text.includes('友好'));
+  const stemOnly = getBouquetPetNote({ petSafe: true, speciesIds: [], stems: [{ id: 's1', name: '飞燕草', petSafe: false, petLabel: '对猫狗有毒 · 请高处摆放' }] }, []);
+  assert.equal(stemOnly.tone, 'warn');
+  assert.ok(stemOnly.text.includes('飞燕草（对猫狗有毒）'));
+
+  // 花束详情：风险束提示 + 点击直达最需留意的单花；安全束克制友好文案且不可跳转
+  const detailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.wxml'), 'utf8');
+  assert.ok(detailWxml.includes('pet-note') && detailWxml.includes('{{pet.text}}') && detailWxml.includes('bindtap="onOpenPetSpecies"'));
+  const riskyDetail = page('bouquet-detail');
+  await riskyDetail.onLoad({ id: 'calla-green-cascade' });
+  assert.equal(riskyDetail.data.pet.tone, 'warn');
+  assert.equal(riskyDetail.data.pet.speciesId, 'anthurium-green');
+  route = '';
+  riskyDetail.onOpenPetSpecies();
+  assert.equal(route, '/pkg-tiaohua/pages/species-detail/index?id=anthurium-green');
+  const safeDetail = page('bouquet-detail');
+  await safeDetail.onLoad({ id: 'red-rose-wing-bucket' });
+  assert.equal(safeDetail.data.pet.tone, 'success');
+  assert.equal(safeDetail.data.pet.text, PET_SAFE_TEXT);
+  route = '';
+  safeDetail.onOpenPetSpecies();
+  assert.equal(route, '', '安全束提示不跳转');
+  // P0-3：16 字长标题降一档字号
+  const longName = page('bouquet-detail');
+  await longName.onLoad({ id: 'pink-gerbera-leaf' });
+  assert.equal(longName.data.nameLong, true);
+  assert.equal(safeDetail.data.nameLong, safeDetail.data.bouquet.name.length >= 15);
+
+  // 花束卡：预览与导出图同口径绘制养宠标签
+  const recipeWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/recipe-card/index.wxml'), 'utf8');
+  assert.ok(recipeWxml.includes('{{pet.short}}') && recipeWxml.includes('flora-tag-{{pet.tone}}'));
+  const riskyCard = await openRecipe({ bouquetId: 'ice-blue-rose-bouquet' });
+  assert.equal(riskyCard.data.pet.tone, 'warn');
+  assert.equal(riskyCard.data.pet.short, '养宠留意：浅蓝飞燕草');
+  const { canvas, lines } = fakeCanvas();
+  await renderRecipeCardToTempFile(canvas, riskyCard.data.recipe, { pet: riskyCard.data.pet });
+  assert.ok(lines.join('').includes('养宠留意：浅蓝飞燕草'), '导出图绘制养宠标签');
+  const safeCard = await openRecipe({ bouquetId: 'red-rose-wing-bucket' });
+  assert.equal(safeCard.data.pet.tone, 'success');
+}
+
 (async () => {
-  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, search, advisor, recipes, profileAndLogin]) {
+  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, petSafety, search, advisor, recipes, profileAndLogin]) {
     await test();
     console.log('✓ ' + test.name);
   }

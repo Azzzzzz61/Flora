@@ -18,8 +18,8 @@
 }
 
 .ticket-top-band {
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 12px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--border-soft);
   display: flex;
@@ -28,6 +28,7 @@
 }
 
 .ticket-brand {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -44,9 +45,15 @@
   color: var(--fg);
 }
 
+/* 尺寸与导出图同口径：单行右对齐，放不下时省略，绝不整行掉到下一行 */
 .ticket-size {
+  min-width: 0;
   font-size: 11.5px;
   color: var(--fg-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
 }
 
 .ticket-visuals {
@@ -220,7 +227,7 @@
 }
 
 .ticket-visuals.dual .photo-box { height: calc(50vw - 6px); }
-.ticket-name, .rv, .greeting-v, .ticket-size, .ticket-prefs .flora-tag {
+.ticket-name, .rv, .greeting-v, .ticket-prefs .flora-tag {
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;

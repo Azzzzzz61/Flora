@@ -262,6 +262,11 @@ button::after {
   color: var(--warn);
 }
 
+.flora-tag-danger {
+  background-color: var(--flora-error-bg);
+  color: var(--danger);
+}
+
 /* 减少动态效果无障碍兼容 */
 @media (prefers-reduced-motion: reduce) {
   .flora-top-wash::before,

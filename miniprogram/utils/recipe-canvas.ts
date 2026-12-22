@@ -27,6 +27,8 @@ export const RECIPE_CANVAS_SPEC = {
     successFg: '#156B40',
     warningBg: '#FFF3DC',
     warningFg: '#875000',
+    errorBg: '#FDECEF',
+    errorFg: '#B51D38',
   },
   brandAssets: BRAND_ASSETS,
 } as const;
@@ -35,6 +37,16 @@ export interface RecipeCanvasExportResult {
   readonly tempFilePath: string;
   readonly width: number;
   readonly height: number;
+}
+
+/** 花束卡养宠标签（由花束 petSafe 与花材明细映射而来，页面预览与导出图同口径） */
+export interface RecipeCanvasPetTag {
+  readonly tone: 'success' | 'warn' | 'danger';
+  readonly short: string;
+}
+
+export interface RecipeCanvasOptions {
+  readonly pet?: RecipeCanvasPetTag | null;
 }
 
 /**
@@ -153,6 +165,15 @@ function fitImage(ctx: Context, image: Photo, x: number, y: number, w: number, h
   ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 
+/** 单行放不下时末尾加省略号，保证不折行 */
+function fitOneLine(ctx: Context, text: string, width: number, font: string): string {
+  ctx.font = font;
+  if (ctx.measureText(text).width <= width) return text;
+  const chars = Array.from(text);
+  while (chars.length > 1 && ctx.measureText(chars.join('') + '…').width > width) chars.pop();
+  return chars.join('') + '…';
+}
+
 function coverImage(ctx: Context, image: Photo, x: number, y: number, w: number, h: number) {
   const scale = Math.max(w / image.width, h / image.height);
   const dw = image.width * scale;
@@ -203,7 +224,7 @@ function photoBox(
 }
 
 export async function renderRecipeCardToTempFile(
-  canvas: WechatMiniprogram.Canvas, recipe: BouquetRecipeCard
+  canvas: WechatMiniprogram.Canvas, recipe: BouquetRecipeCard, options: RecipeCanvasOptions = {},
 ): Promise<RecipeCanvasExportResult> {
   const urls = getRecipeCardImageUrls(recipe);
   const [cover, icon, iconMono, cn, en] = await Promise.all([
@@ -236,9 +257,17 @@ export async function renderRecipeCardToTempFile(
   }
 
   if (icon) paint.push(() => fitImage(ctx, icon, left, 14, 20, 20));
-  paragraph('芙洛拉 · 花束卡', left + 26, 17, 158, 'bold 13px sans-serif', 18);
-  const sizeHeight = paragraph(recipe.sizeSpec, right, 17, inner - 190, '12px sans-serif', 16, colors.inkSecondary, 'right');
-  const photoY = 17 + Math.max(20, sizeHeight) + 12;
+  // 页眉：按实测品牌字宽计算尺寸列，放不下先缩到 11px，仍不够则单行省略，绝不折行。
+  const brandFont = 'bold 13px sans-serif';
+  ctx.font = brandFont;
+  const brandW = 26 + Math.ceil(ctx.measureText('芙洛拉 · 花束卡').width);
+  paragraph('芙洛拉 · 花束卡', left + 26, 17, brandW - 24, brandFont, 18);
+  const sizeW = inner - brandW - 12;
+  ctx.font = '12px sans-serif';
+  const sizeFont = ctx.measureText(recipe.sizeSpec).width <= sizeW ? '12px sans-serif' : '11px sans-serif';
+  paragraph(fitOneLine(ctx, recipe.sizeSpec, sizeW, sizeFont), right, 17, sizeW + 1, sizeFont, 16,
+    colors.inkSecondary, 'right');
+  const photoY = 17 + 20 + 12;
   const photoW = inner;
   const photoH = 248;
   paint.push(() => {
@@ -263,8 +292,17 @@ export async function renderRecipeCardToTempFile(
   y += 18;
 
   const tags: Array<{ text: string; bg: string; fg: string }> = [
-    { text: recipe.vaseLife, bg: colors.successBg, fg: colors.successFg },
+    { text: recipe.vaseLife, bg: colors.surfaceSubtle, fg: colors.inkSecondary },
   ];
+  const pet = options.pet;
+  if (pet && pet.short) {
+    const tone = pet.tone === 'success'
+      ? { bg: colors.successBg, fg: colors.successFg }
+      : pet.tone === 'danger'
+        ? { bg: colors.errorBg, fg: colors.errorFg }
+        : { bg: colors.warningBg, fg: colors.warningFg };
+    tags.push({ text: pet.short, ...tone });
+  }
   let x = left;
   let rowH = 0;
   for (const tag of tags) {
@@ -276,14 +314,18 @@ export async function renderRecipeCardToTempFile(
       x = left;
       rowH = 0;
     }
-    const h = wrap(ctx, tag.text, w - 16).length * 16 + 8;
+    const lines = wrap(ctx, tag.text, w - 16).length;
+    const h = lines * 16 + 8;
     panel(x, y, w, h, 12, tag.bg);
-    paragraph(tag.text, x + 8, y + 4, w - 16, font, 16, tag.fg);
+    // 胶囊内文字按字面高度垂直居中（单行即 y + 6），不再偏上 2.5px。
+    const textTop = y + (h - ((lines - 1) * 16 + 11)) / 2 - 0.5;
+    paragraph(tag.text, x + 8, textTop, w - 16, font, 16, tag.fg);
     rowH = Math.max(rowH, h);
     x += w + 6;
   }
-  y += rowH + 12;
+  y += rowH;
   if (recipe.greeting.trim()) {
+    y += 12;
     const greetingTop = y;
     const greetingIndex = paint.length;
     paragraph('附手写贺卡语', left + 12, y + 10, inner - 24, 'bold 11px sans-serif', 16, colors.inkSecondary);
@@ -292,15 +334,44 @@ export async function renderRecipeCardToTempFile(
     paint.splice(greetingIndex, 0, () => box(ctx, left, greetingTop, inner, greetingHeight, 10, colors.surfaceBlush));
   }
 
-  const height = Math.max(RECIPE_CANVAS_SPEC.logicalHeight, y + 56);
-  const footer = height - 31;
-  paragraph('灵感参考配方 · 可按当日鲜切微调', left, footer, inner - 122, '11px sans-serif', 16, colors.inkSecondary);
-  paragraph('由', right - 116, footer, 14, '11px sans-serif', 16);
-  paragraph('生成', right - 22, footer, 24, '11px sans-serif', 16);
-  if (cn) paint.push(() => fitImage(ctx, cn, right - 99, footer - 1, 36, 14));
-  else paragraph('芙洛拉', right - 99, footer, 38, '12px sans-serif', 16);
-  if (en) paint.push(() => fitImage(ctx, en, right - 62, footer - 2, 36, 16));
-  else paragraph('Flora', right - 62, footer, 36, '12px serif', 16);
+  // 落款紧跟内容：内容 → 20px → 1px 分隔线 → 14px → 落款文字 16px → 16px 底边距，不再留 109–191px 空白。
+  const footerTop = y + 20;
+  paint.push(() => box(ctx, left, footerTop, inner, 1, 0, colors.borderHairline));
+  const footer = footerTop + 14;
+  const height = footer + 16 + 16;
+  // 落款从右往左按实测宽度排列，「由 · 芙洛拉 · Flora · 生成」间距统一 4px，与页面预览 gap: 4px 一致。
+  const footFont = '11px sans-serif';
+  ctx.font = footFont;
+  const genW = Math.ceil(ctx.measureText('生成').width);
+  const youW = Math.ceil(ctx.measureText('由').width);
+  let footX = right - genW;
+  paragraph('生成', footX, footer, genW + 1, footFont, 16, colors.inkSecondary);
+  if (en) {
+    const enW = (14 * en.width) / en.height;
+    footX -= 4 + enW;
+    const enX = footX;
+    paint.push(() => ctx.drawImage(en, enX, footer - 1, enW, 14));
+  } else {
+    ctx.font = '12px serif';
+    const enW = Math.ceil(ctx.measureText('Flora').width);
+    footX -= 4 + enW;
+    paragraph('Flora', footX, footer, enW + 1, '12px serif', 16);
+  }
+  if (cn) {
+    const cnW = (12 * cn.width) / cn.height;
+    footX -= 4 + cnW;
+    const cnX = footX;
+    paint.push(() => ctx.drawImage(cn, cnX, footer, cnW, 12));
+  } else {
+    ctx.font = '12px sans-serif';
+    const cnW = Math.ceil(ctx.measureText('芙洛拉').width);
+    footX -= 4 + cnW;
+    paragraph('芙洛拉', footX, footer, cnW + 1, '12px sans-serif', 16);
+  }
+  footX -= 4 + youW;
+  paragraph('由', footX, footer, youW + 1, footFont, 16, colors.inkSecondary);
+  paragraph('灵感参考配方 · 可按当日鲜切微调', left, footer, Math.max(48, footX - left - 12), footFont, 16,
+    colors.inkSecondary);
 
   canvas.width = width * RECIPE_CANVAS_SPEC.pixelRatio;
   canvas.height = height * RECIPE_CANVAS_SPEC.pixelRatio;

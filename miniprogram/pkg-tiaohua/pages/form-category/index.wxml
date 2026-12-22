@@ -2,13 +2,15 @@
 <view class="flora-page {{seasonClass}}">
   <top-nav title="形态分类" showBack="{{true}}" />
   <view class="search-ai-row">
-    <view class="search-pill" bindtap="onOpenSearch" aria-role="button" aria-label="搜索花材与花束图鉴">
-      <text class="search-icon">⌕</text>
-      <text class="search-placeholder">{{searchHint}}</text>
-    </view>
-    <view class="ai-help-pill" bindtap="onOpenAiAdvisor" aria-role="button" aria-label="打开智能挑花 AI 花艺顾问">
-      <view class="ai-orb-dot" aria-hidden="true"></view>
-      <text class="ai-help-label">AI 帮挑</text>
+    <view class="unified-search-bar">
+      <view class="search-trigger" bindtap="onOpenSearch" aria-role="button" aria-label="搜索花材与花束图鉴">
+        <view class="search-icon" aria-hidden="true"></view>
+        <text class="search-placeholder">{{searchHint}}</text>
+      </view>
+      <view class="ai-inline-pill" catchtap="onOpenAiAdvisor" aria-role="button" aria-label="打开智能挑花 AI 花艺顾问">
+        <text class="ai-spark" aria-hidden="true">✦</text>
+        <text class="ai-help-label">AI 帮挑</text>
+      </view>
     </view>
   </view>
 

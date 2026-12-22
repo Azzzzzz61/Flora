@@ -5,12 +5,16 @@ import { getUserSession, isBouquetSaved, toggleSaveBouquet } from '../../../serv
 import type { BouquetItem } from '../../../types/bouquet';
 import { listSpecies } from '../../../services/species';
 import { getNavMetrics } from '../../../utils/nav';
+import { getBouquetPetNote, type PetNote } from '../../utils/pet-safety';
 
 Page({
   advisorGreeting: '',
   data: {
     bouquet: null as BouquetItem | null,
     coverUrl: '',
+    /** 15 字及以上长标题降一档字号，避免 375 屏剩一个字掉行 */
+    nameLong: false,
+    pet: null as PetNote | null,
     scrolled: false,
     nav: getNavMetrics(),
     materials: [] as { role: string; content: string }[],
@@ -25,9 +29,10 @@ Page({
     try {
       this.advisorGreeting = options.greeting || '';
       const bouquetId = options.id || 'marigold-sculpture';
-      const [bouquet, similar] = await Promise.all([
+      const [bouquet, similar, species] = await Promise.all([
         getBouquetById(bouquetId),
         listSimilarBouquets(bouquetId, 4).catch(() => []),
+        listSpecies().catch(() => []),
       ]);
       if (!bouquet) {
         this.setData({ message: '未找到这款花束' });
@@ -42,6 +47,8 @@ Page({
       this.setData({
         bouquet,
         coverUrl: resolveMediaUrl(bouquet.coverImageKey),
+        nameLong: bouquet.name.length >= 15,
+        pet: getBouquetPetNote(bouquet, species),
         materials,
         similarBouquets: similar.map((item) => toCard(item, 'similar-' + bouquet.id)),
       });
@@ -51,7 +58,7 @@ Page({
         ? bouquet.stems
         : bouquet.materialType === 'artificial'
           ? []
-          : (await listSpecies().catch(() => [])).filter(s => bouquet.speciesIds.includes(s.id));
+          : species.filter(s => bouquet.speciesIds.includes(s.id));
       this.setData({
         stems: entries.map(stem => ({
           id: stem.id, name: stem.name, imageUrl: resolveMediaUrl(stem.imageKey),
@@ -140,6 +147,12 @@ Page({
       url: '/pkg-tiaohua/pages/species-detail/index?mode=stem&bouquetId=' + encodeURIComponent(bouquet.id)
         + '&stemId=' + encodeURIComponent(stem.id) + species,
     });
+  },
+
+  onOpenPetSpecies() {
+    const id = this.data.pet?.speciesId;
+    if (!id) return;
+    wx.navigateTo({ url: '/pkg-tiaohua/pages/species-detail/index?id=' + encodeURIComponent(id) });
   },
 
   onOpenSimilarBouquet(e: WechatMiniprogram.CustomEvent<{ id: string }>) {
