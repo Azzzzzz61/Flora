@@ -63,8 +63,10 @@
 
     <!-- 面一：花语故事 -->
     <view wx:if="{{activeTab === 'story'}}" class="face-panel">
-      <view class="story-blush">
-        <text class="story-quote">{{storyQuote}}</text>
+      <view wx:if="{{storyQuote || storyBody}}" class="story-blush">
+        <text class="story-eyebrow">花语 · FLORA NOTE</text>
+        <text wx:if="{{storyQuote}}" class="story-quote">{{storyQuote}}</text>
+        <view wx:if="{{storyQuote && storyBody}}" class="story-rule" aria-hidden="true"></view>
         <text wx:if="{{storyBody}}" class="story-body">{{storyBody}}</text>
       </view>
 
