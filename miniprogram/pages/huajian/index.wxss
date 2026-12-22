@@ -3,7 +3,6 @@
 .gallery {
   position: relative;
   padding-top: 12px;
-  padding-bottom: calc(88px + env(safe-area-inset-bottom));
 }
 
 /* 与挑花形态分类条复用 catalog-header.wxss 的流雾横滑样式；
@@ -60,7 +59,7 @@
 .tile-name {
   display: block;
   margin-top: 5px;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 700;
   line-height: 1.3;
   color: var(--fg);
@@ -70,14 +69,14 @@
 }
 
 .tile-name.is-long {
-  font-size: 13px;
+  font-size: var(--text-sm);
   letter-spacing: -0.01em;
 }
 
 .tile-meaning {
   display: block;
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   line-height: 1.35;
   color: var(--fg-2);
   white-space: nowrap;
@@ -86,9 +85,9 @@
 }
 
 @media (max-width: 359px) {
-  .catalog-page .form-tab { padding: 0 8px; font-size: 14px; }
+  .catalog-page .form-tab { padding: 0 8px; font-size: var(--text-md); }
   .wall { padding: 0 8px; column-gap: 5px; }
-  .tile-meaning { font-size: 10.5px; }
+  .tile-meaning { font-size: var(--text-2xs); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -287,10 +287,12 @@ async function huajian() {
     && bouquetDetailTs.includes('getCurrentPages().length > 1')
     && bouquetDetailTs.includes("wx.switchTab({ url: '/pages/tiaohua/index' })"),
   '花束详情具备动态 nav 沉浸导航层与安全返回');
+  const appWxss = fs.readFileSync(require.resolve('../miniprogram/app.wxss'), 'utf8');
   assert.ok(bouquetDetailWxss.includes('.detail-nav.scrolled')
-    && bouquetDetailWxss.includes('background: rgba(255, 255, 255, 0.86)')
-    && bouquetDetailWxss.includes('backdrop-filter: blur(12px)')
-    && bouquetDetailWxss.includes('border: 1px solid rgba(11, 5, 29, 0.08)'),
+    && bouquetDetailWxml.includes('flora-back-circle')
+    && appWxss.includes('.flora-back-circle')
+    && appWxss.includes('backdrop-filter: blur(12px)')
+    && appWxss.includes('border: 1px solid rgba(11, 5, 29, 0.08)'),
   '花束详情未滚动透明导航与滚动后纯白细线样式完备');
   assert.ok(bouquetDetailWxml.includes('mode="aspectFill"')
     && !bouquetDetailWxml.includes('isExploded') && !bouquetDetailWxml.includes('花材拆解')
@@ -303,13 +305,14 @@ async function huajian() {
     && !bouquetDetailWxss.includes('max-height: 410px'),
   '花束详情沉浸式 1:1 不裁切通栏头图且已移除爆炸图与包材文案');
   assert.ok(bouquetDetailWxml.includes('detail-sheet')
-    && /\.detail-sheet\s*\{[^}]*margin-top:\s*-24px[^}]*border-radius:\s*24px 24px 0 0[^}]*padding-top:\s*8px/s.test(bouquetDetailWxss),
+    && /\.detail-sheet\s*\{[^}]*margin-top:\s*-24px[^}]*border-radius:\s*var\(--flora-radius-xl\) var\(--flora-radius-xl\) 0 0[^}]*padding-top:\s*8px/s.test(bouquetDetailWxss),
   '花束详情白色圆角正文区上浮衔接头图');
   assert.ok(bouquetDetailWxml.includes('查看花束卡') && !bouquetDetailWxml.includes('生成微信配方卡')
-    && !/\.bottom-bar\s*\{[^}]*border-top/s.test(bouquetDetailWxss)
-    && bouquetDetailWxss.includes('.bottom-bar::before')
-    && bouquetDetailWxss.includes('rgba(255, 255, 255, 0.96)'),
-  '花束详情底部栏去硬横线并增加轻白雾渐隐过渡');
+    && bouquetDetailWxml.includes('flora-bottom-bar')
+    && !/\.flora-bottom-bar\s*\{[^}]*border-top/s.test(appWxss)
+    && appWxss.includes('.flora-bottom-bar::before')
+    && appWxss.includes('var(--flora-fade-white)'),
+  '花束详情底部栏去硬横线并复用全局轻白雾渐隐过渡');
   assert.ok(!bouquetDetailWxml.includes('onHeroImgLoad') && !bouquetDetailTs.includes('onHeroImgLoad')
     && !bouquetDetailTs.includes('frameClass') && !bouquetDetailWxss.includes('.portrait')
     && !bouquetDetailWxss.includes('.square') && !bouquetDetailWxss.includes('.landscape'),
@@ -334,14 +337,13 @@ async function huajian() {
     && !recipeTs.includes('mist-orb') && !recipeWxml.includes('配方卡') && !recipeTs.includes('配方卡'),
   '花束卡已移除 mist-orb 并统一花束卡命名');
   assert.ok(recipeWxml.includes('芙洛拉 · 花束卡') && recipeWxml.includes('ticket-greeting')
-    && recipeWxml.includes('showGreeting') && recipeWxml.includes('>保存</button>')
+    && recipeWxml.includes('showGreeting') && recipeWxml.includes('>存相册</button>')
     && recipeWxml.includes("'分享'") && recipeWxml.includes('正在生成花束卡…')
-    && !recipeWxml.includes('存相册') && !recipeWxml.includes('发给微信花店')
-    && !recipeTs.includes('存相册') && !recipeTs.includes('微信花店'),
-  '花束卡品牌名、只读贺卡与保存分享双按钮文案正确');
-  assert.ok(recipeWxss.includes('.bottom-bar::before')
+    && !recipeWxml.includes('发给微信花店') && !recipeTs.includes('微信花店'),
+  '花束卡品牌名、只读贺卡与存相册/分享双按钮文案（对齐隐私政策）正确');
+  assert.ok(recipeWxml.includes('flora-bottom-bar')
+    && appWxss.includes('.flora-bottom-bar::before')
     && !/\.bottom-bar\s*\{[^}]*border-top/s.test(recipeWxss)
-    && recipeWxss.includes('rgba(255, 255, 255, 0.96)')
     && !/\.photo-box\.cutout\s*\{[^}]*border:/s.test(recipeWxss)
     && !recipeWxss.includes('.editor-card') && !recipeWxss.includes('.pref-chip')
     && !recipeWxss.includes('.note-input') && !recipeWxss.includes('.order-fields')
@@ -399,13 +401,13 @@ async function huajian() {
     && aiAdvisorTs.includes('onChatScroll') && aiAdvisorWxss.includes('.chat-top-fade'),
   'AI 帮挑贺卡快捷词按 hasGreeting 切换并与 quickPrompts 去重');
   assert.ok(!/\.rec-card\s*\{[^}]*border:\s*1px/s.test(aiAdvisorWxss)
-    && !/\.advisor-page\s+\.starter\s*\{[^}]*border:\s*1px/s.test(aiAdvisorWxss)
+    && /\.advisor-page\s+\.starter\s*\{[^}]*background:\s*var\(--surface\)[^}]*border:\s*1px solid var\(--border\)/s.test(aiAdvisorWxss)
     && /\.greeting-box\s*\{[^}]*background:\s*var\(--flora-surface-blush\)/s.test(aiAdvisorWxss)
     && !/\.greeting-box\s*\{[^}]*border:\s*1px/s.test(aiAdvisorWxss)
     && aiAdvisorWxss.includes('.composer-bar::before')
-    && aiAdvisorWxss.includes('rgba(255, 255, 255, 0.96)')
+    && aiAdvisorWxss.includes('var(--flora-fade-white)')
     && !/\.composer-bar\s*\{[^}]*border-top/s.test(aiAdvisorWxss),
-  'AI 帮挑无框浅底卡片、柔粉贺卡块与底栏白雾过渡生效');
+  'AI 帮挑无框浅底卡片、白底描边快捷提示、柔粉贺卡块与底栏白雾过渡生效');
 
   const searchWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-guanghua/pages/search/index.wxml'), 'utf8');
   const searchTs = fs.readFileSync(require.resolve('../miniprogram/pkg-guanghua/pages/search/index.ts'), 'utf8');
@@ -1179,15 +1181,17 @@ async function advisor() {
   fresh.onUnload();
 }
 
-// 同时记录文字和图片绘制范围，检查长备注的高度与图片比例。
+// 同时记录文字和图片绘制范围，检查长备注的高度与图片比例（按 3x DPR 还原逻辑像素）。
 function fakeCanvas() {
+  const { RECIPE_CANVAS_SPEC } = load('utils/recipe-canvas');
+  const dpr = RECIPE_CANVAS_SPEC.pixelRatio;
   const lines = [];
   const ctx = {
     measureText: text => ({ width: Array.from(text).length * parseInt(ctx.font.match(/\d+/)[0]) }),
     fillText(text, x, y) {
-      assert.ok(y > 0 && y + 12 <= canvas.height / 2, text);
+      assert.ok(y > 0 && y + 12 <= canvas.height / dpr, text);
       const w = ctx.measureText(text).width;
-      assert.ok(ctx.textAlign === 'right' ? x - w >= 0 : x + w <= canvas.width / 2, text);
+      assert.ok(ctx.textAlign === 'right' ? x - w >= 0 : x + w <= canvas.width / dpr, text);
       lines.push(text);
     },
     drawImage(image, x, y, w, h) {
@@ -1195,7 +1199,7 @@ function fakeCanvas() {
     },
     createRadialGradient: () => ({ addColorStop() {} }),
     scale() {}, save() {}, restore() {}, arc() {}, arcTo() {}, moveTo() {},
-    beginPath() {}, closePath() {}, clip() {}, fill() {}, stroke() {},
+    beginPath() {}, closePath() {}, clip() {}, fill() {}, fillRect() {}, stroke() {},
   };
   const canvas = {
     getContext: () => ctx,
@@ -1707,8 +1711,32 @@ async function wave2Polish() {
   assert.equal(ai.data.kbHeight, 0);
 }
 
+// Wave 3 (P2×14) 回归：令牌同步、Canvas 3x 与统一色表、底栏类名平滑显隐、统一安全区、登录默认人像与 SVG 图标。
+async function wave3Polish() {
+  const tokensCss = fs.readFileSync(require.resolve('../design-system/tokens.css'), 'utf8');
+  const tokensWxss = fs.readFileSync(require.resolve('../miniprogram/styles/tokens.wxss'), 'utf8');
+  for (const token of ['--text-2xs:', '--text-md:', '--text-display-sm:', '--flora-shadow-pill:', '--flora-fade-white:']) {
+    assert.ok(tokensCss.includes(token) && tokensWxss.includes(token), '令牌双向同步: ' + token);
+  }
+  const { RECIPE_CANVAS_SPEC } = load('utils/recipe-canvas');
+  const { CANVAS_DPR, CANVAS_COLORS } = load('utils/canvas-tokens');
+  assert.equal(CANVAS_DPR, 3);
+  assert.equal(RECIPE_CANVAS_SPEC.pixelRatio, 3);
+  assert.equal(RECIPE_CANVAS_SPEC.colors.canvas, CANVAS_COLORS.canvas);
+  const dockWxml = fs.readFileSync(require.resolve('../miniprogram/custom-tab-bar/index.wxml'), 'utf8');
+  assert.ok(!dockWxml.includes('wx:if="{{!covered}}"') && dockWxml.includes("covered ? 'is-covered' : ''"));
+  const loginPage = page('pkg-wode/pages/login');
+  assert.equal(loginPage.data.previewUrl, '', 'P2-11 登录页默认头像使用中性人像轮廓而非品牌图标');
+  const loginWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-wode/pages/login/index.wxml'), 'utf8');
+  assert.ok(loginWxml.indexOf('policy-row') < loginWxml.indexOf('policyError')
+    && loginWxml.indexOf('policyError') < loginWxml.indexOf('onOpenIdLogin'),
+  'P2-11 协议未勾选错误提示紧贴协议行下方且在登录按钮之前');
+  const appWxss = fs.readFileSync(require.resolve('../miniprogram/app.wxss'), 'utf8');
+  assert.ok(appWxss.includes('284x60') && !appWxss.includes('216x60'));
+}
+
 (async () => {
-  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, search, advisor, recipes, profileAndLogin]) {
+  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, search, advisor, recipes, profileAndLogin]) {
     await test();
     console.log('✓ ' + test.name);
   }

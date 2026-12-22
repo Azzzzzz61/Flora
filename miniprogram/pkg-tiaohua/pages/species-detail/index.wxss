@@ -1,5 +1,5 @@
 .wiki-body {
-  padding: 8px 16px 36px;
+  padding: 8px 16px calc(36px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -12,7 +12,7 @@
   width: 272px;
   height: 244px;
   margin: 0 auto;
-  border-radius: 24px;
+  border-radius: var(--radius-lg);
   background-color: var(--surface-warm);
   display: flex;
   align-items: center;
@@ -33,7 +33,7 @@
 
 .wiki-name {
   display: block;
-  font-size: 24px;
+  font-size: var(--text-3xl);
   font-weight: 700;
   color: var(--fg);
 }
@@ -41,7 +41,7 @@
 .wiki-latin {
   display: block;
   margin-top: 2px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 19px;
   color: var(--fg-2);
 }
@@ -68,14 +68,14 @@
 }
 
 .attr-label {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 17px;
   font-weight: 500;
   color: var(--fg-2);
 }
 
 .attr-value {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
   color: var(--fg);
@@ -96,7 +96,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 500;
   color: var(--fg-2);
   transition: color var(--motion-base) var(--ease-standard);
@@ -128,7 +128,7 @@
 /* 唯一柔和点睛色块：花语故事无框柔粉块 */
 .story-blush {
   background-color: var(--flora-surface-blush);
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   padding: 18px 18px 20px;
   border: none;
   display: flex;
@@ -137,7 +137,7 @@
 }
 
 .story-quote {
-  font-size: 22px;
+  font-size: var(--text-display-sm);
   line-height: 30px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -145,7 +145,7 @@
 }
 
 .story-body {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 22px;
   color: var(--fg);
 }
@@ -160,14 +160,14 @@
 }
 
 .section-title {
-  font-size: 16px;
+  font-size: var(--text-lg);
   line-height: 22px;
   font-weight: 700;
   color: var(--fg);
 }
 
 .section-note {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 18px;
   color: var(--fg-2);
 }
@@ -187,7 +187,7 @@
 .archive-label {
   width: 96px;
   flex-shrink: 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 20px;
   color: var(--fg-2);
 }
@@ -195,7 +195,7 @@
 .archive-value {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
   color: var(--fg);
@@ -216,7 +216,7 @@
 
 .gift-tags .flora-tag {
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 16px;
 }
 
@@ -238,7 +238,7 @@
   border-radius: 50%;
   background-color: var(--flora-cta-bg);
   color: var(--flora-cta-fg);
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -250,7 +250,7 @@
 .care-text {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 22px;
   color: var(--fg);
   overflow-wrap: anywhere;
@@ -280,7 +280,7 @@
 /* 急救招：无边框浅柔底轻托收尾 */
 .rescue-box {
   padding: 14px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background-color: var(--surface-warm);
   display: flex;
   flex-direction: column;
@@ -298,13 +298,13 @@
 }
 
 .bridge-text {
-  font-size: 13.5px;
+  font-size: var(--text-md);
   font-weight: 600;
   color: var(--fg);
 }
 
 .bridge-chev {
-  font-size: 18px;
+  font-size: var(--text-xl);
   color: var(--flora-accent-iris);
 }
 
@@ -331,7 +331,7 @@
   justify-content: center;
   min-height: 44px;
   padding: 0 14px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--flora-accent-iris);
 }
 
@@ -346,7 +346,7 @@
   width: 128px;
   flex-shrink: 0;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 20px;
   font-weight: 600;
   transition: transform var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard);
@@ -361,7 +361,7 @@
   position: relative;
   width: 128px;
   height: 128px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--surface-warm);
 }
@@ -378,7 +378,7 @@
 .related-name {
   display: block;
   margin-top: 6px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 20px;
   font-weight: 600;
   color: var(--fg);
@@ -391,7 +391,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px 10px;
-  padding: 0 16px env(safe-area-inset-bottom);
+  padding: 0 16px;
 }
 .related-row.expanded .related-card { width: 100%; min-width: 0; }
 .related-row.expanded .related-thumb {
@@ -407,8 +407,8 @@
 }
 .month {
   background: var(--surface-warm);
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--flora-radius-xs);
+  font-size: var(--text-xs);
   line-height: 30px;
   text-align: center;
 }

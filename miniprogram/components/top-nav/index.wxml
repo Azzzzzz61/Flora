@@ -16,7 +16,7 @@
         aria-label="返回上一页"
       >
         <view class="back-circle">
-          <text class="back-chev">‹</text>
+          <view class="back-chev" aria-hidden="true"></view>
         </view>
       </view>
       <text wx:if="{{title}}" class="top-nav-title">{{title}}</text>

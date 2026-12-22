@@ -9,6 +9,10 @@
   background: linear-gradient(to bottom, transparent, var(--surface));
   pointer-events: none;
   z-index: 39;
+  transition: opacity var(--motion-base) var(--ease-standard);
+}
+.dock-bottom-fade.is-covered {
+  opacity: 0;
 }
 .dock-root {
   position: fixed;
@@ -19,6 +23,14 @@
   display: flex;
   justify-content: center;
   pointer-events: none;
+  transition: transform var(--motion-base) var(--ease-standard), opacity var(--motion-base) var(--ease-standard);
+}
+.dock-root.is-covered {
+  transform: translateY(120%);
+  opacity: 0;
+}
+.dock-root.is-covered .floating-dock {
+  pointer-events: none;
 }
 
 .floating-dock {
@@ -27,7 +39,7 @@
   width: 284px;
   height: 60px;
   padding: 0 4px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -94,7 +106,7 @@
 }
 
 .dock-slider-glass {
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background:
     linear-gradient(180deg, var(--flora-surface-glass), rgba(255, 255, 255, 0.48)),
     linear-gradient(155deg, var(--flora-wash-mid), var(--flora-wash-start));
@@ -180,7 +192,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dock-root, .dock-bottom-fade,
   .dock-snap .dock-slider, .settling .dock-slider, .dock-rest, .dock-hero-ico { transition: none; }
+  .dock-root.is-covered { transform: none; }
   .dock-travel, .dock-slider-glass, .dock-hero-ico, .dock-rest {
     animation: none !important;
     transform: none !important;

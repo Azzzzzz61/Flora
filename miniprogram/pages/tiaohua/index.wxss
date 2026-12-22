@@ -35,7 +35,7 @@
 }
 
 .king-label {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 16px;
   font-weight: 500;
   color: var(--fg);
@@ -65,7 +65,9 @@
 .catalog-wrap {
   position: relative;
   z-index: 5;
-  padding: 2px 16px calc(88px + env(safe-area-inset-bottom));
+  padding-top: 2px;
+  padding-left: 16px;
+  padding-right: 16px;
 }
 
 .catalog-grid {

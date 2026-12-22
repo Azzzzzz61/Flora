@@ -1,5 +1,6 @@
 import { BRAND_ASSETS, resolveMediaUrl } from '../config/media';
 import type { BouquetRecipeCard } from '../types/bouquet';
+import { CANVAS_COLORS, CANVAS_DPR } from './canvas-tokens';
 
 /**
  * Canvas 2D 高清花束卡导出规格与绘制工具
@@ -13,22 +14,20 @@ import type { BouquetRecipeCard } from '../types/bouquet';
 export const RECIPE_CANVAS_SPEC = {
   logicalWidth: 375,
   logicalHeight: 660,
-  pixelRatio: 2,
+  pixelRatio: CANVAS_DPR,
   colors: {
-    canvas: '#FFFFFF',
-    surfaceSubtle: '#F6F6F8',
-    surfaceBlush: '#FFF2F6',
-    inkPrimary: '#0B051D',
-    inkSecondary: '#5E5868',
-    inkTertiary: '#736D7E',
-    borderCard: '#E9E5EE',
-    borderHairline: '#EFEBF2',
-    successBg: '#E7F6EE',
-    successFg: '#156B40',
-    warningBg: '#FFF3DC',
-    warningFg: '#875000',
-    errorBg: '#FDECEF',
-    errorFg: '#B51D38',
+    canvas: CANVAS_COLORS.canvas,
+    surfaceSubtle: CANVAS_COLORS.surfaceSubtle,
+    surfaceBlush: CANVAS_COLORS.surfaceBlush,
+    inkPrimary: CANVAS_COLORS.inkPrimary,
+    inkSecondary: CANVAS_COLORS.inkSecondary,
+    borderHairline: CANVAS_COLORS.borderHairline,
+    successBg: CANVAS_COLORS.successBg,
+    successFg: CANVAS_COLORS.successFg,
+    warningBg: CANVAS_COLORS.warningBg,
+    warningFg: CANVAS_COLORS.warningFg,
+    errorBg: CANVAS_COLORS.errorBg,
+    errorFg: CANVAS_COLORS.errorFg,
   },
   brandAssets: BRAND_ASSETS,
 } as const;
@@ -391,6 +390,9 @@ export async function renderRecipeCardToTempFile(
   canvas.height = height * RECIPE_CANVAS_SPEC.pixelRatio;
   ctx.scale(RECIPE_CANVAS_SPEC.pixelRatio, RECIPE_CANVAS_SPEC.pixelRatio);
   ctx.textBaseline = 'top';
+  // 先整幅铺满纯白矩形，避免透明圆角在深色相册露出黑角。
+  ctx.fillStyle = colors.canvas;
+  ctx.fillRect(0, 0, width, height);
   box(ctx, 0, 0, width, height, 20, colors.canvas);
   paint.forEach(draw => draw());
   const tempFilePath = await new Promise<string>((resolve, reject) => wx.canvasToTempFilePath({

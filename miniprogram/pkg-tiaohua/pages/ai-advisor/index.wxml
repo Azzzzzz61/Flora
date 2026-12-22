@@ -67,7 +67,9 @@
     </scroll-view>
     <view class="input-row">
       <input class="chat-input {{inputFocused ? 'is-focused' : ''}}" value="{{inputValue}}" placeholder="说说送谁、喜欢什么花或氛围…" placeholder-class="input-placeholder" aria-label="想咨询的挑花问题" confirm-type="send" adjust-position="{{false}}" bindinput="onInputChange" bindfocus="onInputFocus" bindblur="onInputBlur" bindkeyboardheightchange="onKeyboardHeightChange" bindconfirm="onSend" />
-      <button class="send-btn" bindtap="onSend" disabled="{{!ready || sending || !inputValue}}" aria-label="发送消息">发送</button>
+      <button class="send-btn" bindtap="onSend" disabled="{{!ready || sending || !inputValue}}" aria-label="发送消息">
+        <view class="flora-ico flora-ico-arrow-up" aria-hidden="true"></view>
+      </button>
     </view>
   </view>
 </view>

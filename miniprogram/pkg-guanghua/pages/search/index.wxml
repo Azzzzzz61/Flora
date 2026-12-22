@@ -12,7 +12,9 @@
         bindinput="onInput"
         bindconfirm="onSearch"
       />
-      <view wx:if="{{keyword}}" class="clear-btn" aria-role="button" bindtap="onClear" aria-label="清除搜索词">✕</view>
+      <view wx:if="{{keyword}}" class="clear-btn" aria-role="button" bindtap="onClear" aria-label="清除搜索词">
+        <view class="flora-ico flora-ico-close" aria-hidden="true"></view>
+      </view>
       <view class="go-btn" aria-role="button" bindtap="onSearch">搜索</view>
     </view>
 

@@ -62,7 +62,7 @@
     <text class="flora-empty__sub">请检查网络后重试</text>
     <button class="flora-empty__action" bindtap="onLoad" aria-label="重新加载">重新加载</button>
   </view>
-  <view wx:elif="{{!catalogReady}}" class="catalog-wrap catalog-grid" aria-hidden="true">
+  <view wx:elif="{{!catalogReady}}" class="catalog-wrap catalog-grid dock-safe-pad" aria-hidden="true">
     <view wx:for="{{[1, 2, 3, 4]}}" wx:key="*this" class="skel-card">
       <view class="skel-media flora-skeleton"></view>
       <view class="skel-body">
@@ -71,7 +71,7 @@
       </view>
     </view>
   </view>
-  <view wx:else class="catalog-wrap catalog-grid">
+  <view wx:else class="catalog-wrap catalog-grid dock-safe-pad">
     <view wx:if="{{bouquets.length === 0}}" class="flora-empty">
       <text class="flora-empty__title">{{activeForm === 'all' && !activeKing ? '花束正在上新中' : '暂时没有符合条件的花束'}}</text>
       <text wx:if="{{activeForm !== 'all' || activeKing}}" class="flora-empty__sub">换个形态分类或主题试试</text>

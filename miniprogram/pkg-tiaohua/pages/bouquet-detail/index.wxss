@@ -28,16 +28,7 @@
 }
 
 .detail-back-circle {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(11, 5, 29, 0.08);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: var(--flora-surface-glass);
   transition: background-color var(--motion-base) var(--ease-standard), border-color var(--motion-base) var(--ease-standard);
 }
 
@@ -48,17 +39,9 @@
   -webkit-backdrop-filter: none;
 }
 
-.detail-back-chev {
-  font-size: 22px;
-  line-height: 22px;
-  font-weight: 500;
-  color: var(--fg);
-  transform: translateY(-1px);
-}
-
 .detail-nav-title {
   min-width: 0;
-  font-size: 17px;
+  font-size: var(--text-xl);
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -119,7 +102,7 @@
   position: relative;
   z-index: 5;
   margin-top: -24px;
-  border-radius: 24px 24px 0 0;
+  border-radius: var(--flora-radius-xl) var(--flora-radius-xl) 0 0;
   background-color: var(--surface);
   padding-top: 8px;
 }
@@ -134,7 +117,7 @@
 
 .detail-name {
   display: block;
-  font-size: 22px;
+  font-size: var(--text-display-sm);
   line-height: 30px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -144,7 +127,7 @@
 
 /* 15 字及以上长标题：16 字 × 20px = 320px，375 / 360 屏均可单行放下，消除孤字掉行 */
 .detail-name.is-long {
-  font-size: 20px;
+  font-size: var(--text-2xl);
   line-height: 28px;
   letter-spacing: -0.015em;
 }
@@ -163,7 +146,7 @@
 
 .meta-line {
   display: inline-block;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 19px;
   color: var(--fg-2);
 }
@@ -176,7 +159,7 @@
 }
 
 .sec-title {
-  font-size: 16px;
+  font-size: var(--text-lg);
   line-height: 22px;
   font-weight: 700;
   color: var(--fg);
@@ -197,7 +180,7 @@
 .material-role {
   width: 44px;
   flex-shrink: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 22px;
   color: var(--fg-2);
 }
@@ -205,7 +188,7 @@
 .material-text {
   flex: 1;
   min-width: 0;
-  font-size: 14.5px;
+  font-size: var(--text-base);
   line-height: 22px;
   color: var(--fg);
   overflow-wrap: anywhere;
@@ -247,7 +230,7 @@
 .stem-thumb {
   width: 52px;
   height: 52px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background-color: var(--surface-warm);
   overflow: hidden;
   flex-shrink: 0;
@@ -269,21 +252,21 @@
 }
 
 .stem-name {
-  font-size: 14.5px;
+  font-size: var(--text-base);
   line-height: 20px;
   font-weight: 700;
   color: var(--fg);
 }
 
 .stem-sub {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--fg-2);
 }
 
 .stem-chev {
   flex-shrink: 0;
-  font-size: 18px;
+  font-size: var(--text-xl);
   line-height: 18px;
   color: var(--fg-2);
 }
@@ -300,30 +283,6 @@
   gap: 12px;
 }
 
-.bottom-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 30;
-  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-  background-color: var(--surface);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.bottom-bar::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -28px;
-  height: 28px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.96));
-}
-
 .fav-btn {
   width: 56px;
   height: 52px;
@@ -334,7 +293,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   color: var(--fg);
   transition: opacity var(--motion-fast) var(--ease-standard);
 }
@@ -344,13 +303,8 @@
   opacity: 0.7;
 }
 
-.fav-ico {
-  font-size: 20px;
-  line-height: 20px;
-}
-
 .fav-text {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 600;
 }
 
@@ -360,8 +314,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .flora-cta-primary:active { transform: none; }
-  .underline-tab { transition: none; }
   .detail-nav,
   .detail-back-circle,
-  .detail-nav-title { transition: none; }
+  .detail-nav-title,
+  .stem-card,
+  .fav-btn { transition: none; }
 }

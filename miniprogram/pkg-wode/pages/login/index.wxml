@@ -28,7 +28,9 @@
       <view class="openid-card">
         <view class="login-fields">
           <button class="choose-avatar" aria-label="选择微信头像" disabled="{{busy}}" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
-            <image src="{{previewUrl}}" mode="aspectFill" /><text>选头像</text>
+            <image wx:if="{{previewUrl}}" src="{{previewUrl}}" mode="aspectFill" />
+            <view wx:else class="avatar-placeholder" aria-hidden="true"><view class="flora-ico flora-ico-user"></view></view>
+            <text>选头像</text>
           </button>
           <input class="nick-input {{nickFocused ? 'is-focused' : ''}}" type="nickname" maxlength="16" aria-label="微信昵称" value="{{nickname}}" disabled="{{busy}}" focus="{{focusNickname}}"
             placeholder="填写微信昵称" bindinput="onNicknameInput" bindfocus="onFocusNickname" bindblur="onBlurNickname" />
@@ -36,12 +38,14 @@
         <text wx:if="{{nicknameError}}" class="policy-error">{{nicknameError}}</text>
         <view class="policy-row">
           <view class="check-hit" bindtap="onTogglePolicy" aria-label="同意用户协议与隐私政策" aria-role="checkbox" aria-checked="{{policyAgreed}}">
-            <view class="checkbox {{policyAgreed ? 'checked' : ''}}">{{policyAgreed ? '✓' : ''}}</view>
+            <view class="checkbox {{policyAgreed ? 'checked' : ''}}">
+              <view wx:if="{{policyAgreed}}" class="flora-ico flora-ico-check" aria-hidden="true"></view>
+            </view>
           </view>
           <view class="policy-text"><text>已阅读并同意</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=terms">《用户协议》</navigator><text>与</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=privacy">《隐私政策》</navigator></view>
         </view>
-        <button class="flora-cta-primary" disabled="{{busy}}" bindtap="onOpenIdLogin">微信登录</button>
         <text wx:if="{{policyError}}" class="policy-error">{{policyError}}</text>
+        <button class="flora-cta-primary" disabled="{{busy}}" bindtap="onOpenIdLogin">微信登录</button>
       </view>
     </block>
   </view>

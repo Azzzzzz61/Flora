@@ -51,7 +51,7 @@
   justify-content: space-between;
   gap: 10px;
 }
-.sheet-title { font-size: 16px; font-weight: 700; }
+.sheet-title { font-size: var(--text-lg); font-weight: 700; }
 .season-group {
   flex-shrink: 0;
   display: flex;
@@ -68,8 +68,8 @@
   justify-content: space-between;
   gap: 8px;
 }
-.season-title { font-size: 14px; font-weight: 700; color: var(--fg); }
-.season-current { font-size: 12px; color: var(--fg-2); }
+.season-title { font-size: var(--text-md); font-weight: 700; color: var(--fg); }
+.season-current { font-size: var(--text-xs); color: var(--fg-2); }
 .season-pills {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -86,7 +86,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 500;
   color: var(--fg-2);
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
@@ -104,7 +104,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
+  font-size: var(--text-display-sm);
   line-height: 1;
   color: var(--fg-2);
   border-radius: 50%;
@@ -124,13 +124,13 @@
   min-height: 52px;
   padding: 11px 14px;
   text-align: left;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.4;
 }
 .sheet-row + .sheet-row { border-top: 1px solid var(--border); }
 .row-main { display: flex; flex-direction: column; gap: 2px; }
-.row-sub, .row-value { color: var(--fg-2); font-size: 12px; }
+.row-sub, .row-value { color: var(--fg-2); font-size: var(--text-xs); }
 .row-sub { font-weight: 400; }
 .row-value { flex-shrink: 0; }
 .sheet .logout, .sheet .flora-cta-primary {
@@ -147,7 +147,7 @@
   border-radius: var(--radius-pill);
   background: var(--flora-error-bg);
   color: var(--danger);
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 .sheet-row:active, .close-hit:active { background: var(--border-soft); }

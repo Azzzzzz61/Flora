@@ -126,9 +126,9 @@ button::after {
   100% { transform: var(--mist-end); }
 }
 
-/* 滚动容器给 216x60 液态玻璃底栏预留安全区空间 */
+/* 滚动容器给 284x60 液态玻璃底栏预留安全区空间（底栏 60px + 底边距 + 20px 呼吸留白） */
 .dock-safe-pad {
-  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  padding-bottom: calc(60px + max(14px, env(safe-area-inset-bottom) - 14px) + 20px);
 }
 
 /* 通用 52px 深紫墨黑主按钮（浅色主 CTA 红线） */
@@ -142,7 +142,7 @@ button::after {
   border-radius: var(--radius-pill);
   background-color: var(--flora-cta-bg);
   color: var(--flora-cta-fg);
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
   transition: transform var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
 }
@@ -169,7 +169,7 @@ button::after {
   border-radius: var(--radius-pill);
   background-color: var(--accent);
   color: var(--accent-on);
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
   transition: transform var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
 }
@@ -197,7 +197,7 @@ button::after {
   border: 1.5px solid var(--fg);
   background-color: transparent;
   color: var(--fg);
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
 }
 
@@ -216,9 +216,105 @@ button::after {
 .flora-iris-link {
   display: inline-flex;
   align-items: center;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--flora-accent-iris);
+}
+
+/* 公共底部操作栏（无硬横线 + 顶部轻白雾渐隐，花束详情与花束卡共用） */
+.flora-bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background-color: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.flora-bottom-bar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -28px;
+  height: 28px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--flora-fade-white));
+}
+
+/* 统一 34px 返回圆圈与矢量 SVG 遮罩图标（杜绝跨平台 Unicode 字体偏移） */
+.flora-back-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--flora-surface-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(11, 5, 29, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.flora-ico {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: var(--ico) center / contain no-repeat;
+  mask: var(--ico) center / contain no-repeat;
+}
+
+.flora-ico-back {
+  width: 18px;
+  height: 18px;
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E");
+}
+
+.flora-ico-star {
+  width: 20px;
+  height: 20px;
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5l2.6 5.3 5.9.8-4.3 4.1 1 5.8L12 16.8 6.8 19.5l1-5.8-4.3-4.1 5.9-.8z'/%3E%3C/svg%3E");
+}
+
+.flora-ico-star-fill {
+  width: 20px;
+  height: 20px;
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 16.9 6.6 19.8l1-6.1-4.4-4.3 6.1-.9z'/%3E%3C/svg%3E");
+}
+
+.flora-ico-close {
+  width: 14px;
+  height: 14px;
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+}
+
+.flora-ico-check {
+  width: 12px;
+  height: 12px;
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+
+.flora-ico-camera {
+  width: 13px;
+  height: 13px;
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5h3l1.5-2.5h7L17 8.5h3a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5V10A1.5 1.5 0 0 1 4 8.5Z'/%3E%3Ccircle cx='12' cy='14' r='3.2'/%3E%3C/svg%3E");
+}
+
+.flora-ico-arrow-up {
+  width: 18px;
+  height: 18px;
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E");
+}
+
+.flora-ico-user {
+  width: 24px;
+  height: 24px;
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8.5' r='3.5'/%3E%3Cpath d='M5 19.5c0-3.6 3.1-6 7-6s7 2.4 7 6'/%3E%3C/svg%3E");
 }
 
 /* 统一业务徽章（挑花卡片 / 花束详情 / AI 推荐卡 / 我的收藏卡单一语义映射） */
@@ -258,7 +354,7 @@ button::after {
   align-items: center;
   padding: 3px 8px;
   border-radius: var(--flora-radius-xs);
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   line-height: 15px;
 }
@@ -372,7 +468,7 @@ button::after {
   border-radius: var(--radius-pill);
   border: 1.5px solid var(--fg);
   background-color: transparent;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   color: var(--fg);
   transition: transform var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);

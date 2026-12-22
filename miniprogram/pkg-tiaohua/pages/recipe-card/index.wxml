@@ -87,9 +87,9 @@
   <view wx:if="{{undoName}}" class="undo-toast" role="status">
     <text>已取消收藏「{{undoName}}」·</text><button bindtap="onUndo" aria-label="撤销取消收藏">撤销</button>
   </view>
-  <view wx:if="{{recipe}}" class="bottom-bar">
+  <view wx:if="{{recipe}}" class="flora-bottom-bar bottom-bar">
     <button wx:if="{{retryAction}}" class="retry" bindtap="onRetry">花束卡生成失败，点此重试</button>
-    <button class="flora-cta-outline" disabled="{{exporting || changing}}" bindtap="onSave">保存</button>
+    <button class="flora-cta-outline" disabled="{{exporting || changing}}" bindtap="onSave">存相册</button>
     <button class="flora-cta-primary cta-flex" disabled="{{exporting || changing}}" bindtap="onShare">{{exporting ? '正在生成花束卡…' : '分享'}}</button>
   </view>
 </view>

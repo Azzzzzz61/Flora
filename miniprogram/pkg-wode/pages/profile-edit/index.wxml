@@ -57,7 +57,7 @@
       <view wx:if="{{dirty}}" class="notice"><text>有未保存修改 · 点击底部保存生效</text><button disabled="{{saving}}" bindtap="restore">还原</button></view>
       <view class="field"><text class="field-label">头像</text>
         <button class="avatar-picker" disabled="{{saving}}" aria-label="选择微信头像" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
-          <image src="{{draftAvatarUrl}}" mode="aspectFill" /><view class="camera"><view class="camera-body">●</view></view>
+          <image src="{{draftAvatarUrl}}" mode="aspectFill" /><view class="camera" aria-hidden="true"><view class="flora-ico flora-ico-camera"></view></view>
         </button>
       </view>
       <view class="field"><text class="field-label">昵称</text>

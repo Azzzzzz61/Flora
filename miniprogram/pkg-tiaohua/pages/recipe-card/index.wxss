@@ -40,7 +40,7 @@
 }
 
 .ticket-brand-text {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 700;
   color: var(--fg);
 }
@@ -48,7 +48,7 @@
 /* 尺寸与导出图同口径：单行右对齐，放不下时省略，绝不整行掉到下一行 */
 .ticket-size {
   min-width: 0;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   color: var(--fg-2);
   white-space: nowrap;
   overflow: hidden;
@@ -88,7 +88,7 @@
   border-radius: var(--radius-pill);
   background: var(--fg);
   color: var(--surface);
-  font-size: 10.5px;
+  font-size: var(--text-2xs);
   font-weight: 600;
 }
 
@@ -100,7 +100,7 @@
 }
 
 .ticket-name {
-  font-size: 16px;
+  font-size: var(--text-xl);
   font-weight: 700;
   color: var(--fg);
 }
@@ -117,7 +117,7 @@
 .recipe-line {
   display: flex;
   gap: 10px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .rk {
@@ -148,7 +148,7 @@
 }
 
 .greeting-k {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   color: var(--fg-2);
 }
@@ -168,7 +168,7 @@
 }
 
 .footer-note {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   color: var(--meta);
 }
 
@@ -176,7 +176,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   color: var(--fg-2);
 }
 
@@ -197,27 +197,7 @@
 }
 
 .bottom-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 30;
-  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-  background-color: var(--surface);
-  display: flex;
-  align-items: center;
   gap: 10px;
-}
-
-.bottom-bar::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -28px;
-  height: 28px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.96));
 }
 
 .bottom-bar .cta-flex {
@@ -225,7 +205,6 @@
   flex: 1;
 }
 
-.ticket-visuals.dual .photo-box { height: calc(50vw - 6px); }
 .ticket-name, .rv, .greeting-v, .ticket-prefs .flora-tag {
   min-width: 0;
   max-width: 100%;
@@ -234,7 +213,7 @@
   word-break: break-word;
   overflow-wrap: anywhere;
 }
-.ticket-prefs .flora-tag { border-radius: 12px; }
+.ticket-prefs .flora-tag { border-radius: var(--radius-sm); }
 
 .history-row {
   display: flex;
@@ -254,7 +233,7 @@
   padding: 0 10px;
   min-height: 44px;
   line-height: 44px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   background: transparent;
   color: var(--fg);
 }
@@ -300,7 +279,7 @@
   background: var(--fg);
   color: var(--surface);
   border-radius: var(--radius-md);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .undo-toast button { color: var(--accent); min-width: 44px; }
 .bottom-bar .flora-cta-outline { flex: none; padding-inline: 18px; }

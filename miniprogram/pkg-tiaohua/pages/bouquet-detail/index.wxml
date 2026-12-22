@@ -3,8 +3,8 @@
   <view class="detail-nav {{scrolled ? 'scrolled' : ''}}"
     style="height: {{nav.totalHeaderHeight}}px; padding-top: {{nav.statusBarHeight}}px; padding-right: {{nav.rightSafePadding}}px;">
     <view class="detail-back-hit" bindtap="onBack" aria-role="button" aria-label="返回">
-      <view class="detail-back-circle">
-        <text class="detail-back-chev">‹</text>
+      <view class="flora-back-circle detail-back-circle">
+        <view class="flora-ico flora-ico-back" aria-hidden="true"></view>
       </view>
     </view>
     <text class="detail-nav-title {{scrolled ? 'visible' : ''}}" aria-hidden="{{!scrolled}}">花束详情</text>
@@ -83,9 +83,9 @@
 
   <!-- 底部操作栏：收藏 + 52px 墨黑主 CTA -->
   <view wx:if="{{!bouquet}}" class="detail-head" style="padding-top: {{nav.totalHeaderHeight + 16}}px;">{{message}}</view>
-  <view wx:if="{{bouquet}}" class="bottom-bar">
+  <view wx:if="{{bouquet}}" class="flora-bottom-bar bottom-bar">
     <view class="fav-btn" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" bindtap="onToggleSave" aria-role="button" aria-label="{{isSaved ? '取消收藏' : '收藏花束'}}">
-      <text class="fav-ico">{{isSaved ? '★' : '☆'}}</text>
+      <view class="flora-ico {{isSaved ? 'flora-ico-star-fill' : 'flora-ico-star'}}" aria-hidden="true"></view>
       <text class="fav-text">{{isSaved ? '已收藏' : '收藏'}}</text>
     </view>
     <view class="cta-wrap">

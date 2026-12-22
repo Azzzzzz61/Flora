@@ -1,7 +1,6 @@
 <wxs module="dock" src="./dock.wxs" />
-<block wx:if="{{!covered}}">
-<view class="dock-bottom-fade flora-theme-root" aria-hidden="true"></view>
-<view class="dock-root flora-theme-root {{seasonClass}}" aria-label="底部导航">
+<view class="dock-bottom-fade flora-theme-root {{covered ? 'is-covered' : ''}}" aria-hidden="true"></view>
+<view class="dock-root flora-theme-root {{seasonClass}} {{covered ? 'is-covered' : ''}}" aria-label="底部导航" aria-hidden="{{covered}}">
   <view class="floating-dock selected-{{selected}} {{snap ? 'dock-snap' : ''}} {{arrival ? 'dock-arrival' : ''}}" aria-role="tablist"
     style="--arrival-offset: {{arrivalOffset}}px;"
     data-selected="{{selected}}" data-switching="{{switching}}" revision="{{revision}}" change:revision="{{dock.sync}}"
@@ -40,4 +39,3 @@
     </view>
   </view>
 </view>
-</block>

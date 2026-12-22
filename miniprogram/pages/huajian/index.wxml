@@ -36,7 +36,7 @@
     </view>
   </view>
 
-  <view class="gallery">
+  <view class="gallery dock-safe-pad">
     <view wx:if="{{!loading && tiles.length}}" class="wall-count tabular">{{activeTabLabel}} · {{tiles.length}} 种</view>
     <view wx:if="{{loading && !tiles.length}}" class="wall" aria-hidden="true">
       <view wx:for="{{[1, 2, 3, 4, 5, 6]}}" wx:key="*this" class="tile">
