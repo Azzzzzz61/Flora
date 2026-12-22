@@ -164,7 +164,7 @@
   height: 136%;
   top: -46%;
   left: -26%;
-  animation: storyMistDriftA 11.2s ease-in-out infinite alternate;
+  animation: storyMistDriftA 6.0s ease-in-out infinite alternate;
 }
 
 .story-mist-b {
@@ -172,7 +172,7 @@
   height: 134%;
   top: -36%;
   right: -28%;
-  animation: storyMistDriftB 9.8s ease-in-out -3.1s infinite alternate;
+  animation: storyMistDriftB 5.2s ease-in-out -1.7s infinite alternate;
 }
 
 .story-mist-c {
@@ -180,7 +180,7 @@
   height: 134%;
   bottom: -48%;
   left: 6%;
-  animation: storyMistDriftC 12.0s ease-in-out -5.8s infinite alternate;
+  animation: storyMistDriftC 6.4s ease-in-out -3.1s infinite alternate;
 }
 
 @keyframes storyMistDriftA {
