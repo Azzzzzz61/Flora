@@ -70,7 +70,7 @@ export function hasPlantReferences(job) {
   return Boolean(
     newSpecies?.length || bouquet?.speciesIds?.length ||
     (Array.isArray(ingredients) && ingredients.some((item) => item?.speciesId || item?.isNewSpecies)) ||
-    (Array.isArray(bouquet?.stems) && bouquet.stems.some((stem) => stem?.speciesId))
+    bouquet?.stems?.length
   );
 }
 
@@ -211,8 +211,16 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// 只清除明确数量后缀，不截断「橄榄枝」「诺贝松枝」「一枝黄花」等品种名。
+const STEM_AMOUNT = /[0-9０-９]+(?:\s*[–\-~—～至]\s*[0-9０-９]+)?\s*(?:大朵|小朵|[枝朵束支扎片把份个颗只套盘簇])/;
+const STEM_SUFFIX = new RegExp(`(?:${STEM_AMOUNT.source}|适量|少量|些许)$`);
+
+export function stripQuantitySuffix(value) {
+  return cleanText(value).replace(STEM_SUFFIX, '').trim();
+}
+
 function ingredientLine(ingredient) {
-  return cleanText(ingredient?.name) || cleanText(ingredient?.speciesId) || '花材';
+  return stripQuantitySuffix(ingredient?.name) || cleanText(ingredient?.speciesId) || '花材';
 }
 
 /** 由结构化 ingredients 派生 3 行配方摘要（主花 / 配花 / 叶材，仅品种名零数量） */
@@ -246,7 +254,7 @@ export function deriveStemsSummary(input) {
   for (const role of ['main', 'secondary', 'foliage']) {
     for (const ingredient of ingredients) {
       if (!ingredient || ingredient.role === 'wrapping' || normalizeRole(ingredient.role) !== role) continue;
-      const name = isNonEmptyString(ingredient.name) ? ingredient.name.trim() : '';
+      const name = stripQuantitySuffix(ingredient.name);
       if (name && !names.includes(name)) names.push(name);
     }
   }
@@ -339,7 +347,7 @@ export function deriveStems(input, context = {}) {
     const roleLabel = STEM_ROLE_LABELS[role];
     const stepIndex = STEM_ROLE_STEP_INDEX[role];
     const baseName = isNonEmptyString(ingredient.name)
-      ? ingredient.name.trim()
+      ? stripQuantitySuffix(ingredient.name)
       : species?.name || speciesId || roleLabel;
 
     let baseId = isNonEmptyString(ingredient.id) ? ingredient.id.trim() : `${speciesId || slugify(baseName)}-${role}`;
@@ -505,6 +513,9 @@ export function validateBouquet(input, options = {}) {
     pushError(details, 'dailyLight', 'dailyLight 若存在必须为布尔值');
   }
   const artificial = value.materialType === 'artificial';
+  if (artificial && hasPlantReferences({ bouquet: value })) {
+    pushError(details, 'stems', '仿真工艺花束不得关联植物或单花分卡');
+  }
   if (artificial && value.petSafe !== false) {
     pushError(details, 'petSafe', '仿真工艺花束 petSafe 必须为 false');
   } else if (typeof value.petSafe !== 'boolean') {
@@ -513,6 +524,9 @@ export function validateBouquet(input, options = {}) {
   if (!value.recipeSummary || typeof value.recipeSummary !== 'object') {
     pushError(details, 'recipeSummary', 'recipeSummary 必填');
   } else {
+    if (!artificial && STEM_ROLES.some((role) => STEM_AMOUNT.test(cleanText(value.recipeSummary[role])))) {
+      pushError(details, 'recipeSummary', '植物配方仅允许品种名，不得包含数量');
+    }
     if (!isNonEmptyString(value.recipeSummary.main)) {
       pushError(details, 'recipeSummary.main', 'recipeSummary.main 必填');
     }
@@ -537,8 +551,11 @@ export function validateBouquet(input, options = {}) {
       if (!isNonEmptyString(stem.id)) pushError(details, `${prefix}.id`, 'id 必填');
       else if (seenStemIds.has(stem.id)) pushError(details, `${prefix}.id`, 'id 不允许重复');
       else seenStemIds.add(stem.id);
-      if (stem.speciesId !== undefined && !isNonEmptyString(stem.speciesId)) {
-        pushError(details, `${prefix}.speciesId`, 'speciesId 若存在必须为非空字符串');
+      if (!isNonEmptyString(stem.speciesId) || !Array.isArray(value.speciesIds) || !value.speciesIds.includes(stem.speciesId)) {
+        pushError(details, `${prefix}.speciesId`, 'speciesId 必填且必须属于花束 speciesIds');
+      }
+      if (STEM_AMOUNT.test(cleanText(stem.name))) {
+        pushError(details, `${prefix}.name`, '花材名称不得包含数量');
       }
       if (!STEM_STEP_INDEXES.includes(stem.stepIndex)) {
         pushError(details, `${prefix}.stepIndex`, 'stepIndex 必须是 ①–③');
@@ -728,13 +745,14 @@ export function isValidFlowerSpecies(input, options = {}) {
 }
 
 export function normalizeIngredient(raw = {}) {
-  const role = normalizeRole(raw.role);
+  // 不把无效角色静默改为配花，交由词表门禁阻断。
+  const role = cleanText(raw.role);
   const speciesId = isNonEmptyString(raw.speciesId) ? raw.speciesId.trim() : '';
   // 全链路只记花材品种与角色，主动剥离历史 count / countText / quantity 字段
   const ingredient = {
     role,
     speciesId: speciesId || null,
-    name: isNonEmptyString(raw.name) ? raw.name.trim() : '',
+    name: stripQuantitySuffix(raw.name),
     latin: isNonEmptyString(raw.latin) ? raw.latin.trim() : '',
     isNewSpecies: Boolean(raw.isNewSpecies),
     imagePath: isNonEmptyString(raw.imagePath) ? raw.imagePath.trim() : '',

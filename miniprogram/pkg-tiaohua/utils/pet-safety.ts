@@ -113,9 +113,10 @@ export const PET_UNVERIFIED: PetNote = {
 };
 
 export function getBouquetPetNote(
-  bouquet: Pick<BouquetItem, 'petSafe' | 'speciesIds' | 'stems'>,
+  bouquet: Pick<BouquetItem, 'petSafe' | 'speciesIds' | 'stems' | 'materialType'>,
   species: readonly Pick<FlowerSpecies, 'id' | 'name' | 'petSafe' | 'petLabel'>[],
 ): PetNote {
+  if (bouquet.materialType === 'artificial') return PET_UNVERIFIED;
   const byId = new Map(species.map(sp => [sp.id, sp]));
   // 合并两处引用，缺失的档案不能作为友好证据。同一花材取更严的结论。
   const ids = new Set(bouquet.speciesIds);

@@ -425,8 +425,9 @@ export function buildPreviewModel({
     };
   }
   const safeJob = job || {};
-  const ingredients = Array.isArray(safeJob.ingredients) ? safeJob.ingredients : [];
   const bouquet = safeJob.bouquet || {};
+  const artificial = (bouquet.materialType || safeJob.materialType || safeJob.sourceMeta?.materialType) === 'artificial';
+  const ingredients = !artificial && Array.isArray(safeJob.ingredients) ? safeJob.ingredients : [];
   const derivedRecipe = deriveRecipeSummary(ingredients);
   const recipe = ingredients.length > 0
     ? derivedRecipe

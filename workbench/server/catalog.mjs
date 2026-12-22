@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { stripQuantitySuffix } from '../shared/schema.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -235,22 +236,6 @@ const SPECIES_ALIAS_KEYWORDS = (() => {
   }
   return map;
 })();
-
-const QUANTITY_WITH_UNIT_REGEX =
-  /^(.*?)(\d+(?:\s*[–\-~—]\s*\d+)?\s*(?:大朵|小朵|枝|朵|束|支|扎|份|个|颗|只|套|盘|簇))\s*$/;
-
-function stripQuantitySuffix(rawText) {
-  const text = String(rawText || '').trim();
-  const match = text.match(QUANTITY_WITH_UNIT_REGEX);
-  if (match && match[1].trim()) {
-    return match[1].trim();
-  }
-  const amountMatch = text.match(/^(.*?)(适量|少量|些许)\s*$/);
-  if (amountMatch && amountMatch[1].trim()) {
-    return amountMatch[1].trim();
-  }
-  return text;
-}
 
 function matchSpeciesInText(text, candidateIds, aliasMap) {
   let best = null;

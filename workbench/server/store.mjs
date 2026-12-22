@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { deriveBouquetFields, isSafeRelativeMediaKey } from '../shared/schema.mjs';
+import { deriveBouquetFields, isSafeRelativeMediaKey, resolveMaterialType, stripQuantitySuffix } from '../shared/schema.mjs';
 import { CATALOG_SPECIES, loadFloraBouquetCatalog } from './catalog.mjs';
 import { PET_SAFETY_DB, runAutoQA } from './auto-qa.mjs';
 
@@ -102,6 +102,15 @@ function stripLegacyKeys(value) {
   return { value: changed ? next : value, changed };
 }
 
+// 仅迁移花材条目。历史统计中的 count、工艺文案和未识别的编辑内容原样保留。
+function migrateStemFields(item, artificial) {
+  if (!item || typeof item !== 'object') return item;
+  const { count, countText, quantity, ...rest } = item;
+  if (!artificial && typeof rest.name === 'string') rest.name = stripQuantitySuffix(rest.name);
+  return count !== undefined || countText !== undefined || quantity !== undefined || rest.name !== item.name
+    ? rest : item;
+}
+
 /**
  * 无痛迁移旧版任务记录：清除已下线的 360° 转盘、实拍通道与价格字段。
  * 迁移失败时保留原记录结构，绝不抛出异常阻断启动。
@@ -150,9 +159,12 @@ export function migrateLegacyJob(rawJob) {
         changed = true;
       }
     }
+    const artificial = resolveMaterialType(job) === 'artificial';
+    const migrateRows = (rows) => rows.filter((item) => item && item.role !== 'wrapping')
+      .map((item) => migrateStemFields(item, artificial));
     if (Array.isArray(job.ingredients)) {
-      const filtered = job.ingredients.filter((item) => item && item.role !== 'wrapping');
-      if (filtered.length !== job.ingredients.length) {
+      const filtered = migrateRows(job.ingredients);
+      if (filtered.length !== job.ingredients.length || filtered.some((item, i) => item !== job.ingredients[i])) {
         job.ingredients = filtered;
         changed = true;
       }
@@ -166,15 +178,26 @@ export function migrateLegacyJob(rawJob) {
         job.bouquet = { ...job.bouquet, form: LEGACY_FORM_REMAP[job.bouquet.form] };
         changed = true;
       }
-      if (job.bouquet.recipeSummary && 'wrapping' in job.bouquet.recipeSummary) {
-        const nextSummary = { ...job.bouquet.recipeSummary };
+      const summary = job.bouquet.recipeSummary;
+      if (summary && typeof summary === 'object') {
+        const nextSummary = { ...summary };
         delete nextSummary.wrapping;
-        job.bouquet = { ...job.bouquet, recipeSummary: nextSummary };
-        changed = true;
+        if (!artificial) {
+          for (const key of ['main', 'secondary', 'foliage']) {
+            if (typeof summary[key] !== 'string') continue;
+            const tokens = summary[key].split(/\s+·\s+|、/);
+            const names = tokens.map(stripQuantitySuffix);
+            if (names.some((name, i) => name !== tokens[i])) nextSummary[key] = [...new Set(names)].join('、');
+          }
+        }
+        if (JSON.stringify(summary) !== JSON.stringify(nextSummary)) {
+          job.bouquet = { ...job.bouquet, recipeSummary: nextSummary };
+          changed = true;
+        }
       }
       if (Array.isArray(job.bouquet.stems)) {
-        const filteredStems = job.bouquet.stems.filter((stem) => stem && stem.role !== 'wrapping');
-        if (filteredStems.length !== job.bouquet.stems.length) {
+        const filteredStems = migrateRows(job.bouquet.stems);
+        if (filteredStems.length !== job.bouquet.stems.length || filteredStems.some((stem, i) => stem !== job.bouquet.stems[i])) {
           job.bouquet = { ...job.bouquet, stems: filteredStems };
           changed = true;
         }

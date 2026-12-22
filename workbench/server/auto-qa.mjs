@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
+  STEM_ROLES,
   curationFields,
   deriveJobCluster,
   deriveRecipeSummary,
@@ -637,7 +638,9 @@ function scanComplianceTexts(job) {
     (job.ingredients || []).map((item) => ({
       name: item?.name,
       latin: item?.latin,
-      ...(typeof item?.quantity === 'string' && item.quantity ? { quantity: item.quantity } : {}),
+      vibe: item?.vibe,
+      quantity: item?.quantity,
+      countText: item?.countText,
     })),
     ['ingredients'],
     0,
@@ -815,6 +818,8 @@ export function runAutoQA(job, options = {}) {
     if (nonWrapping.length === 0) errors.push('至少需要 1 种非包装花材');
     for (const ingredient of nonWrapping) {
       const id = ingredient.speciesId;
+      if (!STEM_ROLES.includes(ingredient.role)) errors.push(`花材「${id}」角色无效`);
+      if (typeof ingredient.name !== 'string' || !ingredient.name.trim()) errors.push(`花材「${id}」缺少品种名`);
       if (!id) {
         errors.push(`花材「${ingredient.name || '未命名'}」缺少 speciesId`);
         continue;
@@ -847,7 +852,14 @@ export function runAutoQA(job, options = {}) {
       }
     }
     const stems = Array.isArray(bouquet.stems) ? bouquet.stems : [];
-    const stemSpecies = new Set(stems.filter((stem) => stem?.role !== 'wrapping').map((stem) => stem.speciesId).filter(Boolean));
+    const stemSpecies = new Set(stems.map((stem) => stem?.speciesId).filter(Boolean));
+    for (const stem of stems) {
+      // 防止旧分卡夹带未参与本次 ASPCA 核验的花材。
+      if (!nonWrapping.some((item) => item.speciesId === stem?.speciesId && item.role === stem?.role &&
+          item.name === stem?.name && (!item.latin || item.latin === stem?.latin))) {
+        errors.push(`单花分卡「${stem?.name || '未命名'}」与花材明细不一致`);
+      }
+    }
     for (const ingredient of nonWrapping) {
       if (ingredient.speciesId && !stemSpecies.has(ingredient.speciesId)) {
         errors.push(`stems 缺少花材「${ingredient.name || ingredient.speciesId}」的拆解分卡`);

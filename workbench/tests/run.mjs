@@ -31,7 +31,8 @@ import { depositJobNewSpeciesToLibrary } from '../server/pipeline.mjs';
 import { startServer } from '../server/index.mjs';
 import { createStore, readStudioPrefs } from '../server/store.mjs';
 import { createSpeciesStore } from '../server/species-store.mjs';
-import { extractSpeciesDraft } from '../server/providers/vision.mjs';
+import { buildBouquetIngredients } from '../server/catalog.mjs';
+import { extractSpeciesDraft, visionAnalyze } from '../server/providers/vision.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(THIS_DIR, '..', '..');
@@ -455,6 +456,28 @@ async function main() {
       { main: '荔枝玫瑰、粉红雪山玫瑰', secondary: '雪柳', foliage: '银叶尤加利' },
       'deriveRecipeSummary 应按角色用顿号拼接纯品种名且零数量',
     );
+    const legacyLeaves = buildBouquetIngredients({
+      speciesIds: ['aspidistra-leaf', 'olive', 'noble-fir'],
+      recipeSummary: { foliage: '一叶兰 3 片 · 橄榄枝 2 把 · 诺贝松枝 1 扎' },
+    });
+    checkEqual(legacyLeaves.map((row) => row.name), ['一叶兰', '橄榄枝', '诺贝松枝'], '清除旧叶材数量且保留品种名中的枝');
+    for (const name of ['橄榄枝', '诺贝松枝', '一枝黄花', '荔枝玫瑰']) {
+      for (const suffix of ['', ' 3–5 枝', '２支', '4朵', ' 1 扎', ' 少量']) {
+        checkEqual(normalizeIngredient({ name: name + suffix }).name, name, '仅剥离明确的数量后缀');
+      }
+    }
+    const originalFetch = globalThis.fetch;
+    try {
+      for (const ingredients of [[], [{ role: 'main', speciesId: 'rose', name: '荔枝玫瑰 5 枝', count: 5 }]]) {
+        const output = { ingredients, recipeSummary: { main: '错误摘要 9 枝' } };
+        globalThis.fetch = async () => Response.json({ output_text: JSON.stringify(output) });
+        const { draft } = await visionAnalyze({ config: { visionProvider: 'openai-compat', visionApiKey: SECRET_VISION } });
+        checkEqual(draft.ingredients.length, ingredients.length, '实时识图为空不能回填演示配方');
+        checkEqual(draft.recipeSummary.main, ingredients.length ? '荔枝玫瑰' : '—', '忽略模型提供的原始摘要');
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
     const previewModel = buildPreviewModel({
       job: {
         id: 'preview-check',
@@ -523,6 +546,17 @@ async function main() {
     for (const materialType of [undefined, 'fresh', 'dried-preserved']) {
       const bouquet = { materialType, petSafe: false, stems: [] };
       check(validateBouquet(bouquet).details.some((e) => e.field === 'stems'), `${materialType} 必须有非空 stems`);
+      for (const field of ['name', 'speciesId', 'role']) {
+        const invalid = { ...derivedStems[0], [field]: undefined };
+        const result = validateBouquet({ ...bouquet, speciesIds: ['rose'], stems: [invalid] });
+        check(result.details.some((e) => e.field === `stems[0].${field}`), `${materialType} 缺少 ${field} 必须阻断`);
+      }
+      const invalidRole = normalizeIngredient({ ...sampleIngredients[1], role: 'invalid' });
+      const invalidJob = { ingredients: [invalidRole], bouquet: { ...bouquet, ...schemaModule.deriveBouquetFields([invalidRole]) } };
+      checkEqual(qaLevel(runAutoQA(invalidJob), 'catalog.references'), 'block', '非法角色不能默认为配花');
+      const banned = runAutoQA({ bouquet, ingredients: [{ ...sampleIngredients[0], vibe: '绝对安全' }],
+        sourceNote: '测试', copyrightNote: '测试' });
+      checkEqual(qaLevel(banned, 'compliance.content'), 'block', `${materialType} 花材禁用词必须阻断`);
       const empty = runAutoQA({ bouquet, ingredients: [] });
       checkEqual(qaLevel(empty, 'catalog.references'), 'block', `${materialType} 缺单花必须阻断`);
       const unknown = runAutoQA({ bouquet, ingredients: sampleIngredients }, { petSafetyDb: [] });
@@ -1042,7 +1076,13 @@ async function main() {
             channel: 'real-photo',
             turntableSource: 'source/turntable.mp4',
             priceMax: 328,
-            bouquet: { id: 'legacy-job', shortName: '旧任务', priceMax: 328 },
+            stats: { count: 8 },
+            ingredients: [{ ...sampleIngredients[0], quantity: '3 枝', count: 3, countText: '3 枝' }],
+            bouquet: {
+              id: 'legacy-job', shortName: '旧任务', priceMax: 328,
+              stems: [{ ...derivedStems[0], quantity: '3 枝', count: 3 }],
+              recipeSummary: { main: '玫瑰 3 枝 · 诺贝松枝 1 扎', secondary: '', foliage: '' },
+            },
             media: { cover: 'media/cover/cover.jpg', spin: { manifestPath: 'media/spin/spin-manifest.json' } },
             provenance: { channel: 'real-photo', spin: { frameCount: 24 }, spinAsset: { kind: 'turntable' } },
             sourceFiles: [{ role: 'turntable', path: 'source/turntable.mp4' }],
@@ -1070,6 +1110,10 @@ async function main() {
       0,
       '迁移后任务记录不应残留 spin / priceMax / channel / turntable 字段',
     );
+    checkEqual(migratedJob.stats.count, 8, '不得清除非花材统计');
+    checkEqual(migratedJob.bouquet.recipeSummary.main, '玫瑰、诺贝松枝', '旧摘要去数量并保留枝字');
+    checkEqual(findKeyPaths(migratedJob, (key) => ['countText', 'count', 'quantity'].includes(key)),
+      ['$.stats.count'], '旧任务花材与分卡同步去除数量字段');
     checkEqual(migratedJob.bouquet.dailyLight, false, '迁移后花束默认 dailyLight=false');
     checkEqual(migratedJob.userPrompt, '', '迁移后任务补齐默认 userPrompt');
     check(!migratedJob.sourceFiles.some((item) => item.role === 'turntable'), '迁移后源文件不应保留转盘视频');
@@ -1453,6 +1497,18 @@ async function main() {
       baseFirst.bouquet.recipeSummary.main.includes('荔枝玫瑰'),
       '基准花束应保留基准配方文案',
     );
+    const legacyExport = structuredClone(baseFirst);
+    legacyExport.bouquet.recipeSummary.main = '荔枝玫瑰 6 枝 · 粉红雪山玫瑰 8 枝';
+    Object.assign(legacyExport.bouquet.stems[0], { name: '荔枝玫瑰 6 枝', quantity: '6 枝', count: 6, countText: '6 枝' });
+    legacyExport.bouquet.stems[0].alternatives.push({ name: '白玫瑰', hex: '#FFFFFF', quantity: '5 支', count: 5 });
+    check(validateBouquet(legacyExport.bouquet).details.some((e) => e.field === 'recipeSummary'), '植物旧摘要必须先去数量');
+    const cleaned = buildExportBouquet(legacyExport);
+    checkEqual(cleaned.recipeSummary, baseFirst.bouquet.recipeSummary, '直接导出不得复用带数量的旧配方摘要');
+    checkEqual(cleaned.stems[0].name, '荔枝玫瑰', '直接导出应清除分卡品种名数量');
+    checkEqual(findKeyPaths(cleaned, (key) => ['countText', 'count', 'quantity'].includes(key)), [], '导出零数量字段');
+    const extra = structuredClone(baseFirst);
+    extra.bouquet.stems.push({ ...extra.bouquet.stems[0], id: 'unchecked', name: '百合' });
+    checkEqual(qaLevel(runAutoQA(extra), 'catalog.references'), 'block', '阻断未经核验的额外单花分卡');
     const baseBox = floraBaseJobs.find((job) => job.id === 'flora-tulip-moss-box');
     checkEqual(baseBox.bouquet.form, 'box', '粉郁金香花盒应归入花盒 form=box');
     const baseChampagne = floraBaseJobs.find((job) => job.id === 'flora-champagne-orchid-bouquet');
@@ -2349,7 +2405,11 @@ async function main() {
         '仿真花束只接受严格布尔值 false');
     }
     const linked = { ...craft, ingredients: sampleIngredients };
-    for (const dirty of [polluted, linked, unsafe]) {
+    const orphan = { ...craft, bouquet: { ...craft.bouquet, stems: [{ ...derivedStems[0], speciesId: undefined }] } };
+    const craftPreview = buildPreviewModel({ job: { ...craft, ingredients: [{ role: 'main', name: '玫瑰' }] } });
+    checkEqual(craftPreview.stems, [], '仿真花材不显示单花分卡');
+    checkEqual(craftPreview.recipe.main, craft.bouquet.recipeSummary.main, '仿真预览保留工艺摘要');
+    for (const dirty of [polluted, linked, unsafe, orphan]) {
       const qa = runAutoQA(dirty);
       checkEqual(qaLevel(qa, dirty === unsafe ? 'pet-safety.aspca' : 'catalog.references'), 'block',
         '误带物种、植物引用或伪造安全标必须阻断');

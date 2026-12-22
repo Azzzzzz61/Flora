@@ -453,9 +453,6 @@ function normalizeLiveDraft(parsed, catalog = CATALOG_SPECIES) {
   for (const rawIngredient of rawIngredients) {
     if (!rawIngredient || typeof rawIngredient !== 'object') continue;
     if (rawIngredient.role === 'wrapping') continue;
-    const role = ['main', 'secondary', 'foliage'].includes(rawIngredient.role)
-      ? rawIngredient.role
-      : 'secondary';
     const rawId = rawIngredient.speciesId || rawIngredient.species_id || rawIngredient.id || '';
     let catalogMatch =
       (rawId && catalog.find((item) => item.id === rawId)) ||
@@ -473,7 +470,6 @@ function normalizeLiveDraft(parsed, catalog = CATALOG_SPECIES) {
       ingredients.push(
         normalizeIngredient({
           ...rawIngredient,
-          role,
           speciesId: catalogMatch.id,
           name: rawIngredient.name || catalogMatch.name,
           latin: rawIngredient.latin || catalogMatch.latin,
@@ -508,7 +504,6 @@ function normalizeLiveDraft(parsed, catalog = CATALOG_SPECIES) {
     ingredients.push(
       normalizeIngredient({
         ...rawIngredient,
-        role,
         speciesId: newId,
         name: rawIngredient.name || speciesDraft.name,
         latin: rawIngredient.latin || speciesDraft.latin,
@@ -518,11 +513,7 @@ function normalizeLiveDraft(parsed, catalog = CATALOG_SPECIES) {
     );
   }
 
-  if (ingredients.length === 0) {
-    // 模型返回结构异常时，用 demo 骨架兜底，避免流水线崩溃
-    return buildDemoDraft();
-  }
-
+  // 实时识图为空时交由人工预填或 QA 阻断，不能引入演示花材。
   const fallbackPalette = ['#E7B8A8', '#F6E6E0', '#7FA883'];
   const orb = isHexOrb(rawDraft.orb) ? rawDraft.orb.map((c) => c.toUpperCase()) : fallbackPalette;
   const fallback = paletteFromColor(orb[0]);
@@ -539,19 +530,7 @@ function normalizeLiveDraft(parsed, catalog = CATALOG_SPECIES) {
   const badgeTone = BOUQUET_BADGE_TONES.includes(rawDraft.badgeTone) ? rawDraft.badgeTone : 'blush';
   const dailyLight = rawDraft.dailyLight === true || rawDraft.daily_light === true;
   const petSafe = typeof rawDraft.petSafe === 'boolean' ? rawDraft.petSafe : false;
-  const recipeSummaryRaw = rawDraft.recipeSummary && typeof rawDraft.recipeSummary === 'object' ? rawDraft.recipeSummary : {};
-  const derivedRecipe = deriveRecipeSummary(ingredients);
-  const recipeSummary = {
-    main: typeof recipeSummaryRaw.main === 'string' && recipeSummaryRaw.main.trim() ? recipeSummaryRaw.main : derivedRecipe.main,
-    secondary:
-      typeof recipeSummaryRaw.secondary === 'string'
-        ? recipeSummaryRaw.secondary.trim()
-        : derivedRecipe.secondary,
-    foliage:
-      typeof recipeSummaryRaw.foliage === 'string'
-        ? recipeSummaryRaw.foliage.trim()
-        : derivedRecipe.foliage,
-  };
+  const recipeSummary = deriveRecipeSummary(ingredients);
   const draft = {
     shortName,
     name: String(rawDraft.name || `${shortName} · 法式手捧`).trim(),

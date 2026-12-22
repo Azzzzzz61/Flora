@@ -5,11 +5,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CURATION_ENUMS,
+  deriveRecipeSummary,
   hasPlantReferences,
   isHexOrb,
   isSafeRelativeMediaKey,
   resolveMaterialType,
   resolvePlushiePlacement,
+  stripQuantitySuffix,
   validateBouquet,
   validateFlowerSpecies,
 } from '../shared/schema.mjs';
@@ -282,7 +284,7 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
       role: stem.role,
       roleLabel: stem.roleLabel,
       isMain: Boolean(stem.isMain),
-      name: stem.name,
+      name: stripQuantitySuffix(stem.name),
       latin: stem.latin,
       imageKey: stem.imageKey,
       orb: Array.isArray(stem.orb) ? stem.orb.map((c) => String(c).toUpperCase()) : stem.orb,
@@ -291,7 +293,7 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
       scent: stem.scent,
       meaning: stem.meaning,
       altText: stem.altText,
-      alternatives: cloneJson(stem.alternatives || []),
+      alternatives: (stem.alternatives || []).map((alt) => ({ name: alt?.name, hex: alt?.hex })),
       careSteps: cloneJson(stem.careSteps || []),
       relatedBouquetIds: cloneJson(stem.relatedBouquetIds || []),
     };
@@ -328,11 +330,12 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
     vaseLife: bouquet.vaseLife,
     dailyLight: bouquet.dailyLight === true,
     petSafe: bouquet.petSafe,
-    recipeSummary: {
+    // 旧任务可能保留带数量的摘要。植物配方从实际导出分卡重新派生。
+    recipeSummary: resolveMaterialType(job) === 'artificial' ? {
       main: bouquet.recipeSummary?.main || '',
       secondary: bouquet.recipeSummary?.secondary || '',
       foliage: bouquet.recipeSummary?.foliage || '',
-    },
+    } : deriveRecipeSummary(stems),
     defaultGreeting: bouquet.defaultGreeting,
     aiReason: bouquet.aiReason,
     stems,

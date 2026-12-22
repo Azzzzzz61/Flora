@@ -1082,7 +1082,9 @@ async function browse() {
   const validRoleLabels = new Set(['主花', '配花', '叶材']);
   for (const item of await catalog.listBouquets()) {
     for (const stem of item.stems) {
-      assert.ok(!('quantity' in stem) && stem.quantity === undefined, item.id + ' stems 不应含 quantity 属性');
+      assert.ok(['quantity', 'count', 'countText'].every(key => !(key in stem)), item.id + ' stems 不应含数量属性');
+      assert.ok(!quantityPattern.test(JSON.stringify(stem)), item.id + ' 单花分卡不得夹带数量词');
+      if (stem.speciesId === 'noble-fir') assert.equal(stem.name, '诺贝松枝');
     }
     for (const key of ['main', 'secondary', 'foliage']) {
       const val = item.recipeSummary[key] || '';
@@ -1097,7 +1099,7 @@ async function browse() {
     for (const s of detail.data.stems) {
       const cap = String(s.caption || '');
       assert.ok(!cap.includes('包装'), '所用花材不含包装项');
-      assert.ok(!cap.includes('枝') && !quantityPattern.test(cap) && !/\d/.test(cap),
+      assert.ok(!quantityPattern.test(cap),
         `${item.id} 所用花材 caption 不得含枝数或数量：${cap}`);
       if (item.stems.length) {
         assert.ok(validRoleLabels.has(cap), `${item.id} 所用花材 caption 仅显示角色：${cap}`);
@@ -1671,6 +1673,15 @@ async function curationAndSimilar() {
     route = '';
     artificialDetail.onOpenStemSpecies(tap({ id: 'rose' }));
     assert.equal(route, '', 'artificial 详情页不生成假植物跳转链');
+    const staleStem = MOCK_BOUQUETS.find(b => b.stems.length).stems[0];
+    Object.assign(artificialBouquet, { stems: [staleStem], speciesIds: [staleStem.speciesId], petSafe: true });
+    await artificialDetail.onLoad({ id: artificialBouquet.id });
+    assert.deepEqual(artificialDetail.data.stems, [], '历史仿真任务携带单花也只展示工艺摘要');
+    assert.equal(artificialDetail.data.craftMaterials.length, 1);
+    assert.equal(artificialDetail.data.pet.tone, 'warn');
+    assert.equal(artificialDetail.data.pet.speciesId, '');
+    artificialDetail.onOpenStemSpecies(tap({ id: staleStem.id }));
+    assert.equal(route, '', '仿真花禁止使用历史分卡跳转单花');
   } finally {
     const idx = MOCK_BOUQUETS.findIndex(b => b.id === 'art-craft-test');
     if (idx >= 0) MOCK_BOUQUETS.splice(idx, 1);

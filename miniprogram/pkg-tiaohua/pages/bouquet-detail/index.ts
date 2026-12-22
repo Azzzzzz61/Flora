@@ -51,10 +51,10 @@ Page({
       }
       const speciesById = new Map(species.map((item) => [item.id, item]));
       // 优先展示单材结构；其余从关联花材进入单花详情；仿真工艺款不关联植物单花。
-      const entries = bouquet.stems.length
-        ? bouquet.stems
-        : bouquet.materialType === 'artificial'
-          ? []
+      const entries = bouquet.materialType === 'artificial'
+        ? []
+        : bouquet.stems.length
+          ? bouquet.stems
           : species.filter(s => bouquet.speciesIds.includes(s.id));
       const { main, secondary, foliage } = bouquet.recipeSummary;
       const craftMaterials = entries.length
@@ -149,6 +149,7 @@ Page({
 
   onOpenStemSpecies(e: WechatMiniprogram.BaseEvent) {
     const bouquet = this.data.bouquet;
+    if (bouquet?.materialType === 'artificial') return;
     if (bouquet && !bouquet.stems.length) {
       const id = e.currentTarget.dataset.id;
       if (bouquet.speciesIds.includes(id)) {
