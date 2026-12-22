@@ -39,7 +39,7 @@
 
         <view class="ticket-prefs tabular">
           <text class="flora-tag flora-tag-soft">{{recipe.vaseLife}}</text>
-          <text wx:if="{{pet}}" class="flora-tag flora-tag-{{pet.tone}}" aria-label="{{pet.text}}">{{pet.short}}</text>
+          <text wx:if="{{pet}}" class="flora-tag flora-tag-{{pet.tone}}" aria-label="{{pet.short}}">{{pet.short}}</text>
         </view>
 
         <view wx:if="{{showGreeting}}" class="ticket-greeting">

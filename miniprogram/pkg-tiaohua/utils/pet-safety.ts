@@ -27,7 +27,7 @@ interface PetEntry {
   readonly id: string;
   readonly name: string;
   readonly label: string;
-  readonly safe: boolean;
+  readonly rank: number;
 }
 
 /** 4 剧毒/严禁 · 3 有毒 · 2 轻毒/慎用/刺激 · 1 其余需留意（高处摆放等） · 0 友好 */
@@ -52,64 +52,73 @@ function headOf(label: string): string {
 
 export const PET_SAFE_TEXT = '本束花材对猫狗友好，仍请避免宠物大量啃食';
 
+export const PET_UNVERIFIED: PetNote = {
+  tone: 'warn',
+  text: '花材安全性未确认，养宠家庭请避免猫狗接触',
+  short: '养宠留意：请避免猫狗接触',
+  speciesId: '', speciesName: '',
+};
+
 export function getBouquetPetNote(
   bouquet: Pick<BouquetItem, 'petSafe' | 'speciesIds' | 'stems'>,
   species: readonly Pick<FlowerSpecies, 'id' | 'name' | 'petSafe' | 'petLabel'>[],
 ): PetNote {
   const byId = new Map(species.map(sp => [sp.id, sp]));
-  const entries: PetEntry[] = [];
-  const seen = new Set<string>();
-  for (const id of bouquet.speciesIds) {
+  // 合并两处引用，缺失的档案不能作为友好证据。同一花材取更严的结论。
+  const ids = new Set(bouquet.speciesIds);
+  for (const stem of bouquet.stems) {
+    if (stem.speciesId) ids.add(stem.speciesId);
+  }
+  let verified = ids.size > 0;
+  const risks = new Map<string, PetEntry>();
+  for (const id of ids) {
     const sp = byId.get(id);
-    if (!sp || seen.has(sp.id)) continue;
-    seen.add(sp.id);
-    entries.push({ id: sp.id, name: sp.name, label: sp.petLabel, safe: sp.petSafe });
+    if (!sp) {
+      verified = false;
+      continue;
+    }
+    if (sp.petSafe === true && sp.petLabel === '对猫狗友好') continue;
+    risks.set(id, { id, name: sp.name, label: sp.petLabel, rank: petRiskRank(sp.petLabel, false) });
   }
   for (const stem of bouquet.stems) {
+    if (!stem.speciesId) verified = false;
+    const label = stem.petLabel || '';
+    if (stem.petSafe !== false && (!label || label === '对猫狗友好')) continue;
     const key = stem.speciesId || stem.id;
-    if (seen.has(key) || stem.petSafe !== false) continue;
-    seen.add(key);
-    entries.push({
+    const rank = petRiskRank(label, false);
+    if ((risks.get(key)?.rank || 0) >= rank) continue;
+    risks.set(key, {
       id: stem.speciesId && byId.has(stem.speciesId) ? stem.speciesId : '',
-      name: stem.name, label: stem.petLabel || '', safe: false,
+      name: stem.name, label, rank,
     });
   }
-  const risky = entries
-    .filter(entry => !entry.safe)
-    .map((entry, order) => ({ entry, order, rank: petRiskRank(entry.label, false) }))
-    .sort((a, b) => b.rank - a.rank || a.order - b.order);
-
-  if (bouquet.petSafe && !risky.length) {
-    return { tone: 'success', text: PET_SAFE_TEXT, short: '花材猫狗友好', speciesId: '', speciesName: '' };
-  }
+  const risky = [...risks.values()].sort((a, b) => b.rank - a.rank);
   if (!risky.length) {
-    return {
-      tone: 'warn',
-      text: '部分花材猫狗需留意，养宠家庭请注意高处摆放',
-      short: '养宠留意',
-      speciesId: '', speciesName: '',
-    };
+    if (bouquet.petSafe !== true || !verified) return PET_UNVERIFIED;
+    return { tone: 'success', text: PET_SAFE_TEXT, short: '猫狗友好，仍请避免大量啃食', speciesId: '', speciesName: '' };
   }
 
   const worst = risky[0];
-  const names = risky.map(item => item.entry.name);
+  const names = risky.map(item => item.name);
   const count = names.length;
-  const head = headOf(worst.entry.label);
+  const head = headOf(worst.label);
   const explained = worst.rank >= 2 && head ? `（${head}）` : '';
   const tail = worst.rank === 4
-    ? '，养宠家庭不建议摆放，点下方单花看详情'
-    : '，养宠家庭请注意高处摆放，点下方单花看详情';
+    ? '，养宠家庭不建议摆放，请避免接触'
+    : '，养宠家庭请放在猫狗接触不到的地方';
   const lead = explained
-    ? `含${worst.entry.name}${explained}${count > 1 ? `等 ${count} 种需留意花材` : ''}`
+    ? `含${worst.name}${explained}${count > 1 ? `等 ${count} 种需留意花材` : ''}`
     : count > 1
-      ? `含${worst.entry.name}等 ${count} 种猫狗需留意花材`
-      : `含${worst.entry.name}（猫狗需留意）`;
+      ? `含${worst.name}等 ${count} 种猫狗需留意花材`
+      : `含${worst.name}（猫狗需留意）`;
   const shortNames = names.slice(0, 2).join('、') + (count > 2 ? '等' : '');
   return {
     tone: worst.rank === 4 ? 'danger' : 'warn',
-    text: lead + tail,
-    short: '养宠留意：' + shortNames,
-    speciesId: worst.entry.id,
-    speciesName: worst.entry.name,
+    text: lead + tail + (worst.id ? '，点下方单花看详情' : ''),
+    short: worst.rank === 4
+      ? `养宠留意：${worst.name}${explained}，请勿摆放`
+      : `养宠留意：${shortNames}，请远离猫狗`,
+    speciesId: worst.id,
+    speciesName: worst.name,
   };
 }

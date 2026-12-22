@@ -104,7 +104,8 @@ rounded:
 | | `disabled-bg / ink` | `#F2F0F5` / `#767080` | `#211B33` / `#8E849E` | 禁用按钮、不可选控件 |
 | 边线与焦点 | `border-hairline` | `#EFEBF2` | `#28203B` | 列表分割线、卡片内部分割线、网格细线 |
 | | `border-card` | `#E9E5EE` | `#332948` | 静息卡片、胶囊下拉筛选器轻描边 |
-| | `border-control` | `#D4CEDC` | `#4D4266` | 表单输入框静息边、浅色色点防融入白底的细边 |
+| | `border-control` | `#D4CEDC` | `#4D4266` | 浅色色点防融入白底的细边 |
+| | `border-input` | `#8D8799` | `#7A6E94` | 表单输入框静息边，浅色模式下对白底和中性图底均达到 3:1 |
 | | `border-focus` | `#0B051D` | `#FFB3C7` | 输入框聚焦环、色点双环外框、键盘焦点轮廓 |
 | | `border-glass` | `rgba(255,255,255,0.90)` | `rgba(255,255,255,0.12)` | 毛玻璃卡片边缘高光细线 |
 | 语义状态 | `success-fg / bg` | `#156B40` / `#E7F6EE` | `#8AE0AC` / `#143025` | 正向说明、可服务/已送达等绿字与浅绿底 |
@@ -197,7 +198,7 @@ rounded:
 
 ### 5.2 输入框与搜索栏（Inputs & Search）
 - **Floating Search Pill（悬浮搜索胶囊）**：高度 `46px`，全圆角 `999px`，背景 `surface-elevated`，配 `elevation.glass` 与 `1px border-glass`；左侧放大镜，右侧可放清除钮（点击清除后保留输入焦点）或辅助图标按钮；聚焦切 `1.5px border-focus`。
-- **Filled Text Field（表单输入框）**：高度 `≥ 48px`（多行不限高），圆角 `16px`，背景 `surface-subtle`，静息 `1px border-control`；聚焦切 `canvas` 底 + `1.5px border-focus`；错误态切 `error-bg` 底 + `error-fg` 边框，错误与补救说明紧贴输入框下方。
+- **Filled Text Field（表单输入框）**：高度 `≥ 48px`（多行不限高），圆角 `16px`，背景 `surface-subtle`，静息 `1px border-input`；聚焦切 `canvas` 底 + `1.5px border-focus`；错误态切 `error-bg` 底 + `error-fg` 边框，错误与补救说明紧贴输入框下方。
 
 ### 5.3 卡片与媒体容器（Cards & Media Frames）
 - **Glass Card（毛玻璃浮卡）**：圆角 `20px`，内边距 `16–20px`，背景 `surface-glass` + `backdrop-filter: blur(18px)` + `1px border-glass` + `elevation.glass`；仅用于顶部渐变光晕之上。

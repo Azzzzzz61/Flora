@@ -72,7 +72,7 @@ export const MOCK_SPECIES: readonly FlowerSpecies[] = [
     vaseLife: "水养约 2–3 个月",
     scent: "淡清木叶香",
     petSafe: false,
-    petLabel: "养宠请高处摆放，避免误食",
+    petLabel: "对猫狗有毒，请高处摆放",
     tags: ["minimal"],
     meaning: "革质油亮的深绿长叶簇生枝端，枝姿舒展挺拔，一枝就能撑起满室静谧绿意。",
     meaningShort: "静谧守望",

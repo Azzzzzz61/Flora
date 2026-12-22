@@ -6,7 +6,7 @@ import { getUserSession, listSavedBouquets, removeSavedBouquet, restoreSavedBouq
 import type { SavedBouquetRecord } from '../../../types/user';
 import type { BouquetRecipeCard } from '../../../types/bouquet';
 import { renderRecipeCardToTempFile } from '../../../utils/recipe-canvas';
-import { getBouquetPetNote, type PetNote } from '../../utils/pet-safety';
+import { getBouquetPetNote, PET_UNVERIFIED, type PetNote } from '../../utils/pet-safety';
 
 type ExportAction = 'save' | 'share';
 interface UndoEntry {
@@ -132,13 +132,16 @@ Page({
     }
   },
 
-  /** 按花束真实 petSafe 与花材明细映射养宠标签；读取失败时不显示，绝不默认标「友好」 */
+  /** 按花束真实 petSafe 与花材明细映射养宠标签；单条读取失败时保留其他花束的警示 */
   async loadPetNotes(cards: Array<BouquetRecipeCard | null | undefined>) {
     const ids = [...new Set(cards.filter((card): card is BouquetRecipeCard => !!card).map(card => card.bouquetId))]
       .filter(id => !this.petNotes[id]);
     if (!ids.length) return;
     try {
-      const [species, bouquets] = await Promise.all([listSpecies(), Promise.all(ids.map(id => getBouquetById(id)))]);
+      const [species, bouquets] = await Promise.all([
+        listSpecies().catch(() => []),
+        Promise.all(ids.map(id => getBouquetById(id).catch(() => null))),
+      ]);
       bouquets.forEach(bouquet => {
         if (bouquet) this.petNotes[bouquet.id] = getBouquetPetNote(bouquet, species);
       });
@@ -154,7 +157,7 @@ Page({
     this.setData({
       recipe, retryAction: '',
       showGreeting: !!recipe?.greeting.trim(),
-      pet: recipe ? this.petNotes[recipe.bouquetId] || null : null,
+      pet: recipe ? this.petNotes[recipe.bouquetId] || PET_UNVERIFIED : null,
       history: this.cards.map(card => ({ id: card.bouquetId, label: card.shortName })),
       coverUrl: recipe ? resolveMediaUrl(recipe.coverImageKey) : '',
     });
