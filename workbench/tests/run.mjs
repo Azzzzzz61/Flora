@@ -667,10 +667,25 @@ async function main() {
       'Zantedeschia elliottiana',
       "Zantedeschia rehmannii 'Mango'",
       'Zingiber spectabile',
+      // @fantakfloral 12 款新增花材中的 11 款非安全学名（含异名及 2 款喷色/染色玫瑰限定学名）。
+      'Bupleurum rotundifolium',
+      'Cordyline fruticosa',
+      'Cordyline terminalis',
+      'Cortaderia selloana',
+      'Fagus sylvatica',
+      'Pennisetum setaceum',
+      'Cenchrus setaceus',
+      'Renanthera coccinea',
+      'Salix matsudana',
+      'Sandersonia aurantiaca',
+      'Serruria florida',
+      "Rosa hybrida 'Black Dyed'",
+      "Rosa hybrida 'Blue-Pink Dyed'",
     ];
     const safeLatin = [
       'Antirrhinum majus',
       'Celosia cristata',
+      'Echinops ritro',
       'Foeniculum vulgare',
       'Liriope muscari',
       'Muscari armeniacum',
@@ -727,10 +742,92 @@ async function main() {
     }
     const unknownCultivar = reconcilePetRecord('scabiosa-black', '墨黑松虫草', "Scabiosa atropurpurea 'Unknown'", petDb);
     check(unknownCultivar.unverifiedLatin && !unknownCultivar.record, '未登记的松虫草品种不得回退到基础种或已知 ID');
+
+    // @fantakfloral 12 款新增花材（10 种 B 类新学名 + 2 款喷色/染色玫瑰）三字段精确命中与临床风险提示回归。
+    for (const [id, name, latin, expectedSafe] of [
+      ['bupleurum-green', '绿柴胡（黄金柴胡）', 'Bupleurum rotundifolium', false],
+      ['cordyline-chocolate', '黑紫朱蕉叶', 'Cordyline fruticosa', false],
+      ['cortaderia-pampas', '蒲苇羽穗（芦苇）', 'Cortaderia selloana', false],
+      ['echinops-blue', '冰蓝星球（蓝刺头球）', 'Echinops ritro', true],
+      ['fagus-autumn-leaf', '秋色山毛榉叶', 'Fagus sylvatica', false],
+      ['pennisetum-purple', '紫红狼尾草', 'Pennisetum setaceum', false],
+      ['renanthera-red', '火焰兰（红兰花）', 'Renanthera coccinea', false],
+      ['salix-curly', '龙柳枝（曲柳）', 'Salix matsudana', false],
+      ['sandersonia-red', '红铃铛（染色宫灯百合）', 'Sandersonia aurantiaca', false],
+      ['serruria-blushing-bride', '帝王新娘花（羞怯新娘）', 'Serruria florida', false],
+      ['rose-black-dyed', '厄瓜多尔黑玫瑰', "Rosa hybrida 'Black Dyed'", false],
+      ['rose-blue-pink', '蓝粉渐变碎冰玫瑰', "Rosa hybrida 'Blue-Pink Dyed'", false],
+    ]) {
+      const match = reconcilePetRecord(id, name, latin, petDb);
+      check(
+        match.record?.id === id &&
+          !match.conflict &&
+          !match.unmatchedFields.length &&
+          match.record.catSafe === expectedSafe &&
+          match.record.dogSafe === expectedSafe &&
+          match.record.petSafe === expectedSafe,
+        `${id}（${name} / ${latin}）应三字段精确命中且 petSafe=${expectedSafe}`,
+      );
+      if (!expectedSafe) {
+        check(!/友好/.test(match.record.petLabel), `${id} petLabel 严禁标为友好`);
+      }
+    }
+    check(/皂苷/.test(findPetRecord('', '', 'Cordyline fruticosa', petDb)?.riskNote), '黑紫朱蕉叶必须提示皂苷中毒风险');
+    const sandersonia = findPetRecord('', '', 'Sandersonia aurantiaca', petDb);
+    check(
+      /剧毒/.test(sandersonia?.petLabel) && /秋水仙碱/.test(sandersonia?.riskNote),
+      '红铃铛（宫灯百合）必须标明剧毒并提示秋水仙碱风险',
+    );
+    const salixCurly = findPetRecord('', '', 'Salix matsudana', petDb);
+    check(
+      /水杨苷/.test(salixCurly?.riskNote) && /猫/.test(salixCurly?.riskNote),
+      '龙柳枝必须提示柳属水杨苷对猫的敏感中毒风险',
+    );
+    const pampas = findPetRecord('', '', 'Cortaderia selloana', petDb);
+    check(
+      /无化学毒性/.test(pampas?.riskNote) && /割伤/.test(pampas?.riskNote) && /干燥|漂白|定型/.test(pampas?.riskNote),
+      '蒲苇羽穗应区分鲜活无化学毒性与锯齿割伤/干燥加工风险',
+    );
+    for (const [id, name, latin] of [
+      ['rose-black-dyed', '厄瓜多尔黑玫瑰', "Rosa hybrida 'Black Dyed'"],
+      ['rose-blue-pink', '蓝粉渐变碎冰玫瑰', "Rosa hybrida 'Blue-Pink Dyed'"],
+    ]) {
+      const rec = findPetRecord(id, name, latin, petDb);
+      check(
+        /本种/.test(rec?.riskNote) && /喷色|染色/.test(rec?.riskNote),
+        `${id} 应区分玫瑰本种无毒与化学喷色/染色涂层误食风险`,
+      );
+      // 若上游误传裸 Rosa hybrida，必须触发字段冲突并红灯拦截，绝不可误放为 petSafe=true。
+      const driftMatch = reconcilePetRecord(id, name, 'Rosa hybrida', petDb);
+      check(driftMatch.conflict && !driftMatch.record, `${id} 若误传裸 Rosa hybrida 必须报冲突拦截`);
+      const driftQa = runAutoQA(
+        { bouquet: { petSafe: true }, ingredients: [{ speciesId: id, name, latin: 'Rosa hybrida' }] },
+        { petSafetyDb: petDb },
+      );
+      const driftGate = driftQa.checks.find((item) => item.id === 'pet-safety.aspca');
+      check(!driftQa.computedPetSafe && driftGate?.level === 'block', `${id} 误传裸 Rosa hybrida 不得放行 petSafe=true`);
+    }
+    // 普通未染色 Rosa hybrida 花材必须继续零冲突命中 rose 安全记录（保护既有 537 束与无毒玫瑰）。
+    for (const [id, name] of [
+      ['rose-pink-spray', '浅粉多头泡泡玫瑰'],
+      ['rose-red-spray', '红泡泡多头花园玫瑰'],
+      ['rose-yellow-bubble', '金黄泡泡多头玫瑰'],
+    ]) {
+      const safeRose = reconcilePetRecord(id, name, 'Rosa hybrida', petDb);
+      check(
+        safeRose.record?.id === 'rose' && !safeRose.conflict && safeRose.record.petSafe === true,
+        `普通未染色玫瑰 ${id}（Rosa hybrida）应继续无冲突命中 rose 安全记录`,
+      );
+    }
+
     for (const latin of [
       'Bryophyta spp.', 'Nerine bowdenii', 'Alstroemeria aurea',
       'Lilium × hybrida', 'Vitis vinifera', 'Gloriosa superba', "Zantedeschia 'Odessa'",
       'Taraxacum officinale',
+      'Bupleurum rotundifolium', 'Cordyline fruticosa', 'Cortaderia selloana',
+      'Fagus sylvatica', 'Pennisetum setaceum', 'Renanthera coccinea',
+      'Salix matsudana', 'Sandersonia aurantiaca', 'Serruria florida',
+      "Rosa hybrida 'Black Dyed'", "Rosa hybrida 'Blue-Pink Dyed'",
     ]) {
       const ingredients = [{ latin: "Rosa 'Eva'" }, { latin }];
       const qa = runAutoQA({ bouquet: { petSafe: true }, ingredients }, { petSafetyDb: petDb });

@@ -3745,5 +3745,197 @@
     "petLabel": "养宠建议高处摆放",
     "riskNote": "ASPCA 的 Sweet Pea 条目对应 Lathyrus latifolius，与本种 Lathyrus odoratus 不同。未见本种对猫狗无毒的明确记录，按未确认安全处理，请远离猫狗。",
     "source": "ASPCA"
+  },
+  {
+    "id": "bupleurum-green",
+    "names": [
+      "绿柴胡（黄金柴胡）",
+      "绿柴胡",
+      "黄金柴胡",
+      "圆叶柴胡"
+    ],
+    "latin": "Bupleurum rotundifolium",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 猫狗毒理主数据库未收录圆叶柴胡（Bupleurum rotundifolium）的明确无毒记录。柴胡属植物含柴胡皂苷等活性成分，误食可能刺激猫狗胃肠导致流涎、呕吐或腹泻，按保守标准请远离宠物。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "cordyline-chocolate",
+    "names": [
+      "黑紫朱蕉叶",
+      "紫叶朱蕉",
+      "朱蕉叶"
+    ],
+    "latin": "Cordyline fruticosa",
+    "latinAliases": [
+      "Cordyline terminalis"
+    ],
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒 · 请远离宠物",
+    "riskNote": "ASPCA 将朱蕉（Ti-Plant，Cordyline terminalis，即 Cordyline fruticosa 同物异名）明确列为对猫狗有毒。植株含皂苷，误食可致呕吐（偶带血）、流涎、厌食、精神沉郁，猫还可出现瞳孔散大。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "cortaderia-pampas",
+    "names": [
+      "蒲苇羽穗（芦苇）",
+      "蒲苇羽穗",
+      "潘帕斯草",
+      "蒲苇"
+    ],
+    "latin": "Cortaderia selloana",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 将鲜活蒲苇（Cortaderia selloana）列为对猫狗无化学毒性；但叶片具锋利锯齿边缘易割伤宠物口唇，且花束所用蒲苇羽穗常经干燥、漂白或定型喷雾处理，绒毛易引起呛咳且加工残留安全性未明，按 Flora 保守标准建议高处摆放并远离宠物。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "echinops-blue",
+    "names": [
+      "冰蓝星球（蓝刺头球）",
+      "冰蓝星球",
+      "蓝刺头球",
+      "蓝星球花"
+    ],
+    "latin": "Echinops ritro",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 明确将蓝刺头属（Globe Thistle，Echinops spp.）列为对猫狗无毒，无已知系统性毒性成分；花球与茎叶略带硬质微刺，仍建议避免宠物啃咬误食。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "fagus-autumn-leaf",
+    "names": [
+      "秋色山毛榉叶",
+      "山毛榉叶",
+      "欧洲山毛榉"
+    ],
+    "latin": "Fagus sylvatica",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 猫狗名录未收录欧洲山毛榉（Fagus sylvatica）的明确无毒记录。兽医毒理资料（Pet Poison Helpline）提示欧洲山毛榉含单宁等刺激物可引起猫狗呕吐与腹泻，且商业秋色切枝常经保鲜或染色处理，安全性未明，请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "pennisetum-purple",
+    "names": [
+      "紫红狼尾草",
+      "紫叶狼尾草",
+      "喷泉草"
+    ],
+    "latin": "Pennisetum setaceum",
+    "latinAliases": [
+      "Cenchrus setaceus"
+    ],
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 核心毒理主数据库未见紫红狼尾草（Pennisetum setaceum）的独立猫狗无毒词条。虽园艺资料未报告系统性化学毒性，但狼尾草穗部刚毛与草芒易扎伤或刺激宠物口鼻、眼耳，按 Flora 保守标准请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "renanthera-red",
+    "names": [
+      "火焰兰（红兰花）",
+      "火焰兰",
+      "红火焰兰"
+    ],
+    "latin": "Renanthera coccinea",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 猫狗毒理数据库未收录火焰兰属（Renanthera）或本种 Renanthera coccinea 的明确无毒记录。ASPCA 对蝴蝶兰等属的无毒结论不可跨属推广，按未确认安全处理，请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "salix-curly",
+    "names": [
+      "龙柳枝（曲柳）",
+      "龙柳枝",
+      "龙柳",
+      "曲柳"
+    ],
+    "latin": "Salix matsudana",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠建议高处摆放",
+    "riskNote": "ASPCA 仅收录紫柳（Salix purpurea），未收录龙柳（Salix matsudana）独立无毒记录。柳属枝皮含水杨苷（水杨酸/阿司匹林前体），猫缺乏相应代谢酶对水杨酸类极为敏感，啃咬枝皮有中毒风险，按保守标准请高处摆放。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "sandersonia-red",
+    "names": [
+      "红铃铛（染色宫灯百合）",
+      "红铃铛",
+      "宫灯百合",
+      "圣诞铃铛花"
+    ],
+    "latin": "Sandersonia aurantiaca",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗剧毒 · 养宠家庭严禁摆放",
+    "riskNote": "宫灯百合（Sandersonia aurantiaca）属秋水仙科（Colchicaceae），与剧毒嘉兰、秋水仙同科，全株含秋水仙碱（Colchicine）类生物碱，误食可致剧烈血性呕吐腹泻、休克、多器官衰竭与骨髓抑制，叠加染色处理风险，猫狗家庭严禁摆放。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "serruria-blushing-bride",
+    "names": [
+      "帝王新娘花（羞怯新娘）",
+      "帝王新娘花",
+      "羞怯新娘",
+      "新娘花"
+    ],
+    "latin": "Serruria florida",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 猫狗毒理数据库未收录山龙眼科羞怯新娘花（Serruria florida）的明确无毒记录。按 Flora 严禁跨属推断与宁缺毋滥标准，本种对猫狗特异安全性未明，请远离宠物避免啃食。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-black-dyed",
+    "names": [
+      "厄瓜多尔黑玫瑰",
+      "染色黑玫瑰",
+      "喷色黑玫瑰"
+    ],
+    "latin": "Rosa hybrida 'Black Dyed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "染色涂层风险 · 请远离猫狗",
+    "riskNote": "玫瑰本种（Rosa spp.）在 ASPCA 列为对猫狗无毒，但本款为黑色化学喷色/吸色染色工艺玫瑰，表面染料与固色剂成分未明，猫狗啃咬花瓣或舔饮花水存在未知化学摄入与胃肠刺激风险，按保守原则不标养宠友好。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-blue-pink",
+    "names": [
+      "蓝粉渐变碎冰玫瑰",
+      "蓝粉碎冰玫瑰",
+      "蓝粉喷色玫瑰"
+    ],
+    "latin": "Rosa hybrida 'Blue-Pink Dyed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "染色涂层风险 · 请远离猫狗",
+    "riskNote": "玫瑰本种（Rosa spp.）在 ASPCA 列为对猫狗无毒，但本款为蓝粉渐变化学喷色/吸色染色工艺玫瑰，表面染料与固色剂成分未明，猫狗啃咬花瓣或舔饮花水存在未知化学摄入与胃肠刺激风险，按保守原则不标养宠友好。",
+    "source": "ASPCA"
   }
 ]
