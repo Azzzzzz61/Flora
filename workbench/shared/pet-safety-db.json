@@ -1623,7 +1623,6 @@
       "白色蕾丝花",
       "蕾丝花",
       "白蕾丝",
-      "白星芹",
       "大阿米芹"
     ],
     "latin": "Ammi majus",
@@ -3936,6 +3935,229 @@
     "petSafe": false,
     "petLabel": "染色涂层风险 · 请远离猫狗",
     "riskNote": "玫瑰本种（Rosa spp.）在 ASPCA 列为对猫狗无毒，但本款为蓝粉渐变化学喷色/吸色染色工艺玫瑰，表面染料与固色剂成分未明，猫狗啃咬花瓣或舔饮花水存在未知化学摄入与胃肠刺激风险，按保守原则不标养宠友好。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "gerbera-blue-dyed",
+    "names": [
+      "染蓝非洲菊",
+      "孔雀蓝非洲菊",
+      "吸色蓝非洲菊",
+      "蓝非洲菊"
+    ],
+    "latin": "Gerbera jamesonii 'Blue Dyed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "染色涂层风险 · 请远离猫狗",
+    "riskNote": "非洲菊本种（Gerbera jamesonii）在 ASPCA 列为对猫狗无毒，但本款为人工吸色/喷色染蓝非洲菊，表面染料与固色剂成分未明，猫狗啃咬花瓣或舔饮染液花水存在未知化学摄入与胃肠刺激风险，按保守原则不标养宠友好。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "fern-bleached",
+    "names": [
+      "漂白干花山苏蕨叶",
+      "漂白蕨叶",
+      "漂白排草",
+      "漂白波士顿蕨"
+    ],
+    "latin": "Nephrolepis exaltata 'Bleached'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "漂白加工风险 · 请远离猫狗",
+    "riskNote": "鲜活肾蕨/波士顿蕨本种（Nephrolepis exaltata）在 ASPCA 列为对猫狗无毒，但本款经化学漂白与干燥定型处理，漂白剂及防腐残留成分未明且干脆叶片易刺激消化道，按保守原则不标养宠友好，请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "lagurus-pink-dyed",
+    "names": [
+      "染粉兔尾草",
+      "粉色染兔尾草",
+      "焦糖染兔尾草",
+      "染色兔尾草"
+    ],
+    "latin": "Lagurus ovatus 'Pink Dyed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "染色干花风险 · 请远离猫狗",
+    "riskNote": "ASPCA 核心数据库未将兔尾草原种（Lagurus ovatus）列为明确无毒植物，且本款为化学染色干花，叠加染料/保存剂未知残留与毛茸干穗误吸呛咳风险，按保守原则请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "helichrysum-dried",
+    "names": [
+      "干花麦秆菊",
+      "麦秆菊干花",
+      "麦秆菊",
+      "干花蜡菊"
+    ],
+    "latin": "Xerochrysum bracteatum",
+    "latinAliases": [
+      "Helichrysum bracteatum"
+    ],
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 猫狗毒理主数据库未收录麦秆菊（Xerochrysum bracteatum，异名 Helichrysum bracteatum）的明确无毒记录；商业干花麦秆菊纸质总苞脆硬易刮伤或引发胃肠异物刺激，且可能含干燥保色或染色加工残留，按保守标准请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "banksia-dried",
+    "names": [
+      "干花班克木",
+      "班克木干花",
+      "澳洲班克木",
+      "佛塔花干花"
+    ],
+    "latin": "Banksia hookeriana",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 猫狗毒理主数据库未收录山龙眼科班克木（Banksia hookeriana）的明确无毒记录；干花班克木花序木质化且具硬质花柱与毛刺，叠加干燥、漂白或定型加工残留风险，按保守标准请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "celosia-plumosa-orange",
+    "names": [
+      "羽状橘色鸡冠花",
+      "橘色凤尾鸡冠花",
+      "凤尾鸡冠花",
+      "羽状鸡冠花"
+    ],
+    "latin": "Celosia argentea",
+    "latinAliases": [
+      "Celosia plumosa",
+      "Celosia argentea var. plumosa"
+    ],
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 明确将凤尾/羽状鸡冠花（Cockscomb，Celosia plumosa，现代分类学 Kew POWO 归为 Celosia argentea 异名/羽状变种）及同种鸡冠花（Celosia cristata、Celosia spicata）列为对猫狗无毒，无已知系统性毒性；大量啃食花序茎叶仍可能引起轻微胃肠不适。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "nigella-blue",
+    "names": [
+      "蓝雾黑种草",
+      "黑种草",
+      "雾中情",
+      "黑种草果荚"
+    ],
+    "latin": "Nigella damascena",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒 · 请远离宠物",
+    "riskNote": "黑种草（Nigella damascena）属毛茛科（Ranunculaceae），ASPCA 未将其列为无毒植物；全株尤其是种子与果荚含大马士革宁（Damascenine）生物碱及皂苷类刺激成分，误食可致猫狗口腔刺激、流涎、呕吐、腹泻与精神萎靡，请远离宠物。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "zinnia-orange",
+    "names": [
+      "橘色百日菊",
+      "百日菊",
+      "百日草",
+      "橘色百日草"
+    ],
+    "latin": "Zinnia elegans",
+    "latinAliases": [
+      "Zinnia violacea"
+    ],
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 明确将百日菊属（Zinnia species，含百日菊 Zinnia elegans）列为对猫狗无毒，无已知毒性成分；仍建议避免宠物大量啃咬花叶以防植物纤维引起轻微肠胃不适。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "calathea-lancifolia-leaf",
+    "names": [
+      "响尾蛇竹芋叶",
+      "响尾蛇竹芋",
+      "猫眼竹芋叶",
+      "波浪竹芋叶"
+    ],
+    "latin": "Goeppertia insignis",
+    "latinAliases": [
+      "Calathea lancifolia",
+      "Calathea insignis",
+      "Goeppertia lancifolia"
+    ],
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 明确将响尾蛇竹芋（Rattlesnake Plant，Calathea insignis / Calathea lancifolia，现行分类学接受名 Goeppertia insignis）列为对猫狗无毒，无已知毒性成分；仍建议避免宠物大量啃食长叶纤维。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "palm-spear-dried",
+    "names": [
+      "干花扇叶葵",
+      "扇叶葵干叶",
+      "蒲葵干叶",
+      "扇形棕榈干叶"
+    ],
+    "latin": "Livistona chinensis",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 猫狗毒理主数据库未单列蒲葵/扇叶葵（Livistona chinensis）的明确无毒词条；商业干花扇叶葵（Palm Spear）常经修剪成尖锐硬质叶缘，且多伴干燥、漂白或染色保色处理，存在划伤口腔与未知加工残留风险，按保守标准请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "astrantia-white",
+    "names": [
+      "白星芹",
+      "白色大星芹",
+      "大星芹",
+      "星芹花"
+    ],
+    "latin": "Astrantia major",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 猫狗毒理主数据库未收录伞形科（Apiaceae）大星芹/白星芹（Astrantia major）的明确无毒记录。伞形科含多种具光敏或胃肠刺激成分的植物，在缺乏明确猫狗无毒依据前按保守标准请远离宠物。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "phlox-cream",
+    "names": [
+      "奶杏福禄考",
+      "一年生福禄考",
+      "小花福禄考",
+      "福禄考"
+    ],
+    "latin": "Phlox drummondii",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 毒理数据库仅明确收录针叶天蓝绣球/丛生福禄考（Moss Phlox，Phlox subulata）为对猫狗无毒，未收录一年生切花福禄考（Phlox drummondii）或福禄考属全属无毒词条；按 Flora 严禁跨种外推原则，按未确认安全处理，请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "poppy-iceland-orange",
+    "names": [
+      "橘色冰岛虞美人",
+      "冰岛虞美人",
+      "冰岛罂粟",
+      "野罂粟"
+    ],
+    "latin": "Papaver nudicaule",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒 · 请远离宠物",
+    "riskNote": "冰岛虞美人（Papaver nudicaule）属罂粟科（Papaveraceae）罂粟属，全株、汁液与果荚含异喹啉类生物碱（Pet Poison Helpline 等兽医毒理机构将罂粟属列为猫狗有毒植物），误食可引起流涎、呕吐、食欲减退、嗜睡镇静、共济失调、瞳孔异常及中枢神经抑制，养宠家庭严禁接触。",
     "source": "ASPCA"
   }
 ]

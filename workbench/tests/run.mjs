@@ -681,18 +681,39 @@ async function main() {
       'Serruria florida',
       "Rosa hybrida 'Black Dyed'",
       "Rosa hybrida 'Blue-Pink Dyed'",
+      // @toki_______ 13 款新增花材中的 10 款非安全学名（含异名及 3 款染色/漂白限定学名）。
+      "Gerbera jamesonii 'Blue Dyed'",
+      "Nephrolepis exaltata 'Bleached'",
+      "Lagurus ovatus 'Pink Dyed'",
+      'Xerochrysum bracteatum',
+      'Helichrysum bracteatum',
+      'Banksia hookeriana',
+      'Nigella damascena',
+      'Livistona chinensis',
+      'Astrantia major',
+      'Phlox drummondii',
+      'Papaver nudicaule',
     ];
     const safeLatin = [
       'Antirrhinum majus',
       'Celosia cristata',
+      'Celosia argentea',
+      'Celosia plumosa',
+      'Celosia argentea var. plumosa',
       'Echinops ritro',
       'Foeniculum vulgare',
+      'Goeppertia insignis',
+      'Calathea lancifolia',
+      'Calathea insignis',
+      'Goeppertia lancifolia',
       'Liriope muscari',
       'Muscari armeniacum',
       'Peperomia argyreia',
       "Rosa 'Eva'",
       "Rosa 'White O'Hara'",
       'Stephanotis floribunda',
+      'Zinnia elegans',
+      'Zinnia violacea',
     ];
     for (const latin of [...unsafeLatin, ...safeLatin]) {
       const record = findPetRecord('', '', latin, petDb);
@@ -820,6 +841,111 @@ async function main() {
       );
     }
 
+    // @toki_______ 13 款新增花材（10 种独立新学名 + 3 款化学染色/漂白限定学名）三字段精确命中、隔离防冲突与临床风险回归。
+    for (const [id, name, latin, expectedSafe] of [
+      ['gerbera-blue-dyed', '染蓝非洲菊', "Gerbera jamesonii 'Blue Dyed'", false],
+      ['fern-bleached', '漂白干花山苏蕨叶', "Nephrolepis exaltata 'Bleached'", false],
+      ['lagurus-pink-dyed', '染粉兔尾草', "Lagurus ovatus 'Pink Dyed'", false],
+      ['helichrysum-dried', '干花麦秆菊', 'Xerochrysum bracteatum', false],
+      ['banksia-dried', '干花班克木', 'Banksia hookeriana', false],
+      ['celosia-plumosa-orange', '羽状橘色鸡冠花', 'Celosia argentea', true],
+      ['nigella-blue', '蓝雾黑种草', 'Nigella damascena', false],
+      ['zinnia-orange', '橘色百日菊', 'Zinnia elegans', true],
+      ['calathea-lancifolia-leaf', '响尾蛇竹芋叶', 'Goeppertia insignis', true],
+      ['palm-spear-dried', '干花扇叶葵', 'Livistona chinensis', false],
+      ['astrantia-white', '白星芹', 'Astrantia major', false],
+      ['phlox-cream', '奶杏福禄考', 'Phlox drummondii', false],
+      ['poppy-iceland-orange', '橘色冰岛虞美人', 'Papaver nudicaule', false],
+    ]) {
+      const match = reconcilePetRecord(id, name, latin, petDb);
+      check(
+        match.record?.id === id &&
+          !match.conflict &&
+          !match.unmatchedFields.length &&
+          match.record.catSafe === expectedSafe &&
+          match.record.dogSafe === expectedSafe &&
+          match.record.petSafe === expectedSafe,
+        `${id}（${name} / ${latin}）应三字段精确命中且 petSafe=${expectedSafe}`,
+      );
+      if (!expectedSafe) {
+        check(!/友好/.test(match.record.petLabel), `${id} petLabel 严禁标为友好`);
+      }
+    }
+    check(
+      /大马士革宁|Damascenine/i.test(findPetRecord('', '', 'Nigella damascena', petDb)?.riskNote) &&
+        /皂苷/.test(findPetRecord('', '', 'Nigella damascena', petDb)?.riskNote),
+      '蓝雾黑种草必须提示毛茛科生物碱（大马士革宁）及皂苷风险',
+    );
+    check(
+      /异喹啉|生物碱/.test(findPetRecord('', '', 'Papaver nudicaule', petDb)?.riskNote) &&
+        /中枢神经|嗜睡/.test(findPetRecord('', '', 'Papaver nudicaule', petDb)?.riskNote),
+      '橘色冰岛虞美人必须提示罂粟科生物碱及中枢神经毒性风险',
+    );
+    check(
+      /Phlox subulata/.test(findPetRecord('', '', 'Phlox drummondii', petDb)?.riskNote) &&
+        /跨种/.test(findPetRecord('', '', 'Phlox drummondii', petDb)?.riskNote),
+      '奶杏福禄考必须明确区分 ASPCA 仅收录 Phlox subulata 且不跨种外推',
+    );
+    check(
+      /未收录/.test(findPetRecord('', '', 'Xerochrysum bracteatum', petDb)?.riskNote) &&
+        /干花/.test(findPetRecord('', '', 'Xerochrysum bracteatum', petDb)?.riskNote),
+      '干花麦秆菊应注明 ASPCA 未收录及干花总苞/加工风险',
+    );
+    check(
+      /未收录/.test(findPetRecord('', '', 'Banksia hookeriana', petDb)?.riskNote) &&
+        /干花/.test(findPetRecord('', '', 'Banksia hookeriana', petDb)?.riskNote),
+      '干花班克木应注明 ASPCA 未收录及干花木质花柱/加工风险',
+    );
+    check(
+      /未单列/.test(findPetRecord('', '', 'Livistona chinensis', petDb)?.riskNote) &&
+        /干花/.test(findPetRecord('', '', 'Livistona chinensis', petDb)?.riskNote),
+      '干花扇叶葵应注明 ASPCA 未单列及干花修剪/漂白加工风险',
+    );
+    check(
+      /伞形科/.test(findPetRecord('', '', 'Astrantia major', petDb)?.riskNote) &&
+        /未收录/.test(findPetRecord('', '', 'Astrantia major', petDb)?.riskNote),
+      '白星芹应注明伞形科及 ASPCA 未收录保守原则',
+    );
+    // 勘误回归：lace-flower（Ammi majus）不再误占「白星芹」，与 astrantia-white（Astrantia major）各归其位且零冲突。
+    const laceCheck = reconcilePetRecord('lace-flower', '白色蕾丝花', 'Ammi majus', petDb);
+    check(
+      laceCheck.record?.id === 'lace-flower' &&
+        !laceCheck.conflict &&
+        !laceCheck.record.names.includes('白星芹'),
+      'lace-flower 应保留 4 个规范别名且不再包含误植的「白星芹」',
+    );
+    // 3 款染色/漂白花材隔离回归：误传裸原种学名必须触发冲突并阻断 petSafe=true，同时不破坏原有安全同种。
+    for (const [id, name, qualifiedLatin, bareLatin, riskRegex] of [
+      ['gerbera-blue-dyed', '染蓝非洲菊', "Gerbera jamesonii 'Blue Dyed'", 'Gerbera jamesonii', /本种.*染/],
+      ['fern-bleached', '漂白干花山苏蕨叶', "Nephrolepis exaltata 'Bleached'", 'Nephrolepis exaltata', /本种.*漂白/],
+      ['lagurus-pink-dyed', '染粉兔尾草', "Lagurus ovatus 'Pink Dyed'", 'Lagurus ovatus', /染色.*干花/],
+    ]) {
+      const rec = findPetRecord(id, name, qualifiedLatin, petDb);
+      check(riskRegex.test(rec?.riskNote || ''), `${id} 应明确说明染色/漂白工艺风险`);
+      const driftMatch = reconcilePetRecord(id, name, bareLatin, petDb);
+      check(driftMatch.conflict && !driftMatch.record, `${id} 若误传裸学名 ${bareLatin} 必须报冲突拦截`);
+      const driftQa = runAutoQA(
+        { bouquet: { petSafe: true }, ingredients: [{ speciesId: id, name, latin: bareLatin }] },
+        { petSafetyDb: petDb },
+      );
+      const driftGate = driftQa.checks.find((item) => item.id === 'pet-safety.aspca');
+      check(!driftQa.computedPetSafe && driftGate?.level === 'block', `${id} 误传裸学名 ${bareLatin} 不得放行 petSafe=true`);
+    }
+    // 普通未染色非洲菊与鲜排草必须继续零冲突命中原安全记录（保护 A 类与历史花束）。
+    for (const [id, name, latin, expectedRecordId] of [
+      ['gerbera-burgundy', '酒红黑心非洲菊', 'Gerbera jamesonii', 'gerbera-cream'],
+      ['gerbera-magenta', '玫粉非洲菊', 'Gerbera jamesonii', 'gerbera-cream'],
+      ['gerbera-orange', '亮橘非洲菊', 'Gerbera jamesonii', 'gerbera-cream'],
+      ['gerbera-yellow', '明黄非洲菊', 'Gerbera jamesonii', 'gerbera-cream'],
+      ['sword-fern', '排草', 'Nephrolepis exaltata', 'sword-fern'],
+    ]) {
+      const safeOrig = reconcilePetRecord(id, name, latin, petDb);
+      check(
+        safeOrig.record?.id === expectedRecordId && !safeOrig.conflict && safeOrig.record.petSafe === true,
+        `天然未染色/漂白花材 ${id}（${latin}）应继续无冲突命中 ${expectedRecordId} 安全记录`,
+      );
+    }
+
     for (const latin of [
       'Bryophyta spp.', 'Nerine bowdenii', 'Alstroemeria aurea',
       'Lilium × hybrida', 'Vitis vinifera', 'Gloriosa superba', "Zantedeschia 'Odessa'",
@@ -828,6 +954,9 @@ async function main() {
       'Fagus sylvatica', 'Pennisetum setaceum', 'Renanthera coccinea',
       'Salix matsudana', 'Sandersonia aurantiaca', 'Serruria florida',
       "Rosa hybrida 'Black Dyed'", "Rosa hybrida 'Blue-Pink Dyed'",
+      "Gerbera jamesonii 'Blue Dyed'", "Nephrolepis exaltata 'Bleached'", "Lagurus ovatus 'Pink Dyed'",
+      'Xerochrysum bracteatum', 'Banksia hookeriana', 'Nigella damascena',
+      'Livistona chinensis', 'Astrantia major', 'Phlox drummondii', 'Papaver nudicaule',
     ]) {
       const ingredients = [{ latin: "Rosa 'Eva'" }, { latin }];
       const qa = runAutoQA({ bouquet: { petSafe: true }, ingredients }, { petSafetyDb: petDb });
