@@ -2,6 +2,7 @@ import type { SeasonKey } from '../config/features';
 import { readStorage, STORAGE_KEYS, writeStorage } from './storage';
 
 export type SplashMode = 'full' | 'short' | 'none';
+export type SplashPhase = 'idle' | 'enter' | 'exiting' | 'reveal' | 'handoff';
 
 export interface SplashPersistState {
   readonly seenIntro: boolean;
@@ -21,12 +22,18 @@ export interface SplashSeasonPalette {
 export const SPLASH_DURATIONS = {
   full: 3100,
   fullExitStart: 2150,
+  fullRevealDelay: 210,
+  fullReveal: 480,
   fullFlight: 730,
   fullHandoff: 220,
   short: 1250,
   shortExitStart: 630,
+  shortRevealDelay: 120,
+  shortReveal: 300,
   shortFlight: 440,
   shortHandoff: 180,
+  skipRevealDelay: 80,
+  skipReveal: 200,
   skipFlight: 260,
   skipHandoff: 120,
   skipExit: 380,
@@ -105,20 +112,17 @@ function hexToRgbTuple(hex: string): [number, number, number] {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
-function buildSoftMistGradient(hex: string, peakAlpha: number): string {
+function buildSoftMistGradient(hex: string, a: number): string {
   const [r, g, b] = hexToRgbTuple(hex);
-  const s0 = peakAlpha.toFixed(2);
-  const s1 = (peakAlpha * 0.86).toFixed(2);
-  const s2 = (peakAlpha * 0.56).toFixed(2);
-  const s3 = (peakAlpha * 0.24).toFixed(2);
-  const s4 = (peakAlpha * 0.06).toFixed(2);
-  return `background:radial-gradient(closest-side, rgba(${r}, ${g}, ${b}, ${s0}) 0%, rgba(${r}, ${g}, ${b}, ${s1}) 24%, rgba(${r}, ${g}, ${b}, ${s2}) 50%, rgba(${r}, ${g}, ${b}, ${s3}) 74%, rgba(${r}, ${g}, ${b}, ${s4}) 90%, rgba(${r}, ${g}, ${b}, 0) 100%);`;
+  const c = `rgba(${r},${g},${b},`;
+  return `background:radial-gradient(closest-side,${c}${a.toFixed(2)}) 0%,${c}${(a * 0.86).toFixed(2)}) 24%,${c}${(a * 0.56).toFixed(2)}) 50%,${c}${(a * 0.24).toFixed(2)}) 74%,${c}${(a * 0.06).toFixed(2)}) 90%,${c}0) 100%);`;
 }
 
 function buildTopTintGradient(hexA: string, hexB: string): string {
   const [rA, gA, bA] = hexToRgbTuple(hexA);
   const [rB, gB, bB] = hexToRgbTuple(hexB);
-  return `background:linear-gradient(180deg, rgba(${rA}, ${gA}, ${bA}, 0.52) 0%, rgba(${rB}, ${gB}, ${bB}, 0.36) 44%, rgba(${rB}, ${gB}, ${bB}, 0.09) 76%, rgba(${rB}, ${gB}, ${bB}, 0) 100%);`;
+  const b = `rgba(${rB},${gB},${bB},`;
+  return `background:linear-gradient(180deg,rgba(${rA},${gA},${bA},0.44) 0%,${b}0.31) 44%,${b}0.08) 76%,${b}0) 100%);`;
 }
 
 export function buildSplashMistStyles(season: SeasonKey): {

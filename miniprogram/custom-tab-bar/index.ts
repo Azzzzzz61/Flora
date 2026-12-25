@@ -37,6 +37,7 @@ Component({
     switching: false,
     covered: false,
     hidden: false,
+    revealMs: 0,
     snap: false,
     arrival: false,
     arrivalOffset: 0,
@@ -51,12 +52,13 @@ Component({
       const season = app?.globalData?.season || FEATURES.DEFAULT_SEASON;
       const pages = getCurrentPages();
       const currentPage = pages[pages.length - 1] as
-        | { route?: string; data?: { splashVisible?: boolean } }
+        | { route?: string; data?: { splashVisible?: boolean; splashPhase?: string } }
         | undefined;
       const path = '/' + currentPage?.route;
       const index = TAB_DEFS.findIndex((tab) => tab.pagePath === path);
       this.syncState(index >= 0 ? index : this.data.selected, season);
-      if (currentPage?.data?.splashVisible) {
+      const phase = currentPage?.data?.splashPhase;
+      if (phase === 'enter' || phase === 'exiting' || (!phase && currentPage?.data?.splashVisible)) {
         this.setHidden(true);
       }
     },
@@ -67,9 +69,10 @@ Component({
       this.setData({ covered, arrival: false });
     },
 
-    setHidden(hidden: boolean) {
-      if (this.data.hidden === hidden) return;
-      this.setData({ hidden, arrival: false });
+    setHidden(hidden: boolean, durationMs = 0) {
+      const revealMs = !hidden && durationMs > 0 ? durationMs : 0;
+      if (this.data.hidden === hidden && this.data.revealMs === revealMs) return;
+      this.setData({ hidden, revealMs, arrival: false });
     },
 
     syncState(selectedIndex: number, season?: SeasonKey) {

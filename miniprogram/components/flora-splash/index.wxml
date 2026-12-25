@@ -1,49 +1,9 @@
-<view
-  wx:if="{{visible}}"
-  class="flora-splash flora-theme-root {{seasonClass}} splash--{{activeMode}} {{exiting ? 'is-exiting' : ''}} {{skipExit ? 'is-skip-exit' : ''}} {{handoff ? 'is-handoff' : ''}}"
-  catchtouchmove="noop"
-  aria-role="dialog"
-  aria-modal="true"
-  aria-label="Flora 启动页"
->
-  <view class="splash-bg" aria-hidden="true"></view>
-
-  <view class="splash-mist-layer" aria-hidden="true">
-    <view class="splash-top-tint" style="{{topTintStyle}}"></view>
-    <view class="splash-mist-track splash-mist-track--a">
-      <view class="splash-mist splash-mist--a" style="{{mistAStyle}}"></view>
-    </view>
-    <view class="splash-mist-track splash-mist-track--b">
-      <view class="splash-mist splash-mist--b" style="{{mistBStyle}}"></view>
-    </view>
-  </view>
-
+<view wx:if="{{visible}}" class="flora-splash flora-theme-root {{seasonClass}} splash--{{activeMode}} {{exiting ? 'is-exiting' : ''}} {{skipExit ? 'is-skip-exit' : ''}}" catchtouchmove="noop" aria-role="dialog" aria-modal="true" aria-label="Flora 启动页">
   <view class="splash-stage">
-    <image
-      class="splash-bloom"
-      src="{{bloomSrc}}"
-      mode="aspectFit"
-      aria-hidden="true"
-    />
-    <image
-      class="splash-wordmark"
-      src="{{wordmarkSrc}}"
-      mode="aspectFit"
-      aria-label="Flora"
-    />
+    <image class="splash-bloom" src="{{bloomSrc}}" mode="aspectFit" aria-hidden="true" />
+    <image class="splash-wordmark" src="{{wordmarkSrc}}" mode="aspectFit" aria-label="Flora" />
   </view>
-
   <view wx:if="{{activeMode === 'full'}}" class="splash-skip-wrap">
-    <view
-      class="splash-skip"
-      hover-class="splash-skip--pressed"
-      hover-start-time="10"
-      hover-stay-time="80"
-      bindtap="onSkip"
-      aria-role="button"
-      aria-label="跳过开屏动画"
-    >
-      <text class="splash-skip-text">跳过</text>
-    </view>
+    <view class="splash-skip" hover-class="splash-skip--pressed" hover-start-time="10" hover-stay-time="80" bindtap="onSkip" aria-role="button" aria-label="跳过开屏动画"><text class="splash-skip-text">跳过</text></view>
   </view>
 </view>

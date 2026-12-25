@@ -2,7 +2,13 @@ import type { FloraAppOption } from '../../app';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { TIAOHUA_KING_ICONS, resolveMediaUrl, type TiaohuaKingKey } from '../../config/media';
 import { getHeaderLayout } from '../../utils/catalog-header';
-import { consumeReplaySplashRequest, consumeStartupSplashMode, SPLASH_DURATIONS } from '../../utils/splash';
+import {
+  buildSplashMistStyles,
+  consumeReplaySplashRequest,
+  consumeStartupSplashMode,
+  SPLASH_DURATIONS,
+  type SplashPhase,
+} from '../../utils/splash';
 import { getTabMist } from '../../utils/tab-mist';
 import { getSeasonMeta } from '../../config/seasons';
 import { getFormTabs, listBouquets, rankBouquetsForShelf } from '../../services/bouquet';
@@ -19,7 +25,7 @@ interface KingTabView {
 
 interface TabBarSyncTarget {
   syncState?: (selectedIndex: number, season?: SeasonKey) => void;
-  setHidden?: (hidden: boolean) => void;
+  setHidden?: (hidden: boolean, durationMs?: number) => void;
 }
 
 const KING_TABS: readonly { readonly key: TiaohuaKingKey; readonly label: string }[] = [
@@ -67,12 +73,14 @@ Page({
     activeKing: '' as TiaohuaKingKey | '',
     bouquets: [] as BouquetCard[],
     splashVisible: false,
+    splashPhase: 'idle' as SplashPhase,
     splashMode: 'full' as 'full' | 'short',
     splashSeason: FEATURES.DEFAULT_SEASON as SeasonKey,
     splashKey: 0,
-    splashHoldingWash: false,
-    splashHandoffWash: false,
+    splashSkipExit: false,
+    splashRevealMs: SPLASH_DURATIONS.fullReveal as number,
     splashHandoffMs: SPLASH_DURATIONS.fullHandoff as number,
+    splashMist: buildSplashMistStyles(FEATURES.DEFAULT_SEASON),
   },
 
   async onLoad() {
@@ -118,12 +126,12 @@ Page({
     if (seasonChanged) this.refreshBouquets();
     if (replayRequested) {
       this.openSplash('full', season);
-    } else if (!this.data.splashVisible && (this.data.splashHoldingWash || this.data.splashHandoffWash)) {
-      this.setData({ splashHoldingWash: false, splashHandoffWash: false });
+    } else if (!this.data.splashVisible && this.data.splashPhase !== 'idle') {
+      this.setData({ splashPhase: 'idle', splashSkipExit: false });
     }
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
     tabBar?.syncState?.(1, season);
-    tabBar?.setHidden?.(this.data.splashVisible);
+    tabBar?.setHidden?.(this.data.splashPhase === 'enter' || this.data.splashPhase === 'exiting');
   },
 
   onHide() {
@@ -161,44 +169,46 @@ Page({
     this.closeSplash();
   },
 
-  setTabBarHidden(hidden: boolean) {
-    const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
-    tabBar?.setHidden?.(hidden);
+  setTabBarHidden(hidden: boolean, durationMs?: number) {
+    (this.getTabBar?.() as TabBarSyncTarget | undefined)?.setHidden?.(hidden, durationMs);
   },
 
   openSplash(mode: 'full' | 'short', season: SeasonKey) {
     this.setTabBarHidden(true);
-    const handoffMs = mode === 'short' ? SPLASH_DURATIONS.shortHandoff : SPLASH_DURATIONS.fullHandoff;
+    const s = mode === 'short';
     this.setData({
       splashVisible: true,
+      splashPhase: 'enter',
       splashMode: mode,
       splashSeason: season,
       splashKey: this.data.splashKey + 1,
-      splashHoldingWash: true,
-      splashHandoffWash: false,
-      splashHandoffMs: handoffMs,
+      splashSkipExit: false,
+      splashRevealMs: s ? SPLASH_DURATIONS.shortReveal : SPLASH_DURATIONS.fullReveal,
+      splashHandoffMs: s ? SPLASH_DURATIONS.shortHandoff : SPLASH_DURATIONS.fullHandoff,
+      splashMist: buildSplashMistStyles(season),
     });
   },
 
-  onSplashHandoff(e: WechatMiniprogram.CustomEvent<{ durationMs?: number }>) {
+  onSplashPhaseChange(
+    e: WechatMiniprogram.CustomEvent<{ phase?: SplashPhase; skipExit?: boolean; revealMs?: number; handoffMs?: number }>
+  ) {
     if (!this.data.splashVisible) return;
-    const durationMs =
-      typeof e?.detail?.durationMs === 'number' && e.detail.durationMs > 0
-        ? e.detail.durationMs
-        : SPLASH_DURATIONS.fullHandoff;
-    this.setData({
-      splashHandoffWash: true,
-      splashHandoffMs: durationMs,
-    });
+    const d = e?.detail;
+    if (d?.phase === 'exiting') {
+      this.setData({ splashPhase: 'exiting', splashSkipExit: Boolean(d.skipExit) });
+    } else if (d?.phase === 'reveal') {
+      const ms = d.revealMs && d.revealMs > 0 ? d.revealMs : SPLASH_DURATIONS.fullReveal;
+      this.setData({ splashPhase: 'reveal', splashRevealMs: ms });
+      this.setTabBarHidden(false, ms);
+    } else if (d?.phase === 'handoff') {
+      const ms = d.handoffMs && d.handoffMs > 0 ? d.handoffMs : SPLASH_DURATIONS.fullHandoff;
+      this.setData({ splashPhase: 'handoff', splashHandoffMs: ms });
+    }
   },
 
   closeSplash() {
-    if (this.data.splashVisible || this.data.splashHoldingWash || this.data.splashHandoffWash) {
-      this.setData({
-        splashVisible: false,
-        splashHoldingWash: false,
-        splashHandoffWash: false,
-      });
+    if (this.data.splashVisible || this.data.splashPhase !== 'idle' || this.data.splashSkipExit) {
+      this.setData({ splashVisible: false, splashPhase: 'idle', splashSkipExit: false });
     }
     this.setTabBarHidden(false);
   },

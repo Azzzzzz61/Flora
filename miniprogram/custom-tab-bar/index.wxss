@@ -9,14 +9,13 @@
   background: linear-gradient(to bottom, transparent, var(--surface));
   pointer-events: none;
   z-index: 39;
-  transition: opacity var(--motion-base) var(--ease-standard);
+  transition: opacity var(--dock-reveal-ms, var(--motion-base)) var(--ease-standard);
 }
 .dock-bottom-fade.is-covered {
   opacity: 0;
 }
 .dock-bottom-fade.is-hidden {
   opacity: 0;
-  visibility: hidden;
   pointer-events: none;
   transition: none;
 }
@@ -29,7 +28,9 @@
   display: flex;
   justify-content: center;
   pointer-events: none;
-  transition: transform var(--motion-base) var(--ease-standard), opacity var(--motion-base) var(--ease-standard);
+  transition:
+    transform var(--dock-reveal-ms, var(--motion-base)) var(--ease-standard),
+    opacity var(--dock-reveal-ms, var(--motion-base)) var(--ease-standard);
 }
 .dock-root.is-covered {
   transform: translateY(120%);
@@ -41,8 +42,7 @@
 }
 .dock-root.is-hidden {
   opacity: 0;
-  visibility: hidden;
-  transform: translateY(16px);
+  transform: translate3d(0, 24rpx, 0);
   pointer-events: none;
   transition: none;
 }

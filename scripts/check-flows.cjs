@@ -2400,12 +2400,18 @@ async function splash() {
   assert.deepEqual(splashUtil.SPLASH_DURATIONS, {
     full: 3100,
     fullExitStart: 2150,
+    fullRevealDelay: 210,
+    fullReveal: 480,
     fullFlight: 730,
     fullHandoff: 220,
     short: 1250,
     shortExitStart: 630,
+    shortRevealDelay: 120,
+    shortReveal: 300,
     shortFlight: 440,
     shortHandoff: 180,
+    skipRevealDelay: 80,
+    skipReveal: 200,
     skipFlight: 260,
     skipHandoff: 120,
     skipExit: 380,
@@ -2414,13 +2420,27 @@ async function splash() {
     splashUtil.SPLASH_DURATIONS.fullExitStart + splashUtil.SPLASH_DURATIONS.fullFlight + splashUtil.SPLASH_DURATIONS.fullHandoff,
     splashUtil.SPLASH_DURATIONS.full
   );
+  assert.ok(
+    splashUtil.SPLASH_DURATIONS.fullExitStart + splashUtil.SPLASH_DURATIONS.fullRevealDelay + splashUtil.SPLASH_DURATIONS.fullReveal <
+    splashUtil.SPLASH_DURATIONS.fullExitStart + splashUtil.SPLASH_DURATIONS.fullFlight,
+    'full 模式首页与底栏须在交接前浮现到位'
+  );
   assert.equal(
     splashUtil.SPLASH_DURATIONS.shortExitStart + splashUtil.SPLASH_DURATIONS.shortFlight + splashUtil.SPLASH_DURATIONS.shortHandoff,
     splashUtil.SPLASH_DURATIONS.short
   );
+  assert.ok(
+    splashUtil.SPLASH_DURATIONS.shortExitStart + splashUtil.SPLASH_DURATIONS.shortRevealDelay + splashUtil.SPLASH_DURATIONS.shortReveal <
+    splashUtil.SPLASH_DURATIONS.shortExitStart + splashUtil.SPLASH_DURATIONS.shortFlight,
+    'short 模式首页与底栏须在交接前浮现到位'
+  );
   assert.equal(
     splashUtil.SPLASH_DURATIONS.skipFlight + splashUtil.SPLASH_DURATIONS.skipHandoff,
     splashUtil.SPLASH_DURATIONS.skipExit
+  );
+  assert.ok(
+    splashUtil.SPLASH_DURATIONS.skipRevealDelay + splashUtil.SPLASH_DURATIONS.skipReveal < splashUtil.SPLASH_DURATIONS.skipExit,
+    'skip 模式首页与底栏须在退场结束前浮现到位'
   );
   assert.deepEqual(splashUtil.SPLASH_SEASON_PALETTES, {
     spring: { mistA: '#CFC8EA', mistB: '#F3C8DC' },
@@ -2477,13 +2497,13 @@ async function splash() {
     assert.equal(mod.consumeReplaySplashRequest(), true);
     assert.equal(mod.consumeReplaySplashRequest(), false);
 
-    // 4) 页面与底栏协同：tiaohua 冷启触发 -> 完成/隐藏恢复底栏；wode 重看 -> tiaohua 播放当季 full；huajian/wode 保底恢复底栏
+    // 4) 页面与底栏协同：tiaohua 冷启触发 -> exiting -> reveal 同步浮现首页与底栏 -> handoff -> finish；none 直出；onHide/onUnload 兜底
     store.delete(STORAGE_KEYS.SPLASH_STATE);
     reloadSplash();
     const hiddenEvents = [];
     const mockTabBar = () => ({
       syncState() {},
-      setHidden(v) { hiddenEvents.push(v); },
+      setHidden(v, ms) { hiddenEvents.push({ hidden: v, durationMs: ms }); },
     });
 
     const home = page('pages/tiaohua');
@@ -2491,29 +2511,45 @@ async function splash() {
     home.syncViewport = () => {};
     await home.onLoad();
     assert.equal(home.data.splashVisible, true);
+    assert.equal(home.data.splashPhase, 'enter', '开屏拉起进入 enter 阶段（底层晨雾 + 前景隐匿）');
     assert.equal(home.data.splashMode, 'full');
-    assert.equal(home.data.splashHoldingWash, true, '开屏挂载与晨雾飞行期间暂隐首页顶雾');
-    assert.equal(home.data.splashHandoffWash, false);
     assert.equal(home.data.catalogReady, true, '开屏不阻塞挑花目录数据加载');
-    assert.equal(hiddenEvents.at(-1), true, '开屏拉起时隐藏底栏');
+    assert.equal(hiddenEvents.at(-1).hidden, true, '开屏拉起时隐藏底栏');
 
     home.onShow();
-    assert.equal(hiddenEvents.at(-1), true, '开屏期间 onShow 保持底栏隐藏');
-    home.onSplashHandoff({ detail: { durationMs: 220 } });
-    assert.equal(home.data.splashHandoffWash, true, '收到 handoff 事件同步开启首页顶雾互补淡入');
+    assert.equal(hiddenEvents.at(-1).hidden, true, 'enter 阶段 onShow 保持底栏隐藏');
+    home.onSplashPhaseChange({ detail: { phase: 'exiting', skipExit: false } });
+    assert.equal(home.data.splashPhase, 'exiting');
+    assert.equal(home.data.splashSkipExit, false);
+
+    home.onSplashPhaseChange({ detail: { phase: 'reveal', revealMs: 480 } });
+    assert.equal(home.data.splashPhase, 'reveal', 'reveal 阶段首页与底栏在雾前同步浮现');
+    assert.equal(home.data.splashRevealMs, 480);
+    assert.deepEqual(hiddenEvents.at(-1), { hidden: false, durationMs: 480 }, 'reveal 节点同步唤起底栏并传递浮现时长');
+
+    home.onSplashPhaseChange({ detail: { phase: 'handoff', handoffMs: 220 } });
+    assert.equal(home.data.splashPhase, 'handoff', 'handoff 阶段同层 z-index:0 晨雾与顶雾互补交接');
     assert.equal(home.data.splashHandoffMs, 220);
+
     home.onSplashFinish();
     assert.equal(home.data.splashVisible, false);
-    assert.equal(home.data.splashHoldingWash, false, '开屏退场后必须释放顶雾暂隐态');
-    assert.equal(home.data.splashHandoffWash, false);
-    assert.equal(hiddenEvents.at(-1), false, '开屏退场后恢复底栏');
+    assert.equal(home.data.splashPhase, 'idle', 'finish 归于稳态 idle');
+    assert.equal(hiddenEvents.at(-1).hidden, false, 'finish 后底栏保持可见');
+
+    // 同次启动再次 onLoad（startupMode === 'none'）直接处于 idle，零隐藏延迟
+    const homeIdle = page('pages/tiaohua');
+    homeIdle.getTabBar = mockTabBar;
+    homeIdle.syncViewport = () => {};
+    await homeIdle.onLoad();
+    assert.equal(homeIdle.data.splashVisible, false);
+    assert.equal(homeIdle.data.splashPhase, 'idle', 'none 模式首帧即 idle，零隐匿');
 
     const prevSeason = app.globalData.season;
     app.globalData.season = 'autumn';
     const me = page('pages/wode');
     me.getTabBar = mockTabBar;
     me.onShow();
-    assert.equal(hiddenEvents.at(-1), false, '我的页 onShow 兜底恢复底栏');
+    assert.equal(hiddenEvents.at(-1).hidden, false, '我的页 onShow 兜底恢复底栏');
     route = '';
     me.onReplaySplash();
     assert.equal(route, '/pages/tiaohua/index');
@@ -2528,29 +2564,28 @@ async function splash() {
     assert.equal(pageScrolls.length, scrollCountBefore + 1);
     assert.deepEqual(pageScrolls.at(-1), { scrollTop: 0, duration: 0 });
     assert.equal(home.data.splashVisible, true);
+    assert.equal(home.data.splashPhase, 'enter');
     assert.equal(home.data.splashMode, 'full');
     assert.equal(home.data.splashSeason, 'autumn', '重看开屏动画同步最新四季主题');
-    assert.equal(home.data.splashHoldingWash, true);
-    assert.equal(hiddenEvents.at(-1), true);
+    assert.ok(home.data.splashMist.mistAStyle.includes('243,213,184'), '底层晨雾同步切换秋季色板');
+    assert.equal(hiddenEvents.at(-1).hidden, true);
     home.onHide();
     assert.equal(home.data.splashVisible, false);
-    assert.equal(home.data.splashHoldingWash, false, 'onHide 必须复位顶雾防卡死在 opacity:0');
-    assert.equal(home.data.splashHandoffWash, false);
-    assert.equal(hiddenEvents.at(-1), false, 'onHide 立即恢复底栏防止卡死');
+    assert.equal(home.data.splashPhase, 'idle', 'onHide 必须复位 splashPhase=idle 防卡死');
+    assert.equal(hiddenEvents.at(-1).hidden, false, 'onHide 立即恢复底栏防止卡死');
 
-    // onUnload 兜底同样复位顶雾与底栏
+    // onUnload 兜底同样复位全部开屏阶段与底栏
     home.openSplash('short', 'summer');
-    assert.equal(home.data.splashHoldingWash, true);
+    assert.equal(home.data.splashPhase, 'enter');
     home.onUnload();
     assert.equal(home.data.splashVisible, false);
-    assert.equal(home.data.splashHoldingWash, false);
-    assert.equal(home.data.splashHandoffWash, false);
-    assert.equal(hiddenEvents.at(-1), false);
+    assert.equal(home.data.splashPhase, 'idle');
+    assert.equal(hiddenEvents.at(-1).hidden, false);
 
     const wall = page('pages/huajian');
     wall.getTabBar = mockTabBar;
     await wall.onShow();
-    assert.equal(hiddenEvents.at(-1), false, '花鉴页 onShow 兜底恢复底栏');
+    assert.equal(hiddenEvents.at(-1).hidden, false, '花鉴页 onShow 兜底恢复底栏');
     app.globalData.season = prevSeason;
   } finally {
     if (savedSplashState === undefined) store.delete(STORAGE_KEYS.SPLASH_STATE);
@@ -2558,17 +2593,17 @@ async function splash() {
     reloadSplash();
   }
 
-  // 5) 组件行为：full 可跳过、short 不可跳过、handoff 触发与幂等、detached 清理三类定时器无泄漏
+  // 5) 组件行为：full 可跳过、short 不可跳过、phasechange 派发与幂等、detached 清理四类定时器无泄漏
   const splashComp = component('components/flora-splash');
   let finishedCount = 0;
-  const handoffEvents = [];
+  const phaseEvents = [];
   const ctx = {
     properties: { visible: true, mode: 'full', season: 'winter', replayKey: 1 },
     data: { ...splashComp.data },
     setData(changes) { Object.assign(this.data, changes); },
     triggerEvent(name, detail) {
       if (name === 'finish') finishedCount++;
-      if (name === 'handoff') handoffEvents.push(detail);
+      if (name === 'phasechange') phaseEvents.push(detail);
     },
     ...splashComp.methods,
   };
@@ -2577,20 +2612,25 @@ async function splash() {
   assert.equal(ctx.data.seasonClass, 'season-winter');
   assert.equal(ctx.data.bloomSrc, '/assets/brand/splash/winter-anemone.webp');
   assert.equal(ctx.data.wordmarkSrc, '/assets/brand/flora-wordmark-en.png');
-  assert.ok(ctx.data.topTintStyle.includes('linear-gradient(180deg'));
-  assert.ok(ctx.exitTimer !== undefined && ctx.handoffTimer !== undefined && ctx.finishTimer !== undefined, '三类定时器存于组件实例字段');
-  assert.ok(!('exitTimer' in ctx.data) && !('handoffTimer' in ctx.data) && !('finishTimer' in ctx.data), '定时器绝不塞进 data');
+  assert.ok(ctx.exitTimer !== undefined && ctx.revealTimer !== undefined && ctx.handoffTimer !== undefined && ctx.finishTimer !== undefined, '四类定时器存于组件实例字段');
+  assert.ok(!('exitTimer' in ctx.data) && !('revealTimer' in ctx.data) && !('handoffTimer' in ctx.data) && !('finishTimer' in ctx.data), '定时器绝不塞进 data');
   ctx.onSkip();
   assert.equal(ctx.data.exiting, true);
   assert.equal(ctx.data.skipExit, true);
   assert.equal(ctx.exitTimer, undefined, '跳过立即取消自动退场定时器');
-  assert.ok(ctx.handoffTimer !== undefined && ctx.finishTimer !== undefined, '跳过后仍调度 handoff 与 finish');
+  assert.ok(ctx.revealTimer !== undefined && ctx.handoffTimer !== undefined && ctx.finishTimer !== undefined, '跳过后仍调度 reveal/handoff/finish');
+  ctx.beginReveal(200);
+  ctx.beginReveal(200);
   ctx.beginHandoff(120);
   ctx.beginHandoff(120);
-  assert.equal(ctx.data.handoff, true);
-  assert.deepEqual(handoffEvents, [{ durationMs: 120 }], 'handoff 事件仅触发一次且携带时长');
+  assert.deepEqual(phaseEvents, [
+    { phase: 'exiting', skipExit: true },
+    { phase: 'reveal', revealMs: 200 },
+    { phase: 'handoff', handoffMs: 120 },
+  ], 'phasechange 按阶段幂等派发且携带准确时长');
   splashComp.lifetimes.detached.call(ctx);
   assert.equal(ctx.exitTimer, undefined);
+  assert.equal(ctx.revealTimer, undefined);
   assert.equal(ctx.handoffTimer, undefined);
   assert.equal(ctx.finishTimer, undefined, 'detached 彻底清理全部定时器');
   assert.equal(finishedCount, 0);
@@ -2603,7 +2643,7 @@ async function splash() {
   assert.equal(ctx.data.skipExit, false, 'short 模式禁止跳过');
   splashComp.lifetimes.detached.call(ctx);
 
-  // 6) 源码静态守卫
+  // 6) 源码静态守卫：底层 z-index:0 晨雾 + 纯透明前景壳 + 首页独立上浮 + 零 filter:blur / 零弹性曲线
   const splashWxml = fs.readFileSync(require.resolve('../miniprogram/components/flora-splash/index.wxml'), 'utf8');
   const splashWxss = fs.readFileSync(require.resolve('../miniprogram/components/flora-splash/index.wxss'), 'utf8');
   const splashTs = fs.readFileSync(require.resolve('../miniprogram/components/flora-splash/index.ts'), 'utf8');
@@ -2615,49 +2655,66 @@ async function splash() {
     && !splashWxml.includes('慢选一束花'),
   'flora-splash 极致画廊版仅使用英文 Flora 字标，无中文标、无 slogan 且零组件硬编码时长');
   assert.ok(splashWxml.includes("wx:if=\"{{activeMode === 'full'}}\"")
-    && splashWxml.includes('splash-bg')
-    && splashWxml.includes('splash-mist-layer')
-    && splashWxml.includes('splash-top-tint')
-    && splashWxml.includes('splash-mist-track--a')
-    && splashWxml.includes('splash-mist-track--b')
+    && !splashWxml.includes('splash-bg')
+    && !splashWxml.includes('splash-mist-layer')
+    && splashWxml.includes('splash-stage')
     && splashWxml.includes('splash-skip-wrap')
     && splashWxml.includes('bindtap="onSkip"')
     && splashWxml.includes('>跳过<'),
-  '三层拆离结构、左右雾轨、顶色过渡与仅 full 模式跳过胶囊完备');
+  'flora-splash 为纯透明前景壳，零白幕布、零前层雾，仅保留主花/Flora/跳过胶囊');
   assert.ok(splashWxss.includes('background: transparent')
-    && !/\.flora-splash\.is-exiting\s*\{[^}]*opacity\s*:\s*0/s.test(splashWxss)
-    && splashWxss.includes('.splash-bg')
-    && splashWxss.includes('.is-handoff .splash-mist-layer')
+    && splashWxss.includes('z-index: 9999')
+    && !splashWxss.includes('.splash-bg')
+    && !splashWxss.includes('.splash-mist-layer')
     && splashWxss.includes('width: 370rpx') && splashWxss.includes('height: 370rpx')
     && splashWxss.includes('width: 250rpx') && splashWxss.includes('height: 102rpx')
     && splashWxss.includes('margin-top: 32rpx')
     && splashWxss.includes('prefers-reduced-motion')
     && !/filter\s*:\s*blur/i.test(splashWxss)
     && !splashWxss.includes('--ease-dock-spring'),
-  'flora-splash 三层无双重 opacity 乘积、尺寸比例、零 filter:blur、无弹性曲线与无障碍适配完备');
+  'flora-splash 尺寸比例、零 filter:blur、无弹性曲线与无障碍适配完备');
   assert.ok(splashTs.includes('detached()') && splashTs.includes('clearTimeout')
-    && splashTs.includes("triggerEvent('handoff'")
+    && splashTs.includes("triggerEvent('phasechange'")
     && !splashWxml.includes('bindload'),
-  'flora-splash 具备 detached 清理定时器、handoff 派发且不依赖 bindload 保底倒计时');
+  'flora-splash 具备 detached 清理定时器、phasechange 派发且不依赖 bindload 保底倒计时');
 
   const dockTs = fs.readFileSync(require.resolve('../miniprogram/custom-tab-bar/index.ts'), 'utf8');
   const dockWxml = fs.readFileSync(require.resolve('../miniprogram/custom-tab-bar/index.wxml'), 'utf8');
+  const dockWxss = fs.readFileSync(require.resolve('../miniprogram/custom-tab-bar/index.wxss'), 'utf8');
   const tiaohuaTs = fs.readFileSync(require.resolve('../miniprogram/pages/tiaohua/index.ts'), 'utf8');
   const tiaohuaWxml = fs.readFileSync(require.resolve('../miniprogram/pages/tiaohua/index.wxml'), 'utf8');
   const tiaohuaWxss = fs.readFileSync(require.resolve('../miniprogram/pages/tiaohua/index.wxss'), 'utf8');
   const huajianTs = fs.readFileSync(require.resolve('../miniprogram/pages/huajian/index.ts'), 'utf8');
   const wodeWxml = fs.readFileSync(require.resolve('../miniprogram/pages/wode/index.wxml'), 'utf8');
   const wodeTs = fs.readFileSync(require.resolve('../miniprogram/pages/wode/index.ts'), 'utf8');
-  assert.ok(dockTs.includes('setHidden(') && dockWxml.includes("hidden ? 'is-hidden' : ''"),
-    'custom-tab-bar 具备可控 hidden 状态');
+  assert.ok(dockTs.includes('setHidden(') && dockWxml.includes("hidden ? 'is-hidden' : ''")
+    && dockWxml.includes('--dock-reveal-ms')
+    && dockWxss.includes('translate3d(0, 24rpx, 0)')
+    && !/\.dock-root\.is-hidden\s*\{[^}]*visibility:\s*hidden/s.test(dockWxss),
+  'custom-tab-bar 具备与 reveal 同步的 24rpx 上浮柔显过渡且不破坏点击弹性曲线');
   assert.ok(tiaohuaWxml.includes('<flora-splash') && tiaohuaWxml.includes('splash-lock')
-    && tiaohuaWxml.includes('bind:handoff="onSplashHandoff"')
+    && tiaohuaWxml.includes('splash-back-mist')
+    && tiaohuaWxml.includes('splash-top-tint')
+    && tiaohuaWxml.includes('splash-mist-track--a')
+    && tiaohuaWxml.includes('splash-mist-track--b')
+    && tiaohuaWxml.includes('catalog-main')
+    && tiaohuaWxml.includes('is-splash-concealed')
+    && tiaohuaWxml.includes('is-splash-revealing')
+    && tiaohuaWxml.includes('bind:phasechange="onSplashPhaseChange"')
     && tiaohuaWxml.includes('is-splash-holding') && tiaohuaWxml.includes('is-splash-handoff')
-    && tiaohuaWxss.includes('.is-splash-holding') && tiaohuaWxss.includes('.is-splash-handoff')
+    && /\.splash-back-mist\s*\{[^}]*z-index:\s*0/s.test(tiaohuaWxss)
+    && tiaohuaWxss.includes('cubic-bezier(0.32, 0.08, 0.24, 1)')
+    && tiaohuaWxss.includes('.catalog-header.is-splash-concealed')
+    && tiaohuaWxss.includes('.catalog-main.is-splash-concealed')
+    && tiaohuaWxss.includes('.catalog-header.is-splash-revealing')
+    && tiaohuaWxss.includes('.catalog-main.is-splash-revealing')
+    && !/filter\s*:\s*blur/i.test(tiaohuaWxss)
+    && !tiaohuaWxss.includes('--ease-dock-spring')
+    && tiaohuaWxss.includes('prefers-reduced-motion')
     && tiaohuaTs.includes('onHide()') && tiaohuaTs.includes('onUnload()') && tiaohuaTs.includes('closeSplash()')
-    && tiaohuaTs.includes('splashHoldingWash') && tiaohuaTs.includes('onSplashHandoff(')
+    && tiaohuaTs.includes('onSplashPhaseChange(') && tiaohuaTs.includes('this.setTabBarHidden(false, ms)')
     && huajianTs.includes('setHidden?.(false)') && wodeTs.includes('setHidden?.(false)'),
-  '三 Tab 页底栏恢复、挑花零闪互补交接与全路径防卡死完备');
+  '底层 z-index:0 晨雾、首页独立隐现上浮、底栏同步柔浮、零 filter:blur 与全路径防卡死完备');
   assert.ok(wodeWxml.includes('重看开屏动画') && wodeWxml.includes('bindtap="onReplaySplash"')
     && wodeTs.includes('requestSplashReplay()'),
   '我的页重看开屏动画入口已接入');
