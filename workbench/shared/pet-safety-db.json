@@ -495,8 +495,7 @@
       "蓝星花",
       "翠蓝星花",
       "蓝星花枝",
-      "蓝星花切花",
-      "牛角瓜"
+      "蓝星花切花"
     ],
     "latin": "Oxypetalum coeruleum",
     "catSafe": false,
@@ -4158,6 +4157,42 @@
     "petSafe": false,
     "petLabel": "对猫狗有毒 · 请远离宠物",
     "riskNote": "冰岛虞美人（Papaver nudicaule）属罂粟科（Papaveraceae）罂粟属，全株、汁液与果荚含异喹啉类生物碱（Pet Poison Helpline 等兽医毒理机构将罂粟属列为猫狗有毒植物），误食可引起流涎、呕吐、食欲减退、嗜睡镇静、共济失调、瞳孔异常及中枢神经抑制，养宠家庭严禁接触。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "lisianthus-blue-dyed",
+    "names": [
+      "雾蓝吸色洋桔梗",
+      "吸色蓝洋桔梗",
+      "染蓝洋桔梗",
+      "雾蓝染色洋桔梗"
+    ],
+    "latin": "Eustoma grandiflorum 'Blue Dyed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "染色涂层风险 · 请远离猫狗",
+    "riskNote": "洋桔梗本种（Eustoma grandiflorum）在 ASPCA 列为对猫狗无毒，但本款为人工化学吸色/染色加工的雾蓝切花洋桔梗，花茎导管与花瓣残留染料及固色助剂成分未明，猫狗啃咬花瓣或舔饮染液花水存在未知化学摄入与胃肠刺激风险，按保守原则不标养宠友好，请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "calotropis-white",
+    "names": [
+      "白皇冠花蕾",
+      "白皇冠花",
+      "皇冠花蕾",
+      "牛角瓜",
+      "大花牛角瓜"
+    ],
+    "latin": "Calotropis gigantea",
+    "latinAliases": [
+      "Asclepias gigantea"
+    ],
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒 · 请远离宠物",
+    "riskNote": "白皇冠花蕾/牛角瓜（Calotropis gigantea，英文名 Crown Flower / Giant Milkweed）属夹竹桃科（Apocynaceae）牛角瓜属，ASPCA 未将其列为猫狗安全植物，ASPCA APCC 与 Pet Poison Helpline 等兽医毒理机构将夹竹桃科马利筋类归为对猫狗有毒植物。全株及断茎白色乳汁含强心苷类毒素（cardiac glycosides / cardenolides，如牛角瓜苷 calotropin），接触可刺激皮肤、眼黏膜与口腔，误食可引起流涎、呕吐、腹泻、虚弱、心律失常及严重心血管或中枢神经中毒，养宠家庭严禁接触。",
     "source": "ASPCA"
   }
 ]

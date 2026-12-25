@@ -693,6 +693,10 @@ async function main() {
       'Astrantia major',
       'Phlox drummondii',
       'Papaver nudicaule',
+      // @fleurine.bkk 2 款 B 类新增非安全学名（吸色洋桔梗限定学名隔离 + 牛角瓜/白皇冠花蕾及其基异名）。
+      "Eustoma grandiflorum 'Blue Dyed'",
+      'Calotropis gigantea',
+      'Asclepias gigantea',
     ];
     const safeLatin = [
       'Antirrhinum majus',
@@ -946,6 +950,128 @@ async function main() {
       );
     }
 
+    // @fleurine.bkk 2 款 B 类新花材（化学吸色洋桔梗限定学名隔离 + 夹竹桃科白皇冠花蕾/牛角瓜）三字段精确命中与防漂移回归。
+    for (const [id, name, latin, expectedSafe] of [
+      ['lisianthus-blue-dyed', '雾蓝吸色洋桔梗', "Eustoma grandiflorum 'Blue Dyed'", false],
+      ['calotropis-white', '白皇冠花蕾', 'Calotropis gigantea', false],
+      ['calotropis-white', '牛角瓜', 'Calotropis gigantea', false],
+      ['calotropis-white', '白皇冠花蕾', 'Asclepias gigantea', false],
+    ]) {
+      const match = reconcilePetRecord(id, name, latin, petDb);
+      check(
+        match.record?.id === id &&
+          !match.conflict &&
+          !match.unmatchedFields.length &&
+          match.record.catSafe === expectedSafe &&
+          match.record.dogSafe === expectedSafe &&
+          match.record.petSafe === expectedSafe,
+        `${id}（${name} / ${latin}）应三字段精确命中且 petSafe=${expectedSafe}`,
+      );
+      check(!/友好/.test(match.record.petLabel), `${id} petLabel 严禁标为友好`);
+    }
+    const calotropisRec = findPetRecord('', '', 'Calotropis gigantea', petDb);
+    check(
+      /夹竹桃科/.test(calotropisRec?.riskNote || '') &&
+        /乳汁/.test(calotropisRec?.riskNote || '') &&
+        /强心苷/.test(calotropisRec?.riskNote || '') &&
+        /cardiac glycosides/i.test(calotropisRec?.riskNote || '') &&
+        /心律失常/.test(calotropisRec?.riskNote || ''),
+      '白皇冠花蕾（Calotropis gigantea）必须注明夹竹桃科、乳汁与强心苷类心律失常毒性风险',
+    );
+    // 勘误与防串扰回归：tweedia（Oxypetalum coeruleum）不再误占「牛角瓜」，与 calotropis-white（Calotropis gigantea）互不串扰。
+    const tweediaClean = reconcilePetRecord('tweedia', '蓝星花', 'Oxypetalum coeruleum', petDb);
+    check(
+      tweediaClean.record?.id === 'tweedia' &&
+        !tweediaClean.conflict &&
+        !tweediaClean.record.names.includes('牛角瓜') &&
+        tweediaClean.record.names.length === 4,
+      'tweedia 应保留 4 个规范蓝星花别名且不再误占「牛角瓜」',
+    );
+    const tweediaCross = reconcilePetRecord('tweedia', '牛角瓜', 'Oxypetalum coeruleum', petDb);
+    check(
+      tweediaCross.conflict && !tweediaCross.record,
+      'tweedia 若传入已归还 calotropis-white 的「牛角瓜」别名必须触发冲突拦截',
+    );
+    const calotropisCross = reconcilePetRecord('calotropis-white', '蓝星花', 'Calotropis gigantea', petDb);
+    check(
+      calotropisCross.conflict && !calotropisCross.record,
+      'calotropis-white 若误传「蓝星花」别名必须触发冲突拦截，确保与 tweedia 互不串扰',
+    );
+    // 化学吸色洋桔梗隔离回归：误传裸原种学名 Eustoma grandiflorum 必须触发冲突并阻断 petSafe=true，绝不可借天然洋桔梗漂白。
+    const dyedLisianthusRec = findPetRecord('lisianthus-blue-dyed', '雾蓝吸色洋桔梗', "Eustoma grandiflorum 'Blue Dyed'", petDb);
+    check(
+      /本种/.test(dyedLisianthusRec?.riskNote || '') && /吸色|染色/.test(dyedLisianthusRec?.riskNote || ''),
+      'lisianthus-blue-dyed 应区分洋桔梗本种无毒与人工吸色/染色残留风险',
+    );
+    const lisianthusDrift = reconcilePetRecord('lisianthus-blue-dyed', '雾蓝吸色洋桔梗', 'Eustoma grandiflorum', petDb);
+    check(lisianthusDrift.conflict && !lisianthusDrift.record, 'lisianthus-blue-dyed 误传裸学名 Eustoma grandiflorum 必须报冲突拦截');
+    const lisianthusDriftQa = runAutoQA(
+      {
+        bouquet: { petSafe: true },
+        ingredients: [{ speciesId: 'lisianthus-blue-dyed', name: '雾蓝吸色洋桔梗', latin: 'Eustoma grandiflorum' }],
+      },
+      { petSafetyDb: petDb },
+    );
+    const lisianthusDriftGate = lisianthusDriftQa.checks.find((item) => item.id === 'pet-safety.aspca');
+    check(
+      !lisianthusDriftQa.computedPetSafe && lisianthusDriftGate?.level === 'block',
+      'lisianthus-blue-dyed 误传裸学名 Eustoma grandiflorum 不得放行 petSafe=true',
+    );
+    // 天然洋桔梗全色系必须继续零冲突命中 petSafe=true（绝不被吸色洋桔梗污染），且同束混用时判定清晰分离。
+    for (const [id, name, latin, expectedRecordId] of [
+      ['lisianthus', '奶白洋桔梗', 'Eustoma grandiflorum', 'lisianthus'],
+      ['lisianthus-pink', '浅粉重瓣洋桔梗', 'Eustoma grandiflorum', 'lisianthus'],
+      ['lisianthus-purple', '深紫重瓣洋桔梗', 'Eustoma grandiflorum', 'lisianthus'],
+      ['lisianthus-chocolate', '焦糖黑巧洋桔梗', 'Eustoma grandiflorum', 'lisianthus'],
+      ['lisianthus-purple-edge', '紫边洋桔梗', 'Eustoma grandiflorum', 'lisianthus-purple-edge'],
+      ['lisianthus-green', '浅绿洋桔梗', "Eustoma grandiflorum 'Arena Green'", 'lisianthus-green'],
+      ['lisianthus-peach', '香槟粉洋桔梗', "Eustoma grandiflorum 'Rosanne'", 'lisianthus-peach'],
+    ]) {
+      const naturalLisianthus = reconcilePetRecord(id, name, latin, petDb);
+      check(
+        naturalLisianthus.record?.id === expectedRecordId &&
+          !naturalLisianthus.conflict &&
+          naturalLisianthus.record.catSafe === true &&
+          naturalLisianthus.record.dogSafe === true &&
+          naturalLisianthus.record.petSafe === true,
+        `天然洋桔梗 ${id}（${latin}）应继续无冲突命中 ${expectedRecordId} 安全记录`,
+      );
+    }
+    const mixedLisianthusSafety = computePetSafety(
+      [
+        { role: 'main', speciesId: 'lisianthus-blue-dyed', name: '雾蓝吸色洋桔梗', latin: "Eustoma grandiflorum 'Blue Dyed'" },
+        { role: 'secondary', speciesId: 'lisianthus', name: '奶白洋桔梗', latin: 'Eustoma grandiflorum' },
+      ],
+      petDb,
+      [],
+    );
+    check(
+      mixedLisianthusSafety.conflicts.length === 0 &&
+        mixedLisianthusSafety.unknownSpecies.length === 0 &&
+        mixedLisianthusSafety.computedPetSafe === false &&
+        mixedLisianthusSafety.records.find((r) => r.speciesId === 'lisianthus')?.petSafe === true &&
+        mixedLisianthusSafety.records.find((r) => r.speciesId === 'lisianthus-blue-dyed')?.petSafe === false,
+      '同一束同时含天然洋桔梗与雾蓝吸色洋桔梗时应零冲突且准确分离判定',
+    );
+    // @fleurine.bkk 7 款 A 类新单花在 277 条毒理库下零冲突命中既有权威记录。
+    for (const [id, name, latin, expectedRecordId, expectedSafe] of [
+      ['rose-yellow', '明黄切花玫瑰', 'Rosa hybrida', 'rose', true],
+      ['hydrangea-lavender', '丁香紫绣球', 'Hydrangea macrophylla', 'hydrangea', false],
+      ['carnation-yellow', '奶黄康乃馨', 'Dianthus caryophyllus', 'carnation', false],
+      ['gerbera-pink', '樱粉非洲菊', 'Gerbera jamesonii', 'gerbera-cream', true],
+      ['stock-pink', '浅粉紫罗兰', 'Matthiola incana', 'stock', false],
+      ['rose-moab', '摩洛哥赤陶玫瑰', 'Rosa hybrida', 'rose', true],
+      ['rose-quicksand', '流沙裸粉玫瑰', 'Rosa hybrida', 'rose', true],
+    ]) {
+      const aMatch = reconcilePetRecord(id, name, latin, petDb);
+      check(
+        aMatch.record?.id === expectedRecordId &&
+          !aMatch.conflict &&
+          aMatch.record.petSafe === expectedSafe,
+        `@fleurine.bkk A 类新单花 ${id}（${latin}）应无冲突命中 ${expectedRecordId}（petSafe=${expectedSafe}）`,
+      );
+    }
+
     for (const latin of [
       'Bryophyta spp.', 'Nerine bowdenii', 'Alstroemeria aurea',
       'Lilium × hybrida', 'Vitis vinifera', 'Gloriosa superba', "Zantedeschia 'Odessa'",
@@ -957,6 +1083,7 @@ async function main() {
       "Gerbera jamesonii 'Blue Dyed'", "Nephrolepis exaltata 'Bleached'", "Lagurus ovatus 'Pink Dyed'",
       'Xerochrysum bracteatum', 'Banksia hookeriana', 'Nigella damascena',
       'Livistona chinensis', 'Astrantia major', 'Phlox drummondii', 'Papaver nudicaule',
+      "Eustoma grandiflorum 'Blue Dyed'", 'Calotropis gigantea',
     ]) {
       const ingredients = [{ latin: "Rosa 'Eva'" }, { latin }];
       const qa = runAutoQA({ bouquet: { petSafe: true }, ingredients }, { petSafetyDb: petDb });
