@@ -134,28 +134,28 @@
   --flora-shadow-sheet: 0 -12px 36px rgba(11, 5, 29, 0.16);
   --flora-motion-sheet: 340ms;
 
-  /* Seasonal top atmospheric wash slot — default: Spring (春 · 樱雾粉紫) */
-  --flora-wash-start: #CFC8EA;
-  --flora-wash-mid: #F3C8DC;
+  /* Seasonal top atmospheric wash slot — default: Spring (春 · 樱桃嫩芽) */
+  --flora-wash-start: #F7C5DA;
+  --flora-wash-mid: #E0EDC8;
   --flora-wash-end: #FFFFFF;
 }
 
 /* ─── Seasonal Atmospheric Wash Overrides (Light) ───────────────── */
 [data-season="summer"] {
-  --flora-wash-start: #C8E4EC;
-  --flora-wash-mid: #D4ECDD;
+  --flora-wash-start: #9FD8F2;
+  --flora-wash-mid: #BCEAD5;
   --flora-wash-end: #FFFFFF;
 }
 
 [data-season="autumn"] {
-  --flora-wash-start: #F3D5B8;
-  --flora-wash-mid: #F2D0D6;
+  --flora-wash-start: #F6C88F;
+  --flora-wash-mid: #F4B99B;
   --flora-wash-end: #FFFFFF;
 }
 
 [data-season="winter"] {
-  --flora-wash-start: #D5DCEF;
-  --flora-wash-mid: #E7D4E8;
+  --flora-wash-start: #AEC6E8;
+  --flora-wash-mid: #DFCBEB;
   --flora-wash-end: #FFFFFF;
 }
 

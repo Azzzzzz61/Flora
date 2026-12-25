@@ -963,7 +963,7 @@ async function huajian() {
   assert.equal(store.get(STORAGE_KEYS.SEASON), 'summer');
   assert.equal(me.data.currentSeason, 'summer');
   assert.equal(me.data.seasonClass, 'season-summer');
-  assert.equal(me.data.currentSeasonLabel, '夏 · 晴空薄荷');
+  assert.equal(me.data.currentSeasonLabel, '夏 · 晴空荷露');
   assert.deepEqual(calls, [[2, 'summer']]);
   await home.onShow();
   assert.equal(home.data.seasonClass, 'season-summer');
@@ -2442,12 +2442,56 @@ async function splash() {
     splashUtil.SPLASH_DURATIONS.skipRevealDelay + splashUtil.SPLASH_DURATIONS.skipReveal < splashUtil.SPLASH_DURATIONS.skipExit,
     'skip 模式首页与底栏须在退场结束前浮现到位'
   );
-  assert.deepEqual(splashUtil.SPLASH_SEASON_PALETTES, {
-    spring: { mistA: '#CFC8EA', mistB: '#F3C8DC' },
-    summer: { mistA: '#C8E4EC', mistB: '#D4ECDD' },
-    autumn: { mistA: '#F3D5B8', mistB: '#F2D0D6' },
-    winter: { mistA: '#D5DCEF', mistB: '#E7D4E8' },
-  });
+  const { SEASON_CONFIG } = load('config/seasons');
+  const expectedSeasonPalettes = {
+    spring: { mistA: '#F7C5DA', mistB: '#E0EDC8' },
+    summer: { mistA: '#9FD8F2', mistB: '#BCEAD5' },
+    autumn: { mistA: '#F6C88F', mistB: '#F4B99B' },
+    winter: { mistA: '#AEC6E8', mistB: '#DFCBEB' },
+  };
+  assert.deepEqual(splashUtil.SPLASH_SEASON_PALETTES, expectedSeasonPalettes);
+  // 防漂移守卫：SPLASH_SEASON_PALETTES、SEASON_CONFIG 与 tokens.wxss / tokens.css 四季色值 100% 一致
+  const mixWithWhite = (hex, ratio) => {
+    const rgb = [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
+    return '#' + rgb.map(c => Math.round(c * ratio + 255 * (1 - ratio)).toString(16).padStart(2, '0')).join('').toUpperCase();
+  };
+  const tokensWxss = fs.readFileSync(require.resolve('../miniprogram/styles/tokens.wxss'), 'utf8');
+  const tokensCss = fs.readFileSync(require.resolve('../design-system/tokens.css'), 'utf8');
+  const readCssBlock = (source, selectorRegex) => {
+    const match = source.match(selectorRegex);
+    assert.ok(match, '缺失选择器块: ' + selectorRegex);
+    return match[1];
+  };
+  const readToken = (block, name) => {
+    const match = block.match(new RegExp(name + ':\\s*(#[0-9A-Fa-f]{6})\\s*;'));
+    assert.ok(match, '缺失 Token: ' + name);
+    return match[1].toUpperCase();
+  };
+  const wxssBlocks = {
+    spring: readCssBlock(tokensWxss, /\.flora-page,\s*\.flora-theme-root\s*\{([\s\S]*?)\n\}/),
+    summer: readCssBlock(tokensWxss, /\.season-summer\s*\{([\s\S]*?)\n\}/),
+    autumn: readCssBlock(tokensWxss, /\.season-autumn\s*\{([\s\S]*?)\n\}/),
+    winter: readCssBlock(tokensWxss, /\.season-winter\s*\{([\s\S]*?)\n\}/),
+  };
+  const cssBlocks = {
+    spring: readCssBlock(tokensCss, /:root\s*\{([\s\S]*?)\n\}/),
+    summer: readCssBlock(tokensCss, /\[data-season="summer"\]\s*\{([\s\S]*?)\n\}/),
+    autumn: readCssBlock(tokensCss, /\[data-season="autumn"\]\s*\{([\s\S]*?)\n\}/),
+    winter: readCssBlock(tokensCss, /\[data-season="winter"\]\s*\{([\s\S]*?)\n\}/),
+  };
+  for (const s of seasons) {
+    assert.deepEqual(
+      splashUtil.SPLASH_SEASON_PALETTES[s],
+      { mistA: SEASON_CONFIG[s].washStart, mistB: SEASON_CONFIG[s].washMid },
+      s + ' 开屏色板须与 SEASON_CONFIG 100% 一致'
+    );
+    assert.equal(readToken(wxssBlocks[s], '--flora-wash-start'), SEASON_CONFIG[s].washStart, s + ' tokens.wxss wash-start 须与 SEASON_CONFIG 一致');
+    assert.equal(readToken(wxssBlocks[s], '--flora-wash-mid'), SEASON_CONFIG[s].washMid, s + ' tokens.wxss wash-mid 须与 SEASON_CONFIG 一致');
+    assert.equal(readToken(wxssBlocks[s], '--flora-wash-start-tint'), mixWithWhite(SEASON_CONFIG[s].washStart, 0.34), s + ' tokens.wxss wash-start-tint 须匹配 34% 白底混色');
+    assert.equal(readToken(wxssBlocks[s], '--flora-wash-mid-tint'), mixWithWhite(SEASON_CONFIG[s].washMid, 0.22), s + ' tokens.wxss wash-mid-tint 须匹配 22% 白底混色');
+    assert.equal(readToken(cssBlocks[s], '--flora-wash-start'), SEASON_CONFIG[s].washStart, s + ' design-system/tokens.css wash-start 须与 SEASON_CONFIG 一致');
+    assert.equal(readToken(cssBlocks[s], '--flora-wash-mid'), SEASON_CONFIG[s].washMid, s + ' design-system/tokens.css wash-mid 须与 SEASON_CONFIG 一致');
+  }
   const springMist = splashUtil.buildSplashMistStyles('spring');
   assert.ok(springMist.mistAStyle.includes('radial-gradient(closest-side') && springMist.mistAStyle.includes('0.78'));
   assert.ok(springMist.mistBStyle.includes('radial-gradient(closest-side') && springMist.mistBStyle.includes('0.72'));
@@ -2567,7 +2611,7 @@ async function splash() {
     assert.equal(home.data.splashPhase, 'enter');
     assert.equal(home.data.splashMode, 'full');
     assert.equal(home.data.splashSeason, 'autumn', '重看开屏动画同步最新四季主题');
-    assert.ok(home.data.splashMist.mistAStyle.includes('243,213,184'), '底层晨雾同步切换秋季色板');
+    assert.ok(home.data.splashMist.mistAStyle.includes('246,200,143'), '底层晨雾同步切换秋季色板');
     assert.equal(hiddenEvents.at(-1).hidden, true);
     home.onHide();
     assert.equal(home.data.splashVisible, false);

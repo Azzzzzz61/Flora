@@ -1,4 +1,5 @@
 import type { SeasonKey } from '../config/features';
+import { SEASON_CONFIG } from '../config/seasons';
 import { readStorage, STORAGE_KEYS, writeStorage } from './storage';
 
 export type SplashMode = 'full' | 'short' | 'none';
@@ -40,10 +41,10 @@ export const SPLASH_DURATIONS = {
 } as const;
 
 export const SPLASH_SEASON_PALETTES: Record<SeasonKey, SplashSeasonPalette> = {
-  spring: { mistA: '#CFC8EA', mistB: '#F3C8DC' },
-  summer: { mistA: '#C8E4EC', mistB: '#D4ECDD' },
-  autumn: { mistA: '#F3D5B8', mistB: '#F2D0D6' },
-  winter: { mistA: '#D5DCEF', mistB: '#E7D4E8' },
+  spring: { mistA: SEASON_CONFIG.spring.washStart, mistB: SEASON_CONFIG.spring.washMid },
+  summer: { mistA: SEASON_CONFIG.summer.washStart, mistB: SEASON_CONFIG.summer.washMid },
+  autumn: { mistA: SEASON_CONFIG.autumn.washStart, mistB: SEASON_CONFIG.autumn.washMid },
+  winter: { mistA: SEASON_CONFIG.winter.washStart, mistB: SEASON_CONFIG.winter.washMid },
 };
 
 let alreadyHandledThisLaunch = false;

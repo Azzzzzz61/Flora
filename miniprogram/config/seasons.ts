@@ -25,11 +25,11 @@ export const SEASON_ORDER: readonly SeasonKey[] = ['spring', 'summer', 'autumn',
 export const SEASON_CONFIG: Readonly<Record<SeasonKey, SeasonMeta>> = {
   spring: {
     key: 'spring',
-    label: '春 · 樱雾粉紫',
+    label: '春 · 樱桃嫩芽',
     shortLabel: '春',
     className: '',
-    washStart: '#CFC8EA',
-    washMid: '#F3C8DC',
+    washStart: '#F7C5DA',
+    washMid: '#E0EDC8',
     washEnd: '#FFFFFF',
     spotlightSpeciesIds: ['peony', 'tulip', 'rose', 'ranunculus', 'camellia', 'chamomile'],
     guanghuaSearchHint: {
@@ -40,11 +40,11 @@ export const SEASON_CONFIG: Readonly<Record<SeasonKey, SeasonMeta>> = {
   },
   summer: {
     key: 'summer',
-    label: '夏 · 晴空薄荷',
+    label: '夏 · 晴空荷露',
     shortLabel: '夏',
     className: 'season-summer',
-    washStart: '#C8E4EC',
-    washMid: '#D4ECDD',
+    washStart: '#9FD8F2',
+    washMid: '#BCEAD5',
     washEnd: '#FFFFFF',
     spotlightSpeciesIds: ['hydrangea', 'sunflower', 'lisianthus', 'rose', 'calla', 'chamomile'],
     guanghuaSearchHint: {
@@ -55,11 +55,11 @@ export const SEASON_CONFIG: Readonly<Record<SeasonKey, SeasonMeta>> = {
   },
   autumn: {
     key: 'autumn',
-    label: '秋 · 桂影暖杏',
+    label: '秋 · 金桂蜜杏',
     shortLabel: '秋',
     className: 'season-autumn',
-    washStart: '#F3D5B8',
-    washMid: '#F2D0D6',
+    washStart: '#F6C88F',
+    washMid: '#F4B99B',
     washEnd: '#FFFFFF',
     spotlightSpeciesIds: ['rose', 'carnation', 'sunflower', 'calla', 'lisianthus', 'orchid'],
     guanghuaSearchHint: {
@@ -70,11 +70,11 @@ export const SEASON_CONFIG: Readonly<Record<SeasonKey, SeasonMeta>> = {
   },
   winter: {
     key: 'winter',
-    label: '冬 · 初雪冷莓',
+    label: '冬 · 极光冰莓',
     shortLabel: '冬',
     className: 'season-winter',
-    washStart: '#D5DCEF',
-    washMid: '#E7D4E8',
+    washStart: '#AEC6E8',
+    washMid: '#DFCBEB',
     washEnd: '#FFFFFF',
     spotlightSpeciesIds: ['camellia', 'orchid', 'tulip', 'rose', 'carnation', 'hydrangea'],
     guanghuaSearchHint: {
