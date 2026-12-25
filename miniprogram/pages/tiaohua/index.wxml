@@ -1,7 +1,11 @@
 <page-meta page-style="{{splashVisible ? 'overflow: hidden;' : ''}}" />
 <view class="flora-page catalog-page {{seasonClass}} {{mistAlternate ? 'mist-alternate' : ''}} {{splashVisible ? 'splash-lock' : ''}}"
   style="padding-top: {{headerHeight}}px; {{mistStyle}}">
-  <view class="flora-top-wash" aria-hidden="true"></view>
+  <view
+    class="flora-top-wash {{splashHoldingWash ? 'is-splash-holding' : ''}} {{splashHandoffWash ? 'is-splash-handoff' : ''}}"
+    style="{{splashHoldingWash ? '--splash-handoff-ms:' + splashHandoffMs + 'ms;' : ''}}"
+    aria-hidden="true"
+  ></view>
   <view class="catalog-header" style="height: {{headerHeight}}px;">
     <!-- 与页面流雾同时启动，滚动只切换遮罩可见性。 -->
     <view class="header-mist-veil {{navSolid ? 'is-visible' : ''}}" aria-hidden="true">
@@ -85,6 +89,7 @@
     mode="{{splashMode}}"
     season="{{splashSeason}}"
     replay-key="{{splashKey}}"
+    bind:handoff="onSplashHandoff"
     bind:finish="onSplashFinish"
   />
 </view>

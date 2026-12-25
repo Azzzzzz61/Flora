@@ -19,10 +19,17 @@ export interface SplashSeasonPalette {
 }
 
 export const SPLASH_DURATIONS = {
-  full: 2800,
-  short: 1100,
-  exit: 500,
-  skipExit: 320,
+  full: 3100,
+  fullExitStart: 2150,
+  fullFlight: 730,
+  fullHandoff: 220,
+  short: 1250,
+  shortExitStart: 630,
+  shortFlight: 440,
+  shortHandoff: 180,
+  skipFlight: 260,
+  skipHandoff: 120,
+  skipExit: 380,
 } as const;
 
 export const SPLASH_SEASON_PALETTES: Record<SeasonKey, SplashSeasonPalette> = {
@@ -100,15 +107,29 @@ function hexToRgbTuple(hex: string): [number, number, number] {
 
 function buildSoftMistGradient(hex: string, peakAlpha: number): string {
   const [r, g, b] = hexToRgbTuple(hex);
-  const mid = (peakAlpha * 0.48).toFixed(2);
-  const edge = (peakAlpha * 0.14).toFixed(2);
-  return `background:radial-gradient(closest-side, rgba(${r}, ${g}, ${b}, ${peakAlpha.toFixed(2)}) 0%, rgba(${r}, ${g}, ${b}, ${mid}) 46%, rgba(${r}, ${g}, ${b}, ${edge}) 74%, rgba(${r}, ${g}, ${b}, 0) 100%);`;
+  const s0 = peakAlpha.toFixed(2);
+  const s1 = (peakAlpha * 0.86).toFixed(2);
+  const s2 = (peakAlpha * 0.56).toFixed(2);
+  const s3 = (peakAlpha * 0.24).toFixed(2);
+  const s4 = (peakAlpha * 0.06).toFixed(2);
+  return `background:radial-gradient(closest-side, rgba(${r}, ${g}, ${b}, ${s0}) 0%, rgba(${r}, ${g}, ${b}, ${s1}) 24%, rgba(${r}, ${g}, ${b}, ${s2}) 50%, rgba(${r}, ${g}, ${b}, ${s3}) 74%, rgba(${r}, ${g}, ${b}, ${s4}) 90%, rgba(${r}, ${g}, ${b}, 0) 100%);`;
 }
 
-export function buildSplashMistStyles(season: SeasonKey): { mistAStyle: string; mistBStyle: string } {
+function buildTopTintGradient(hexA: string, hexB: string): string {
+  const [rA, gA, bA] = hexToRgbTuple(hexA);
+  const [rB, gB, bB] = hexToRgbTuple(hexB);
+  return `background:linear-gradient(180deg, rgba(${rA}, ${gA}, ${bA}, 0.52) 0%, rgba(${rB}, ${gB}, ${bB}, 0.36) 44%, rgba(${rB}, ${gB}, ${bB}, 0.09) 76%, rgba(${rB}, ${gB}, ${bB}, 0) 100%);`;
+}
+
+export function buildSplashMistStyles(season: SeasonKey): {
+  mistAStyle: string;
+  mistBStyle: string;
+  topTintStyle: string;
+} {
   const palette = SPLASH_SEASON_PALETTES[season] || SPLASH_SEASON_PALETTES.spring;
   return {
-    mistAStyle: buildSoftMistGradient(palette.mistA, 0.62),
-    mistBStyle: buildSoftMistGradient(palette.mistB, 0.58),
+    mistAStyle: buildSoftMistGradient(palette.mistA, 0.78),
+    mistBStyle: buildSoftMistGradient(palette.mistB, 0.72),
+    topTintStyle: buildTopTintGradient(palette.mistA, palette.mistB),
   };
 }

@@ -2,7 +2,7 @@ import type { FloraAppOption } from '../../app';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { TIAOHUA_KING_ICONS, resolveMediaUrl, type TiaohuaKingKey } from '../../config/media';
 import { getHeaderLayout } from '../../utils/catalog-header';
-import { consumeReplaySplashRequest, consumeStartupSplashMode } from '../../utils/splash';
+import { consumeReplaySplashRequest, consumeStartupSplashMode, SPLASH_DURATIONS } from '../../utils/splash';
 import { getTabMist } from '../../utils/tab-mist';
 import { getSeasonMeta } from '../../config/seasons';
 import { getFormTabs, listBouquets, rankBouquetsForShelf } from '../../services/bouquet';
@@ -70,6 +70,9 @@ Page({
     splashMode: 'full' as 'full' | 'short',
     splashSeason: FEATURES.DEFAULT_SEASON as SeasonKey,
     splashKey: 0,
+    splashHoldingWash: false,
+    splashHandoffWash: false,
+    splashHandoffMs: SPLASH_DURATIONS.fullHandoff as number,
   },
 
   async onLoad() {
@@ -92,7 +95,17 @@ Page({
   },
 
   onShow() {
-    this.syncViewport();
+    const replayRequested = consumeReplaySplashRequest();
+    if (replayRequested) {
+      this.cancelReset();
+      if (this.data.navSolid || this.lastScrollTop > 0) {
+        this.lastScrollTop = 0;
+        this.setData({ navSolid: false });
+        wx.pageScrollTo({ scrollTop: 0, duration: 0 });
+      }
+    } else {
+      this.syncViewport();
+    }
     const app = getApp<FloraAppOption>();
     const season = app.globalData.season || FEATURES.DEFAULT_SEASON;
     const meta = getSeasonMeta(season);
@@ -103,8 +116,10 @@ Page({
       seasonClass: meta.className,
     });
     if (seasonChanged) this.refreshBouquets();
-    if (consumeReplaySplashRequest()) {
+    if (replayRequested) {
       this.openSplash('full', season);
+    } else if (!this.data.splashVisible && (this.data.splashHoldingWash || this.data.splashHandoffWash)) {
+      this.setData({ splashHoldingWash: false, splashHandoffWash: false });
     }
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
     tabBar?.syncState?.(1, season);
@@ -153,17 +168,37 @@ Page({
 
   openSplash(mode: 'full' | 'short', season: SeasonKey) {
     this.setTabBarHidden(true);
+    const handoffMs = mode === 'short' ? SPLASH_DURATIONS.shortHandoff : SPLASH_DURATIONS.fullHandoff;
     this.setData({
       splashVisible: true,
       splashMode: mode,
       splashSeason: season,
       splashKey: this.data.splashKey + 1,
+      splashHoldingWash: true,
+      splashHandoffWash: false,
+      splashHandoffMs: handoffMs,
+    });
+  },
+
+  onSplashHandoff(e: WechatMiniprogram.CustomEvent<{ durationMs?: number }>) {
+    if (!this.data.splashVisible) return;
+    const durationMs =
+      typeof e?.detail?.durationMs === 'number' && e.detail.durationMs > 0
+        ? e.detail.durationMs
+        : SPLASH_DURATIONS.fullHandoff;
+    this.setData({
+      splashHandoffWash: true,
+      splashHandoffMs: durationMs,
     });
   },
 
   closeSplash() {
-    if (this.data.splashVisible) {
-      this.setData({ splashVisible: false });
+    if (this.data.splashVisible || this.data.splashHoldingWash || this.data.splashHandoffWash) {
+      this.setData({
+        splashVisible: false,
+        splashHoldingWash: false,
+        splashHandoffWash: false,
+      });
     }
     this.setTabBarHidden(false);
   },

@@ -1,10 +1,9 @@
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { BRAND_ASSETS, resolveMediaUrl, SPLASH_BLOOM_ASSETS } from '../../config/media';
+import { getSeasonMeta } from '../../config/seasons';
 import { buildSplashMistStyles, SPLASH_DURATIONS } from '../../utils/splash';
 
 type ActiveSplashMode = 'full' | 'short';
-
-const SHORT_EXIT_MS = 380;
 
 const VALID_SEASONS: readonly SeasonKey[] = ['spring', 'summer', 'autumn', 'winter'];
 
@@ -20,10 +19,13 @@ function normalizeMode(value: string): ActiveSplashMode {
 
 interface SplashRuntimeFields {
   exitTimer?: ReturnType<typeof setTimeout>;
+  handoffTimer?: ReturnType<typeof setTimeout>;
   finishTimer?: ReturnType<typeof setTimeout>;
   activeRunKey?: string;
   hasFinished?: boolean;
 }
+
+const DEFAULT_MIST = buildSplashMistStyles(FEATURES.DEFAULT_SEASON);
 
 Component({
   properties: {
@@ -47,12 +49,15 @@ Component({
 
   data: {
     activeMode: 'full' as ActiveSplashMode,
+    seasonClass: getSeasonMeta(FEATURES.DEFAULT_SEASON).className,
     bloomSrc: resolveMediaUrl(SPLASH_BLOOM_ASSETS[FEATURES.DEFAULT_SEASON]),
     wordmarkSrc: resolveMediaUrl(BRAND_ASSETS.wordmarkEn),
-    mistAStyle: buildSplashMistStyles(FEATURES.DEFAULT_SEASON).mistAStyle,
-    mistBStyle: buildSplashMistStyles(FEATURES.DEFAULT_SEASON).mistBStyle,
+    mistAStyle: DEFAULT_MIST.mistAStyle,
+    mistBStyle: DEFAULT_MIST.mistBStyle,
+    topTintStyle: DEFAULT_MIST.topTintStyle,
     exiting: false,
     skipExit: false,
+    handoff: false,
   },
 
   observers: {
@@ -87,6 +92,10 @@ Component({
         clearTimeout(runtime.exitTimer);
         runtime.exitTimer = undefined;
       }
+      if (runtime.handoffTimer !== undefined) {
+        clearTimeout(runtime.handoffTimer);
+        runtime.handoffTimer = undefined;
+      }
       if (runtime.finishTimer !== undefined) {
         clearTimeout(runtime.finishTimer);
         runtime.finishTimer = undefined;
@@ -98,8 +107,8 @@ Component({
       this.clearTimers();
       runtime.activeRunKey = undefined;
       runtime.hasFinished = false;
-      if (this.data.exiting || this.data.skipExit) {
-        this.setData({ exiting: false, skipExit: false });
+      if (this.data.exiting || this.data.skipExit || this.data.handoff) {
+        this.setData({ exiting: false, skipExit: false, handoff: false });
       }
     },
 
@@ -112,17 +121,22 @@ Component({
       const mist = buildSplashMistStyles(season);
       this.setData({
         activeMode: mode,
+        seasonClass: getSeasonMeta(season).className,
         bloomSrc: resolveMediaUrl(SPLASH_BLOOM_ASSETS[season]),
         wordmarkSrc: resolveMediaUrl(BRAND_ASSETS.wordmarkEn),
         mistAStyle: mist.mistAStyle,
         mistBStyle: mist.mistBStyle,
+        topTintStyle: mist.topTintStyle,
         exiting: false,
         skipExit: false,
+        handoff: false,
       });
 
-      const totalMs = mode === 'short' ? SPLASH_DURATIONS.short : SPLASH_DURATIONS.full;
-      const exitMs = mode === 'short' ? SHORT_EXIT_MS : SPLASH_DURATIONS.exit;
-      const exitStartMs = Math.max(0, totalMs - exitMs);
+      const isShort = mode === 'short';
+      const exitStartMs = isShort ? SPLASH_DURATIONS.shortExitStart : SPLASH_DURATIONS.fullExitStart;
+      const flightMs = isShort ? SPLASH_DURATIONS.shortFlight : SPLASH_DURATIONS.fullFlight;
+      const handoffMs = isShort ? SPLASH_DURATIONS.shortHandoff : SPLASH_DURATIONS.fullHandoff;
+      const totalMs = isShort ? SPLASH_DURATIONS.short : SPLASH_DURATIONS.full;
 
       runtime.exitTimer = setTimeout(() => {
         runtime.exitTimer = undefined;
@@ -130,6 +144,11 @@ Component({
           this.setData({ exiting: true, skipExit: false });
         }
       }, exitStartMs);
+
+      runtime.handoffTimer = setTimeout(() => {
+        runtime.handoffTimer = undefined;
+        this.beginHandoff(handoffMs);
+      }, exitStartMs + flightMs);
 
       runtime.finishTimer = setTimeout(() => {
         runtime.finishTimer = undefined;
@@ -139,15 +158,33 @@ Component({
 
     onSkip() {
       const runtime = this as unknown as SplashRuntimeFields;
-      if (this.data.activeMode !== 'full' || runtime.hasFinished || this.data.skipExit) {
+      if (
+        this.data.activeMode !== 'full' ||
+        runtime.hasFinished ||
+        this.data.skipExit ||
+        this.data.handoff
+      ) {
         return;
       }
       this.clearTimers();
-      this.setData({ exiting: true, skipExit: true });
+      this.setData({ exiting: true, skipExit: true, handoff: false });
+
+      runtime.handoffTimer = setTimeout(() => {
+        runtime.handoffTimer = undefined;
+        this.beginHandoff(SPLASH_DURATIONS.skipHandoff);
+      }, SPLASH_DURATIONS.skipFlight);
+
       runtime.finishTimer = setTimeout(() => {
         runtime.finishTimer = undefined;
         this.complete();
       }, SPLASH_DURATIONS.skipExit);
+    },
+
+    beginHandoff(durationMs: number) {
+      const runtime = this as unknown as SplashRuntimeFields;
+      if (runtime.hasFinished || this.data.handoff) return;
+      this.setData({ handoff: true });
+      this.triggerEvent('handoff', { durationMs });
     },
 
     complete() {

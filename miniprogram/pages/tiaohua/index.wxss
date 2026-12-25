@@ -5,6 +5,17 @@
   overflow: hidden;
 }
 
+/* 开屏播放及晨雾上移期间暂隐首页顶雾，避免双雾叠色闪深；handoff 瞬间与开屏雾线性互补接棒 */
+.catalog-page > .flora-top-wash.is-splash-holding {
+  opacity: 0;
+  transition: none;
+}
+
+.catalog-page > .flora-top-wash.is-splash-holding.is-splash-handoff {
+  opacity: 1;
+  transition: opacity calc(var(--splash-handoff-ms, 220ms) * 0.78) linear;
+}
+
 /* 得物式 5 列无框金刚区：白底/透明直立，图标 44×44px，标题 12px，无灰方块底框 */
 .king-zone {
   position: relative;

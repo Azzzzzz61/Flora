@@ -1,5 +1,6 @@
 @import "../../styles/tokens.wxss";
 
+/* 根节点透明壳，避免与雾层产生双重 opacity 乘积 */
 .flora-splash {
   position: fixed;
   top: 0;
@@ -7,97 +8,177 @@
   bottom: 0;
   left: 0;
   z-index: 9999;
-  background-color: var(--bg, #FFFFFF);
+  background: transparent;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   opacity: 1;
-  transition: opacity 500ms var(--ease-standard);
-}
-
-.flora-splash.splash--short {
-  transition: opacity 380ms var(--ease-standard);
-}
-
-.flora-splash.is-skip-exit {
-  transition: opacity 320ms var(--ease-standard);
 }
 
 .flora-splash.is-exiting {
-  opacity: 0;
   pointer-events: none;
 }
 
+/* 层 1：纯白幕布 */
+.splash-bg {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  background-color: var(--bg, #FFFFFF);
+  opacity: 1;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity 500ms cubic-bezier(0.38, 0.04, 0.48, 1) 180ms;
+}
+
+.splash--short .splash-bg {
+  transition: opacity 320ms cubic-bezier(0.38, 0.04, 0.48, 1) 100ms;
+}
+
+.is-skip-exit .splash-bg {
+  transition: opacity 210ms cubic-bezier(0.38, 0.04, 0.48, 1) 50ms;
+}
+
+.is-exiting .splash-bg {
+  opacity: 0;
+}
+
+/* 层 2：独立四季晨雾层，仅在 handoff 阶段线性退场 */
 .splash-mist-layer {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
+  z-index: 1;
   pointer-events: none;
-  will-change: transform, opacity;
-  transition:
-    transform 500ms var(--ease-standard),
-    opacity 500ms var(--ease-standard);
+  overflow: hidden;
+  opacity: 1;
+  will-change: opacity;
+  transition: opacity 220ms linear;
 }
 
 .splash--short .splash-mist-layer {
-  transition:
-    transform 380ms var(--ease-standard),
-    opacity 380ms var(--ease-standard);
+  transition: opacity 180ms linear;
 }
 
 .is-skip-exit .splash-mist-layer {
-  transition:
-    transform 320ms var(--ease-standard),
-    opacity 320ms var(--ease-standard);
+  transition: opacity 120ms linear;
 }
 
-.is-exiting .splash-mist-layer {
-  transform: translate3d(0, -34vh, 0) scale(1.24, 0.78);
-  opacity: 0.48;
+.is-handoff .splash-mist-layer {
+  opacity: 0;
+}
+
+/* 顶部 260px 底色过渡 */
+.splash-top-tint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 260px;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  transition: opacity 350ms cubic-bezier(0.38, 0.04, 0.48, 1) 360ms;
+}
+
+.splash--short .splash-top-tint {
+  transition: opacity 210ms cubic-bezier(0.38, 0.04, 0.48, 1) 210ms;
+}
+
+.is-skip-exit .splash-top-tint {
+  transition: opacity 120ms cubic-bezier(0.38, 0.04, 0.48, 1) 130ms;
+}
+
+.is-exiting .splash-top-tint {
+  opacity: 1;
+}
+
+/* 左右光斑独立飞行轨道 */
+.splash-mist-track {
+  position: absolute;
+  top: 43%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  opacity: 1;
+  will-change: transform, opacity;
+  transition:
+    transform 730ms cubic-bezier(0.42, 0, 0.56, 1),
+    opacity 730ms cubic-bezier(0.42, 0, 0.56, 1);
+}
+
+.splash--short .splash-mist-track {
+  transition:
+    transform 440ms cubic-bezier(0.42, 0, 0.56, 1),
+    opacity 440ms cubic-bezier(0.42, 0, 0.56, 1);
+}
+
+.is-skip-exit .splash-mist-track {
+  transition:
+    transform 260ms cubic-bezier(0.42, 0, 0.56, 1),
+    opacity 260ms cubic-bezier(0.42, 0, 0.56, 1);
+}
+
+.is-exiting .splash-mist-track--a {
+  transform: translate3d(-15vw, calc(-43vh + 52px), 0) scale(1.44, 0.86);
+  opacity: 1;
+}
+
+.is-exiting .splash-mist-track--b {
+  transform: translate3d(15vw, calc(-43vh + 64px), 0) scale(1.44, 0.86);
+  opacity: 1;
 }
 
 .splash-mist {
   position: absolute;
-  top: 44%;
-  left: 50%;
+  top: 0;
+  left: 0;
   border-radius: 50%;
   pointer-events: none;
   will-change: transform, opacity;
 }
 
 .splash-mist--a {
-  width: 580rpx;
-  height: 580rpx;
-  margin-left: -290rpx;
-  margin-top: -290rpx;
+  width: 600rpx;
+  height: 600rpx;
+  margin-left: -300rpx;
+  margin-top: -300rpx;
 }
 
 .splash-mist--b {
-  width: 520rpx;
-  height: 520rpx;
-  margin-left: -260rpx;
-  margin-top: -260rpx;
+  width: 560rpx;
+  height: 560rpx;
+  margin-left: -280rpx;
+  margin-top: -280rpx;
 }
 
+/* 进场动画在退出前收稳 */
 .splash--full .splash-mist--a {
-  animation: splashMistAFull 2300ms var(--ease-standard) both;
+  animation: splashMistAFull 2060ms var(--ease-standard) both;
 }
 
 .splash--full .splash-mist--b {
-  animation: splashMistBFull 2300ms var(--ease-standard) 90ms both;
+  animation: splashMistBFull 2000ms var(--ease-standard) 90ms both;
 }
 
 .splash--short .splash-mist--a {
-  animation: splashMistAShort 760ms var(--ease-standard) both;
+  animation: splashMistAShort 580ms var(--ease-standard) both;
 }
 
 .splash--short .splash-mist--b {
-  animation: splashMistBShort 760ms var(--ease-standard) 40ms both;
+  animation: splashMistBShort 560ms var(--ease-standard) 40ms both;
 }
 
+/* 层 3：主花与英文标先淡出 */
 .splash-stage {
   position: relative;
   z-index: 2;
@@ -108,24 +189,24 @@
   padding-bottom: 8vh;
   will-change: transform, opacity;
   transition:
-    transform 420ms var(--ease-standard),
-    opacity 380ms var(--ease-standard);
+    transform 260ms var(--ease-standard),
+    opacity 260ms var(--ease-standard);
 }
 
 .splash--short .splash-stage {
   transition:
-    transform 340ms var(--ease-standard),
-    opacity 320ms var(--ease-standard);
+    transform 180ms var(--ease-standard),
+    opacity 180ms var(--ease-standard);
 }
 
 .is-skip-exit .splash-stage {
   transition:
-    transform 280ms var(--ease-standard),
-    opacity 260ms var(--ease-standard);
+    transform 140ms var(--ease-standard),
+    opacity 140ms var(--ease-standard);
 }
 
 .is-exiting .splash-stage {
-  transform: translate3d(0, -18rpx, 0) scale(1.02);
+  transform: translate3d(0, -20rpx, 0) scale(1.015);
   opacity: 0;
 }
 
@@ -137,11 +218,11 @@
 }
 
 .splash--full .splash-bloom {
-  animation: splashBloomFull 2300ms var(--ease-standard) 120ms both;
+  animation: splashBloomFull 1980ms var(--ease-standard) 100ms both;
 }
 
 .splash--short .splash-bloom {
-  animation: splashBloomShort 760ms var(--ease-standard) both;
+  animation: splashBloomShort 580ms var(--ease-standard) both;
 }
 
 .splash-wordmark {
@@ -153,18 +234,33 @@
 }
 
 .splash--full .splash-wordmark {
-  animation: splashWordmarkFull 760ms var(--ease-standard) 580ms both;
+  animation: splashWordmarkFull 720ms var(--ease-standard) 540ms both;
 }
 
 .splash--short .splash-wordmark {
-  animation: splashWordmarkShort 520ms var(--ease-standard) 140ms both;
+  animation: splashWordmarkShort 440ms var(--ease-standard) 120ms both;
 }
 
-.splash-skip {
+.splash-skip-wrap {
   position: fixed;
   right: 40rpx;
   bottom: calc(56rpx + env(safe-area-inset-bottom));
   z-index: 3;
+  opacity: 1;
+  transition: opacity 180ms var(--ease-standard);
+}
+
+.is-skip-exit .splash-skip-wrap {
+  transition: opacity 120ms var(--ease-standard);
+}
+
+.is-exiting .splash-skip-wrap {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash-skip {
+  position: relative;
   padding: 12rpx 28rpx;
   border-radius: 999rpx;
   border: 1rpx solid rgba(11, 5, 29, 0.14);
@@ -177,10 +273,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  animation: splashSkipIn 420ms var(--ease-standard) 480ms both;
-  transition:
-    opacity 240ms var(--ease-standard),
-    transform 160ms var(--ease-standard);
+  animation: splashSkipIn 400ms var(--ease-standard) 460ms both;
+  transition: transform 160ms var(--ease-standard), opacity 160ms var(--ease-standard);
 }
 
 /* 扩大透明触控热区至 >= 44px × 44px */
@@ -198,11 +292,6 @@
   opacity: 0.76;
 }
 
-.is-exiting .splash-skip {
-  opacity: 0;
-  pointer-events: none;
-}
-
 .splash-skip-text {
   display: block;
 }
@@ -210,52 +299,52 @@
 @keyframes splashMistAFull {
   0% {
     opacity: 0;
-    transform: translate3d(-24rpx, 22rpx, 0) scale(0.54);
+    transform: translate3d(-20rpx, 18rpx, 0) scale(0.56);
   }
   44% {
-    opacity: 0.94;
-    transform: translate3d(-56rpx, -18rpx, 0) scale(1.04);
+    opacity: 0.96;
+    transform: translate3d(-44rpx, -14rpx, 0) scale(1.03);
   }
   100% {
-    opacity: 0.92;
-    transform: translate3d(-66rpx, -28rpx, 0) scale(1.08);
+    opacity: 0.94;
+    transform: translate3d(-52rpx, -20rpx, 0) scale(1.06);
   }
 }
 
 @keyframes splashMistBFull {
   0% {
     opacity: 0;
-    transform: translate3d(26rpx, 30rpx, 0) scale(0.56);
+    transform: translate3d(22rpx, 24rpx, 0) scale(0.58);
   }
   44% {
-    opacity: 0.88;
-    transform: translate3d(62rpx, 22rpx, 0) scale(1.03);
+    opacity: 0.92;
+    transform: translate3d(48rpx, 16rpx, 0) scale(1.02);
   }
   100% {
-    opacity: 0.86;
-    transform: translate3d(72rpx, 12rpx, 0) scale(1.07);
+    opacity: 0.90;
+    transform: translate3d(56rpx, 12rpx, 0) scale(1.05);
   }
 }
 
 @keyframes splashMistAShort {
   0% {
     opacity: 0;
-    transform: translate3d(-32rpx, 12rpx, 0) scale(0.72);
+    transform: translate3d(-26rpx, 10rpx, 0) scale(0.74);
   }
   100% {
-    opacity: 0.92;
-    transform: translate3d(-58rpx, -22rpx, 0) scale(1.05);
+    opacity: 0.94;
+    transform: translate3d(-52rpx, -20rpx, 0) scale(1.06);
   }
 }
 
 @keyframes splashMistBShort {
   0% {
     opacity: 0;
-    transform: translate3d(34rpx, 18rpx, 0) scale(0.74);
+    transform: translate3d(28rpx, 14rpx, 0) scale(0.76);
   }
   100% {
-    opacity: 0.86;
-    transform: translate3d(64rpx, 18rpx, 0) scale(1.04);
+    opacity: 0.90;
+    transform: translate3d(56rpx, 12rpx, 0) scale(1.05);
   }
 }
 
@@ -270,7 +359,7 @@
   }
   100% {
     opacity: 1;
-    transform: scale(1.022) rotate(0deg);
+    transform: scale(1.02) rotate(0deg);
   }
 }
 
@@ -354,9 +443,15 @@
     animation: splashReducedFadeIn 260ms var(--ease-standard) both;
   }
 
-  .is-exiting .splash-mist-layer,
+  .is-exiting .splash-mist-track--a,
+  .is-exiting .splash-mist-track--b,
   .is-exiting .splash-stage,
   .splash-skip--pressed {
     transform: none;
+  }
+
+  .is-exiting .splash-mist-track--a,
+  .is-exiting .splash-mist-track--b {
+    opacity: 0;
   }
 }
