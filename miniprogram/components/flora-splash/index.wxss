@@ -1,0 +1,362 @@
+@import "../../styles/tokens.wxss";
+
+.flora-splash {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 9999;
+  background-color: var(--bg, #FFFFFF);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  transition: opacity 500ms var(--ease-standard);
+}
+
+.flora-splash.splash--short {
+  transition: opacity 380ms var(--ease-standard);
+}
+
+.flora-splash.is-skip-exit {
+  transition: opacity 320ms var(--ease-standard);
+}
+
+.flora-splash.is-exiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash-mist-layer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    transform 500ms var(--ease-standard),
+    opacity 500ms var(--ease-standard);
+}
+
+.splash--short .splash-mist-layer {
+  transition:
+    transform 380ms var(--ease-standard),
+    opacity 380ms var(--ease-standard);
+}
+
+.is-skip-exit .splash-mist-layer {
+  transition:
+    transform 320ms var(--ease-standard),
+    opacity 320ms var(--ease-standard);
+}
+
+.is-exiting .splash-mist-layer {
+  transform: translate3d(0, -34vh, 0) scale(1.24, 0.78);
+  opacity: 0.48;
+}
+
+.splash-mist {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.splash-mist--a {
+  width: 580rpx;
+  height: 580rpx;
+  margin-left: -290rpx;
+  margin-top: -290rpx;
+}
+
+.splash-mist--b {
+  width: 520rpx;
+  height: 520rpx;
+  margin-left: -260rpx;
+  margin-top: -260rpx;
+}
+
+.splash--full .splash-mist--a {
+  animation: splashMistAFull 2300ms var(--ease-standard) both;
+}
+
+.splash--full .splash-mist--b {
+  animation: splashMistBFull 2300ms var(--ease-standard) 90ms both;
+}
+
+.splash--short .splash-mist--a {
+  animation: splashMistAShort 760ms var(--ease-standard) both;
+}
+
+.splash--short .splash-mist--b {
+  animation: splashMistBShort 760ms var(--ease-standard) 40ms both;
+}
+
+.splash-stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 8vh;
+  will-change: transform, opacity;
+  transition:
+    transform 420ms var(--ease-standard),
+    opacity 380ms var(--ease-standard);
+}
+
+.splash--short .splash-stage {
+  transition:
+    transform 340ms var(--ease-standard),
+    opacity 320ms var(--ease-standard);
+}
+
+.is-skip-exit .splash-stage {
+  transition:
+    transform 280ms var(--ease-standard),
+    opacity 260ms var(--ease-standard);
+}
+
+.is-exiting .splash-stage {
+  transform: translate3d(0, -18rpx, 0) scale(1.02);
+  opacity: 0;
+}
+
+.splash-bloom {
+  width: 370rpx;
+  height: 370rpx;
+  display: block;
+  will-change: transform, opacity;
+}
+
+.splash--full .splash-bloom {
+  animation: splashBloomFull 2300ms var(--ease-standard) 120ms both;
+}
+
+.splash--short .splash-bloom {
+  animation: splashBloomShort 760ms var(--ease-standard) both;
+}
+
+.splash-wordmark {
+  width: 250rpx;
+  height: 102rpx;
+  margin-top: 32rpx;
+  display: block;
+  will-change: transform, opacity;
+}
+
+.splash--full .splash-wordmark {
+  animation: splashWordmarkFull 760ms var(--ease-standard) 580ms both;
+}
+
+.splash--short .splash-wordmark {
+  animation: splashWordmarkShort 520ms var(--ease-standard) 140ms both;
+}
+
+.splash-skip {
+  position: fixed;
+  right: 40rpx;
+  bottom: calc(56rpx + env(safe-area-inset-bottom));
+  z-index: 3;
+  padding: 12rpx 28rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(11, 5, 29, 0.14);
+  background: rgba(255, 255, 255, 0.72);
+  color: #5E5868;
+  font-size: 24rpx;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: splashSkipIn 420ms var(--ease-standard) 480ms both;
+  transition:
+    opacity 240ms var(--ease-standard),
+    transform 160ms var(--ease-standard);
+}
+
+/* 扩大透明触控热区至 >= 44px × 44px */
+.splash-skip::after {
+  content: "";
+  position: absolute;
+  top: -12px;
+  right: -10px;
+  bottom: -12px;
+  left: -10px;
+}
+
+.splash-skip--pressed {
+  transform: scale(0.96);
+  opacity: 0.76;
+}
+
+.is-exiting .splash-skip {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash-skip-text {
+  display: block;
+}
+
+@keyframes splashMistAFull {
+  0% {
+    opacity: 0;
+    transform: translate3d(-24rpx, 22rpx, 0) scale(0.54);
+  }
+  44% {
+    opacity: 0.94;
+    transform: translate3d(-56rpx, -18rpx, 0) scale(1.04);
+  }
+  100% {
+    opacity: 0.92;
+    transform: translate3d(-66rpx, -28rpx, 0) scale(1.08);
+  }
+}
+
+@keyframes splashMistBFull {
+  0% {
+    opacity: 0;
+    transform: translate3d(26rpx, 30rpx, 0) scale(0.56);
+  }
+  44% {
+    opacity: 0.88;
+    transform: translate3d(62rpx, 22rpx, 0) scale(1.03);
+  }
+  100% {
+    opacity: 0.86;
+    transform: translate3d(72rpx, 12rpx, 0) scale(1.07);
+  }
+}
+
+@keyframes splashMistAShort {
+  0% {
+    opacity: 0;
+    transform: translate3d(-32rpx, 12rpx, 0) scale(0.72);
+  }
+  100% {
+    opacity: 0.92;
+    transform: translate3d(-58rpx, -22rpx, 0) scale(1.05);
+  }
+}
+
+@keyframes splashMistBShort {
+  0% {
+    opacity: 0;
+    transform: translate3d(34rpx, 18rpx, 0) scale(0.74);
+  }
+  100% {
+    opacity: 0.86;
+    transform: translate3d(64rpx, 18rpx, 0) scale(1.04);
+  }
+}
+
+@keyframes splashBloomFull {
+  0% {
+    opacity: 0;
+    transform: scale(0.68) rotate(-7deg);
+  }
+  46% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.022) rotate(0deg);
+  }
+}
+
+@keyframes splashBloomShort {
+  0% {
+    opacity: 0;
+    transform: scale(0.82) rotate(-4deg);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.01) rotate(0deg);
+  }
+}
+
+@keyframes splashWordmarkFull {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18rpx, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes splashWordmarkShort {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12rpx, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes splashSkipIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes splashReducedFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash--full .splash-mist--a,
+  .splash--full .splash-mist--b,
+  .splash--short .splash-mist--a,
+  .splash--short .splash-mist--b {
+    animation: splashReducedFadeIn 320ms var(--ease-standard) both;
+    transform: none;
+  }
+
+  .splash--full .splash-bloom,
+  .splash--short .splash-bloom {
+    animation: splashReducedFadeIn 360ms var(--ease-standard) both;
+    transform: none;
+  }
+
+  .splash--full .splash-wordmark,
+  .splash--short .splash-wordmark {
+    animation: splashReducedFadeIn 360ms var(--ease-standard) 120ms both;
+    transform: none;
+  }
+
+  .splash-skip {
+    animation: splashReducedFadeIn 260ms var(--ease-standard) both;
+  }
+
+  .is-exiting .splash-mist-layer,
+  .is-exiting .splash-stage,
+  .splash-skip--pressed {
+    transform: none;
+  }
+}

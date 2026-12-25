@@ -2,6 +2,7 @@ import type { FloraAppOption } from '../../app';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { TIAOHUA_KING_ICONS, resolveMediaUrl, type TiaohuaKingKey } from '../../config/media';
 import { getHeaderLayout } from '../../utils/catalog-header';
+import { consumeReplaySplashRequest, consumeStartupSplashMode } from '../../utils/splash';
 import { getTabMist } from '../../utils/tab-mist';
 import { getSeasonMeta } from '../../config/seasons';
 import { getFormTabs, listBouquets, rankBouquetsForShelf } from '../../services/bouquet';
@@ -18,6 +19,7 @@ interface KingTabView {
 
 interface TabBarSyncTarget {
   syncState?: (selectedIndex: number, season?: SeasonKey) => void;
+  setHidden?: (hidden: boolean) => void;
 }
 
 const KING_TABS: readonly { readonly key: TiaohuaKingKey; readonly label: string }[] = [
@@ -64,9 +66,19 @@ Page({
     activeForm: 'all' as BouquetFormFilter,
     activeKing: '' as TiaohuaKingKey | '',
     bouquets: [] as BouquetCard[],
+    splashVisible: false,
+    splashMode: 'full' as 'full' | 'short',
+    splashSeason: FEATURES.DEFAULT_SEASON as SeasonKey,
+    splashKey: 0,
   },
 
   async onLoad() {
+    const app = getApp<FloraAppOption>();
+    const season = app?.globalData?.season || FEATURES.DEFAULT_SEASON;
+    const startupMode = consumeStartupSplashMode();
+    if (startupMode !== 'none') {
+      this.openSplash(startupMode, season);
+    }
     this.setData({ loadFailed: false, catalogReady: false });
     try {
       const [catalog, species] = await Promise.all([listBouquets(), listSpecies()]);
@@ -91,8 +103,16 @@ Page({
       seasonClass: meta.className,
     });
     if (seasonChanged) this.refreshBouquets();
+    if (consumeReplaySplashRequest()) {
+      this.openSplash('full', season);
+    }
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
     tabBar?.syncState?.(1, season);
+    tabBar?.setHidden?.(this.data.splashVisible);
+  },
+
+  onHide() {
+    this.closeSplash();
   },
 
   onResize() {
@@ -123,6 +143,33 @@ Page({
 
   onUnload() {
     this.cancelReset();
+    this.closeSplash();
+  },
+
+  setTabBarHidden(hidden: boolean) {
+    const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
+    tabBar?.setHidden?.(hidden);
+  },
+
+  openSplash(mode: 'full' | 'short', season: SeasonKey) {
+    this.setTabBarHidden(true);
+    this.setData({
+      splashVisible: true,
+      splashMode: mode,
+      splashSeason: season,
+      splashKey: this.data.splashKey + 1,
+    });
+  },
+
+  closeSplash() {
+    if (this.data.splashVisible) {
+      this.setData({ splashVisible: false });
+    }
+    this.setTabBarHidden(false);
+  },
+
+  onSplashFinish() {
+    this.closeSplash();
   },
 
   resetScroll() {

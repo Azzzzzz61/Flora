@@ -57,8 +57,12 @@ Page({
     const seasonChanged = season !== this.currentSeason;
     this.currentSeason = season;
     this.setData({ ...getTabMist(this.data.mistAlternate), seasonClass: getSeasonMeta(season).className });
-    const bar = this.getTabBar?.() as { syncState?: (index: number, season: SeasonKey) => void } | undefined;
+    const bar = this.getTabBar?.() as {
+      syncState?: (index: number, season: SeasonKey) => void;
+      setHidden?: (hidden: boolean) => void;
+    } | undefined;
     bar?.syncState?.(0, season);
+    bar?.setHidden?.(false);
     if (!this.loaded || this.data.failed) {
       await this.refresh();
       return;

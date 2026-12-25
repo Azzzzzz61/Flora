@@ -1,5 +1,10 @@
 @import "./catalog-header.wxss";
 
+.catalog-page.splash-lock {
+  height: 100vh;
+  overflow: hidden;
+}
+
 /* 得物式 5 列无框金刚区：白底/透明直立，图标 44×44px，标题 12px，无灰方块底框 */
 .king-zone {
   position: relative;

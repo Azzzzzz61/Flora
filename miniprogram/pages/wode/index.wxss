@@ -400,14 +400,42 @@
   font-weight: 600;
 }
 
+.me-footer {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 4px;
+}
+
+.replay-splash-link {
+  min-height: 44px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  line-height: 1.4;
+  color: var(--fg-muted, var(--meta));
+  border-radius: var(--radius-pill);
+  transition: opacity var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
+}
+
+.replay-splash-link:active,
+.replay-splash-link.is-pressed {
+  opacity: 0.62;
+  transform: scale(0.97);
+}
+
 @media (max-width: 350px) {
   .saved-info { padding-inline: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .me-veil,
-  .saved-card { transition: none; }
-  .flora-cta-primary:active { transform: none; }
+  .saved-card,
+  .replay-splash-link { transition: none; }
+  .flora-cta-primary:active,
+  .replay-splash-link:active,
+  .replay-splash-link.is-pressed { transform: none; }
   .saved-card:active,
   .saved-card.is-pressed { transform: none; opacity: 0.85; }
 }

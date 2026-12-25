@@ -15,6 +15,14 @@ export const BRAND_ASSETS = {
   wordmarkEn: '/assets/brand/flora-wordmark-en.png',
 } as const;
 
+/** 「晨雾绽放」四季开屏主花透明 WebP 资产（512×512 RGBA，常驻主包确保 0ms 零闪烁） */
+export const SPLASH_BLOOM_ASSETS: Record<SeasonKey, string> = {
+  spring: '/assets/brand/splash/spring-peony.webp',
+  summer: '/assets/brand/splash/summer-hydrangea.webp',
+  autumn: '/assets/brand/splash/autumn-austin-rose.webp',
+  winter: '/assets/brand/splash/winter-anemone.webp',
+};
+
 /** 「挑花」首页得物式无框金刚区 5 枚主题图标（透明 PNG，业务层仍经 resolveMediaUrl 解析） */
 export const TIAOHUA_KING_ICONS = {
   hot: '/assets/tiaohua/king-hot.png',

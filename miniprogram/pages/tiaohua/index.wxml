@@ -1,4 +1,5 @@
-<view class="flora-page catalog-page {{seasonClass}} {{mistAlternate ? 'mist-alternate' : ''}}"
+<page-meta page-style="{{splashVisible ? 'overflow: hidden;' : ''}}" />
+<view class="flora-page catalog-page {{seasonClass}} {{mistAlternate ? 'mist-alternate' : ''}} {{splashVisible ? 'splash-lock' : ''}}"
   style="padding-top: {{headerHeight}}px; {{mistStyle}}">
   <view class="flora-top-wash" aria-hidden="true"></view>
   <view class="catalog-header" style="height: {{headerHeight}}px;">
@@ -79,4 +80,11 @@
     </view>
     <bouquet-card wx:for="{{bouquets}}" wx:key="key" item="{{item}}" index="{{index}}" bind:tap="onOpenBouquet" />
   </view>
+  <flora-splash
+    visible="{{splashVisible}}"
+    mode="{{splashMode}}"
+    season="{{splashSeason}}"
+    replay-key="{{splashKey}}"
+    bind:finish="onSplashFinish"
+  />
 </view>

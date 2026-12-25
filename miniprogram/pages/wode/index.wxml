@@ -166,6 +166,18 @@
         </view>
       </view>
     </block>
+
+    <view class="me-footer">
+      <view
+        class="replay-splash-link"
+        hover-class="is-pressed"
+        hover-start-time="20"
+        hover-stay-time="100"
+        bindtap="onReplaySplash"
+        aria-role="button"
+        aria-label="重看开屏动画"
+      >重看开屏动画</view>
+    </view>
   </view>
   <settings-sheet visible="{{settingsOpen}}" is-logged-in="{{isLoggedIn}}" masked-phone="{{profile && profile.maskedPhone ? profile.maskedPhone : ''}}"
     seasons="{{seasons}}" current-season="{{currentSeason}}" current-season-label="{{currentSeasonLabel}}"

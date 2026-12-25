@@ -36,6 +36,7 @@ Component({
     revision: 0,
     switching: false,
     covered: false,
+    hidden: false,
     snap: false,
     arrival: false,
     arrivalOffset: 0,
@@ -49,15 +50,26 @@ Component({
       const app = getApp<FloraAppOption>();
       const season = app?.globalData?.season || FEATURES.DEFAULT_SEASON;
       const pages = getCurrentPages();
-      const path = '/' + pages[pages.length - 1]?.route;
+      const currentPage = pages[pages.length - 1] as
+        | { route?: string; data?: { splashVisible?: boolean } }
+        | undefined;
+      const path = '/' + currentPage?.route;
       const index = TAB_DEFS.findIndex((tab) => tab.pagePath === path);
       this.syncState(index >= 0 ? index : this.data.selected, season);
+      if (currentPage?.data?.splashVisible) {
+        this.setHidden(true);
+      }
     },
   },
 
   methods: {
     setCovered(covered: boolean) {
       this.setData({ covered, arrival: false });
+    },
+
+    setHidden(hidden: boolean) {
+      if (this.data.hidden === hidden) return;
+      this.setData({ hidden, arrival: false });
     },
 
     syncState(selectedIndex: number, season?: SeasonKey) {
@@ -89,7 +101,7 @@ Component({
     navigate(index: number, animateClick: boolean) {
       const tab = TAB_DEFS[index];
       const previous = this.data.selected;
-      if (!tab || this.data.switching || this.data.covered) return;
+      if (!tab || this.data.switching || this.data.covered || this.data.hidden) return;
       this.setData({ selected: index, revision: this.data.revision + 1, arrival: false, snap: true });
       if (index === previous) return;
       arrival = animateClick ? { from: previous, to: index } : undefined;

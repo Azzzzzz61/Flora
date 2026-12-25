@@ -1,5 +1,6 @@
 {
   "usingComponents": {
-    "bouquet-card": "/components/bouquet-card/index"
+    "bouquet-card": "/components/bouquet-card/index",
+    "flora-splash": "/components/flora-splash/index"
   }
 }

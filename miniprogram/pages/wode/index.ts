@@ -13,6 +13,7 @@ import {
   listSavedBouquets,
 } from '../../services/user';
 import { getNavMetrics } from '../../utils/nav';
+import { requestSplashReplay } from '../../utils/splash';
 import { getTabMist } from '../../utils/tab-mist';
 import type { UserProfile } from '../../types/user';
 
@@ -35,6 +36,7 @@ interface NoteTileView {
 
 interface TabBarSyncTarget {
   setCovered?: (covered: boolean) => void;
+  setHidden?: (hidden: boolean) => void;
   syncState?: (selectedIndex: number, season?: SeasonKey) => void;
 }
 
@@ -89,6 +91,7 @@ Page({
     });
     const tabBar = this.getTabBar?.() as TabBarSyncTarget | undefined;
     tabBar?.syncState?.(FEATURES.ENABLE_GUANGHUA ? 3 : 2, season);
+    tabBar?.setHidden?.(false);
     this.refresh();
   },
 
@@ -279,5 +282,10 @@ Page({
 
   onGoGuanghua() {
     wx.switchTab({ url: '/pages/guanghua/index' });
+  },
+
+  onReplaySplash() {
+    requestSplashReplay();
+    wx.switchTab({ url: '/pages/tiaohua/index' });
   },
 });
