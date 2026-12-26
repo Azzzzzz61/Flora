@@ -12,6 +12,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { resolveShopDir, resolveWorkbenchDataDir } from '../lib/paths.mjs';
@@ -27,7 +28,7 @@ const USAGE = `Usage: node tools/asset-pipeline/cli/import-workbench.mjs --shop 
 Options:
   --shop <slug>             Shop slug under FLORA_ASSETS_ROOT/shops/<slug>
   --shop-dir <dir>          Override shop directory directly
-  --studio-url <url>        Flora Studio base URL (default: env FLORA_STUDIO_URL, lock port, or http://127.0.0.1:4321)
+  --studio-url <url>        Loopback HTTP origin matching the live Studio lock (default: env FLORA_STUDIO_URL or locked address)
   --studio-token <token>    Local Flora Studio session token (default: env FLORA_STUDIO_TOKEN or <dataDir>/.studio.token)
   --data-dir <dir>          Override workbench/data directory (for .studio.lock & .studio.token inspection)
   --species-batch <dir>     Optional species batch directory containing species-*.json & final-960/
@@ -75,6 +76,8 @@ export function readStudioLock(dataDir = resolveWorkbenchDataDir()) {
   } catch {
     info = { raw };
   }
+  // CLI 输出只保留诊断元数据，绝不输出锁的所有权令牌。
+  if (info) info = { pid: info.pid, host: info.host, startedAt: info.startedAt, port: info.port, owner: info.owner };
   const pidAlive = isPidAlive(info?.pid);
   const port = Number.isInteger(info?.port) ? info.port : null;
   return { present: true, lockPath, info, pidAlive, port };
@@ -179,9 +182,17 @@ function buildImportItemPayload(entry, { includeMediaBase64 = false } = {}) {
     ingredients: Array.isArray(draft.ingredients) ? draft.ingredients : [],
   });
 
-  if (matchedSpecies.length > 0) {
-    item.newSpecies = matchedSpecies.map((sp) => sp.record);
+  const records = new Map(matchedSpecies.map((sp) => [sp.id, sp.record]));
+  for (const sp of Array.isArray(draft.newSpecies) ? draft.newSpecies : []) {
+    const existing = records.get(sp.id);
+    const merged = { ...existing, ...sp };
+    if ([existing, sp].some((r) => r?.needsReview === true || r?.reviewStatus === 'pending')) {
+      merged.reviewStatus = 'pending';
+      merged.needsReview = true;
+    }
+    records.set(sp.id, merged);
   }
+  if (records.size) item.newSpecies = [...records.values()];
 
   if (includeMediaBase64) {
     item.coverImage = {
@@ -413,18 +424,32 @@ export async function runImportWorkbench({
     };
   }
 
-  const resolvedBaseUrl = (
-    studioUrl ||
-    process.env.FLORA_STUDIO_URL ||
-    (lock.present && lock.pidAlive && lock.port ? `http://127.0.0.1:${lock.port}` : 'http://127.0.0.1:4321')
-  ).replace(/\/$/, '');
-  const endpoint = `${resolvedBaseUrl}/api/imports/batch`;
-  let studioOrigin = resolvedBaseUrl;
-  try {
-    studioOrigin = new URL(resolvedBaseUrl).origin;
-  } catch {
-    // keep resolvedBaseUrl as fallback
+  const fail = (error) => ({ ok: false, offline: false, lock, tokenPresent: Boolean(tokenInfo.token), error });
+  function validSession(current, credentials) {
+    return current.pidAlive && credentials.pidAlive && current.info.pid === credentials.info.pid &&
+      (!current.info.host || current.info.host === os.hostname()) &&
+      current.port > 0 && current.port <= 65535 && current.port === credentials.info.port &&
+      typeof current.info.startedAt === 'string' && Number.isFinite(Date.parse(current.info.startedAt)) &&
+      current.info.startedAt === credentials.info.startedAt && credentials.token === resolvedToken;
   }
+  if (!validSession(lock, tokenInfo)) return fail('Studio lock/token mismatch or stale session');
+  const pinnedHost = tokenInfo.info.address === '::1' ? '[::1]' : '127.0.0.1';
+  let target;
+  try {
+    target = new URL(studioUrl || process.env.FLORA_STUDIO_URL || 'http://' + pinnedHost + ':' + lock.port);
+  } catch {
+    return fail('Invalid Studio URL');
+  }
+  if (target.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(target.hostname) ||
+      target.username || target.password || target.pathname !== '/' || target.search || target.hash ||
+      Number(target.port || 80) !== lock.port) {
+    return fail('Studio URL must be a loopback HTTP origin on the locked port');
+  }
+  // Pin localhost to a literal loopback address so DNS cannot change the destination.
+  if (target.hostname === 'localhost') target.hostname = pinnedHost;
+  if (tokenInfo.info.address && target.hostname !== pinnedHost) return fail('Studio address mismatch');
+  const studioOrigin = target.origin;
+  const endpoint = studioOrigin + '/api/imports/batch';
 
   const chunks = [];
   for (let i = 0; i < prepared.entries.length; i += MAX_BATCH_ITEMS) {
@@ -438,8 +463,14 @@ export async function runImportWorkbench({
   for (let chunkIdx = 0; chunkIdx < chunks.length; chunkIdx += 1) {
     const chunkEntries = chunks[chunkIdx];
     const bodyPayload = prepared.buildHttpPayload({ includeMediaBase64: true, entries: chunkEntries });
+    const current = readStudioLock(dataDir);
+    if (!validSession(current, readStudioToken(dataDir)) || current.port !== lock.port ||
+        current.info.pid !== lock.info.pid || current.info.startedAt !== lock.info.startedAt) {
+      return fail('Studio session changed before import');
+    }
     const resp = await fetchImpl(endpoint, {
       method: 'POST',
+      redirect: 'manual',
       headers: {
         'Content-Type': 'application/json',
         'X-Flora-Studio-Token': resolvedToken,
@@ -448,6 +479,10 @@ export async function runImportWorkbench({
       },
       body: JSON.stringify(bodyPayload),
     });
+    if (resp.status >= 300 && resp.status < 400) {
+      await resp.body?.cancel();
+      return fail('Studio redirects are forbidden');
+    }
     const bodyText = await resp.text();
     let parsed = null;
     try {

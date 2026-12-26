@@ -54,6 +54,7 @@ import {
   pickSpeciesFields,
 } from './species-store.mjs';
 import { readStudioPrefs } from './store.mjs';
+import { withFileTransaction } from './file-transaction.mjs';
 
 const DEFAULT_SOURCE_NOTE = '用户上传参考图，已获授权用于 Flora Studio 标准化花束建档与展示。';
 const DEFAULT_COPYRIGHT_NOTE = '参考图与生成素材仅用于 Flora 平台标准化图鉴与工作台展示，请确认素材授权范围。';
@@ -62,6 +63,10 @@ const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.
 
 function nowIso() {
   return new Date().toISOString();
+}
+
+function nextRevision(previous) {
+  return new Date(Math.max(Date.now(), (Date.parse(previous) || 0) + 1)).toISOString();
 }
 
 function httpError(message, statusCode = 400) {
@@ -214,8 +219,8 @@ function fallbackSpeciesFromIngredient(ingredient) {
     story: `${name}以自然舒展的姿态参与花束层次，清雅耐看，也把季节里温柔的光悄悄留在日常里。`,
     meaning: `${name}以自然线条与清雅色彩，为花束补上松弛的一笔。`,
     imageKey: '',
-    reviewStatus: 'confirmed',
-    needsReview: false,
+    reviewStatus: 'pending',
+    needsReview: true,
   };
   return base;
 }
@@ -235,10 +240,13 @@ function normalizeNewSpeciesList(job, rawList, ingredients, paletteFallback) {
       id,
       orb: isHexOrb(sp.orb) ? sp.orb.map((c) => String(c).toUpperCase()) : paletteFallback,
       imageKey: typeof sp.imageKey === 'string' && isSafeRelativeMediaKey(sp.imageKey) ? sp.imageKey : '',
-      reviewStatus: sp.reviewStatus === 'pending' ? 'pending' : 'confirmed',
-      needsReview: sp.reviewStatus === 'pending' || sp.needsReview === true,
+      reviewStatus: sp.reviewStatus === 'confirmed' && sp.needsReview !== true ? 'confirmed' : 'pending',
+      needsReview: sp.reviewStatus !== 'confirmed' || sp.needsReview === true,
     };
-    if (filled.reviewStatus === 'pending') filled.needsReview = true;
+    if (byId.get(id)?.needsReview) {
+      filled.reviewStatus = 'pending';
+      filled.needsReview = true;
+    }
     if (!byId.has(id)) {
       byId.set(id, filled);
       list.push(filled);
@@ -657,8 +665,10 @@ async function runNewJobPipeline(job, { store, config, jobDir, options = {}, see
   }
   if (prefilled?.ingredients) {
     draft = { ...draft, ingredients: prefilled.ingredients };
-    rawNewSpecies = [];
+    rawNewSpecies = seed?.newSpecies ?? seed?.draft?.newSpecies ?? [];
   }
+  const suppliedSpecies = prefilled?.newSpecies ?? prefilled?.bouquet?.newSpecies;
+  if (Array.isArray(suppliedSpecies)) rawNewSpecies = suppliedSpecies;
   if (prefilled?.nameHint && !prefilled?.bouquet?.name) {
     const cleanName = String(prefilled.nameHint).trim().slice(0, 40);
     if (cleanName) {
@@ -729,7 +739,7 @@ async function runNewJobPipeline(job, { store, config, jobDir, options = {}, see
   job.qa = qa;
   job.suggestedPetSafe = qa.computedPetSafe;
   job.status = qa.summary.canApprove ? 'ready_for_review' : 'needs_attention';
-  job.updatedAt = nowIso();
+  job.updatedAt = nextRevision(job.updatedAt);
   return job;
 }
 
@@ -822,7 +832,7 @@ export async function createJob({ store, config, input = {}, speciesStore = null
     refs.push(rel);
   }
   job.referenceImages = refs;
-  store.createJob(job);
+  store.createJob(structuredClone(job));
   try {
     await runNewJobPipeline(job, {
       store,
@@ -840,10 +850,12 @@ export async function createJob({ store, config, input = {}, speciesStore = null
           ...(input.prefilledBouquet?.materialType ? { materialType: input.prefilledBouquet.materialType } : {}),
         },
         ingredients: input.prefilledIngredients || null,
+        newSpecies: input.prefilledNewSpecies ?? input.newSpecies,
       },
     });
     if (input.seed?.autoApprove) {
-      await approveJob({
+      store.saveJob(job);
+      const approved = await approveJob({
         store,
         config,
         jobId: job.id,
@@ -851,13 +863,14 @@ export async function createJob({ store, config, input = {}, speciesStore = null
         note: input.seed.approveNote || '示例任务终审签核并导出标准资产包',
         speciesStore,
       });
+      return approved.job;
     }
     store.saveJob(job);
     return job;
   } catch (error) {
     job.status = 'failed';
     job.error = redactSecrets(error.message || String(error), config);
-    job.updatedAt = nowIso();
+    job.updatedAt = nextRevision(job.updatedAt);
     appendHistory(job, 'failed', job.error);
     store.saveJob(job);
     throw error;
@@ -867,7 +880,7 @@ export async function createJob({ store, config, input = {}, speciesStore = null
 function getJobForMutation(store, jobId) {
   const job = store.getJob(jobId);
   if (!job) throw httpError(`任务不存在：${jobId}`, 404);
-  return job;
+  return structuredClone(job);
 }
 
 function syncMediaLinks(job) {
@@ -921,7 +934,7 @@ function syncExistingIngredientAssets(job, jobDir, ingredients) {
  */
 export function patchJob({ store, config, jobId, patch = {} }) {
   // 校验失败时不得把已修改的配料、新物种或来源留在内存中的任务上。
-  const job = structuredClone(getJobForMutation(store, jobId));
+  const job = getJobForMutation(store, jobId);
   const wasArtificial = resolveMaterialType(job) === 'artificial';
   const jobDir = store.jobDir(jobId);
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw httpError('PATCH 请求体必须是对象', 400);
@@ -1094,7 +1107,7 @@ export function patchJob({ store, config, jobId, patch = {} }) {
   job.suggestedPetSafe = qa.computedPetSafe;
   const wasPublished = job.status === 'published' || job.status === 'exported';
   job.status = !qa.summary.canApprove ? 'needs_attention' : wasPublished ? 'published' : 'ready_for_review';
-  job.updatedAt = nowIso();
+  job.updatedAt = nextRevision(job.updatedAt);
   appendHistory(job, 'patch', `status=${job.status}; petSafe=${job.bouquet.petSafe}; suggested=${qa.computedPetSafe}`);
   store.saveJob(job);
   return job;
@@ -1189,7 +1202,7 @@ export async function regenerateAsset({ store, config, jobId, target, speciesId,
   job.suggestedPetSafe = qa.computedPetSafe;
   const wasPublished = job.status === 'published' || job.status === 'exported';
   job.status = !qa.summary.canApprove ? 'needs_attention' : wasPublished ? 'published' : 'ready_for_review';
-  job.updatedAt = nowIso();
+  job.updatedAt = nextRevision(job.updatedAt);
   store.saveJob(job);
   return { job, artifact };
 }
@@ -1259,7 +1272,7 @@ export async function replaceJobImage({ store, config, jobId, target, speciesId,
   job.suggestedPetSafe = qa.computedPetSafe;
   const wasPublished = job.status === 'published' || job.status === 'exported';
   job.status = !qa.summary.canApprove ? 'needs_attention' : wasPublished ? 'published' : 'ready_for_review';
-  job.updatedAt = nowIso();
+  job.updatedAt = nextRevision(job.updatedAt);
   store.saveJob(job);
   return { job, artifact: toolResult };
 }
@@ -1272,7 +1285,7 @@ export function rerunQA({ store, config, jobId } = {}) {
   job.suggestedPetSafe = qa.computedPetSafe;
   if (!qa.summary.canApprove) job.status = 'needs_attention';
   else if (job.status !== 'published' && job.status !== 'exported') job.status = 'ready_for_review';
-  job.updatedAt = nowIso();
+  job.updatedAt = nextRevision(job.updatedAt);
   appendHistory(job, 'qa', `passed=${qa.summary.passed},warned=${qa.summary.warned},blocked=${qa.summary.blocked}`);
   store.saveJob(job);
   return job;
@@ -1291,7 +1304,7 @@ export function rejectJob({ store, config, jobId, reason, reviewer } = {}) {
   job.rejections.push(entry);
   job.lastRejection = entry;
   job.status = 'needs_attention';
-  job.updatedAt = nowIso();
+  job.updatedAt = nextRevision(job.updatedAt);
   appendHistory(job, 'reject', trimmed.slice(0, 120));
   store.saveJob(job);
   return job;
@@ -1349,7 +1362,8 @@ function cleanupPreparedSpeciesDeposits(prepared = []) {
  * - 任一新单花未通过 runSpeciesAutoQa（含 ASPCA / Schema / 960x960 白底 / 合规）-> 立即抛错阻断发布（绝不先标 published）
  */
 export function prepareSpeciesDeposits({ job, jobDir, speciesStore, config, approver, approvedAt }) {
-  if (resolveMaterialType(job) === 'artificial' || !speciesStore) return [];
+  if (resolveMaterialType(job) === 'artificial') return [];
+  if (!speciesStore && job.newSpecies?.length) throw httpError('缺少母库，无法复验新单花', 400);
   const prepared = [];
   const timestamp = approvedAt || nowIso();
   try {
@@ -1359,12 +1373,11 @@ export function prepareSpeciesDeposits({ job, jobDir, speciesStore, config, appr
       }
       const id = sp.id;
       const existing = speciesStore.getSpecies(id);
-      const existingApprovedSpecimen =
-        existing && (existing.status === 'published' || existing.status === 'approved')
-          ? speciesStore.findApprovedSpecimenPath(id)
-          : null;
-      // 已审核入库的母库单花以人工维护结果为准，避免花束二次签核覆盖母库已更新图片
-      if (existingApprovedSpecimen) {
+      if (existing && (existing.status === 'published' || existing.status === 'approved')) {
+        // 只复用当前母库真图和最新全量单花 QA，失败时不得降级为花束附带的词条。
+        if (!speciesStore.findApprovedSpecimenPath(id, config)) {
+          throw httpError('已发布单花 ' + id + ' 未通过母库标本与单花 QA 复验，禁止发布', 400);
+        }
         prepared.push({ id, alreadyPublished: true, stageDir: '' });
         continue;
       }
@@ -1379,6 +1392,8 @@ export function prepareSpeciesDeposits({ job, jobDir, speciesStore, config, appr
       }
       fs.mkdirSync(speciesStore.speciesRoot, { recursive: true });
       const stageDir = fs.mkdtempSync(path.join(speciesStore.speciesRoot, `.deposit-${id}-`));
+      const staged = { id, stageDir };
+      prepared.push(staged);
       const stageSpecimenAbs = path.resolve(stageDir, ...specimenRel.split('/'));
       if (!stageSpecimenAbs.startsWith(path.resolve(stageDir) + path.sep)) {
         throw httpError(`单花暂存路径越界：${specimenRel}`, 400);
@@ -1430,7 +1445,7 @@ export function prepareSpeciesDeposits({ job, jobDir, speciesStore, config, appr
         updatedAt: nowIso(),
       };
       const qa = runSpeciesAutoQa(candidateRecord, { speciesDir: stageDir, petSafetyDb: PET_SAFETY_DB, config });
-      const qaCheck = validateQaForExport(qa);
+      const qaCheck = validateQaForExport(qa, { species: true });
       if (!qaCheck.ok) {
         const error = httpError(
           `新花材「${sp.name || id}」未通过单花 QA，禁止标记已发布：${qaCheck.reasons.join('；')}`,
@@ -1440,10 +1455,8 @@ export function prepareSpeciesDeposits({ job, jobDir, speciesStore, config, appr
         throw error;
       }
       candidateRecord.qaReport = qa;
-      prepared.push({
-        id,
+      Object.assign(staged, {
         alreadyPublished: false,
-        stageDir,
         specimenRel,
         referenced,
         timestamp,
@@ -1460,64 +1473,31 @@ export function prepareSpeciesDeposits({ job, jobDir, speciesStore, config, appr
 /**
  * 第二阶段（提交）：仅在全部单花与花束校验通过后原子落盘并标记 published。
  */
-export function commitSpeciesDeposits({ job, speciesStore, prepared = [] }) {
-  if (!speciesStore || !Array.isArray(prepared) || prepared.length === 0) return [];
-  const deposited = [];
+export function commitSpeciesDeposits({ job, speciesStore, prepared = [], transaction }) {
+  if (!speciesStore || !prepared.length) return [];
+  if (!transaction) {
+    return withFileTransaction((tx) => commitSpeciesDeposits({ job, speciesStore, prepared, transaction: tx }));
+  }
+  const records = [];
   try {
     for (const item of prepared) {
-      if (item.alreadyPublished) {
-        deposited.push(item.id);
-        continue;
-      }
+      if (item.alreadyPublished) continue;
       const { id, stageDir, specimenRel, referenced, timestamp, record } = item;
-      speciesStore.ensureSpeciesDir(id);
-      const outAbs = speciesStore.resolveSpeciesPath(id, specimenRel);
-      fs.mkdirSync(path.dirname(outAbs), { recursive: true });
-      const stageSpecimenAbs = path.resolve(stageDir, ...specimenRel.split('/'));
-      const tempTarget = `${outAbs}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-      fs.copyFileSync(stageSpecimenAbs, tempTarget);
-      fs.renameSync(tempTarget, outAbs);
-
-      if (referenced.length > 0) {
-        const baseDir = speciesStore.ensureSpeciesDir(id);
-        const sourceDir = path.join(baseDir, 'source');
-        const nextSourceDir = path.join(baseDir, `.source.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
-        const backupSourceDir = path.join(baseDir, `.source.bak-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
-        fs.mkdirSync(nextSourceDir, { recursive: true });
-        for (const ref of referenced) {
-          const srcRef = path.resolve(stageDir, ...ref.path.split('/'));
-          const dstRef = path.join(nextSourceDir, path.basename(ref.path));
-          fs.copyFileSync(srcRef, dstRef);
-        }
-        const hadPrevSource = fs.existsSync(sourceDir);
-        try {
-          if (hadPrevSource) fs.renameSync(sourceDir, backupSourceDir);
-          fs.renameSync(nextSourceDir, sourceDir);
-          if (hadPrevSource) fs.rmSync(backupSourceDir, { recursive: true, force: true });
-        } catch (err) {
-          try {
-            fs.rmSync(nextSourceDir, { recursive: true, force: true });
-            if (hadPrevSource && fs.existsSync(backupSourceDir) && !fs.existsSync(sourceDir)) {
-              fs.renameSync(backupSourceDir, sourceDir);
-            }
-          } catch {
-            // ignore rollback error
-          }
-          throw err;
-        }
+      const target = speciesStore.speciesDir(id);
+      if (!fs.existsSync(target)) {
+        transaction.install(stageDir, target);
+      } else {
+        if (fs.lstatSync(target).isSymbolicLink()) throw httpError('母库目录不能是符号链接', 400);
+        const specimen = speciesStore.resolveSpeciesPath(id, specimenRel);
+        transaction.ensureDirectory(path.dirname(specimen));
+        transaction.install(path.join(stageDir, specimenRel), specimen, true);
+        if (referenced.length) transaction.install(path.join(stageDir, 'source'), path.join(target, 'source'), true);
       }
-
-      const publishedRecord = {
-        ...record,
-        status: 'published',
-        publishedAt: timestamp,
-        updatedAt: nowIso(),
-      };
-      speciesStore.saveSpecies(publishedRecord);
-      deposited.push(id);
-      appendHistory(job, 'deposit-species', id);
+      records.push({ ...record, status: 'published', publishedAt: timestamp, updatedAt: nowIso() });
     }
-    return deposited;
+    if (records.length) speciesStore.saveSpeciesBatch(records, transaction);
+    for (const record of records) appendHistory(job, 'deposit-species', record.id);
+    return prepared.map((item) => item.id);
   } finally {
     cleanupPreparedSpeciesDeposits(prepared);
   }
@@ -1537,7 +1517,7 @@ export async function approveJob({ store, config, jobId, approver, approvedBy, n
   const qaCheck = validateQaForExport(qa);
   if (!qaCheck.ok) {
     job.status = 'needs_attention';
-    job.updatedAt = nowIso();
+    job.updatedAt = nextRevision(job.updatedAt);
     store.saveJob(job);
     const error = httpError(`拒绝导出：${qaCheck.reasons.join('；')}`, 400);
     error.qa = qa;
@@ -1547,19 +1527,29 @@ export async function approveJob({ store, config, jobId, approver, approvedBy, n
   const approvalNoteText = String(note || approvalNote || '').trim();
   const timestamp = approvedAt || nowIso();
 
-  // 先完成全部新花材标本拷贝暂存与单花 QA 校验；任一失败立刻阻断，绝不导出或标为 published
-  const preparedSpecies = prepareSpeciesDeposits({
-    job,
-    jobDir,
-    speciesStore,
-    config,
-    approver: approverName,
-    approvedAt: timestamp,
+  return withFileTransaction((transaction) => {
+    const { exportResult } = publishBouquet({
+      job, jobDir, qa, store, speciesStore, config, approverName, approvalNoteText, timestamp, transaction,
+    });
+    store.saveJob(job);
+    return { job, export: exportResult };
   });
+}
 
+// 单条与批量共用同一提交路径。先复验并沉淀单花，再切换导出包，最后由调用方提交主库。
+function publishBouquet({
+  job, jobDir, qa, store, speciesStore, config, approverName, approvalNoteText, timestamp, transaction, batch = false,
+}) {
+  let phase = 'SPECIES_DEPOSIT_FAILED';
+  let depositedSpecies;
   let exportResult;
-  let depositedSpecies = [];
   try {
+    const prepared = prepareSpeciesDeposits({
+      job, jobDir, speciesStore, config, approver: approverName, approvedAt: timestamp,
+    });
+    phase = 'SPECIES_COMMIT_FAILED';
+    depositedSpecies = commitSpeciesDeposits({ job, speciesStore, prepared, transaction });
+    phase = 'EXPORT_FAILED';
     exportResult = exportBouquet(job, {
       distDir: store.distDir,
       jobDir,
@@ -1568,14 +1558,10 @@ export async function approveJob({ store, config, jobId, approver, approvedBy, n
       approvedAt: timestamp,
       config,
       qaReport: qa,
-    });
-    depositedSpecies = commitSpeciesDeposits({
-      job,
-      speciesStore,
-      prepared: preparedSpecies,
+      transaction,
     });
   } catch (error) {
-    cleanupPreparedSpeciesDeposits(preparedSpecies);
+    error.publishPhase = phase;
     throw error;
   }
 
@@ -1583,6 +1569,7 @@ export async function approveJob({ store, config, jobId, approver, approvedBy, n
   const approvalRecord = {
     approvedBy: approverName,
     reviewer: approverName,
+    ...(batch ? { batchApproved: true } : {}),
     approvedAt: timestamp,
     note: approvalNoteText,
     petDbDigest: PET_DB_DIGEST,
@@ -1620,10 +1607,10 @@ export async function approveJob({ store, config, jobId, approver, approvedBy, n
     approval: { approvedBy: approverName, approvedAt: timestamp, note: approvalNoteText },
     export: { version: exportResult.version, packageDir: exportResult.packageDir, exportedAt: timestamp },
   };
-  job.updatedAt = nowIso();
-  appendHistory(job, 'approve-export', `v${exportResult.version}`);
-  store.saveJob(job);
-  return { job, export: exportResult };
+  job.updatedAt = nextRevision(job.updatedAt);
+  job.suggestedPetSafe = qa.computedPetSafe;
+  appendHistory(job, batch ? 'batch-approve-export' : 'approve-export', `v${exportResult.version}`);
+  return { id: job.id, job, exportResult, qaDigest, approvalRecord };
 }
 
 function canonicalJson(value) {
@@ -1960,16 +1947,15 @@ export async function importJobsBatch({ store, config, speciesStore = null, payl
       const prefilled = {
         bouquet: raw.bouquet && typeof raw.bouquet === 'object' && !Array.isArray(raw.bouquet) ? raw.bouquet : null,
         ingredients: Array.isArray(raw.ingredients) ? raw.ingredients : null,
+        newSpecies: Array.isArray(raw.newSpecies) ? raw.newSpecies : null,
         nameHint: raw.nameHint ?? raw.bouquet?.name ?? '',
       };
-      const seedOverride = Array.isArray(raw.newSpecies) ? { draft: prefilled.bouquet || {}, newSpecies: raw.newSpecies } : null;
 
       await runNewJobPipeline(job, {
         store,
         config,
         jobDir: stageDir,
         options: { deferNewSpeciesSpecimens: Boolean(raw.deferNewSpeciesSpecimens) },
-        seed: seedOverride,
         speciesStore,
         directCoverAbs,
         prefilled,
@@ -2013,7 +1999,7 @@ export async function importJobsBatch({ store, config, speciesStore = null, payl
         sourceRevision,
         importedAt: nowIso(),
       };
-      job.updatedAt = nowIso();
+      job.updatedAt = nextRevision(matchedByDraft?.updatedAt);
       appendHistory(job, 'batch-import', `${shopId}/${draftId}@${sourceRevision}`);
 
       entry.stagedJob = job;
@@ -2042,21 +2028,9 @@ export async function importJobsBatch({ store, config, speciesStore = null, payl
     }
 
     // 4) 原子切换任务目录（带备份回滚）+ Copy-on-Write 单次原子提交 jobs.json / qa-cache.json / import-ledger.json
-    const swappedDirs = [];
-    try {
+    return withFileTransaction((tx) => {
       for (const entry of stagedCommits) {
-        const finalDir = store.jobDir(entry.stagedJob.id);
-        let backupDir = '';
-        if (fs.existsSync(finalDir)) {
-          backupDir = path.join(
-            store.jobsRoot,
-            `.backup-${entry.stagedJob.id}-${process.pid}-${crypto.randomBytes(4).toString('hex')}`,
-          );
-          fs.renameSync(finalDir, backupDir);
-        }
-        fs.renameSync(entry.stageDir, finalDir);
-        swappedDirs.push({ finalDir, backupDir, stageDir: entry.stageDir });
-        entry.stageDir = '';
+        tx.install(entry.stageDir, store.jobDir(entry.stagedJob.id), true);
       }
 
       const { generation } = store.commitJobsBatch(({ jobs: draftJobs, importLedger: draftLedger }) => {
@@ -2090,17 +2064,6 @@ export async function importJobsBatch({ store, config, speciesStore = null, payl
         }
       });
 
-      // 提交成功后清理备份目录
-      for (const swap of swappedDirs) {
-        if (swap.backupDir) {
-          try {
-            fs.rmSync(swap.backupDir, { recursive: true, force: true });
-          } catch {
-            // ignore
-          }
-        }
-      }
-
       const results = preparedItems.map((entry) => {
         if (entry.replayed) {
           return { ...entry.ledger.result, idempotencyKey: entry.idempotencyKey, replayed: true };
@@ -2119,18 +2082,7 @@ export async function importJobsBatch({ store, config, speciesStore = null, payl
         version: generation,
         results,
       };
-    } catch (commitError) {
-      // 回滚已切换目录，保证磁盘与内存零半状态
-      for (const swap of swappedDirs.reverse()) {
-        try {
-          if (fs.existsSync(swap.finalDir)) fs.rmSync(swap.finalDir, { recursive: true, force: true });
-          if (swap.backupDir && fs.existsSync(swap.backupDir)) fs.renameSync(swap.backupDir, swap.finalDir);
-        } catch {
-          // ignore
-        }
-      }
-      throw commitError;
-    }
+    });
   } finally {
     for (const dir of stageDirs) {
       if (dir && fs.existsSync(dir)) {
@@ -2166,6 +2118,12 @@ export async function batchApproveJobs({ store, config, speciesStore = null, pay
   const noteText = String(payload.note ?? payload.approvalNote ?? '').trim();
   const timestamp = nowIso();
 
+  return withFileTransaction((transaction) => approveSelected({
+    items, store, config, speciesStore, reviewerName, noteText, timestamp, transaction,
+  }));
+}
+
+function approveSelected({ items, store, config, speciesStore, reviewerName, noteText, timestamp, transaction }) {
   const seenIds = new Set();
   const approvedWork = [];
   const rejected = [];
@@ -2195,7 +2153,8 @@ export async function batchApproveJobs({ store, config, speciesStore = null, pay
       rejected.push({ id, code: 'NOT_FOUND', reason: '任务不存在' });
       continue;
     }
-    if ((current.updatedAt || '') !== expected) {
+    if (current.updatedAt !== expected || (item.revision !== undefined && item.revision !== expected) ||
+        (item.expectedUpdatedAt !== undefined && item.expectedUpdatedAt !== expected)) {
       rejected.push({
         id,
         code: 'STALE_REVISION',
@@ -2236,116 +2195,16 @@ export async function batchApproveJobs({ store, config, speciesStore = null, pay
       continue;
     }
 
-    let preparedSpecies = [];
+    const checkpoint = transaction.checkpoint();
     try {
-      preparedSpecies = prepareSpeciesDeposits({
-        job: jobCopy,
-        jobDir,
-        speciesStore,
-        config,
-        approver: reviewerName,
-        approvedAt: timestamp,
-      });
+      approvedWork.push(publishBouquet({
+        job: jobCopy, jobDir, qa, store, speciesStore, config, approverName: reviewerName,
+        approvalNoteText: noteText, timestamp, transaction, batch: true,
+      }));
     } catch (error) {
-      rejected.push({
-        id,
-        code: 'SPECIES_DEPOSIT_FAILED',
-        reason: error?.message || '关联新单花沉淀校验失败',
-      });
-      continue;
+      transaction.rollback(error, checkpoint);
+      rejected.push({ id, code: error.publishPhase || 'EXPORT_FAILED', reason: error.message });
     }
-
-    let exportResult;
-    try {
-      exportResult = exportBouquet(jobCopy, {
-        distDir: store.distDir,
-        jobDir,
-        approver: reviewerName,
-        note: noteText,
-        approvedAt: timestamp,
-        config,
-        qaReport: qa,
-      });
-    } catch (error) {
-      cleanupPreparedSpeciesDeposits(preparedSpecies);
-      rejected.push({
-        id,
-        code: 'EXPORT_FAILED',
-        reason: error?.message || '签核导出失败',
-      });
-      continue;
-    }
-
-    let depositedSpecies = [];
-    try {
-      depositedSpecies = commitSpeciesDeposits({
-        job: jobCopy,
-        speciesStore,
-        prepared: preparedSpecies,
-      });
-    } catch (error) {
-      cleanupPreparedSpeciesDeposits(preparedSpecies);
-      rejected.push({
-        id,
-        code: 'SPECIES_COMMIT_FAILED',
-        reason: error?.message || '新单花母库提交失败',
-      });
-      continue;
-    }
-
-    const qaDigest = qa.qaDigest || computeQaDigest(qa);
-    const approvalRecord = {
-      approvedBy: reviewerName,
-      reviewer: reviewerName,
-      approvedAt: timestamp,
-      note: noteText,
-      batchApproved: true,
-      petDbDigest: PET_DB_DIGEST,
-      qaDigest,
-      exportVersion: exportResult.version,
-      packageDir: exportResult.packageDir,
-    };
-    if (!Array.isArray(jobCopy.approvals)) jobCopy.approvals = [];
-    jobCopy.approvals.push(approvalRecord);
-    if (!Array.isArray(jobCopy.exports)) jobCopy.exports = [];
-    jobCopy.exports.push({
-      version: exportResult.version,
-      packageDir: exportResult.packageDir,
-      createdAt: timestamp,
-      approvedBy: reviewerName,
-      note: noteText,
-      fileCount: exportResult.files.length,
-      fileHashes: exportResult.fileHashes,
-    });
-    jobCopy.status = 'published';
-    jobCopy.publishedAt = timestamp;
-    jobCopy.approvedBy = reviewerName;
-    jobCopy.approvedAt = timestamp;
-    jobCopy.approvalNote = noteText;
-    jobCopy.exportedAt = timestamp;
-    jobCopy.latestExport = jobCopy.exports[jobCopy.exports.length - 1];
-    if (depositedSpecies.length > 0) {
-      jobCopy.depositedSpeciesIds = Array.from(new Set([...(jobCopy.depositedSpeciesIds || []), ...depositedSpecies]));
-    }
-    jobCopy.qa = {
-      ...qa,
-      approvedBy: reviewerName,
-      approvedAt: timestamp,
-      approvalNote: noteText,
-      approval: { approvedBy: reviewerName, approvedAt: timestamp, note: noteText },
-      export: { version: exportResult.version, packageDir: exportResult.packageDir, exportedAt: timestamp },
-    };
-    jobCopy.suggestedPetSafe = qa.computedPetSafe;
-    jobCopy.updatedAt = nowIso();
-    appendHistory(jobCopy, 'batch-approve-export', `v${exportResult.version}`);
-
-    approvedWork.push({
-      id,
-      job: jobCopy,
-      exportResult,
-      qaDigest,
-      approvalRecord,
-    });
   }
 
   let version = store.getVersion();
@@ -2629,7 +2488,7 @@ function getSpeciesForMutation(speciesStore, id) {
   if (!isValidSpeciesId(id)) throw httpError('花材 ID 不合法', 400);
   const record = speciesStore.getSpecies(id);
   if (!record) throw httpError(`花材不存在：${id}`, 404);
-  return record;
+  return structuredClone(record);
 }
 
 function writeSpeciesReferenceImages({ speciesStore, speciesId, images }) {
@@ -3004,7 +2863,7 @@ export async function approveSpecies({
   const speciesDir = speciesStore.ensureSpeciesDir(id);
   const qa = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
   record.qaReport = qa;
-  const qaCheck = validateQaForExport(qa);
+  const qaCheck = validateQaForExport(qa, { species: true });
   if (!qaCheck.ok) {
     record.status = 'needs_attention';
     record.updatedAt = nowIso();
@@ -3018,62 +2877,63 @@ export async function approveSpecies({
     String(approver || approvedBy || record.approver || 'Flora Studio 审校员').trim() || 'Flora Studio 审校员';
   const approvalNoteText = String(note || approvalNote || '').trim();
   const timestamp = approvedAt || nowIso();
-  const exportResult = exportSpeciesPackage(record, {
-    distDir: speciesStore.distDir,
-    speciesDir,
-    approver: approverName,
-    note: approvalNoteText,
-    approvedAt: timestamp,
-    config,
-    qaReport: qa,
+  return withFileTransaction((transaction) => {
+    const exportResult = exportSpeciesPackage(record, {
+      distDir: speciesStore.distDir,
+      transaction,
+      speciesDir,
+      approver: approverName,
+      note: approvalNoteText,
+      approvedAt: timestamp,
+      config,
+      qaReport: qa,
+    });
+    const approvalRecord = {
+      approvedBy: approverName,
+      approvedAt: timestamp,
+      note: approvalNoteText,
+      exportVersion: exportResult.version,
+      packageDir: exportResult.packageDir,
+    };
+    if (!Array.isArray(record.approvals)) record.approvals = [];
+    record.approvals.push(approvalRecord);
+    if (!Array.isArray(record.exports)) record.exports = [];
+    record.exports.push({
+      version: exportResult.version,
+      packageDir: exportResult.packageDir,
+      createdAt: timestamp,
+      approvedBy: approverName,
+      note: approvalNoteText,
+      fileCount: exportResult.files.length,
+      fileHashes: exportResult.fileHashes,
+    });
+    record.status = 'published';
+    record.publishedAt = timestamp;
+    record.approvedBy = approverName;
+    record.approvedAt = timestamp;
+    record.approvalNote = approvalNoteText;
+    record.latestExport = record.exports[record.exports.length - 1];
+    record.updatedAt = nowIso();
+    appendSpeciesHistory(record, 'approve-export', `v${exportResult.version}`);
+    record.qaReport = {
+      ...qa,
+      approvedBy: approverName,
+      approvedAt: timestamp,
+      approvalNote: approvalNoteText,
+      approval: { approvedBy: approverName, approvedAt: timestamp, note: approvalNoteText },
+      export: { version: exportResult.version, packageDir: exportResult.packageDir, exportedAt: timestamp },
+    };
+    const saved = speciesStore.saveSpecies(record);
+    return { species: saved, export: exportResult };
   });
-  const approvalRecord = {
-    approvedBy: approverName,
-    approvedAt: timestamp,
-    note: approvalNoteText,
-    exportVersion: exportResult.version,
-    packageDir: exportResult.packageDir,
-  };
-  if (!Array.isArray(record.approvals)) record.approvals = [];
-  record.approvals.push(approvalRecord);
-  if (!Array.isArray(record.exports)) record.exports = [];
-  record.exports.push({
-    version: exportResult.version,
-    packageDir: exportResult.packageDir,
-    createdAt: timestamp,
-    approvedBy: approverName,
-    note: approvalNoteText,
-    fileCount: exportResult.files.length,
-    fileHashes: exportResult.fileHashes,
-  });
-  record.status = 'published';
-  record.publishedAt = timestamp;
-  record.approvedBy = approverName;
-  record.approvedAt = timestamp;
-  record.approvalNote = approvalNoteText;
-  record.latestExport = record.exports[record.exports.length - 1];
-  record.updatedAt = nowIso();
-  appendSpeciesHistory(record, 'approve-export', `v${exportResult.version}`);
-  record.qaReport = {
-    ...qa,
-    approvedBy: approverName,
-    approvedAt: timestamp,
-    approvalNote: approvalNoteText,
-    approval: { approvedBy: approverName, approvedAt: timestamp, note: approvalNoteText },
-    export: { version: exportResult.version, packageDir: exportResult.packageDir, exportedAt: timestamp },
-  };
-  const saved = speciesStore.saveSpecies(record);
-  return { species: saved, export: exportResult };
 }
 
 export function ensureSpeciesQaReport({ speciesStore, config, id } = {}) {
   const record = getSpeciesForMutation(speciesStore, id);
   if (record.qaReport) return record;
-  const speciesDir = speciesStore.ensureSpeciesDir(id);
-  const qa = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
-  record.qaReport = qa;
-  record.updatedAt = record.updatedAt || nowIso();
-  return speciesStore.saveSpecies(record);
+  const speciesDir = speciesStore.speciesDir(id);
+  record.qaReport = runSpeciesAutoQa(record, { speciesDir, petSafetyDb: PET_SAFETY_DB, config });
+  return record;
 }
 
 /** 将已发布花束撤回待终审，并重跑机器预审（保留历史导出与图片） */
@@ -3090,7 +2950,7 @@ export function unpublishJob({ store, config, jobId } = {}) {
   } else if (!qa.summary.canApprove) {
     job.status = 'needs_attention';
   }
-  job.updatedAt = nowIso();
+  job.updatedAt = nextRevision(job.updatedAt);
   const history = Array.isArray(job.history) ? job.history : [];
   const last = history[history.length - 1];
   if (!last || last.action !== 'unpublish') {

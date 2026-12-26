@@ -5,6 +5,7 @@
  */
 
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -30,10 +31,10 @@ import {
 } from '../shared/schema.mjs';
 import { buildPreviewModel, renderPhoneHTML } from '../web/preview.js';
 import { PET_DB_DIGEST, computePetSafety, findPetRecord, reconcilePetRecord, runAutoQA, runSpeciesAutoQa } from '../server/auto-qa.mjs';
-import { buildExportBouquet, exportBouquet } from '../server/exporter.mjs';
+import { buildExportBouquet, exportBouquet, validateQaForExport } from '../server/exporter.mjs';
 import { depositJobNewSpeciesToLibrary } from '../server/pipeline.mjs';
 import * as imageProviderModule from '../server/providers/image.mjs';
-import { readStudioLock } from '../server/studio-lock.mjs';
+import { acquireStudioLock, readStudioLock } from '../server/studio-lock.mjs';
 import { startServer } from '../server/index.mjs';
 import { createStore, readStudioPrefs } from '../server/store.mjs';
 import { createSpeciesStore } from '../server/species-store.mjs';
@@ -79,6 +80,7 @@ const FLORA_BASE_IDS = [
   'lily',
 ];
 
+let addedAssertions = 0;
 let assertionCount = 0;
 let stepCursor = 0;
 
@@ -173,7 +175,40 @@ function auditImage(filePath, kind, expectedWidth, expectedHeight) {
   return runPython(args);
 }
 
+async function failRenameOnce(predicate, run) {
+  const rename = fs.renameSync;
+  let injected = false;
+  fs.renameSync = (from, to) => {
+    if (!injected && predicate(from, to)) {
+      injected = true;
+      throw new Error('injected rename failure');
+    }
+    return rename(from, to);
+  };
+  try {
+    const result = await run();
+    check(injected, '应命中指定的临时目录 rename 故障点');
+    return result;
+  } finally {
+    fs.renameSync = rename;
+  }
+}
+
 async function requestJson(baseUrl, pathname, options = {}) {
+  if (['POST', 'PATCH'].includes(options.method)) {
+    const headers = new Headers(options.headers);
+    if (!headers.has('Origin')) headers.set('Origin', baseUrl);
+    if (!['/api/imports/batch', '/api/jobs/batch-approve'].includes(pathname)) {
+      const { body } = await rawRequest(baseUrl, '/api/status');
+      headers.set('X-Flora-Studio-Token', body.csrfToken);
+    }
+    if (options.body == null) headers.set('Content-Type', 'application/json');
+    options = { ...options, headers, body: options.body ?? '{}' };
+  }
+  return rawRequest(baseUrl, pathname, options);
+}
+
+async function rawRequest(baseUrl, pathname, options = {}) {
   const response = await fetch(`${baseUrl}${pathname}`, options);
   const text = await response.text();
   let body = null;
@@ -2440,6 +2475,8 @@ async function main() {
       distDir, jobDir: path.join(dataDir, 'jobs', jobId), qaReport: created.qa,
     }), /养宠库或花束配方已变更/, '旧 QA 不能放行签核后被改动的分卡');
     assertionCount += 1;
+    check(!fs.existsSync(path.join(distDir, jobId)), '独立导出被旧 QA 拒绝后不可遗留空目录');
+    addedAssertions++;
     const clusterRes = await requestJson(app.url, '/api/clusters');
     checkEqual(clusterRes.status, 200, 'GET /api/clusters 成功');
     const { totalJobs, clusters, clusterCount, multiItemClusters } = clusterRes.body;
@@ -2476,7 +2513,9 @@ async function main() {
     for (const plushie of ['detached', 'any']) {
       checkEqual((await queryJobs({ plushie })).map((j) => j.id), [jobId], `${plushie} 应匹配外置玩偶`);
     }
-    const blocked = await requestJson(app.url, `/api/jobs/${jobId}/approve`, { method: 'POST' });
+    const blocked = await requestJson(app.url, `/api/jobs/${jobId}/approve`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approver: '测试员' }),
+    });
     checkEqual(blocked.status, 400, '外置玩偶签核应拒绝');
     check(blocked.body.error.includes('独立外置玩偶'), '阻断原因应含独立外置玩偶');
     assert.throws(() => exportBouquet(detached, { distDir, jobDir: path.join(dataDir, 'jobs', jobId), qaReport: created.qa }),
@@ -2564,6 +2603,8 @@ async function main() {
         // 忽略清理异常
       }
     }
+    check(!validateQaForExport({ summary: created.qa.summary, checks: [] }).ok, '伪造绿灯但无明细必须拒绝');
+    addedAssertions++;
     let symlinkExportRejected = false;
     try {
       exportBouquet(
@@ -2579,10 +2620,7 @@ async function main() {
         {
           distDir: path.join(tempRoot, 'symlink-dist'),
           jobDir: mediaPaths.jobDir,
-          qaReport: {
-            summary: { total: 1, passed: 1, warned: 0, blocked: 0, canApprove: true },
-            checks: [],
-          },
+          qaReport: created.qa,
         },
       );
     } catch (error) {
@@ -2760,6 +2798,34 @@ async function main() {
     checkEqual(badApprove2.status, 400, '带黄灯待确认的任务 approve 应返回 400');
     info('replace-image 标准化与 reject 记录、黄灯拒绝导出均通过');
 
+    step('发布事务：单花提交失败与主库提交失败都须恢复磁盘和内存');
+    {
+      const start = assertionCount;
+      const before = structuredClone(app.store.getJob(jobId));
+      const spHash = sha256File(app.speciesStore.speciesFile);
+      const jobsHash = sha256File(app.store.jobsFile);
+      const submit = () => requestJson(app.url, '/api/jobs/batch-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
+        body: JSON.stringify({ items: [{ id: jobId, expectedUpdatedAt: before.updatedAt }] }),
+      });
+      for (const target of [app.speciesStore.speciesFile, app.store.jobsFile]) {
+        const failed = await failRenameOnce((from, to) => to === target, submit);
+        if (target === app.speciesStore.speciesFile) {
+          checkEqual(failed.body.rejected[0].code, 'SPECIES_COMMIT_FAILED', '母库提交失败须逐项拒绝');
+        } else {
+          checkEqual(failed.status, 500, '主库提交失败须明确拒绝整批');
+        }
+        checkEqual(sha256File(app.speciesStore.speciesFile), spHash, '单花索引须逐字节恢复');
+        checkEqual(sha256File(app.store.jobsFile), jobsHash, '花束索引须逐字节恢复');
+        checkEqual(app.speciesStore.getSpecies('freesia'), null, '不得误留已发布单花');
+        checkEqual(app.store.getJob(jobId), before, '内存任务和审批记录须恢复');
+        check(!fs.existsSync(path.join(distDir, jobId, 'v1')), '失败不得遗留正式导出包');
+        check(!fs.existsSync(path.join(distDir, jobId)), '首次发布失败不得遗留空目录');
+        check(!fs.existsSync(app.speciesStore.speciesDir('freesia')), '失败不得遗留单花目录');
+      }
+      addedAssertions += assertionCount - start;
+    }
     step('花束终审导出合规包、新单花自动沉淀花材库');
     const approveRes = await requestJson(app.url, `/api/jobs/${jobId}/approve`, {
       method: 'POST',
@@ -2800,6 +2866,35 @@ async function main() {
     check(depositedRes.body.qaReport?.summary?.canApprove === true, '沉淀小苍兰应带通过的单花预审报告');
     info(`导出包 ${path.relative(tempRoot, pkgDir)}：${pkg.allFiles.length} 个文件；小苍兰已沉淀花材库`);
 
+    step('已发布母库单花：旧绿灯不得跳过最新毒理和真图复验');
+    {
+      const start = assertionCount;
+      const record = app.speciesStore.getSpecies('freesia');
+      for (const omitted of ['schema.species', 'media.specimen', 'pet-safety.aspca', 'compliance.content']) {
+        const incomplete = { ...record.qaReport, checks: record.qaReport.checks.filter((item) => item.id !== omitted) };
+        check(!validateQaForExport(incomplete, { species: true }).ok, '缺少核心单花 QA 不得放行 ' + omitted);
+      }
+      const specimen = app.speciesStore.resolveSpeciesPath(record.id, record.media.specimen);
+      const original = fs.readFileSync(specimen);
+      const submit = () => requestJson(app.url, '/api/jobs/' + jobId + '/approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approver: '测试员' }),
+      });
+      try {
+        app.speciesStore.saveSpecies({ ...record, petSafe: !record.petSafe });
+        const blocked = await submit();
+        checkEqual(blocked.status, 400, '已发布母库毒理冲突必须阻断');
+        check(blocked.body.error.includes('复验'), '明确回报母库复验失败');
+        app.speciesStore.saveSpecies(record);
+        fs.writeFileSync(specimen, 'not a specimen');
+        checkEqual((await submit()).status, 400, '文件存在但无效也必须拒绝');
+        check(!fs.existsSync(path.join(distDir, jobId, 'v2')), '复验拦截不得产生下一版本');
+        checkEqual(app.store.getJob(jobId).exports.length, 1, '拒绝项不得增加导出历史');
+      } finally {
+        fs.writeFileSync(specimen, original);
+        app.speciesStore.saveSpecies(record);
+      }
+      addedAssertions += assertionCount - start;
+    }
     step('花材库替换单花图后，单花标本保持 960×960 且独立于花束任务');
     const beforeSpeciesSpecimenHash = sha256File(path.join(dataDir, 'species', 'freesia', 'images', 'specimen.jpg'));
     const jobSpecimenBeforeHash = sha256File(mediaPaths.freesia);
@@ -2878,6 +2973,19 @@ async function main() {
     });
     checkEqual(fixSpeciesRes.status, 200, '修正栀子花 petSafe=false 应成功');
     checkEqual(fixSpeciesRes.body.qaReport.summary.blocked, 0, '修正后单花预审应无 block');
+    {
+      const start = assertionCount;
+      const original = structuredClone(app.speciesStore.getSpecies('gardenia'));
+      const failed = await failRenameOnce((from, to) => to === app.speciesStore.speciesFile,
+        () => requestJson(app.url, '/api/species/gardenia/approve', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approver: '测试员' }),
+        }));
+      check(failed.status >= 400, '单花落盘失败须拒绝');
+      check(!fs.existsSync(path.join(distDir, 'species', 'gardenia', 'v1')), '单花落盘失败不得遗留导出包');
+      check(!fs.existsSync(path.join(distDir, 'species', 'gardenia')), '单花失败不得遗留空目录');
+      checkEqual(app.speciesStore.getSpecies('gardenia'), original, '单花落盘失败不得污染内存');
+      addedAssertions += assertionCount - start;
+    }
     const approveSpeciesRes = await requestJson(app.url, '/api/species/gardenia/approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -3493,6 +3601,69 @@ async function main() {
       info('64-hex sha256 精确豁免、私有 authorCaption 密钥保留与 exporter 零透出全部通过');
     }
 
+    const beforeHardening = assertionCount;
+    step('Phase 1 安全回归：单条签核、跨端口和状态变更鉴权');
+    {
+      const status = await rawRequest(app.url, '/api/status');
+      checkEqual(status.headers.get('set-cookie'), null, '状态接口不得写跨端口 Cookie');
+      check(status.body.csrfToken === app.sessionToken, '同源状态返回有效令牌');
+      for (const headers of [{ Origin: 'http://127.0.0.1:1' }, { 'Sec-Fetch-Site': 'same-site' }, { Origin: 'http://localhost:' + app.port }]) {
+        const foreign = await rawRequest(app.url, '/api/status', { headers });
+        check(!foreign.body.csrfToken && !foreign.headers.has('access-control-allow-origin'), '非同源不可获取令牌');
+      }
+      const origin = app.url;
+      const json = { 'Content-Type': 'application/json' };
+      const token = { 'X-Flora-Studio-Token': app.sessionToken };
+      const auth = { ...json, Origin: origin, ...token };
+      const valid = JSON.stringify({ approver: '测试员' });
+      for (const route of ['/api/jobs/lychee-spiraea', '/api/species/rose']) {
+        for (const [headers, body, expected] of [
+          [{ ...json, Origin: origin }, valid, 403],
+          [{ ...json, Origin: origin, Cookie: 'flora_studio_csrf=' + app.sessionToken }, valid, 403],
+          [{ ...json, Origin: origin, 'X-Flora-CSRF-Token': app.sessionToken }, valid, 403],
+          [{ ...auth, 'X-Flora-Studio-Token': 'x'.repeat(app.sessionToken.length) }, valid, 403],
+          [{ ...auth, 'X-Flora-Studio-Token': 'x' }, valid, 403],
+          [{ ...auth, Origin: 'http://127.0.0.1:1' }, valid, 403],
+          [{ ...json, ...token }, valid, 403],
+          [{ ...auth, 'Sec-Fetch-Site': 'cross-site' }, valid, 403],
+          [{ ...auth, 'Content-Type': 'application/jsonx' }, valid, 415],
+          ...['', '   ', 'null', '[]', '{', '{}', '{"approver":[]}'].map((body) => [auth, body, 400]),
+        ]) {
+          const res = await rawRequest(origin, route + '/approve', { method: 'POST', headers, body });
+          checkEqual(res.status, expected, route + ' 非法签核请求必须被拦截');
+        }
+        for (const suffix of ['', '/qa', '/replace-image', '/regenerate', '/unpublish', '/reject', '/open-export']) {
+          const res = await rawRequest(origin, route + suffix, { method: suffix ? 'POST' : 'PATCH', headers: { ...json, Origin: origin }, body: '{}' });
+          checkEqual(res.status, 403, route + suffix + ' 必须带令牌');
+        }
+      }
+      for (const route of ['/api/jobs', '/api/species']) {
+        const res = await rawRequest(origin, route, { method: 'POST', headers: { Origin: origin }, body: new FormData() });
+        checkEqual(res.status, 403, '创建上传接口必须鉴权');
+      }
+    }
+    step('Phase 1 锁回归：强杀、所有权与陈旧锁');
+    {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-lock-'));
+      try {
+        const lock = acquireStudioLock(dir);
+        fs.writeFileSync(lock.lockPath, JSON.stringify({ ...lock.meta, token: 'replaced' }));
+        check(!lock.isHeld(), '同 inode 已替换所有者时必须失效');
+        check(!lock.release() && fs.existsSync(lock.lockPath), '不得释放其他所有者的锁');
+        fs.unlinkSync(lock.lockPath);
+        const script = "import { acquireStudioLock } from './workbench/server/studio-lock.mjs'; acquireStudioLock(process.argv[1]); process.kill(process.pid, 'SIGKILL');";
+        const child = spawnSync(process.execPath, ['--input-type=module', '-e', script, dir], { cwd: ROOT });
+        checkEqual(child.signal, 'SIGKILL', '强杀真实临时写进程');
+        const previous = fs.readFileSync(lock.lockPath, 'utf8');
+        assert.throws(() => acquireStudioLock(dir), { code: 'STUDIO_LOCK_STALE' });
+        assertionCount++;
+        checkEqual(fs.readFileSync(lock.lockPath, 'utf8'), previous, '陈旧锁仅诊断，绝不偷锁');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+    addedAssertions += assertionCount - beforeHardening;
+
     step('Phase 1-B：跨进程 .studio.lock 独占互斥锁（第二进程禁先 init/seed、inode 不变、仅释放自有锁）');
     {
       const lockBeforeStat = fs.lstatSync(app.lockPath);
@@ -3704,6 +3875,49 @@ async function main() {
       checkEqual(parsedQaCache.petDbDigest, PET_DB_DIGEST, 'qa-cache.json 必须绑定当前 pet-safety-db 摘要');
       check(Boolean(parsedQaCache.entries[importedJobId1]?.qa), 'qa-cache.json 应包含新导入任务的派生 QA');
 
+      step('批量导入：替换中断、账本写序与待审单花');
+      {
+        const start = assertionCount;
+        const dir = app.store.jobDir(importedJobId1);
+        const oldInode = fs.statSync(dir).ino;
+        const ledgerFile = app.store.importLedgerFile;
+        const indexes = [app.store.qaCacheFile, app.store.jobsFile, ledgerFile];
+        const hashes = indexes.map(sha256File);
+        const snapshot = app.store.getVersion();
+        const replacement = {
+          ...baseImportItem, sourceRevision: 'rev-2',
+          ingredients: [...baseImportItem.ingredients, { role: 'secondary', speciesId: 'freesia', name: '小苍兰', isNewSpecies: true }],
+          newSpecies: [{ id: 'freesia', name: '小苍兰', latin: 'Freesia refracta', needsReview: true, vibe: '原始待审词条' }],
+        };
+        const submit = () => requestJson(app.url, '/api/imports/batch', {
+          method: 'POST', headers: importHeaders, body: JSON.stringify({ items: [replacement] }),
+        });
+        for (const target of [dir, app.store.jobsFile, ledgerFile]) {
+          const order = [];
+          const failed = await failRenameOnce((from, to) => {
+            if (indexes.includes(to) && from.includes('.tmp-')) order.push(to);
+            return to === target && (target !== dir || path.basename(from).startsWith('.import-'));
+          }, submit);
+          checkEqual(failed.status, 500, '导入改名失败必须返回错误');
+          checkEqual(fs.statSync(dir).ino, oldInode, '旧目录原 inode 恢复');
+          checkEqual(indexes.map(sha256File), hashes, '失败后主库、索引、账本原样恢复');
+          checkEqual(snapshot, app.store.getVersion(), '失败不能推进内存代际');
+          check(!fs.readdirSync(app.store.jobsRoot).some((name) => /\.backup-|^\.import-/.test(name)), '无遗留备份和暂存目录');
+          if (target === ledgerFile) checkEqual(order, indexes, '写盘顺序须为媒体后 QA、主库、账本');
+          if (target === app.store.jobsFile) check(!order.includes(ledgerFile), '主库失败前不可发布幂等账本');
+        }
+        const pending = await requestJson(app.url, '/api/imports/batch', {
+          method: 'POST', headers: importHeaders,
+          body: JSON.stringify({ items: [{ ...replacement, draftId: 'starry-pending' }] }),
+        });
+        checkEqual(pending.body.importedCount, 1, '单花和配料同传可完整导入');
+        const item = app.store.getJob(pending.body.results[0].jobId);
+        checkEqual(item.newSpecies[0].vibe, '原始待审词条', '同传配料不得抹去单花原稿');
+        checkEqual([item.newSpecies[0].reviewStatus, item.newSpecies[0].needsReview], ['pending', true], '仅 needsReview 也不可默认为确认');
+        checkEqual(qaLevel(item.qa, 'newSpecies.review'), 'warn', '待审单花必须保留黄灯');
+        checkEqual(item.qa.summary.canApprove, false, '待审单花不得通过审核');
+        addedAssertions += assertionCount - start;
+      }
       step('Phase 1-D：GET /api/jobs?view=summary 游标分页、多维筛选与字节体积实测对比');
       const fullListRes = await requestJson(app.url, '/api/jobs');
       const summaryPage1 = await requestJson(app.url, '/api/jobs?view=summary&limit=50');
@@ -3742,6 +3956,69 @@ async function main() {
       checkEqual(shopFilterRes.body.rows.map((r) => r.id), [importedJobId2], 'shop+status+form+petSafe 组合筛选应精准命中');
       info(`view=summary 体积实测：全量 ${fullBytes} bytes -> summary ${summaryBytes} bytes（缩减 ${((1 - summaryBytes / fullBytes) * 100).toFixed(1)}%）`);
 
+      step('批量勾选与分页：真实前端函数跨刷新保留原版，游标失效回到首页');
+      {
+        const start = assertionCount;
+        const source = fs.readFileSync(path.join(WORKBENCH, 'web', 'app.js'), 'utf8');
+        const fn = (name) => {
+          const i = source.indexOf('function ' + name + '(');
+          return source.slice(source.lastIndexOf('\n', i) + 1, source.indexOf('\n}', i) + 2);
+        };
+        const state = {
+          selectedJobs: new Map(), jobsSummary: { rows: [], counts: {} }, jobs: [], jobDetails: new Map(),
+          leftTab: 'pending', modal: { type: 'batch-approve' }, busy: {}, csrfToken: app.sessionToken,
+        };
+        const noop = () => {};
+        const requests = [];
+        const ui = vm.createContext({
+          state, Headers, SUMMARY_PAGE_LIMIT: 1,
+          $: noop, renderModal: noop, renderBatchReviewBar: noop, renderQueueList: noop, renderAll: noop,
+          toast: noop, refreshClusters: async () => {}, loadSpeciesList: async () => {}, ensureJobDetail: async () => {},
+          summaryRowToJobStub: (r) => r, ensureVersions: noop, isPendingJob: () => true,
+          buildSummaryJobsUrl: ({ cursor }) => '/api/jobs?view=summary&shop=starry-shop&limit=1&cursor=' + cursor,
+          fetch: async (route, options) => {
+            const headers = new Headers(options.headers);
+            headers.set('Origin', app.url);
+            requests.push({ route, headers, body: options.body });
+            return fetch(app.url + route, { ...options, headers });
+          },
+        });
+        vm.runInContext('let summaryRequest = 0;\n' + ['apiFetch', 'apiGet', 'loadJobsSummary', 'toggleSelectJobForBatch', 'submitBatchApprove'].map(fn).join('\n'), ui);
+        await ui.loadJobsSummary();
+        const selected = app.store.getJob(importedJobId2);
+        const firstVersion = selected.updatedAt;
+        const cursor = state.jobsSummary.nextCursor;
+        check(Boolean(cursor), '第一页应返回游标');
+        ui.toggleSelectJobForBatch(selected.id, true, firstVersion);
+        const edited = await ui.apiFetch('/api/jobs/' + selected.id + '/qa', { method: 'POST' });
+        check(edited.updatedAt !== firstVersion, '后台修改须推进版本');
+        const stale = await requestJson(app.url, '/api/jobs?view=summary&cursor=' + cursor);
+        checkEqual([stale.status, stale.body.code], [409, 'STALE_CURSOR'], '并发编辑后拒绝旧游标');
+        await ui.loadJobsSummary({ append: true });
+        checkEqual(state.jobsSummary.version, app.store.getVersion(), '前端遇到过期游标须重取首页');
+        checkEqual(state.jobsSummary.rows.length, 1, '不得将新旧快照混合追加');
+        checkEqual(state.jobsSummary.rows[0].id, selected.id, '更新后的任务应稳定排在最前');
+        const writes = requests.length;
+        await ui.submitBatchApprove();
+        const request = requests[writes];
+        check(request.headers.get('X-Flora-Studio-Token') === app.sessionToken, '前端写请求统一附带 Studio 令牌');
+        checkEqual(JSON.parse(request.body).items, [{ id: selected.id, expectedUpdatedAt: firstVersion }], '勾选后不得偷偷更新为新版本');
+        checkEqual(state.modal.result.rejected[0].code, 'STALE_REVISION', '旧版勾选须明确报冲突');
+        checkEqual(state.selectedJobs.size, 0, '冲突后必须人工重新勾选');
+        const form = new FormData();
+        const upload = ui.apiFetch('/api/jobs', { method: 'POST', body: form });
+        const multipart = requests.at(-1);
+        check(multipart.headers.get('X-Flora-Studio-Token') === app.sessionToken, '前端上传须附带 Studio 令牌');
+        check(!multipart.headers.has('Content-Type') && multipart.body === form, '前端不得覆盖浏览器生成的 multipart boundary');
+        await assert.rejects(upload, (err) => err.status === 400);
+        assertionCount++;
+        checkEqual(app.store.getJob(selected.id).approvals.length, 0, '后台修改后的新版没有被误签');
+        const missing = await requestJson(app.url, '/api/jobs/batch-approve', {
+          method: 'POST', headers: importHeaders, body: JSON.stringify({ items: [{ id: selected.id }] }),
+        });
+        checkEqual(missing.body.rejected[0].code, 'MISSING_REVISION', '缺少勾选版本不可签核');
+        addedAssertions += assertionCount - start;
+      }
       step('Phase 1-E：POST /api/jobs/batch-approve 批量辅助签核（放行合规勾选 + 明示拒绝过期与红灯项）');
       const detail1 = (await requestJson(app.url, `/api/jobs/${importedJobId1}`)).body;
       const detail2 = (await requestJson(app.url, `/api/jobs/${importedJobId2}`)).body;
@@ -3760,7 +4037,7 @@ async function main() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Flora-CSRF-Token': app.csrfToken,
+          'X-Flora-Studio-Token': app.sessionToken,
           Origin: app.url,
         },
         body: JSON.stringify({
@@ -3802,6 +4079,10 @@ async function main() {
       // 1) 删除 qa-cache.json 后重启 -> 所有任务 canApprove=false 且 qaStale=true
       await app.close();
       app = null;
+      const ledgerFile = path.join(dataDir, 'import-ledger.json');
+      const ledger = JSON.parse(fs.readFileSync(ledgerFile, 'utf8'));
+      check(Object.keys(ledger.entries).length > 0, '重启前已有同代账本');
+      fs.writeFileSync(ledgerFile, JSON.stringify({ ...ledger, generation: 'interrupted-write' }));
       fs.rmSync(qaCachePath, { force: true });
       app = await startServer({
         port: 0,
@@ -3816,6 +4097,8 @@ async function main() {
           IMAGE_API_KEY: SECRET_IMAGE,
         },
       });
+      checkEqual(app.store.getImportLedgerSnapshot(), {}, '模拟掉电重启，忽略与主库不同代的回执');
+      addedAssertions += 2;
       const staleMissingSummary = await requestJson(app.url, `/api/jobs?view=summary&shop=starry-shop`);
       check(
         staleMissingSummary.body.rows.every((r) => r.qaStale === true && r.canApprove === false),
@@ -4079,7 +4362,7 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       const appJsSource = fs.readFileSync(path.join(WORKBENCH, 'web', 'app.js'), 'utf8');
       const indexHtmlSource = fs.readFileSync(path.join(WORKBENCH, 'web', 'index.html'), 'utf8');
       check(appJsSource.includes('view=summary') && appJsSource.includes("params.set('view', 'summary')"), '前端列表应切换使用 view=summary 分页接口');
-      check(appJsSource.includes('selectedJobIds: new Set()'), '批量签核默认必须全不勾选');
+      check(appJsSource.includes('selectedJobs: new Map()'), '批量签核默认必须全不勾选');
       check(appJsSource.includes('/api/jobs/batch-approve') && appJsSource.includes('批量签核所选'), '前端应接入 POST /api/jobs/batch-approve 与批量签核所选按钮');
       check(indexHtmlSource.includes('id="batchReviewBar"'), 'index.html 应提供 batchReviewBar 挂载点');
       info('爆炸图残留清理、CIELAB ΔE 软色差告警与前端 UI 契约全部通过');
@@ -4098,6 +4381,7 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
     );
     info(`原始 mock 图 SHA-256 保持不变：${mockBefore.slice(0, 16)}…`);
 
+    info('Phase 1 加固新增断言 ' + addedAssertions + ' 项');
     process.stdout.write(`\n✅ 全部 ${assertionCount} 项断言通过（${stepCursor} 个测试阶段）\n`);
   } finally {
     if (app) {

@@ -121,7 +121,7 @@ function isLoopbackHost(host) {
 }
 
 function isLoopbackRemoteAddress(addr) {
-  if (!addr) return true;
+  if (!addr) return false;
   const normalized = String(addr).trim().toLowerCase();
   return normalized === '127.0.0.1' || normalized === '::1' || normalized === '::ffff:127.0.0.1';
 }
@@ -137,16 +137,13 @@ function isAllowedHostHeader(hostHeader, boundPort = 0) {
   return true;
 }
 
-function isAllowedOriginHeader(originHeader, boundPort = 0) {
-  if (originHeader === undefined || originHeader === null || originHeader === '') return true;
-  if (typeof originHeader !== 'string') return false;
-  const match = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::(\d+))?$/i.exec(originHeader.trim());
-  if (!match) return false;
-  if (boundPort > 0) {
-    if (match[2] !== undefined && Number(match[2]) !== boundPort) return false;
-    if (match[2] === undefined && boundPort !== 80 && boundPort !== 443) return false;
-  }
-  return true;
+function sameStudioOrigin(req, port) {
+  const { host, origin } = req.headers;
+  const site = req.headers['sec-fetch-site'];
+  return isLoopbackRemoteAddress(req.socket?.remoteAddress) &&
+    isAllowedHostHeader(host, port) &&
+    (origin === undefined || origin === 'http://' + host) &&
+    (site === undefined || site === 'same-origin');
 }
 
 function timingSafeEqualStr(a, b) {
@@ -157,29 +154,18 @@ function timingSafeEqualStr(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
-function assertProtectedWriteRequest(req, security = {}) {
+function assertProtectedWriteRequest(req, security, pathname) {
   const boundPort = Number(security.getPort ? security.getPort() : security.boundPort || 0);
   const sessionToken = String(security.sessionToken || '');
-  if (!isLoopbackRemoteAddress(req.socket?.remoteAddress)) {
-    throw httpError('受控写入接口仅允许本机回环地址访问', 403);
+  if (!sameStudioOrigin(req, boundPort) || !req.headers.origin) {
+    throw httpError('仅允许本机 Studio 同源写入，请检查 Host、Origin 与 Sec-Fetch-Site', 403);
   }
-  if (!isAllowedHostHeader(req.headers.host, boundPort)) {
-    throw httpError('非法 Host 请求头，已拒绝受控写入', 403);
+  const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const upload = req.method === 'POST' && /^\/api\/(?:jobs|species)(?:\/[^/]+\/(?:replace-image|regenerate))?$/.test(pathname);
+  if (contentType !== 'application/json' && !(upload && contentType === 'multipart/form-data')) {
+    throw httpError('请使用 application/json，图片上传可使用 multipart/form-data', 415);
   }
-  const fetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
-  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
-    throw httpError(`非法 Sec-Fetch-Site（${fetchSite}），已拒绝受控写入`, 403);
-  }
-  if (req.headers.origin !== undefined && !isAllowedOriginHeader(req.headers.origin, boundPort)) {
-    throw httpError('非法 Origin 来源，已拒绝受控写入', 403);
-  }
-  const contentType = String(req.headers['content-type'] || '').trim().toLowerCase();
-  if (!contentType.startsWith('application/json')) {
-    throw httpError('受控写入接口仅接受 Content-Type: application/json', 415);
-  }
-  const headerToken = String(
-    req.headers['x-flora-studio-token'] || req.headers['x-flora-csrf-token'] || '',
-  ).trim();
+  const headerToken = req.headers['x-flora-studio-token'];
   if (!sessionToken || !timingSafeEqualStr(headerToken, sessionToken)) {
     throw httpError('缺少或无效的本地受保护会话 / CSRF 令牌', 403);
   }
@@ -187,13 +173,13 @@ function assertProtectedWriteRequest(req, security = {}) {
 
 function applyCors(req, res, boundPort = 0) {
   const origin = req.headers.origin;
-  if (typeof origin === 'string' && origin && isAllowedOriginHeader(origin, boundPort)) {
+  if (typeof origin === 'string' && origin && sameStudioOrigin(req, boundPort)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-Flora-CSRF-Token, X-Flora-Studio-Token');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-Flora-Studio-Token');
 }
 
 function sendJson(req, res, status, payload, config, boundPort = 0) {
@@ -242,19 +228,28 @@ function readBody(req) {
   });
 }
 
-function parseJsonBuffer(buffer, { allowEmpty = true } = {}) {
+function parseJsonBuffer(buffer) {
   const text = buffer.toString('utf8').trim();
   if (!text) {
-    if (allowEmpty) return {};
     throw httpError('请求体不能为空', 400);
   }
   try {
     const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== 'object') throw new Error('不是对象');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('不是对象');
     return parsed;
   } catch {
     throw httpError('请求体 JSON 解析失败', 400);
   }
+}
+
+function parseApproval(buffer) {
+  const body = parseJsonBuffer(buffer);
+  const reviewer = body.approver ?? body.approvedBy ?? body.reviewer;
+  const note = body.note ?? body.approvalNote ?? body.comment;
+  if (typeof reviewer !== 'string' || !reviewer.trim() || (note !== undefined && typeof note !== 'string')) {
+    throw httpError('签核须填写有效的审校员与文本备注', 400);
+  }
+  return body;
 }
 
 function parseMultipart(buffer, boundary) {
@@ -423,6 +418,7 @@ function parseMultipartJob(buffer, boundary) {
     ...curationFields(fields),
     sourceMeta,
     prefilledBouquet: prefilledBouquet && typeof prefilledBouquet === 'object' && !Array.isArray(prefilledBouquet) ? prefilledBouquet : null,
+    prefilledNewSpecies: parseOptionalJsonField(fields.newSpecies),
     prefilledIngredients: Array.isArray(prefilledIngredients) ? prefilledIngredients : null,
     options: {
       deferNewSpeciesSpecimens: fields.deferNewSpeciesSpecimens === 'true' || fields.deferNewSpeciesSpecimens === '1',
@@ -477,6 +473,7 @@ function parseJsonJobInput(body) {
     ...curationFields(body),
     sourceMeta: body.sourceMeta ?? body.source_meta ?? null,
     prefilledBouquet: body.bouquet && typeof body.bouquet === 'object' && !Array.isArray(body.bouquet) ? body.bouquet : null,
+    prefilledNewSpecies: Array.isArray(body.newSpecies) ? body.newSpecies : null,
     prefilledIngredients: Array.isArray(body.ingredients) ? body.ingredients : null,
     options: {
       deferNewSpeciesSpecimens: Boolean(
@@ -797,7 +794,7 @@ function decodeJobsCursor(raw) {
   if (!raw) return { offset: 0, version: '' };
   try {
     const parsed = JSON.parse(Buffer.from(String(raw), 'base64url').toString('utf8'));
-    if (!parsed || typeof parsed !== 'object' || !Number.isInteger(parsed.o) || parsed.o < 0) {
+    if (!parsed || typeof parsed !== 'object' || !Number.isSafeInteger(parsed.o) || parsed.o < 0 || typeof parsed.v !== 'string' || !parsed.v) {
       throw new Error('invalid');
     }
     return { offset: parsed.o, version: typeof parsed.v === 'string' ? parsed.v : '' };
@@ -1373,16 +1370,12 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     res.end();
     return;
   }
+  if (method !== 'GET' && method !== 'HEAD') assertProtectedWriteRequest(req, security, pathname);
   if (pathname === '/api/status' && (method === 'GET' || method === 'HEAD')) {
     const publicStatus = getPublicStatus(config);
     const webDir = path.resolve(config.webDir || DEFAULT_WEB_DIR);
-    const allowCsrf =
-      isLoopbackRemoteAddress(req.socket?.remoteAddress) &&
-      isAllowedHostHeader(req.headers.host, boundPort) &&
-      isAllowedOriginHeader(req.headers.origin, boundPort);
-    if (allowCsrf && security.sessionToken) {
-      res.setHeader('Set-Cookie', `flora_studio_csrf=${security.sessionToken}; Path=/; SameSite=Strict`);
-    }
+    const allowCsrf = sameStudioOrigin(req, boundPort);
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     sendJson(
       req,
       res,
@@ -1415,9 +1408,8 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       sendError(req, res, 405, '批量导入仅支持 POST', config);
       return;
     }
-    assertProtectedWriteRequest(req, security);
     const buffer = await readBody(req);
-    const payload = parseJsonBuffer(buffer, { allowEmpty: false });
+    const payload = parseJsonBuffer(buffer);
     const result = await store.enqueueWrite(() =>
       importJobsBatch({ store, config, speciesStore, payload }),
     );
@@ -1429,9 +1421,8 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       sendError(req, res, 405, '批量签核仅支持 POST', config);
       return;
     }
-    assertProtectedWriteRequest(req, security);
     const buffer = await readBody(req);
-    const payload = parseJsonBuffer(buffer, { allowEmpty: false });
+    const payload = parseJsonBuffer(buffer);
     const result = await store.enqueueWrite(() =>
       batchApproveJobs({ store, config, speciesStore, payload }),
     );
@@ -1466,8 +1457,13 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
         }
         limit = parsedLimit;
       }
-      const { offset } = decodeJobsCursor(url.searchParams.get('cursor'));
+      const { offset, version: cursorVersion } = decodeJobsCursor(url.searchParams.get('cursor'));
       const version = store.getVersion();
+      if (cursorVersion && cursorVersion !== version) {
+        sendJson(req, res, 409, { ok: false, code: 'STALE_CURSOR', error: '列表已更新，请从第一页重新加载', version }, config, boundPort);
+        return;
+      }
+      filtered.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '') || a.id.localeCompare(b.id));
       const pageItems = filtered.slice(offset, offset + limit);
       const rows = pageItems.map((job) => serializeJobSummary(job, { store, groups }));
       const nextCursor = offset + limit < filtered.length ? encodeJobsCursor(offset + limit, version) : null;
@@ -1521,7 +1517,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     }
     if (method === 'PATCH') {
       const buffer = await readBody(req);
-      const patch = parseJsonBuffer(buffer, { allowEmpty: false });
+      const patch = parseJsonBuffer(buffer);
       validateMaterialInput(patch, patch.bouquet, patch.sourceMeta ?? patch.source_meta);
       const job = await store.enqueueWrite(() => patchJob({ store, config, jobId, patch }));
       sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
@@ -1597,7 +1593,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       return;
     }
     if (action === 'qa') {
-      await readBody(req).catch(() => Buffer.alloc(0));
+      parseJsonBuffer(await readBody(req));
       const job = await store.enqueueWrite(() => rerunQA({ store, config, jobId }));
       sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
       return;
@@ -1618,8 +1614,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       return;
     }
     if (action === 'approve') {
-      const buffer = await readBody(req);
-      const body = parseJsonBuffer(buffer);
+      const body = parseApproval(await readBody(req));
       try {
         const { job, export: exportResult } = await store.enqueueWrite(() =>
           approveJob({
@@ -1650,13 +1645,13 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       return;
     }
     if (action === 'unpublish') {
-      await readBody(req).catch(() => Buffer.alloc(0));
+      parseJsonBuffer(await readBody(req));
       const job = await store.enqueueWrite(() => unpublishJob({ store, config, jobId }));
       sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
       return;
     }
     if (action === 'open-export') {
-      const buffer = await readBody(req).catch(() => Buffer.alloc(0));
+      const buffer = await readBody(req);
       const body = parseJsonBuffer(buffer);
       const job = store.getJob(jobId);
       const exportsList = Array.isArray(job?.exports) ? job.exports : [];
@@ -1740,11 +1735,11 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
   if (pathname === '/api/species' && method === 'POST') {
     const buffer = await readBody(req);
     const input = parseSpeciesInput(req, buffer);
-    const { species: record, created, extraction, artifact } = await createWorkbenchSpecies({
+    const { species: record, created, extraction, artifact } = await store.enqueueWrite(() => createWorkbenchSpecies({
       speciesStore,
       config,
       input,
-    });
+    }));
     const serialized = serializeSpecies(record, { speciesStore, config });
     sendJson(
       req,
@@ -1794,9 +1789,9 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     }
     if (method === 'PATCH') {
       const buffer = await readBody(req);
-      const patch = parseJsonBuffer(buffer, { allowEmpty: false });
+      const patch = parseJsonBuffer(buffer);
       try {
-        const record = patchSpecies({ speciesStore, config, id: speciesId, patch });
+        const record = await store.enqueueWrite(() => patchSpecies({ speciesStore, config, id: speciesId, patch }));
         const serialized = serializeSpecies(record, { speciesStore, config });
         sendJson(req, res, 200, { ...serialized, ok: true, species: serialized, item: serialized }, config);
       } catch (error) {
@@ -1827,15 +1822,15 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       return;
     }
     if (action === 'regenerate') {
-      const buffer = await readBody(req).catch(() => Buffer.alloc(0));
+      const buffer = await readBody(req);
       const body = parseRegenerateInput(req, buffer);
       try {
-        const { species: record, artifact } = await regenerateSpecies({
+        const { species: record, artifact } = await store.enqueueWrite(() => regenerateSpecies({
           speciesStore,
           config,
           id: speciesId,
           userPrompt: body.userPrompt ?? body.prompt ?? body.user_prompt,
-        });
+        }));
         const serialized = serializeSpecies(record, { speciesStore, config });
         sendJson(
           req,
@@ -1853,12 +1848,12 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       const buffer = await readBody(req);
       try {
         const file = parseImageUploadInput(req, buffer);
-        const { species: record, artifact } = await replaceSpeciesImage({
+        const { species: record, artifact } = await store.enqueueWrite(() => replaceSpeciesImage({
           speciesStore,
           config,
           id: speciesId,
           file,
-        });
+        }));
         const serialized = serializeSpecies(record, { speciesStore, config });
         sendJson(
           req,
@@ -1873,8 +1868,8 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       return;
     }
     if (action === 'qa') {
-      await readBody(req).catch(() => Buffer.alloc(0));
-      const record = rerunSpeciesQA({ speciesStore, config, id: speciesId });
+      parseJsonBuffer(await readBody(req));
+      const record = await store.enqueueWrite(() => rerunSpeciesQA({ speciesStore, config, id: speciesId }));
       const serialized = serializeSpecies(record, { speciesStore, config });
       sendJson(req, res, 200, { ...serialized, ok: true, species: serialized, item: serialized }, config);
       return;
@@ -1883,13 +1878,13 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       const buffer = await readBody(req);
       const body = parseJsonBuffer(buffer);
       try {
-        const record = rejectSpecies({
+        const record = await store.enqueueWrite(() => rejectSpecies({
           speciesStore,
           config,
           id: speciesId,
           reason: body.reason || body.note || body.message,
           reviewer: body.reviewer || body.rejectedBy || body.approver,
-        });
+        }));
         const serialized = serializeSpecies(record, { speciesStore, config });
         sendJson(req, res, 200, { ...serialized, ok: true, species: serialized, item: serialized }, config);
       } catch (error) {
@@ -1898,16 +1893,15 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       return;
     }
     if (action === 'approve') {
-      const buffer = await readBody(req).catch(() => Buffer.alloc(0));
-      const body = parseJsonBuffer(buffer);
+      const body = parseApproval(await readBody(req));
       try {
-        const { species: record, export: exportResult } = await approveSpecies({
+        const { species: record, export: exportResult } = await store.enqueueWrite(() => approveSpecies({
           speciesStore,
           config,
           id: speciesId,
           approver: body.approver || body.approvedBy || body.reviewer,
           note: body.note ?? body.approvalNote ?? body.comment,
-        });
+        }));
         const serialized = serializeSpecies(record, { speciesStore, config });
         sendJson(
           req,
@@ -1929,9 +1923,9 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       return;
     }
     if (action === 'unpublish') {
-      await readBody(req).catch(() => Buffer.alloc(0));
+      parseJsonBuffer(await readBody(req));
       try {
-        const record = unpublishSpecies({ speciesStore, config, id: speciesId });
+        const record = await store.enqueueWrite(() => unpublishSpecies({ speciesStore, config, id: speciesId }));
         const serialized = serializeSpecies(record, { speciesStore, config });
         sendJson(req, res, 200, { ...serialized, ok: true, species: serialized, item: serialized }, config);
       } catch (error) {
@@ -1940,7 +1934,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       return;
     }
     if (action === 'open-export') {
-      const buffer = await readBody(req).catch(() => Buffer.alloc(0));
+      const buffer = await readBody(req);
       const body = parseJsonBuffer(buffer);
       const exportsList = Array.isArray(existingSpecies.exports) ? existingSpecies.exports : [];
       if (exportsList.length === 0) {
@@ -2086,15 +2080,21 @@ function createRequestHandler({ store, speciesStore, config, security = {} }) {
 
 function writeStudioTokenFile(tokenPath, payload) {
   const tempPath = `${tokenPath}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-  fs.writeFileSync(tempPath, JSON.stringify(payload) + '\n', { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tempPath, tokenPath);
+  try {
+    fs.writeFileSync(tempPath, JSON.stringify(payload) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    fs.renameSync(tempPath, tokenPath);
+  } finally {
+    fs.rmSync(tempPath, { force: true });
+  }
 }
 
-function removeOwnStudioTokenFile(tokenPath, expectedToken) {
+function removeOwnStudioTokenFile(tokenPath, expectedToken, lock) {
   try {
-    if (!tokenPath || !fs.existsSync(tokenPath)) return;
+    if (!lock.isHeld() || !fs.existsSync(tokenPath)) return;
     const parsed = JSON.parse(fs.readFileSync(tokenPath, 'utf8'));
-    if (parsed && parsed.token === expectedToken) {
+    const { pid, port, startedAt } = lock.meta;
+    if (parsed?.pid === pid && parsed.port === port && parsed.startedAt === startedAt &&
+        timingSafeEqualStr(parsed.token, expectedToken)) {
       fs.unlinkSync(tokenPath);
     }
   } catch {
@@ -2139,15 +2139,10 @@ export async function startServer(options = {}) {
   const sessionToken = crypto.randomBytes(32).toString('hex');
   const tokenPath = path.join(studioLock.dataDir, STUDIO_TOKEN_FILE);
   let actualPort = 0;
-  let closed = false;
+  let closing;
+  let server;
 
   try {
-    writeStudioTokenFile(tokenPath, {
-      token: sessionToken,
-      pid: process.pid,
-      port: null,
-      startedAt: studioLock.meta.startedAt,
-    });
     const store = createStore({
       dataDir: studioLock.dataDir,
       distDir: config.distDir,
@@ -2169,7 +2164,7 @@ export async function startServer(options = {}) {
       getPort: () => actualPort,
     };
     const handler = createRequestHandler({ store, speciesStore, config, security });
-    const server = http.createServer((req, res) => {
+    server = http.createServer((req, res) => {
       handler(req, res);
     });
     await new Promise((resolve, reject) => {
@@ -2188,22 +2183,19 @@ export async function startServer(options = {}) {
       token: sessionToken,
       pid: process.pid,
       port: actualPort,
+      address: address.address,
       startedAt: studioLock.meta.startedAt,
     });
 
     const close = () =>
-      new Promise((resolve, reject) => {
-        if (closed) {
-          resolve();
-          return;
-        }
-        closed = true;
+      closing ??= new Promise((resolve, reject) => {
         const finishCleanup = () => {
-          removeOwnStudioTokenFile(tokenPath, sessionToken);
+          removeOwnStudioTokenFile(tokenPath, sessionToken, studioLock);
           studioLock.release();
         };
-        server.close((error) => {
-          finishCleanup();
+        server.close(async (error) => {
+          // 被断开的客户端可能仍有已入队的异步写入，必须等队列清空才能释放锁。
+          await store.enqueueWrite(finishCleanup);
           if (error) reject(error);
           else resolve();
         });
@@ -2214,7 +2206,7 @@ export async function startServer(options = {}) {
       server,
       port: actualPort,
       host,
-      url: `http://${host}:${actualPort}`,
+      url: 'http://' + (host === '::1' ? '[::1]' : host) + ':' + actualPort,
       dataDir: store.dataDir,
       distDir: store.distDir,
       lockPath: studioLock.lockPath,
@@ -2228,7 +2220,8 @@ export async function startServer(options = {}) {
       close,
     };
   } catch (error) {
-    removeOwnStudioTokenFile(tokenPath, sessionToken);
+    if (server?.listening) server.close();
+    removeOwnStudioTokenFile(tokenPath, sessionToken, studioLock);
     studioLock.release();
     throw error;
   }

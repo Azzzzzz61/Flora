@@ -332,7 +332,7 @@ const state = {
     counts: null,
     loading: false,
   },
-  selectedJobIds: new Set(),
+  selectedJobs: new Map(),
   species: [],
   clusters: null,
   clusterMap: new Map(),
@@ -501,13 +501,17 @@ function buildSummaryJobsUrl({ tab = state.leftTab, cursor = '', limit = SUMMARY
   return `/api/jobs?${params.toString()}`;
 }
 
+let summaryRequest = 0;
+
 async function loadJobsSummary({ append = false, autoSelectFirst = false, tab = state.leftTab } = {}) {
   if (state.jobsSummary.loading && append) return null;
   const cursor = append ? state.jobsSummary.nextCursor || '' : '';
   if (append && !cursor) return null;
+  const request = ++summaryRequest;
   state.jobsSummary.loading = true;
   try {
     const response = await apiGet(buildSummaryJobsUrl({ tab, cursor, limit: SUMMARY_PAGE_LIMIT }));
+    if (request !== summaryRequest) return null;
     const incomingRows = Array.isArray(response?.rows) ? response.rows : [];
     let mergedRows;
     if (append) {
@@ -530,16 +534,20 @@ async function loadJobsSummary({ append = false, autoSelectFirst = false, tab = 
       counts: response?.counts || state.jobsSummary.counts,
       loading: false,
     };
+    for (const row of incomingRows) {
+      const cached = state.jobDetails.get(row.id);
+      if (cached && cached.updatedAt !== row.updatedAt && revisionOf(row.id) === savedRevisionOf(row.id)) state.jobDetails.delete(row.id);
+    }
     const stubs = mergedRows.map(summaryRowToJobStub).filter(Boolean);
     for (const stub of stubs) ensureVersions(stub);
     state.jobs = stubs;
     // 清理不再处于待审队列的勾选项（绝不自动新增任何勾选）
     if (tab !== 'pending') {
-      state.selectedJobIds.clear();
+      state.selectedJobs.clear();
     } else {
       const pendingIdSet = new Set(stubs.filter(isPendingJob).map((j) => j.id));
-      for (const id of Array.from(state.selectedJobIds)) {
-        if (!pendingIdSet.has(id)) state.selectedJobIds.delete(id);
+      for (const id of Array.from(state.selectedJobs.keys())) {
+        if (!pendingIdSet.has(id)) state.selectedJobs.delete(id);
       }
     }
     if (autoSelectFirst && tab === 'pending') {
@@ -551,8 +559,14 @@ async function loadJobsSummary({ append = false, autoSelectFirst = false, tab = 
       if (state.activeJobId) await ensureJobDetail(state.activeJobId);
     }
     return response;
+  } catch (error) {
+    if (request !== summaryRequest) return null;
+    if (append && error.status === 409 && error.data?.code === 'STALE_CURSOR') {
+      return loadJobsSummary({ tab, autoSelectFirst });
+    }
+    throw error;
   } finally {
-    state.jobsSummary.loading = false;
+    if (request === summaryRequest) state.jobsSummary.loading = false;
   }
 }
 
@@ -860,7 +874,15 @@ function toast(message, kind = 'info', options = {}) {
 }
 
 async function apiFetch(path, options = {}) {
-  const response = await fetch(path, options);
+  if (!['GET', 'HEAD'].includes(options.method || 'GET')) {
+    if (!state.csrfToken) state.csrfToken = (await apiGet('/api/status')).csrfToken;
+    if (!state.csrfToken) throw new Error('本地会话已失效，请刷新工作台');
+    const headers = new Headers(options.headers);
+    headers.set('X-Flora-Studio-Token', state.csrfToken);
+    if (options.body == null) headers.set('Content-Type', 'application/json');
+    options = { ...options, headers, body: options.body ?? '{}' };
+  }
+  const response = await fetch(path, { ...options, mode: 'same-origin', redirect: 'error' });
   const text = await response.text();
   let data = null;
   if (text) {
@@ -872,6 +894,7 @@ async function apiFetch(path, options = {}) {
   }
   if (!response.ok) {
     const error = new Error((data && (data.error || data.message)) || `请求失败（HTTP ${response.status}）`);
+    if (response.status === 403) state.csrfToken = '';
     error.status = response.status;
     error.data = data;
     throw error;
@@ -1092,7 +1115,7 @@ function renderJobCard(job) {
       : '<span class="job-pill is-iris" title="嵌入式玩偶，保留原样">内嵌玩偶</span>'
     : '';
   const showBatchCheckbox = state.mode === 'bouquet' && state.leftTab === 'pending' && isPendingJob(job);
-  const batchChecked = showBatchCheckbox && state.selectedJobIds.has(job.id);
+  const batchChecked = showBatchCheckbox && state.selectedJobs.has(job.id);
   const shopLabel = job.shop || job.sourceMeta?.shopId || job.sourceMeta?.handle || '';
   const shopChip = shopLabel && shopLabel !== 'flora-base'
     ? `<span class="job-pill is-neutral" title="来源店铺">${escapeHtml(shopLabel)}</span>`
@@ -1102,7 +1125,7 @@ function renderJobCard(job) {
       ${
         showBatchCheckbox
           ? `<label class="job-check-wrap" data-stop-card="1" title="勾选加入批量签核（默认不勾选，人工逐项审视）">
-              <input type="checkbox" class="job-check" data-batch-check="${escapeAttr(job.id)}" ${batchChecked ? 'checked' : ''} aria-label="勾选花束 ${escapeAttr(job.bouquet?.shortName || job.id)}">
+              <input type="checkbox" class="job-check" data-batch-check="${escapeAttr(job.id)}" data-revision="${escapeAttr(job.updatedAt || job.revision || '')}" ${batchChecked ? 'checked' : ''} aria-label="勾选花束 ${escapeAttr(job.bouquet?.shortName || job.id)}">
             </label>`
           : ''
       }
@@ -1225,7 +1248,7 @@ function renderBatchReviewBar() {
     bar.innerHTML = '';
     return;
   }
-  const selectedCount = state.selectedJobIds.size;
+  const selectedCount = state.selectedJobs.size;
   const busy = Boolean(state.busy['batch-approve']);
   bar.hidden = false;
   bar.innerHTML = `
@@ -3080,7 +3103,7 @@ function viewPublishedGallery() {
   state.publishedView = 'grid';
   state.qaExpanded = false;
   state.qaSpeciesExpanded = false;
-  state.selectedJobIds.clear();
+  state.selectedJobs.clear();
   if (mode === 'bouquet') {
     loadJobsSummary({ append: false, autoSelectFirst: false, tab: 'published' })
       .then(() => {
@@ -3104,7 +3127,7 @@ function setLeftTab(tab) {
   state.publishedView = 'grid';
   state.qaExpanded = false;
   state.qaSpeciesExpanded = false;
-  state.selectedJobIds.clear();
+  state.selectedJobs.clear();
   if (state.mode === 'species') {
     if (next === 'pending') {
       const first = pendingSpeciesList()[0] || null;
@@ -3735,16 +3758,16 @@ function setQueueFilter(key, value) {
   syncQueueJobsFromApi();
 }
 
-function toggleSelectJobForBatch(jobId, checked) {
+function toggleSelectJobForBatch(jobId, checked, expectedUpdatedAt) {
   if (!jobId) return;
-  if (checked) state.selectedJobIds.add(jobId);
-  else state.selectedJobIds.delete(jobId);
+  if (checked && expectedUpdatedAt) state.selectedJobs.set(jobId, { id: jobId, expectedUpdatedAt });
+  else state.selectedJobs.delete(jobId);
   renderBatchReviewBar();
   renderQueueList();
 }
 
 function openBatchApproveModal() {
-  const ids = Array.from(state.selectedJobIds);
+  const ids = Array.from(state.selectedJobs.keys());
   if (ids.length === 0) {
     toast('请先手动勾选需要签核的花束卡片', 'error');
     return;
@@ -3762,7 +3785,7 @@ function openBatchApproveModal() {
 
 function renderBatchApproveModalHTML() {
   const modal = state.modal;
-  const ids = Array.from(state.selectedJobIds);
+  const ids = Array.from(state.selectedJobs.keys());
   const selectedRows = ids
     .map((id) => state.jobsSummary.rows.find((r) => r.id === id) || findJob(id))
     .filter(Boolean);
@@ -3774,7 +3797,7 @@ function renderBatchApproveModalHTML() {
       return `<div class="batch-modal-item">
         <div class="batch-modal-item-main">
           <div class="batch-modal-item-name">${escapeHtml(name)}</div>
-          <div class="batch-modal-item-sub">${escapeHtml(shop || row.id)} · rev ${escapeHtml(String(row.revision || row.updatedAt || '').slice(0, 19))}</div>
+          <div class="batch-modal-item-sub">${escapeHtml(shop || row.id)} · rev ${escapeHtml(state.selectedJobs.get(row.id).expectedUpdatedAt)}</div>
         </div>
         <span class="job-pill ${can ? 'is-lime' : 'is-warn'}">${can ? '当前预审通过' : '服务端将复核'}</span>
       </div>`;
@@ -3829,17 +3852,10 @@ function renderBatchApproveModalHTML() {
 
 async function submitBatchApprove() {
   if (!state.modal || state.modal.type !== 'batch-approve' || state.modal.submitting) return;
-  const ids = Array.from(state.selectedJobIds);
-  if (ids.length === 0) return;
+  const items = Array.from(state.selectedJobs.values());
+  if (!items.length) return;
   const reviewer = String($('#batchReviewerInput')?.value || 'Flora Studio 审校员').trim() || 'Flora Studio 审校员';
   const note = String($('#batchNoteInput')?.value || '').trim();
-  const items = ids.map((id) => {
-    const row = state.jobsSummary.rows.find((r) => r.id === id) || findJob(id);
-    return {
-      id,
-      expectedUpdatedAt: row?.revision || row?.updatedAt || '',
-    };
-  });
   state.modal.reviewer = reviewer;
   state.modal.note = note;
   state.modal.submitting = true;
@@ -3847,21 +3863,22 @@ async function submitBatchApprove() {
   renderModal();
   renderBatchReviewBar();
   try {
-    if (!state.csrfToken) {
-      const s = await apiGet('/api/status').catch(() => null);
-      if (s?.csrfToken) state.csrfToken = s.csrfToken;
-    }
     const result = await apiFetch('/api/jobs/batch-approve', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Flora-CSRF-Token': state.csrfToken || '',
       },
       body: JSON.stringify({ reviewer, note, items }),
     });
     state.modal.result = result;
+    for (const rejected of result.rejected || []) {
+      if (rejected.code === 'STALE_REVISION') {
+        state.selectedJobs.delete(rejected.id);
+        state.jobDetails.delete(rejected.id);
+      }
+    }
     for (const okItem of result.approved || []) {
-      state.selectedJobIds.delete(okItem.id);
+      state.selectedJobs.delete(okItem.id);
       state.jobDetails.delete(okItem.id);
     }
     await Promise.all([
@@ -5895,7 +5912,7 @@ function handleAction(action, el) {
         .catch(() => {});
       break;
     case 'clear-batch-selection':
-      state.selectedJobIds.clear();
+      state.selectedJobs.clear();
       renderBatchReviewBar();
       renderQueueList();
       break;
@@ -6092,7 +6109,7 @@ function onDocumentChange(event) {
   const el = event.target;
   if (!(el instanceof HTMLElement)) return;
   if (el.matches('[data-batch-check]')) {
-    toggleSelectJobForBatch(el.dataset.batchCheck, Boolean(el.checked));
+    toggleSelectJobForBatch(el.dataset.batchCheck, Boolean(el.checked), el.dataset.revision);
     return;
   }
   if (el.matches('[data-queue-filter]')) {
@@ -6297,7 +6314,7 @@ function applyLoadedData(status, summaryResponse, speciesResponse, clustersRespo
     loading: false,
   };
   state.jobDetails.clear();
-  state.selectedJobIds.clear();
+  state.selectedJobs.clear();
   const jobs = rows.map(summaryRowToJobStub).filter(Boolean);
   for (const job of jobs) ensureVersions(job);
   state.jobs = jobs;

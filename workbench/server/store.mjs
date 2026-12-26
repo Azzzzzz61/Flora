@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { withFileTransaction } from './file-transaction.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { currentPetRevision } from '../shared/pet-revision.mjs';
@@ -375,8 +376,13 @@ function atomicWriteJson(filePath, payload, { compact = true } = {}) {
   fs.mkdirSync(dir, { recursive: true });
   const tempPath = `${filePath}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   const text = compact ? JSON.stringify(payload) + '\n' : JSON.stringify(payload, null, 2) + '\n';
-  fs.writeFileSync(tempPath, text, 'utf8');
-  fs.renameSync(tempPath, filePath);
+  try {
+    fs.writeFileSync(tempPath, text, { encoding: 'utf8', flag: 'wx', flush: true });
+    fs.renameSync(tempPath, filePath);
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true });
+    throw error;
+  }
 }
 
 /** 从主记录剥离可重算的派生 QA，严格保留 approvals / exports / history 等全部不可变审计字段 */
@@ -461,14 +467,17 @@ function readQaCacheFile(qaCacheFile) {
   }
 }
 
-function readImportLedgerFile(ledgerFile) {
+function readImportLedgerFile(ledgerFile, generation, jobs) {
   if (!fs.existsSync(ledgerFile)) return {};
   try {
     const raw = fs.readFileSync(ledgerFile, 'utf8').trim();
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && parsed.entries && typeof parsed.entries === 'object') {
-      return parsed.entries;
+    if (generation && parsed?.version === 1 && parsed.generation === generation &&
+        parsed.entries && typeof parsed.entries === 'object' && !Array.isArray(parsed.entries)) {
+      const ids = new Set(jobs.map((job) => job.id));
+      return Object.fromEntries(Object.entries(parsed.entries).filter(([, entry]) =>
+        ids.has(entry?.jobId) && entry.result?.jobId === entry.jobId && typeof entry.requestDigest === 'string'));
     }
     return {};
   } catch {
@@ -529,35 +538,40 @@ export function createStore(options = {}) {
         qa: job.qa,
       };
     }
-    // 先写 qa-cache.json（同代 generation），再写 import-ledger.json（若有），最后原子切换 jobs.json
-    atomicWriteJson(qaCacheFile, {
-      version: QA_CACHE_VERSION,
-      generation: nextGen,
-      rulesDigest: QA_RULES_DIGEST,
-      petDbDigest: PET_DB_DIGEST,
-      updatedAt: now,
-      entries: cacheEntries,
-    }, { compact: true });
-    if (nextLedger && Object.keys(nextLedger).length > 0) {
-      atomicWriteJson(importLedgerFile, {
-        version: 1,
+    // 先切换索引与主库，最后才允许发布同代回执。任一 rename 失败恢复旧快照。
+    withFileTransaction((tx) => {
+      tx.snapshot(qaCacheFile);
+      tx.snapshot(jobsFile);
+      atomicWriteJson(qaCacheFile, {
+        version: QA_CACHE_VERSION,
+        generation: nextGen,
+        rulesDigest: QA_RULES_DIGEST,
+        petDbDigest: PET_DB_DIGEST,
+        updatedAt: now,
+        entries: cacheEntries,
+      }, { compact: true });
+      atomicWriteJson(jobsFile, {
+        version: JOBS_STORE_VERSION,
         generation: nextGen,
         updatedAt: now,
-        entries: nextLedger,
+        jobs: diskJobs,
       }, { compact: true });
-    }
-    atomicWriteJson(jobsFile, {
-      version: JOBS_STORE_VERSION,
-      generation: nextGen,
-      updatedAt: now,
-      jobs: diskJobs,
-    }, { compact: true });
+      if (nextLedger && Object.keys(nextLedger).length > 0) {
+        atomicWriteJson(importLedgerFile, {
+          version: 1,
+          generation: nextGen,
+          updatedAt: now,
+          entries: nextLedger,
+        }, { compact: true });
+      }
+    });
   }
 
-  function persist() {
+  function persist(nextJobs = jobs) {
     runWithLock('store-persist', () => {
       const nextGen = nextGeneration();
-      writeStateFiles(jobs, importLedger, nextGen);
+      writeStateFiles(nextJobs, importLedger, nextGen);
+      jobs = nextJobs;
       generation = nextGen;
     });
   }
@@ -699,7 +713,7 @@ export function createStore(options = {}) {
         changed = true;
       }
       hydrateQaFromSplitCache(jobs, parsedGeneration, hadLegacyInlineQa);
-      importLedger = readImportLedgerFile(importLedgerFile);
+      importLedger = readImportLedgerFile(importLedgerFile, parsedGeneration, jobs);
       const timestamp = new Date().toISOString();
       if (ensureFloraBaseJobs(timestamp)) changed = true;
       if (changed) {
@@ -759,9 +773,10 @@ export function createStore(options = {}) {
     assertSafeId(job?.id);
     normalizeJobQaFreshness(job);
     const index = jobs.findIndex((item) => item && item.id === job.id);
-    if (index >= 0) jobs[index] = job;
-    else jobs.push(job);
-    persist();
+    const next = jobs.slice();
+    if (index >= 0) next[index] = job;
+    else next.push(job);
+    persist(next);
     return job;
   }
 
@@ -813,7 +828,8 @@ export function createStore(options = {}) {
   function getImportLedgerEntry(key) {
     ensureInitialized();
     if (typeof key !== 'string' || !key) return null;
-    return importLedger[key] || null;
+    const entry = importLedger[key];
+    return entry && hasJob(entry.jobId) ? entry : null;
   }
 
   function getImportLedgerSnapshot() {

@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -680,7 +681,8 @@ await runTest('12. import-workbench.mjs aligns with Phase 1 POST /api/imports/ba
   try {
     const dataDir = path.join(tmp, 'wb-data');
     fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(path.join(dataDir, '.studio.lock'), JSON.stringify({ pid: process.pid, port: 49999 }));
+    const session = { pid: process.pid, port: 49999, startedAt: new Date().toISOString() };
+    fs.writeFileSync(path.join(dataDir, '.studio.lock'), JSON.stringify(session));
     const lock = readStudioLock(dataDir);
     assert.equal(lock.present, true);
     assert.equal(lock.pidAlive, true);
@@ -742,7 +744,7 @@ await runTest('12. import-workbench.mjs aligns with Phase 1 POST /api/imports/ba
     assert.equal(noTokenRes.tokenPresent, false);
 
     // Write .studio.token and test mocked HTTP POST /api/imports/batch
-    fs.writeFileSync(path.join(dataDir, '.studio.token'), JSON.stringify({ token: 'tok-mock-123', pid: process.pid, port: 49999 }));
+    fs.writeFileSync(path.join(dataDir, '.studio.token'), JSON.stringify({ token: 'tok-mock-123', ...session }));
     const tokInfo = readStudioToken(dataDir);
     assert.equal(tokInfo.present, true);
     assert.equal(tokInfo.token, 'tok-mock-123');
@@ -767,6 +769,43 @@ await runTest('12. import-workbench.mjs aligns with Phase 1 POST /api/imports/ba
     assert.equal(captured.body.items[0].draftId, 'imp-001a');
     assert.ok(typeof captured.body.items[0].coverImage.dataBase64 === 'string' && captured.body.items[0].coverImage.dataBase64.length > 100);
 
+    const denyNetwork = () => assert.fail('Invalid Studio session must be rejected before HTTP');
+    for (const studioUrl of ['http://example.invalid:49999', 'http://127.0.0.1:49998', 'http://127.0.0.1:49999@evil.invalid',
+      'http://localhost.evil.invalid:49999', 'https://localhost:49999', 'http://[::ffff:192.0.2.1]:49999']) {
+      const bad = await runImportWorkbench({ shopDir, dataDir, studioUrl, fetchImpl: denyNetwork });
+      assert.equal(bad.ok, false, studioUrl);
+    }
+    for (const patch of [{ pid: process.pid + 1 }, { port: 49998 }, { startedAt: '2020-01-01T00:00:00Z' }, { startedAt: null }]) {
+      fs.writeFileSync(tokInfo.tokenPath, JSON.stringify({ token: tokInfo.token, ...session, ...patch }));
+      const mismatch = await runImportWorkbench({ shopDir, dataDir, fetchImpl: denyNetwork });
+      assert.equal(mismatch.ok, false);
+    }
+
+    // A real 307 would otherwise forward both custom headers and the entire media body.
+    let leaks = 0;
+    let redirects = 0;
+    const sink = http.createServer((req, res) => { leaks++; res.end('{}'); });
+    const redirect = http.createServer((req, res) => {
+      redirects++;
+      req.resume();
+      res.writeHead(307, { Location: 'http://127.0.0.1:' + sink.address().port + '/sink' });
+      res.end();
+    });
+    try {
+      for (const server of [sink, redirect]) {
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+      }
+      const active = { ...session, port: redirect.address().port };
+      fs.writeFileSync(lock.lockPath, JSON.stringify(active));
+      fs.writeFileSync(tokInfo.tokenPath, JSON.stringify({ token: tokInfo.token, ...active }));
+      const failed = await runImportWorkbench({ shopDir, dataDir });
+      assert.equal(failed.ok, false);
+      assert.equal(redirects, 1);
+      assert.equal(leaks, 0);
+    } finally {
+      for (const server of [redirect, sink]) await new Promise((resolve) => server.close(resolve));
+    }
+
     // Real end-to-end integration against Phase 1 Flora Studio on an ephemeral port (0)
     const liveDataDir = path.join(tmp, 'live-studio-data');
     const liveDistDir = path.join(tmp, 'live-studio-dist');
@@ -778,6 +817,10 @@ await runTest('12. import-workbench.mjs aligns with Phase 1 POST /api/imports/ba
       env: { ...process.env, FLORA_SKIP_SEED_JOBS: '1', FLORA_SKIP_FLORA_BASE: '1' },
     });
     try {
+      const otherInterface = await runImportWorkbench({
+        shopDir, dataDir: liveDataDir, studioUrl: 'http://[::1]:' + app.port, fetchImpl: denyNetwork,
+      });
+      assert.equal(otherInterface.ok, false);
       const liveFirst = await runImportWorkbench({ shopDir, dataDir: liveDataDir, offline: false });
       assert.equal(liveFirst.ok, true, `Live import failed: ${JSON.stringify(liveFirst)}`);
       assert.equal(liveFirst.importedCount, 1);
@@ -788,6 +831,21 @@ await runTest('12. import-workbench.mjs aligns with Phase 1 POST /api/imports/ba
       assert.equal(liveReplay.importedCount, 0);
       assert.equal(liveReplay.replayedCount, 1);
       assert.equal(liveReplay.response.results[0].jobId, liveFirst.response.results[0].jobId);
+
+      const draftPath = path.join(shopDir, 'drafts-selected', 'imp-001a.json');
+      const draft = JSON.parse(fs.readFileSync(draftPath, 'utf8'));
+      draft.ingredients.push({ speciesId: 'freesia', name: '小苍兰', role: 'secondary', isNewSpecies: true, latin: 'Freesia refracta' });
+      draft.newSpecies = [{ id: 'freesia', name: '小苍兰', latin: 'Freesia refracta', reviewStatus: 'pending', needsReview: true, vibe: '原稿待复核' }];
+      fs.writeFileSync(draftPath, JSON.stringify(draft));
+      const preview = await runImportWorkbench({ shopDir, dataDir: liveDataDir, offline: true });
+      assert.deepEqual(preview.previewPayload.items[0].newSpecies, draft.newSpecies);
+      const pending = await runImportWorkbench({ shopDir, dataDir: liveDataDir });
+      assert.equal(pending.ok, true, JSON.stringify(pending.errors));
+      const job = app.store.getJob(pending.response.results[0].jobId);
+      assert.equal(job.newSpecies[0].vibe, '原稿待复核');
+      assert.equal(job.newSpecies[0].reviewStatus, 'pending');
+      assert.equal(job.newSpecies[0].needsReview, true);
+      assert.equal(job.qa.summary.canApprove, false);
     } finally {
       await app.close();
     }

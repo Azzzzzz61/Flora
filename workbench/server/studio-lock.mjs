@@ -36,7 +36,7 @@ export function studioLockPath(dataDir) {
 export function readStudioLock(dataDir) {
   let lockPath;
   try {
-    lockPath = studioLockPath(dataDir);
+    lockPath = path.join(fs.realpathSync(dataDir), STUDIO_LOCK_FILE);
   } catch {
     return null;
   }
@@ -91,12 +91,22 @@ export function acquireStudioLock(dataDir, options = {}) {
   } catch (error) {
     if (error && error.code === 'EEXIST') {
       const holder = readStudioLock(dirReal);
+      // SIGKILL 后仅报告已确认的同机死进程。PID 复用、权限不足或元数据不全均不得偷锁。
+      let stale = false;
+      if (holder?.host === os.hostname() && Number.isSafeInteger(holder.pid) && holder.pid > 0 &&
+          Number.isFinite(Date.parse(holder.startedAt)) && /^[a-f0-9]{32}$/.test(holder.token)) {
+        try {
+          process.kill(holder.pid, 0);
+        } catch (err) {
+          stale = err.code === 'ESRCH';
+        }
+      }
       const holderSummary = holder && holder.pid
         ? `pid=${holder.pid}, owner=${holder.owner || 'unknown'}, port=${holder.port ?? 'binding'}, startedAt=${holder.startedAt || 'unknown'}`
         : '另一进程正在占用（锁文件已存在）';
       throw new StudioLockError(
-        `Flora Studio 数据目录已被独占锁定（${lockPath}）：${holderSummary}`,
-        { code: 'STUDIO_LOCKED', lockPath, holder },
+        `Flora Studio 数据目录已被独占锁定（${lockPath}）：${holderSummary}${stale ? "（进程已退出，请人工核实后清理陈旧锁）" : ""}`,
+        { code: stale ? 'STUDIO_LOCK_STALE' : 'STUDIO_LOCKED', lockPath, holder },
       );
     }
     throw error;
@@ -104,18 +114,16 @@ export function acquireStudioLock(dataDir, options = {}) {
 
   let stat;
   try {
-    writeMetadataInPlace(fd, meta);
     stat = fs.fstatSync(fd);
+    writeMetadataInPlace(fd, meta);
   } catch (error) {
     try {
+      const current = fs.lstatSync(lockPath);
+      if (current.dev === stat?.dev && current.ino === stat.ino) fs.unlinkSync(lockPath);
+    } catch {
+      // 路径已不存在
+    } finally {
       fs.closeSync(fd);
-    } catch {
-      // ignore
-    }
-    try {
-      fs.unlinkSync(lockPath);
-    } catch {
-      // ignore
     }
     throw error;
   }
@@ -128,7 +136,10 @@ export function acquireStudioLock(dataDir, options = {}) {
     if (released) return false;
     try {
       const current = fs.lstatSync(lockPath);
-      return current.dev === dev && current.ino === ino;
+      if (!current.isFile() || current.dev !== dev || current.ino !== ino) return false;
+      const owner = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+      return owner.token === token && owner.pid === meta.pid && owner.startedAt === meta.startedAt &&
+        owner.port === meta.port && owner.host === meta.host && owner.owner === meta.owner;
     } catch {
       return false;
     }
@@ -136,12 +147,13 @@ export function acquireStudioLock(dataDir, options = {}) {
 
   function release() {
     if (released) return false;
+    const owned = verifyOwnInode();
     released = true;
     process.removeListener('exit', onProcessExit);
     let unlinked = false;
     try {
       const current = fs.lstatSync(lockPath);
-      if (current.dev === dev && current.ino === ino) {
+      if (owned && current.dev === dev && current.ino === ino) {
         fs.unlinkSync(lockPath);
         unlinked = true;
       }

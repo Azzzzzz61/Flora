@@ -2,6 +2,7 @@ import { currentPetRevision } from '../shared/pet-revision.mjs';
 import { PET_SAFETY_DB, computePetSafety, findPetRecord, petIssues, processingConflict } from '../shared/pet-safety.mjs';
 import { walk } from '../shared/compliance.mjs';
 import crypto from 'node:crypto';
+import { withFileTransaction } from './file-transaction.mjs';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,7 +44,9 @@ function safeBouquetId(value) {
 }
 
 /** 校验 QA 报告是否可导出；任何 block 或 canApprove !== true 都拒绝 */
-export function validateQaForExport(qaReport) {
+const SPECIES_CHECKS = ['schema.species', 'media.specimen', 'pet-safety.aspca', 'compliance.content'];
+
+export function validateQaForExport(qaReport, { species = false } = {}) {
   const reasons = [];
   if (!qaReport || typeof qaReport !== 'object') {
     reasons.push('缺少机器预审报告');
@@ -51,12 +54,22 @@ export function validateQaForExport(qaReport) {
     if (!qaReport.summary || qaReport.summary.canApprove !== true) {
       reasons.push('机器预审尚未通过（canApprove !== true）');
     }
-    if (!Array.isArray(qaReport.checks)) {
+    if (!Array.isArray(qaReport.checks) || !qaReport.checks.length) {
       reasons.push('机器预审报告缺少 checks 明细');
     } else if (qaReport.checks.some((check) => check && check.level === 'block')) {
       reasons.push('机器预审存在 block 拦截项');
       const detached = qaReport.checks.find((check) => check?.id === 'plushie.placement' && check.level === 'block');
       if (detached?.message) reasons.push(detached.message);
+    }
+    if (Array.isArray(qaReport.checks) && qaReport.checks.some((check) => check?.level !== 'pass')) {
+      reasons.push('机器预审明细必须全部通过');
+    }
+    if (species && Array.isArray(qaReport.checks)) {
+      for (const id of SPECIES_CHECKS) {
+        if (!qaReport.checks.some((check) => check?.id === id && check.level === 'pass')) {
+          reasons.push('单花核心预审缺失或未通过：' + id);
+        }
+      }
     }
     if (qaReport.summary && Number(qaReport.summary.blocked) > 0) {
       reasons.push(`机器预审存在 ${qaReport.summary.blocked} 项红灯阻塞`);
@@ -68,8 +81,8 @@ export function validateQaForExport(qaReport) {
   return { ok: reasons.length === 0, reasons };
 }
 
-export function assertQaApprovable(qaReport) {
-  const result = validateQaForExport(qaReport);
+export function assertQaApprovable(qaReport, options) {
+  const result = validateQaForExport(qaReport, options);
   if (!result.ok) {
     throw exporterError(`拒绝导出：${result.reasons.join('；')}`, 400);
   }
@@ -492,6 +505,9 @@ export function getNextExportVersion(distDir, bouquetId) {
  * options: { distDir, jobDir, approver|approvedBy, note|approvalNote, approvedAt, config, qaReport? }
  */
 export function exportBouquet(job, options = {}) {
+  if (!options.transaction) {
+    return withFileTransaction((transaction) => exportBouquet(job, { ...options, transaction }));
+  }
   if (!job || typeof job !== 'object') throw exporterError('缺少可导出的任务对象', 400);
   if (resolvePlushiePlacement(job) === 'detached') {
     throw exporterError('检测到独立外置玩偶，须去玩偶重拍只保留花束后再终审');
@@ -508,7 +524,7 @@ export function exportBouquet(job, options = {}) {
   const version = getNextExportVersion(distRootReal, bouquetId);
   const bouquetDistDir = path.join(distRootReal, bouquetId);
   if (!bouquetDistDir.startsWith(distRootReal + path.sep)) throw exporterError('导出目录越界', 400);
-  fs.mkdirSync(bouquetDistDir, { recursive: true });
+  options.transaction.ensureDirectory(bouquetDistDir);
   const bouquetDistReal = fs.realpathSync(bouquetDistDir);
   if (!(bouquetDistReal === distRootReal || bouquetDistReal.startsWith(distRootReal + path.sep))) {
     throw exporterError('导出目录越界（符号链接逃逸已拒绝）', 400);
@@ -634,13 +650,12 @@ export function exportBouquet(job, options = {}) {
     if (fs.existsSync(finalDir)) {
       throw exporterError(`导出目标版本目录已存在：v${version}`, 409);
     }
-    fs.renameSync(stagingDir, finalDir);
-
-    const exportedFiles = listFilesRecursive(finalDir).map(({ rel, full }) => ({
+    const exportedFiles = listFilesRecursive(stagingDir).map(({ rel, full }) => ({
       path: rel,
       bytes: fs.statSync(full).size,
       sha256: sha256File(full),
     }));
+    options.transaction.install(stagingDir, finalDir);
     return {
       ok: true,
       bouquetId,
@@ -825,9 +840,12 @@ function createSpeciesProvenance(species, context) {
  * 导出版本化单花标准资产包 dist-packages/species/<id>/v<N>/
  */
 export function exportSpeciesPackage(species, options = {}) {
+  if (!options.transaction) {
+    return withFileTransaction((transaction) => exportSpeciesPackage(species, { ...options, transaction }));
+  }
   if (!species || typeof species !== 'object') throw exporterError('缺少可导出的单花对象', 400);
   const qaReport = options.qaReport || species.qaReport;
-  assertQaApprovable(qaReport);
+  assertQaApprovable(qaReport, { species: true });
   if (!currentPetRevision(species, qaReport)) throw exporterError('养宠库或单花信息已变更，请重新预审');
   if (!options.distDir) throw exporterError('缺少 distDir 导出目录', 400);
   if (!options.speciesDir) throw exporterError('缺少 speciesDir 花材工作目录', 400);
@@ -838,14 +856,14 @@ export function exportSpeciesPackage(species, options = {}) {
   const speciesId = safeSpeciesId(species.id);
   const speciesBaseDir = path.join(distRootReal, 'species');
   if (!speciesBaseDir.startsWith(distRootReal + path.sep)) throw exporterError('导出目录越界', 400);
-  fs.mkdirSync(speciesBaseDir, { recursive: true });
+  options.transaction.ensureDirectory(speciesBaseDir);
   const speciesBaseReal = fs.realpathSync(speciesBaseDir);
   if (!(speciesBaseReal === distRootReal || speciesBaseReal.startsWith(distRootReal + path.sep))) {
     throw exporterError('导出目录越界（符号链接逃逸已拒绝）', 400);
   }
   const speciesDistDir = path.join(speciesBaseReal, speciesId);
   if (!speciesDistDir.startsWith(speciesBaseReal + path.sep)) throw exporterError('导出目录越界', 400);
-  fs.mkdirSync(speciesDistDir, { recursive: true });
+  options.transaction.ensureDirectory(speciesDistDir);
   const speciesDistReal = fs.realpathSync(speciesDistDir);
   if (!(speciesDistReal === distRootReal || speciesDistReal.startsWith(distRootReal + path.sep))) {
     throw exporterError('导出目录越界（符号链接逃逸已拒绝）', 400);
@@ -927,12 +945,12 @@ export function exportSpeciesPackage(species, options = {}) {
     if (fs.existsSync(finalDir)) {
       throw exporterError(`导出目标版本目录已存在：v${version}`, 409);
     }
-    fs.renameSync(stagingDir, finalDir);
-    const exportedFiles = listFilesRecursive(finalDir).map(({ rel, full }) => ({
+    const exportedFiles = listFilesRecursive(stagingDir).map(({ rel, full }) => ({
       path: rel,
       bytes: fs.statSync(full).size,
       sha256: sha256File(full),
     }));
+    options.transaction.install(stagingDir, finalDir);
     return {
       ok: true,
       speciesId,

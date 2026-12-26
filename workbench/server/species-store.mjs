@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { runSpeciesAutoQa } from './auto-qa.mjs';
+import { validateQaForExport } from './exporter.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -90,8 +92,13 @@ function atomicWriteJson(filePath, payload) {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
   const tempPath = `${filePath}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-  fs.writeFileSync(tempPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
-  fs.renameSync(tempPath, filePath);
+  try {
+    fs.writeFileSync(tempPath, JSON.stringify(payload, null, 2) + '\n', { flag: 'wx', flush: true });
+    fs.renameSync(tempPath, filePath);
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true });
+    throw error;
+  }
 }
 
 function realpathOrNull(targetPath) {
@@ -142,6 +149,7 @@ function normalizeRecord(raw, now) {
   if (typeof raw?.lastRejection === 'object' && raw.lastRejection) {
     record.lastRejection = cloneJson(raw.lastRejection);
   }
+  if (typeof raw?.publishedAt === 'string') record.publishedAt = raw.publishedAt;
   if (typeof raw?.approvedBy === 'string') record.approvedBy = raw.approvedBy;
   if (typeof raw?.approvedAt === 'string') record.approvedAt = raw.approvedAt;
   if (typeof raw?.approvalNote === 'string') record.approvalNote = raw.approvalNote;
@@ -265,12 +273,12 @@ export function createSpeciesStore(options = {}) {
     return withStudioLock(dataDir, { owner }, fn);
   }
 
-  function persist() {
+  function persist(next = species) {
     runWithLock('species-store-persist', () => {
       atomicWriteJson(speciesFile, {
         version: SPECIES_STORE_VERSION,
         updatedAt: new Date().toISOString(),
-        species,
+        species: next,
       });
     });
   }
@@ -376,19 +384,29 @@ export function createSpeciesStore(options = {}) {
     return Boolean(getSpecies(id));
   }
 
-  function saveSpecies(record) {
+  function saveSpeciesBatch(records, tx) {
     ensureInit();
-    if (!record || !isValidSpeciesId(record.id)) throw new Error('非法花材 ID');
     const now = new Date().toISOString();
-    const normalized = normalizeRecord(
-      { ...record, updatedAt: record.updatedAt || now, createdAt: record.createdAt || now },
-      now,
-    );
-    const index = species.findIndex((item) => item && item.id === normalized.id);
-    if (index >= 0) species[index] = normalized;
-    else species.push(normalized);
-    persist();
-    return normalized;
+    const next = new Map(species.map((item) => [item.id, item]));
+    const saved = records.map((record) => {
+      if (!record || !isValidSpeciesId(record.id)) throw new Error('非法花材 ID');
+      const normalized = normalizeRecord(
+        { ...record, updatedAt: record.updatedAt || now, createdAt: record.createdAt || now }, now,
+      );
+      next.set(record.id, normalized);
+      return normalized;
+    });
+    const previous = species;
+    const updated = [...next.values()];
+    tx?.snapshot(speciesFile);
+    persist(updated);
+    tx?.record(() => { species = previous; });
+    species = updated;
+    return saved;
+  }
+
+  function saveSpecies(record) {
+    return saveSpeciesBatch([record])[0];
   }
 
   function updateSpecies(id, updater) {
@@ -418,9 +436,11 @@ export function createSpeciesStore(options = {}) {
     if (!isSafeRelativeMediaKey(relativePath)) {
       throw new Error(`不安全的相对路径：${relativePath}`);
     }
-    const base = ensureSpeciesDir(id);
+    const base = speciesDir(id);
     const baseReal = realpathOrNull(base);
-    if (!baseReal) throw new Error('花材目录无法解析');
+    if (!baseReal || path.dirname(baseReal) !== realpathOrNull(speciesRoot) || path.basename(baseReal) !== id) {
+      throw new Error('花材目录无法解析或越界');
+    }
     const resolved = path.resolve(baseReal, ...relativePath.split('/'));
     if (!resolved.startsWith(baseReal + path.sep)) {
       throw new Error('路径越出花材目录');
@@ -435,7 +455,7 @@ export function createSpeciesStore(options = {}) {
     return resolved;
   }
 
-  function findApprovedSpecimenPath(id) {
+  function findApprovedSpecimenPath(id, config = {}) {
     ensureInit();
     if (!isValidSpeciesId(id)) return null;
     const record = getSpecies(id);
@@ -447,6 +467,8 @@ export function createSpeciesStore(options = {}) {
       const baseReal = realpathOrNull(speciesDir(id));
       const real = realpathOrNull(abs);
       if (!baseReal || !real || !(real === baseReal || real.startsWith(baseReal + path.sep))) return null;
+      const qa = runSpeciesAutoQa(record, { speciesDir: baseReal, config });
+      if (!validateQaForExport(qa, { species: true }).ok) return null;
       return real;
     } catch {
       return null;
@@ -504,6 +526,7 @@ export function createSpeciesStore(options = {}) {
     getSpecies,
     hasSpecies,
     saveSpecies,
+    saveSpeciesBatch,
     updateSpecies,
     speciesDir,
     ensureSpeciesDir,
