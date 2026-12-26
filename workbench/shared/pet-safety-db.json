@@ -4194,5 +4194,221 @@
     "petLabel": "对猫狗有毒 · 请远离宠物",
     "riskNote": "白皇冠花蕾/牛角瓜（Calotropis gigantea，英文名 Crown Flower / Giant Milkweed）属夹竹桃科（Apocynaceae）牛角瓜属，ASPCA 未将其列为猫狗安全植物，ASPCA APCC 与 Pet Poison Helpline 等兽医毒理机构将夹竹桃科马利筋类归为对猫狗有毒植物。全株及断茎白色乳汁含强心苷类毒素（cardiac glycosides / cardenolides，如牛角瓜苷 calotropin），接触可刺激皮肤、眼黏膜与口腔，误食可引起流涎、呕吐、腹泻、虚弱、心律失常及严重心血管或中枢神经中毒，养宠家庭严禁接触。",
     "source": "ASPCA"
+  },
+  {
+    "id": "cauliflower-white",
+    "names": [
+      "切花白花椰菜",
+      "白花椰菜",
+      "观赏花椰菜",
+      "切花白菜花"
+    ],
+    "latin": "Brassica oleracea var. botrytis",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA Toxic & Non-Toxic Plants 主数据库未收录白花椰菜（Brassica oleracea var. botrytis）的独立猫狗无毒植物词条（同属在 ASPCA 植物名录中仅收录含异硫氰酸酯的野芥菜类马匹毒性条目）。虽无调味煮熟菜花常作少量宠物零食，但餐桌食用经验不可等同于花艺切花安全：生花椰菜含异硫氰酸酯（isothiocyanates）与大量粗纤维，猫狗生啃易引起胃肠刺激、胀气、呕吐、腹泻或大块噎塞，且花艺切花可能含保鲜剂或农残处理，按 Flora 保守标准请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-klein-blue-dyed",
+    "names": [
+      "克莱因蓝吸色玫瑰",
+      "克莱因蓝玫瑰",
+      "吸色克莱因蓝玫瑰"
+    ],
+    "latin": "Rosa hybrida 'Klein Blue Dyed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "染色涂层风险 · 请远离猫狗",
+    "riskNote": "玫瑰本种（Rosa spp.）在 ASPCA 列为对猫狗无毒，但本款为人工化学吸色/喷色加工的克莱因蓝染色切花玫瑰，花瓣染料、导管吸色液与固色助剂成分未明，猫狗啃咬花瓣或舔饮染液花水存在未知化学摄入与胃肠刺激风险，按保守原则不标养宠友好，请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-preserved-pink",
+    "names": [
+      "浅粉永生玫瑰",
+      "裸粉永生玫瑰",
+      "粉色永生玫瑰"
+    ],
+    "latin": "Rosa hybrida 'Preserved Pink'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "永生加工风险 · 请远离猫狗",
+    "riskNote": "玫瑰本种（Rosa spp.）在 ASPCA 列为对猫狗无毒，但本款为经脱水、甘油替代、漂白及染色定型的浅粉永生玫瑰，保鲜剂与色素配方成分未明，猫狗啃咬误食存在未知化学摄入与胃肠刺激风险，严禁混同鲜切玫瑰，按保守原则请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-preserved-cream",
+    "names": [
+      "奶白香槟永生玫瑰",
+      "奶白永生玫瑰",
+      "香槟永生玫瑰"
+    ],
+    "latin": "Rosa hybrida 'Preserved Cream'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "永生加工风险 · 请远离猫狗",
+    "riskNote": "玫瑰本种（Rosa spp.）在 ASPCA 列为对猫狗无毒，但本款为经脱水、甘油替代及保色定型的奶白香槟永生玫瑰，保鲜剂与调色助剂成分未明，猫狗啃咬误食存在未知化学摄入与胃肠刺激风险，严禁混同鲜切玫瑰，按保守原则请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-preserved-gray",
+    "names": [
+      "雾灰蓝永生玫瑰",
+      "雾灰永生玫瑰",
+      "灰蓝永生玫瑰"
+    ],
+    "latin": "Rosa hybrida 'Preserved Gray'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "永生染色风险 · 请远离猫狗",
+    "riskNote": "玫瑰本种（Rosa spp.）在 ASPCA 列为对猫狗无毒，但本款为经脱水、甘油替代及人工染色的雾灰蓝永生玫瑰，保鲜液与染料成分未明，猫狗啃咬误食存在未知化学摄入与胃肠刺激风险，严禁混同鲜切玫瑰，按保守原则请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "rose-preserved-terracotta",
+    "names": [
+      "焦糖橘永生玫瑰",
+      "赤陶永生玫瑰",
+      "复古橘永生玫瑰"
+    ],
+    "latin": "Rosa hybrida 'Preserved Terracotta'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "永生染色风险 · 请远离猫狗",
+    "riskNote": "玫瑰本种（Rosa spp.）在 ASPCA 列为对猫狗无毒，但本款为经脱水、甘油替代及人工染色的焦糖橘永生玫瑰，保鲜液与染料成分未明，猫狗啃咬误食存在未知化学摄入与胃肠刺激风险，严禁混同鲜切玫瑰，按保守原则请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "hydrangea-preserved-white",
+    "names": [
+      "漂白永生绣球",
+      "白色永生绣球",
+      "纯白永生绣球"
+    ],
+    "latin": "Hydrangea macrophylla 'Preserved White'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "有毒且含漂白加工 · 请远离猫狗",
+    "riskNote": "绣球本种（Hydrangea macrophylla）在 ASPCA 明确列为对猫狗有毒，含生氰苷（cyanogenic glycosides），误食可致呕吐、腹泻与精神沉郁；本款叠加漂白与甘油保鲜加工，存在未知化学残留风险，请严格远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "hydrangea-preserved-crimson",
+    "names": [
+      "酒红永生绣球",
+      "暗红永生绣球",
+      "深红永生绣球"
+    ],
+    "latin": "Hydrangea macrophylla 'Preserved Crimson'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "有毒且含染色加工 · 请远离猫狗",
+    "riskNote": "绣球本种（Hydrangea macrophylla）在 ASPCA 明确列为对猫狗有毒，含生氰苷（cyanogenic glycosides），误食可致呕吐、腹泻与精神沉郁；本款叠加甘油保鲜与染色加工，存在未知化学残留风险，请严格远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "cotton-boll-dried",
+    "names": [
+      "干花棉花枝",
+      "棉花干花枝",
+      "干棉花枝",
+      "棉花果枝"
+    ],
+    "latin": "Gossypium hirsutum 'Dried'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 毒理主数据库未收录陆地棉（Gossypium hirsutum）的猫狗无毒记录。棉花果壳与棉籽含棉酚（gossypol），据 MSD 兽医手册等毒理资料，猫狗对棉酚具中度敏感性，摄入可致胃肠不适、肝肾及心肌损伤；同时干燥棉絮纤维吞食易造成消化道异物梗阻，且商业干花常经漂白或定型处理，请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "daisy-dried-white",
+    "names": [
+      "干花白雏菊",
+      "风干白雏菊",
+      "干燥白雏菊"
+    ],
+    "latin": "Chrysanthemum × morifolium 'Dried White'",
+    "latinAliases": [
+      "Chrysanthemum morifolium 'Dried White'"
+    ],
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "有毒且属干花加工 · 请远离猫狗",
+    "riskNote": "菊属本种（Chrysanthemum × morifolium）在 ASPCA 明确列为对猫狗有毒，含除虫菊酯（pyrethrins）及倍半萜内酯等刺激成分，误食可致流涎、呕吐、腹泻与皮炎；本款为干燥保色加工干花，叠加脆碎花瓣刺激与加工残留风险，请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "gypsophila-preserved",
+    "names": [
+      "干花永生满天星",
+      "永生满天星",
+      "干花满天星"
+    ],
+    "latin": "Gypsophila paniculata 'Preserved'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "有毒且含永生加工 · 请远离猫狗",
+    "riskNote": "ASPCA 将满天星属（Baby's Breath，Gypsophila elegans）列为对猫狗有轻毒（含皂苷类成分，误食可致呕吐与腹泻），且未将圆锥石头花（Gypsophila paniculata）列为安全植物；本款经风干或保鲜定型处理，叠加保鲜剂残留与细碎干花误食呛咳风险，严禁混同鲜花且请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "limonium-dried",
+    "names": [
+      "干花情人草",
+      "风干情人草",
+      "干花卡斯比亚"
+    ],
+    "latin": "Limonium caspia 'Dried'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "干花加工风险 · 请远离猫狗",
+    "riskNote": "补血草/情人草本种（Limonium caspia）鲜花在 ASPCA 列为对猫狗无毒，但本款为风干或染色定型的干花情人草，细碎干燥花萼易碎裂引起宠物呛咳与消化道刺激，且商业干花可能含保色剂或染料残留，严禁借天然情人草标为养宠友好，按保守原则请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "cortaderia-pampas-pink-dyed",
+    "names": [
+      "染粉芦苇羽穗",
+      "粉色染芦苇羽穗",
+      "染粉蒲苇羽穗",
+      "蜜桃粉染芦苇"
+    ],
+    "latin": "Cortaderia selloana 'Pink Dyed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "染色干花风险 · 请远离猫狗",
+    "riskNote": "鲜活蒲苇本种（Cortaderia selloana）在 ASPCA 列为无化学毒性，但叶片具锋利锯齿易割伤口唇；本款为人工染粉干燥蒲苇羽穗，叠加未知染料、漂白及定型喷雾残留与毛绒羽穗误吸呛咳风险，严禁借天然蒲苇标为养宠友好，请远离猫狗。",
+    "source": "ASPCA"
+  },
+  {
+    "id": "lagurus-black-dyed",
+    "names": [
+      "炭黑染兔尾草",
+      "黑色染兔尾草",
+      "深黑染兔尾草"
+    ],
+    "latin": "Lagurus ovatus 'Black Dyed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "染色干花风险 · 请远离猫狗",
+    "riskNote": "ASPCA 核心数据库未将兔尾草原种（Lagurus ovatus）列为明确无毒植物，且本款为炭黑化学染色干花，叠加染料、固色剂与保存剂未知残留及毛茸干穗误吸呛咳风险，按保守原则请远离猫狗。",
+    "source": "ASPCA"
   }
 ]

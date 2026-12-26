@@ -697,6 +697,22 @@ async function main() {
       "Eustoma grandiflorum 'Blue Dyed'",
       'Calotropis gigantea',
       'Asclepias gigantea',
+      // @starrystudioest_2018 14 款 B 类新增非安全学名（切花白花椰菜 + 13 款吸色/永生/干花/染色限定学名隔离，含雏菊省乘号异名）。
+      'Brassica oleracea var. botrytis',
+      "Rosa hybrida 'Klein Blue Dyed'",
+      "Rosa hybrida 'Preserved Pink'",
+      "Rosa hybrida 'Preserved Cream'",
+      "Rosa hybrida 'Preserved Gray'",
+      "Rosa hybrida 'Preserved Terracotta'",
+      "Hydrangea macrophylla 'Preserved White'",
+      "Hydrangea macrophylla 'Preserved Crimson'",
+      "Gossypium hirsutum 'Dried'",
+      "Chrysanthemum × morifolium 'Dried White'",
+      "Chrysanthemum morifolium 'Dried White'",
+      "Gypsophila paniculata 'Preserved'",
+      "Limonium caspia 'Dried'",
+      "Cortaderia selloana 'Pink Dyed'",
+      "Lagurus ovatus 'Black Dyed'",
     ];
     const safeLatin = [
       'Antirrhinum majus',
@@ -1072,6 +1088,166 @@ async function main() {
       );
     }
 
+    // @starrystudioest_2018 14 款 B 类新花材与 1 款 A 类新花材三字段精确命中、临床/加工风险及防漂移隔离回归。
+    check(petDb.length >= 291, 'pet-safety-db 增补 @starrystudioest_2018 14 款 B 类后应至少包含 291 条记录');
+    for (const [id, name, latin] of [
+      ['cauliflower-white', '切花白花椰菜', 'Brassica oleracea var. botrytis'],
+      ['rose-klein-blue-dyed', '克莱因蓝吸色玫瑰', "Rosa hybrida 'Klein Blue Dyed'"],
+      ['rose-preserved-pink', '浅粉永生玫瑰', "Rosa hybrida 'Preserved Pink'"],
+      ['rose-preserved-cream', '奶白香槟永生玫瑰', "Rosa hybrida 'Preserved Cream'"],
+      ['rose-preserved-gray', '雾灰蓝永生玫瑰', "Rosa hybrida 'Preserved Gray'"],
+      ['rose-preserved-terracotta', '焦糖橘永生玫瑰', "Rosa hybrida 'Preserved Terracotta'"],
+      ['hydrangea-preserved-white', '漂白永生绣球', "Hydrangea macrophylla 'Preserved White'"],
+      ['hydrangea-preserved-crimson', '酒红永生绣球', "Hydrangea macrophylla 'Preserved Crimson'"],
+      ['cotton-boll-dried', '干花棉花枝', "Gossypium hirsutum 'Dried'"],
+      ['daisy-dried-white', '干花白雏菊', "Chrysanthemum × morifolium 'Dried White'"],
+      ['daisy-dried-white', '干花白雏菊', "Chrysanthemum morifolium 'Dried White'"],
+      ['gypsophila-preserved', '干花永生满天星', "Gypsophila paniculata 'Preserved'"],
+      ['limonium-dried', '干花情人草', "Limonium caspia 'Dried'"],
+      ['cortaderia-pampas-pink-dyed', '染粉芦苇羽穗', "Cortaderia selloana 'Pink Dyed'"],
+      ['lagurus-black-dyed', '炭黑染兔尾草', "Lagurus ovatus 'Black Dyed'"],
+    ]) {
+      const match = reconcilePetRecord(id, name, latin, petDb);
+      check(
+        match.record?.id === id &&
+          !match.conflict &&
+          !match.unmatchedFields.length &&
+          match.record.catSafe === false &&
+          match.record.dogSafe === false &&
+          match.record.petSafe === false,
+        `@starrystudioest_2018 B 类 ${id}（${name} / ${latin}）应三字段精确命中且 petSafe=false`,
+      );
+      check(!/友好/.test(match.record.petLabel), `${id} petLabel 严禁标为友好`);
+    }
+    // @starrystudioest_2018 1 款 A 类新单花（cosmos-orange）应零冲突继承 cosmos-yellow 保守结论 false。
+    const cosmosOrangeMatch = reconcilePetRecord('cosmos-orange', '橘色黄秋英', 'Cosmos sulphureus', petDb);
+    check(
+      cosmosOrangeMatch.record?.id === 'cosmos-yellow' &&
+        !cosmosOrangeMatch.conflict &&
+        cosmosOrangeMatch.record.catSafe === false &&
+        cosmosOrangeMatch.record.dogSafe === false &&
+        cosmosOrangeMatch.record.petSafe === false,
+      '@starrystudioest_2018 A 类新单花 cosmos-orange（Cosmos sulphureus）应无冲突命中 cosmos-yellow（petSafe=false）',
+    );
+    // 关键临床与加工风险说明回归。
+    const cauliflowerRec = findPetRecord('cauliflower-white', '切花白花椰菜', 'Brassica oleracea var. botrytis', petDb);
+    check(
+      /未收录/.test(cauliflowerRec?.riskNote || '') &&
+        /异硫氰酸酯|isothiocyanates/i.test(cauliflowerRec?.riskNote || '') &&
+        /保鲜剂|农残/.test(cauliflowerRec?.riskNote || ''),
+      'cauliflower-white 应写清 ASPCA 植物主库未收录、异硫氰酸酯及切花保鲜/农残风险',
+    );
+    const cottonRec = findPetRecord('cotton-boll-dried', '干花棉花枝', "Gossypium hirsutum 'Dried'", petDb);
+    check(
+      /棉酚|gossypol/i.test(cottonRec?.riskNote || '') &&
+        /异物|梗阻/.test(cottonRec?.riskNote || '') &&
+        /干花/.test(cottonRec?.riskNote || ''),
+      'cotton-boll-dried 应写清棉酚（gossypol）、纤维异物梗阻与干花加工风险',
+    );
+    for (const [id, name, latin] of [
+      ['hydrangea-preserved-white', '漂白永生绣球', "Hydrangea macrophylla 'Preserved White'"],
+      ['hydrangea-preserved-crimson', '酒红永生绣球', "Hydrangea macrophylla 'Preserved Crimson'"],
+    ]) {
+      const rec = findPetRecord(id, name, latin, petDb);
+      check(
+        /生氰苷|cyanogenic/i.test(rec?.riskNote || '') && /保鲜/.test(rec?.riskNote || ''),
+        `${id} 应注明绣球生氰苷毒性及漂白/染色保鲜加工风险`,
+      );
+    }
+    check(
+      /除虫菊酯|pyrethrins/i.test(findPetRecord('', '', "Chrysanthemum × morifolium 'Dried White'", petDb)?.riskNote || '') &&
+        /干花/.test(findPetRecord('', '', "Chrysanthemum × morifolium 'Dried White'", petDb)?.riskNote || ''),
+      'daisy-dried-white 应注明菊属除虫菊酯毒性及干花加工风险',
+    );
+    check(
+      /皂苷/.test(findPetRecord('', '', "Gypsophila paniculata 'Preserved'", petDb)?.riskNote || '') &&
+        /保鲜|风干/.test(findPetRecord('', '', "Gypsophila paniculata 'Preserved'", petDb)?.riskNote || ''),
+      'gypsophila-preserved 应注明满天星皂苷轻毒及永生干花加工风险',
+    );
+    // 吸色/永生/干花严格防漂移隔离回归：误传裸原种学名必须触发冲突并阻断 petSafe=true。
+    for (const [id, name, qualifiedLatin, bareLatin, riskRegex] of [
+      ['rose-klein-blue-dyed', '克莱因蓝吸色玫瑰', "Rosa hybrida 'Klein Blue Dyed'", 'Rosa hybrida', /本种.*吸色|染色/],
+      ['rose-preserved-pink', '浅粉永生玫瑰', "Rosa hybrida 'Preserved Pink'", 'Rosa hybrida', /本种.*永生/],
+      ['rose-preserved-cream', '奶白香槟永生玫瑰', "Rosa hybrida 'Preserved Cream'", 'Rosa hybrida', /本种.*永生/],
+      ['rose-preserved-gray', '雾灰蓝永生玫瑰', "Rosa hybrida 'Preserved Gray'", 'Rosa hybrida', /本种.*永生/],
+      ['rose-preserved-terracotta', '焦糖橘永生玫瑰', "Rosa hybrida 'Preserved Terracotta'", 'Rosa hybrida', /本种.*永生/],
+      ['hydrangea-preserved-white', '漂白永生绣球', "Hydrangea macrophylla 'Preserved White'", 'Hydrangea macrophylla', /漂白.*保鲜/],
+      ['hydrangea-preserved-crimson', '酒红永生绣球', "Hydrangea macrophylla 'Preserved Crimson'", 'Hydrangea macrophylla', /保鲜.*染色/],
+      ['daisy-dried-white', '干花白雏菊', "Chrysanthemum × morifolium 'Dried White'", 'Chrysanthemum × morifolium', /除虫菊酯.*干花/],
+      ['gypsophila-preserved', '干花永生满天星', "Gypsophila paniculata 'Preserved'", 'Gypsophila paniculata', /风干|保鲜/],
+      ['limonium-dried', '干花情人草', "Limonium caspia 'Dried'", 'Limonium caspia', /本种.*干花/],
+      ['cortaderia-pampas-pink-dyed', '染粉芦苇羽穗', "Cortaderia selloana 'Pink Dyed'", 'Cortaderia selloana', /染粉.*干燥/],
+      ['lagurus-black-dyed', '炭黑染兔尾草', "Lagurus ovatus 'Black Dyed'", 'Lagurus ovatus', /炭黑.*染色干花/],
+    ]) {
+      const rec = findPetRecord(id, name, qualifiedLatin, petDb);
+      check(riskRegex.test(rec?.riskNote || ''), `${id} 应明确说明吸色/永生/干花/染色加工风险`);
+      const driftMatch = reconcilePetRecord(id, name, bareLatin, petDb);
+      check(driftMatch.conflict && !driftMatch.record, `${id} 若误传裸学名 ${bareLatin} 必须触发冲突拦截`);
+      const driftQa = runAutoQA(
+        { bouquet: { petSafe: true }, ingredients: [{ speciesId: id, name, latin: bareLatin }] },
+        { petSafetyDb: petDb },
+      );
+      const driftGate = driftQa.checks.find((item) => item.id === 'pet-safety.aspca');
+      check(!driftQa.computedPetSafe && driftGate?.level === 'block', `${id} 误传裸学名 ${bareLatin} 不得放行 petSafe=true`);
+    }
+    // 天然 rose / limonium / hydrangea / cortaderia / gypsophila 必须零串扰、保持原权威裁决。
+    for (const [id, name, latin, expectedRecordId, expectedSafe] of [
+      ['rose', '玫瑰', 'Rosa hybrida', 'rose', true],
+      ['rose-avalanche', '白雪山玫瑰', "Rosa 'Avalanche'", 'rose-avalanche', true],
+      ['rose-moab', '摩洛哥赤陶玫瑰', 'Rosa hybrida', 'rose', true],
+      ['rose-quicksand', '流沙裸粉玫瑰', 'Rosa hybrida', 'rose', true],
+      ['limonium-purple', '紫色情人草', 'Limonium caspia', 'limonium-purple', true],
+      ['hydrangea', '雾蓝绣球', 'Hydrangea macrophylla', 'hydrangea', false],
+      ['hydrangea-white', '纯白绣球', 'Hydrangea macrophylla', 'hydrangea-white', false],
+      ['cortaderia-pampas', '蒲苇羽穗（芦苇）', 'Cortaderia selloana', 'cortaderia-pampas', false],
+      ['gypsophila', '白色满天星', 'Gypsophila paniculata', 'gypsophila', false],
+    ]) {
+      const natMatch = reconcilePetRecord(id, name, latin, petDb);
+      check(
+        natMatch.record?.id === expectedRecordId &&
+          !natMatch.conflict &&
+          natMatch.record.catSafe === expectedSafe &&
+          natMatch.record.dogSafe === expectedSafe &&
+          natMatch.record.petSafe === expectedSafe,
+        `天然花材 ${id}（${latin}）应零污染命中 ${expectedRecordId}（petSafe=${expectedSafe}）`,
+      );
+    }
+    // 同束混用天然与加工花材（天然玫瑰 + 吸色/永生玫瑰；天然情人草 + 干花情人草）应零冲突且准确分离判定。
+    const mixedRoseProcessedSafety = computePetSafety(
+      [
+        { role: 'main', speciesId: 'rose', name: '玫瑰', latin: 'Rosa hybrida' },
+        { role: 'main', speciesId: 'rose-klein-blue-dyed', name: '克莱因蓝吸色玫瑰', latin: "Rosa hybrida 'Klein Blue Dyed'" },
+        { role: 'secondary', speciesId: 'rose-preserved-pink', name: '浅粉永生玫瑰', latin: "Rosa hybrida 'Preserved Pink'" },
+      ],
+      petDb,
+      [],
+    );
+    check(
+      mixedRoseProcessedSafety.conflicts.length === 0 &&
+        mixedRoseProcessedSafety.unknownSpecies.length === 0 &&
+        mixedRoseProcessedSafety.computedPetSafe === false &&
+        mixedRoseProcessedSafety.records.find((r) => r.speciesId === 'rose')?.petSafe === true &&
+        mixedRoseProcessedSafety.records.find((r) => r.speciesId === 'rose-klein-blue-dyed')?.petSafe === false &&
+        mixedRoseProcessedSafety.records.find((r) => r.speciesId === 'rose-preserved-pink')?.petSafe === false,
+      '同一束同时含天然玫瑰与吸色/永生玫瑰时应零冲突且准确分离判定',
+    );
+    const mixedLimoniumSafety = computePetSafety(
+      [
+        { role: 'secondary', speciesId: 'limonium-purple', name: '紫色情人草', latin: 'Limonium caspia' },
+        { role: 'secondary', speciesId: 'limonium-dried', name: '干花情人草', latin: "Limonium caspia 'Dried'" },
+      ],
+      petDb,
+      [],
+    );
+    check(
+      mixedLimoniumSafety.conflicts.length === 0 &&
+        mixedLimoniumSafety.unknownSpecies.length === 0 &&
+        mixedLimoniumSafety.computedPetSafe === false &&
+        mixedLimoniumSafety.records.find((r) => r.speciesId === 'limonium-purple')?.petSafe === true &&
+        mixedLimoniumSafety.records.find((r) => r.speciesId === 'limonium-dried')?.petSafe === false,
+      '同一束同时含天然情人草与干花情人草时应零冲突且准确分离判定',
+    );
+
     for (const latin of [
       'Bryophyta spp.', 'Nerine bowdenii', 'Alstroemeria aurea',
       'Lilium × hybrida', 'Vitis vinifera', 'Gloriosa superba', "Zantedeschia 'Odessa'",
@@ -1084,6 +1260,20 @@ async function main() {
       'Xerochrysum bracteatum', 'Banksia hookeriana', 'Nigella damascena',
       'Livistona chinensis', 'Astrantia major', 'Phlox drummondii', 'Papaver nudicaule',
       "Eustoma grandiflorum 'Blue Dyed'", 'Calotropis gigantea',
+      'Brassica oleracea var. botrytis',
+      "Rosa hybrida 'Klein Blue Dyed'",
+      "Rosa hybrida 'Preserved Pink'",
+      "Rosa hybrida 'Preserved Cream'",
+      "Rosa hybrida 'Preserved Gray'",
+      "Rosa hybrida 'Preserved Terracotta'",
+      "Hydrangea macrophylla 'Preserved White'",
+      "Hydrangea macrophylla 'Preserved Crimson'",
+      "Gossypium hirsutum 'Dried'",
+      "Chrysanthemum × morifolium 'Dried White'",
+      "Gypsophila paniculata 'Preserved'",
+      "Limonium caspia 'Dried'",
+      "Cortaderia selloana 'Pink Dyed'",
+      "Lagurus ovatus 'Black Dyed'",
     ]) {
       const ingredients = [{ latin: "Rosa 'Eva'" }, { latin }];
       const qa = runAutoQA({ bouquet: { petSafe: true }, ingredients }, { petSafetyDb: petDb });
