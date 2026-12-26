@@ -4,7 +4,7 @@ import type { BouquetItem } from '../../../types/bouquet';
 import type { FlowerSpecies } from '../../../types/species';
 import { resolveMediaUrl } from '../../../config/media';
 import { listBouquets } from '../../../services/bouquet';
-import { listFeedPosts } from '../../../services/post';
+import { listFeedPosts } from '../../services/post';
 
 interface BouquetResultView {
   readonly id: string;

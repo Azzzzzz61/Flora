@@ -1,7 +1,7 @@
 import { FEATURES } from '../../../config/features';
 import { resolveMediaUrl } from '../../../config/media';
 import { getBouquetById } from '../../../services/bouquet';
-import { getPostById, togglePostLike } from '../../../services/post';
+import { getPostById, togglePostLike } from '../../services/post';
 import { getSpeciesById } from '../../../services/species';
 import type { BouquetItem } from '../../../types/bouquet';
 import type { FeedPost } from '../../../types/post';

@@ -1,9 +1,9 @@
-import type { FloraAppOption } from '../../app';
-import { FEATURES, type SeasonKey } from '../../config/features';
-import { resolveMediaUrl } from '../../config/media';
-import { getSeasonMeta } from '../../config/seasons';
+import type { FloraAppOption } from '../../../app';
+import { FEATURES, type SeasonKey } from '../../../config/features';
+import { resolveMediaUrl } from '../../../config/media';
+import { getSeasonMeta } from '../../../config/seasons';
 import { getGuanghuaChannels, listFeedPosts } from '../../services/post';
-import type { GuanghuaChannel, GuanghuaTopTab } from '../../types/post';
+import type { GuanghuaChannel, GuanghuaTopTab } from '../../../types/post';
 
 interface FeedPostView {
   readonly id: string;

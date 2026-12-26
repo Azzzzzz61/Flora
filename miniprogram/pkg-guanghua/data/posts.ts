@@ -1,4 +1,4 @@
-import type { FeedPost, GuanghuaChannel } from '../types/post';
+import type { FeedPost, GuanghuaChannel } from '../../types/post';
 
 export interface GuanghuaChannelOption {
   readonly key: GuanghuaChannel;
