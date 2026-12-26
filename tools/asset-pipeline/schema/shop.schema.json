@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flora.local/schema/shop.schema.json",
+  "title": "Flora Shop Configuration",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "slug",
+    "igHandle",
+    "draftPrefix",
+    "studioBackdropHex",
+    "brandEraseTerms",
+    "waveDefs"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+    },
+    "igHandle": {
+      "type": "string",
+      "pattern": "^@?[A-Za-z0-9._]{1,64}$"
+    },
+    "blogger": {
+      "type": "string",
+      "minLength": 1
+    },
+    "draftPrefix": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,31}$"
+    },
+    "studioBackdropHex": {
+      "type": "string",
+      "const": "#F6F6F8"
+    },
+    "brandEraseTerms": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "maxVariantsPerCluster": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 3
+    },
+    "status": {
+      "type": "string",
+      "enum": ["init", "crawled", "stage1", "generating", "qa", "imported", "archived"]
+    },
+    "waveDefs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["wave", "projectName", "startIdx", "endIdx"],
+        "additionalProperties": true,
+        "properties": {
+          "wave": {
+            "type": "string",
+            "pattern": "^W[1-9][0-9]*$"
+          },
+          "projectName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "startIdx": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "endIdx": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "projectUrl": {
+            "type": ["string", "null"]
+          }
+        }
+      }
+    },
+    "createdAt": { "type": "string" },
+    "updatedAt": { "type": "string" }
+  }
+}

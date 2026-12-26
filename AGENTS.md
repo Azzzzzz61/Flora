@@ -1,36 +1,49 @@
 # AGENTS.md — 芙洛拉 Flora 工程与设计最高守则
 
-> 本文件是 **Antigravity / Codex / DeepSeek** 及所有协作开发 Agent 在本仓库工作的最高规范；多模型协作分工与熔断机制默认遵循全局 Orca 三模型协同规范（v1.3，当前 Ultra 周期由 Antigravity Neon `xhigh` 主力编码、Gemini Helium 快跑简单重复与批量活、Codex 守红线轻审、DeepSeek 暂缓常规编码派单）。在修改任何代码或设计文件前，必须先遵循本守则，再查阅对应的单一事实来源（SSOT）。
+> 本文件是本仓库的唯一项目级工程与设计总守则；通用多模型协作纪律与熔断机制直接遵循全局 `~/.config/orca-collab/policy.md`（不在本文件重复抄写全局规则）。在修改任何代码、资产流水线或设计文档前，必须先遵循本守则，再查阅对应单一事实来源（SSOT）。
+
+---
+
+## 0. Flora 项目专属三模型分工矩阵（零 Opus）
+
+在全局 `policy.md` 框架下，Flora 仓库按任务类型严格执行以下落点分工（严禁调用 Opus）：
+
+| 执行层 | 绑定模型 / 工具 | Flora 专属承接范围 |
+| --- | --- | --- |
+| **确定性 0 Token 脚本层** | `tools/asset-pipeline/cli/*`、`npm run verify`、`node tools/asset-pipeline/tests/run.mjs` | 类型校验、工程卫生与路径/密钥守卫、ASPCA 养宠库审计、包体统计、核心流程测试、2×2 聚类预检、图片分辨率/色偏/去重预检、拼图渲染、无损店铺迁移与对账。脚本全绿即免二次 AI 复审。 |
+| **主力开发与终验** | **AGY Gemini Neon**（`xhigh` 主聊协调 / `high` CLI 派单） | 小程序前后端业务开发、视觉定调与 UI 终验、`tools/asset-pipeline/` 核心引擎开发、单波 QA 复核、复杂 Bug 修复、文档治理与常规验证。 |
+| **轻量高吞吐快跑** | **AGY Gemini Helium**（`high` / `medium`） | 大批量简单重复与结构化活：多帖素材分簇建档、作者文案转译、非红线模板微调、只读巡检；严禁承担毒理终裁、安全边界或底层契约改动。 |
+| **红线与架构手术刀** | **Codex `gpt-6.3-astra`**（`high` / `xhigh`） | 仅用于三类硬仗：① 真红线（ASPCA 毒理与加工变体隔离、合规开关、鉴权边界、核心数据契约、无损迁移/不可逆操作）；② 底层大架构调研把关；③ 同验收项修复累计失败 2 次或拟放宽校验时的熔断接管。 |
+| **限额替补** | **DeepSeek**（按量备用） | 仅在 AGY 额度告急/撞上限或主人点名做大批量非敏感纯文本/脚本文案任务时启用，严禁外发密钥、`.env` 或保密数据。 |
 
 ---
 
 ## 1. 单一事实来源（SSOT）阅读顺序
 
-动手开发任何页面或模块前，按以下顺序阅读对应依据：
+动手开发任何页面、工作台或资产流水线前，按以下顺序查阅对应依据：
 
-1. **产品定位与范围边界**：[docs/product.md](docs/product.md)（v2.2 单边 C 端双引擎共识）
+1. **产品定位与范围边界**：[docs/product.md](docs/product.md)（见顶部 **v2.3 现状修订头**）
 2. **视觉与交互设计系统**：[design-system/DESIGN.md](design-system/DESIGN.md)、[design-system/tokens.css](design-system/tokens.css)、[design-system/tokens.json](design-system/tokens.json)
 3. **品牌视觉资产规范**：[brand/README.md](brand/README.md)（官方图标与中英艺术字）
-4. **微信小程序架构与接口契约**：[docs/architecture.md](docs/architecture.md)
-5. **16 屏高保真原型参照**：[prototypes/README.md](prototypes/README.md) 及对应 HTML 画板（`guanghua.html` 5 屏、`tiaohua.html` 7 屏、`wode.html` 4 屏）
-6. **任务卡与验收清单**：[docs/codex-roadmap.md](docs/codex-roadmap.md)
+4. **工程架构与接口契约**：[docs/architecture.md](docs/architecture.md)（见顶部 **v2.3 现状修订头**）
+5. **公共资产流水线 CLI 索引**：[tools/asset-pipeline/README.md](tools/asset-pipeline/README.md)（唯一资产生产、质检、养宠审计与无损迁移入口）
+6. **历史归档参考（切勿当作当前规格）**：[prototypes/README.md](prototypes/README.md)（`2025-12-07` 历史原型归档）、[docs/archive/codex-roadmap.md](docs/archive/codex-roadmap.md)（早期阶段任务卡归档）
 
 ---
 
-## 2. 产品定位与 v1 不可突破的范围红线
+## 2. 产品定位与 v1.0 不可突破的范围红线
 
 **一句话定位**：
-> 芙洛拉 Flora = 爱花人的小红书（**逛花** · 花植美学与养护内容） + 花束的宜家白底图鉴库（**挑花** · 100% 平台 PGC 标准化花束与全花材百科） + **我的**（个人灵感与配方夹）
+> 芙洛拉 Flora = **花鉴**（纯白单花标本百科与养宠安全查询） + **挑花**（100% 平台 PGC 标准化花束图鉴、AI 帮挑与一键微信定制配方卡） + **我的**（个人收藏与配方夹）；**逛花**（社区内容流）作为企业主体 v1.1 能力预留并由 `ENABLE_GUANGHUA` 特性开关控制。
 
 ### 绝对禁止在 v1 引入或恢复的功能
-- **严禁引入「调色盘多色筛选」**：已明确移出 v1，避免挑花首屏交互过重（保留四季动态热门花材快选条与全花材目录）。
-- **严禁引入「同城」频道**：「逛花」顶栏仅保留居中二项 `关注 ｜ 推荐`。
-- **严禁引入「花店」入驻 / 门店主页 / 认领流程**：v1 坚持单边 C 端，通过「微信定制配方卡」自然衔接线下任意花店。
-- **严禁引入「消息」/ 站内 IM / 站内交易与支付**：不设交易下单、不设商家端。
+- **严禁恢复「爆炸图」**：全站（小程序、工作台、导出配方卡、资产流水线）已彻底移除爆炸图与包装/丝带独立文字字段。
+- **严禁猜测、编造或录入枝数/数量**：花材配料永久只记纯品种与主花/配花/叶材角色，零 `count / countText / quantity` 键、零数字量词。
+- **严禁引入「调色盘多色筛选」**：已明确移出 v1，避免挑花首屏交互过重。
+- **严禁引入「同城」频道、「花店」入驻/认领、「消息」/站内 IM、站内交易与支付**：v1 坚持单边 C 端，通过「微信定制配方卡」自然衔接线下任意花店。
 - **严禁启用深色模式 UI**：v1 仅交付浅色模式（`design-system/` 中预留的深色变量保持不动，不给页面加暗黑主题开关）。
-- **严禁混淆「喜欢」与「收藏」分工**：
-  - 「逛花」笔记底部互动为 **点赞（喜欢）+ 评论**，点赞记录进入「我的 · 喜欢」；
-  - 「挑花」花束核心沉淀为 **收藏**，收藏记录置顶进入「我的 · 收藏」（作为默认首栏）并可直出微信定制配方卡。
+- **严禁污染花鉴与鲜花货架**：`materialType` 严格三分（`fresh` / `dried-preserved` / `artificial`），`artificial` 严禁写入花鉴单花母库或挂靠植物 `speciesId`，强制 `petSafe = false` 并在鲜花主列表隔离。
+- **严禁混淆「喜欢」与「收藏」分工**：挑花花束核心沉淀为「收藏」（置顶进入「我的」并可直出微信定制配方卡）；逛花社区（v1.1 开启后）笔记互动为「点赞（喜欢）+ 评论」。
 
 ---
 
@@ -38,9 +51,9 @@
 
 所有 WXSS 必须优先引用 [miniprogram/styles/tokens.wxss](miniprogram/styles/tokens.wxss) 中与 `design-system/tokens.css` 1:1 同步的 CSS 变量，严禁随手硬编码偏离规范的色值。
 
-### 3.1 色彩与对比度（WCAG 2.1 AA）
+### 3.1 色彩、画廊影棚底色与对比度（WCAG 2.1 AA）
 - **纯白画廊画布**：页面主底色固定 `#FFFFFF`（`--bg` / `--surface`）；编辑资料、发布表单等专注型表单页 **禁止** 叠加顶部氛围光晕，保持纯白画布。
-- **中性无偏色图底**：所有花束、单花、笔记照片容器统一 `#F6F6F8`（`--surface-warm`），**禁止** 刷成粉色底，**禁止** 给花束实拍叠加统一滤镜或暗色压暗层。
+- **中性无偏色花束影棚底 `#F6F6F8`**：所有花束实拍/2K 棚拍成品与照片容器统一锁定 **`#F6F6F8`**（`--surface-warm`），单花标本统一锁定纯白无影 `#FFFFFF`；**禁止** 刷成粉色底或偏黄暖底（如废弃的 `#F8F7F5`），**禁止** 给花束实拍叠加统一滤镜或暗色压暗层。
 - **深紫墨黑锚点**：文字与结构主色统一 `#0B051D`（`--fg`），**禁止** 使用生硬纯黑 `#000000`；页面首要行动按钮（Primary CTA）浅色模式固定 `#0B051D` 底 + `#FFFFFF` 白字（按下态 `#1E1636` + `scale(0.98)`），高度 `>= 52px`，全圆角 `9999px`。
 - **芙洛拉柔粉铁律**：`#FFB3C7`（`--accent`）**永远只能配深紫墨黑文字 `#0B051D`（`--accent-on`），严禁放白色文字**；由于柔粉在白底对比度仅 `1.71:1`，**严禁** 将 `#FFB3C7` 用作白底上的细边框、孤立细线图标或文字色。
 - **语义与辅助色成对使用**：
@@ -50,29 +63,24 @@
 - **WCAG 2.1 AA 硬指标**：正文与标签文本对比度必须 `>= 4.5:1`，图标/控件非文本对比度 `>= 3:1`；压图角标或文字必须带足够对比度的深色磨砂底或实色胶囊。
 
 ### 3.2 四季顶部流雾光晕铁律
-- 仅限需要氛围的探索类页面顶部使用流雾光晕（`逛花` 首屏、`挑花` 首屏、`我的` 主页与名片头），底部必须平滑融进 `#FFFFFF`。
-- **换季只能替换 2 个 Token**（`--flora-wash-start` 与 `--flora-wash-mid`）：
-  - `spring`（默认 · 春 · 樱雾粉紫）：`#CFC8EA` → `#F3C8DC`
-  - `summer`（夏 · 晴空薄荷）：`#C8E4EC` → `#D4ECDD`
-  - `autumn`（秋 · 桂影暖杏）：`#F3D5B8` → `#F2D0D6`
-  - `winter`（冬 · 初雪冷莓）：`#D5DCEF` → `#E7D4E8`
-- **绝对禁止** 换季时改动纯白画布、中性图底、墨黑 CTA、品牌柔粉或语义状态色。
+- 仅限需要氛围的探索类页面顶部使用流雾光晕（`挑花` 首屏、`花鉴` 首屏、`我的` 主页与名片头，以及开启后的 `逛花` 首屏），底部必须平滑融进 `#FFFFFF`。
+- **换季只能替换 2 个 Token**（`--flora-wash-start` 与 `--flora-wash-mid`），绝对禁止换季时改动纯白画布、中性图底、墨黑 CTA、品牌柔粉或语义状态色。
 
 ### 3.3 排版、触控热区、动效与微信小程序单位
 - **等宽数字**：凡价格、尺寸、数量、统计计数、倒计时，必须加 `.tabular`（`font-variant-numeric: tabular-nums`）。
-- **最小触控热区**：所有独立可点击图标按钮、返回键、复选框、清除钮的点击热区必须 `>= 44px × 44px`（视觉可小，热区必须通过 padding 或伪元素撑够），并配置 `aria-label`。
-- **微信小程序单位纪律**：字体、图标、顶部微信胶囊避让区、固定 `custom-tab-bar` 尺寸一律使用 **`px`**（避免大屏设备字号与导航栏失控）；流式卡片宽与内容网格留白可使用 `rpx` 或百分比。
+- **最小触控热区**：所有独立可点击图标按钮、返回键、复选框、清除钮的点击热区必须 `>= 44px × 44px`，并配置 `aria-label`。
+- **微信小程序单位纪律**：字体、图标、顶部微信胶囊避让区、固定 `custom-tab-bar` 尺寸一律使用 **`px`**；流式卡片宽与内容网格留白可使用 `rpx` 或百分比。
 - **顶部安全区避让**：所有自定义顶栏页面必须通过 [miniprogram/utils/nav.ts](miniprogram/utils/nav.ts) 动态读取 `wx.getMenuButtonBoundingClientRect()` 与状态栏高度，严禁写死 `44px` / `88px`。
 - **液态玻璃底栏规范（`custom-tab-bar`）**：
-  - v1.0 个人主体开放三项核心入口：**`花鉴`**（`pages/huajian/index`）｜**`挑花`**（`pages/tiaohua/index`，默认首页/居中）｜**`我的`**（`pages/wode/index`）；`逛花` 保留代码与分包作为企业主体 v1.1 能力（受 `ENABLE_GUANGHUA = false` 控制）；
-  - 居中悬浮 **`284px × 60px`** 全圆角液态玻璃胶囊（对齐 Apple iOS 26 / 支付宝 iOS 26 标准：底部 `bottom: max(14px, calc(env(safe-area-inset-bottom) - 14px))`，全面屏 iPhone 精准距底 `20px`，安卓距底 `14px`，并配底部轻白雾防穿帮渐隐，列表滚动预留 `calc(88px + env(safe-area-inset-bottom))`）；
+  - v1.0 个人主体正式三项核心入口：**`花鉴`**（`pages/huajian/index`）｜**`挑花`**（`pages/tiaohua/index`，默认首页/居中）｜**`我的`**（`pages/wode/index`）；`逛花` 保留分包能力供企业主体 v1.1 启用（受 `ENABLE_GUANGHUA = false` 控制）；
+  - 居中悬浮 **`284px × 60px`** 全圆角液态玻璃胶囊（`bottom: max(14px, calc(env(safe-area-inset-bottom) - 14px))`，列表滚动预留 `calc(88px + env(safe-area-inset-bottom))`）；
   - 未激活项为 `22px` 细线图标 + `10.5px` 中文名；激活项由 `92px × 52px` 液态内胶囊包裹，标签柔和收起并居中绽放 `42px` 当季水晶立体图标。
 - **双列花束货架卡片等高规范**：
-  - 挑花与我的双列卡片必须强制同行等高（`:host` 与 `.bouquet-card` 满高 + `.bouquet-foot` `margin-top: auto` 贴底对齐），货架卡片标题统一单行精炼展示（使用 `shortName`，避免长名折行产生孤字与高低错位，完整全称展示在详情页与配方卡）。
+  - 挑花与我的双列卡片必须强制同行等高（`:host` 与 `.bouquet-card` 满高 + `.bouquet-foot` `margin-top: auto` 贴底对齐），货架卡片标题统一单行精炼展示（使用 `shortName`，完整全称展示在详情页与配方卡）。
 - **动效纪律**：
   - 全局标准缓动统一 `cubic-bezier(0.22, 1, 0.36, 1)`（按压 `160ms` / 切换 `280ms` / 底部弹层 `340ms`）；
   - 弹性曲线 `cubic-bezier(0.32, 1.28, 0.52, 1)` **仅允许** 用于 `custom-tab-bar` 内胶囊滑行与四季水晶图标绽放；
-  - 必须兼容减少动态效果（`@media (prefers-reduced-motion: reduce)` 自动取消位移/缩放/弹性过冲）。
+  - 必须兼容 `@media (prefers-reduced-motion: reduce)`。
 
 ---
 
@@ -80,66 +88,68 @@
 
 所有合规与数据切换开关集中定义在 [miniprogram/config/features.ts](miniprogram/config/features.ts)，**严禁** 在业务页面中绕过开关直接暴露受限能力：
 
-| 开关 | v1.0 个人主体默认值 | `false` 时的强制行为 | 升级企业/个体户主体改为 `true` 后 |
+| 开关 | v1.0 个人主体默认值 | `false` 时的强制行为 | 升级云端 / 企业主体改为 `true` 后 |
 | --- | --- | --- | --- |
-| `USE_MOCK_DATA` | `true` | 全部 `services/*` 返回本地结构化 Mock 数据；图片走 `/assets/mock/` | 切换真实 Node/TS 后端 REST API + 腾讯 COS CDN（同时移除 `assets/mock/`） |
-| `ENABLE_GUANGHUA` | `false` | 1. v1.0 仅上线「花鉴｜挑花｜我的」三 Tab，默认首页为居中「挑花」，彻底规避社区/资讯类目提审风险；<br>2. 单花百科隐藏页底「去逛花」跳转卡；<br>3. 搜索页仅检索标准化花束与单花百科；<br>4. 「我的」页聚焦收藏花束与微信配方卡，隐藏「作品/喜欢」社区空壳 | 将 `pages/guanghua/index` 恢复挂载至 `app.json` 并纳入底部导航首位，开启逛花双引擎与单花百科双向闭环 |
-| `ENABLE_UGC_POSTING` | `false` | 1. 逛花首屏隐藏发布 `+` 入口；<br>2. 笔记详情隐藏评论输入框与提交按钮（仅只读展示官方精选评论或精选标签）；<br>3. `pkg-guanghua/pages/compose` 路由级守卫拦截并提示只读模式；<br>4. 「我的」页弱化或隐藏发布草稿入口 | 一键开启 UGC 发帖与评论；**必须** 同时经后端接入微信内容安全审核 `msgSecCheck`（文本）与 `mediaCheckAsync`（图片/视频），未过审严禁入库或展示 |
-| `ENABLE_PHONE_AUTH` | `false` | 个人主体不可调用 `getPhoneNumber`；登录页走 `wx.login` 获取 OpenID + 微信头像昵称填写能力（`open-type="chooseAvatar"` + `<input type="nickname">`），且保留《用户协议》与《隐私政策》显式勾选框 | 切换为 `button open-type="getPhoneNumber"` 微信一键绑定手机号多端通用账号 |
+| `USE_MOCK_DATA` | `true` | 全部 `services/*` 返回本地结构化 Mock 数据；图片走 `/assets/mock/` | 切换 **微信云开发 CloudBase** 云函数 / 云数据库 / 云存储 CDN（同时移除 `miniprogram/assets/mock/`） |
+| `ENABLE_GUANGHUA` | `false` | 1. v1.0 仅上线「花鉴｜挑花｜我的」三 Tab，默认首页为居中「挑花」，规避社区/资讯类目提审风险；<br>2. 单花百科隐藏页底「去逛花」跳转卡；<br>3. 搜索页仅检索标准化花束与单花百科；<br>4. 「我的」页聚焦收藏花束与微信配方卡，隐藏社区空壳 | 开启逛花能力与单花百科双向闭环 |
+| `ENABLE_UGC_POSTING` | `false` | 隐藏发帖 `+` 与评论提交框，`pkg-guanghua/pages/compose` 路由级守卫拦截 | 一键开启 UGC 发帖与评论；**必须** 同时接入微信内容安全审核 `msgSecCheck` 与 `mediaCheckAsync`，未过审严禁入库或展示 |
+| `ENABLE_PHONE_AUTH` | `false` | 个人主体不可调用 `getPhoneNumber`；登录页走 `wx.login` OpenID + 头像昵称填写，且保留《用户协议》与《隐私政策》显式勾选框 | 切换为 `button open-type="getPhoneNumber"` 微信一键绑定手机号多端通用账号 |
 
 ### 访客边界纪律
-- 未登录用户可自由浏览「逛花」内容与「挑花」全图鉴、花束拆解、单花百科；
-- 触发 **喜欢、收藏花束、编辑资料、保存/同步个性化配方备注** 前需引导登录，不做未登录本地匿名暂存；
-- 登录按钮点击前必须校验用户已主动勾选同意《用户协议》与《隐私政策》（默认**不可**静默跳过校验）。
+- 未登录用户可自由浏览「花鉴」与「挑花」全图鉴、花束详情、单花百科；
+- 触发 **收藏花束、编辑资料、保存/同步个性化配方备注** 前需引导登录，不做未登录本地匿名暂存；
+- 登录按钮点击前必须校验用户已主动勾选同意《用户协议》与《隐私政策》。
 
 ---
 
-## 5. 技术栈、分层与安全红线
+## 5. 技术栈、分层、资产流水线与安全红线
 
-### 5.1 工程技术栈与分层约束
-- **纯原生微信小程序**：`WXML / WXSS + TypeScript`，零外部框架编译层，不引入 Vant / Taro / UniApp 等重型框架。
-- **渲染引擎**：保持标准 WebView 渲染器（`app.json` 使用 `"style": "v2"` + `"lazyCodeLoading": "requiredComponents"`），不要擅自开启 Skyline 渲染器，确保 `backdrop-filter` 液态玻璃、CSS Grid、CSS 变量与 `Canvas 2D` 表现一致。
-- **严格分层（禁止跨层耦合）**：
-  - `pages/` 与 `pkg-*/pages/`、`components/` **只能调用 `miniprogram/services/*`**，**严禁** 直接 `import` `miniprogram/mock/*`；
-  - 所有媒体 URL **必须** 经 `miniprogram/config/media.ts` 的 `resolveMediaUrl()` 解析，禁止在业务页面拼接裸路径或硬编码临时图床域名；
-  - 所有网络请求（真实后端阶段）统一走 `miniprogram/services/request.ts`。
-- **2MB 主包红线**：
-  - 主包 `pages/` 只放 3 个 Tab 页面（`guanghua`、`tiaohua`、`wode`），所有二级页必须放入对应分包（`pkg-tiaohua` / `pkg-guanghua` / `pkg-wode`）；
-  - 主包总体积控制在 `1.8MB` 以内（微信硬限制 `2MB`）；切真实后端与 COS CDN 后立即删除 `miniprogram/assets/mock/`。
+### 5.1 工程技术栈、包体门禁与云端方向
+- **纯原生微信小程序**：`WXML / WXSS + TypeScript`，零外部框架编译层，保持标准 WebView 渲染器（`"style": "v2"` + `"lazyCodeLoading": "requiredComponents"`）。
+- **云端既定方向（CloudBase）**：后续由本地 Mock 切换生产后端时，统一对接 **微信云开发 CloudBase**（云数据库 + 云函数 + 云存储静态加速），`pages/` 与 `components/` 仅依赖 `miniprogram/services/*` 与 `miniprogram/config/media.ts` 的 `resolveMediaUrl()`，严禁跨层直引 `miniprogram/mock/*`。
+- **主包体积门禁唯一口径**：
+  - 微信硬限制为主包 `<= 2 MB`、单分包 `<= 2 MB`、总包 `<= 20 MB`；
+  - 本仓唯一自动化体积门禁以 **`npm run check:size`**（主包严格 `< 1800 KiB`）与**微信开发者工具真实构建包体实测**为准，严禁另行口算或放宽阈值；
+  - 主包 `pages/` 仅放 3 个核心 Tab 页（`tiaohua`、`huajian`、`wode`），全部二级页归入对应分包（`pkg-tiaohua` / `pkg-guanghua` / `pkg-wode`）；切换 CloudBase 云存储后立即移除 `miniprogram/assets/mock/`。
 
-### 5.2 AI 协议层与安全绝对红线
-- **严禁在微信小程序前端存放任何大模型 API Key**（包括但不限于 OpenAI / DeepSeek / 通义千问 / 豆包 / 腾讯云 SecretKey / 微信 AppSecret），严禁将 Key 写入 `features.ts`、`.env` 或任何提交到 Git 的文件。
-- 智能挑花 AI 顾问统一通过 [miniprogram/services/ai-advisor.ts](miniprogram/services/ai-advisor.ts) 对接标准 **OpenAI 兼容协议**；生产环境下小程序仅携带用户会话 Token 请求自有后端代理接口（如 `POST /v1/ai/advisor/chat`），由后端完成鉴权、限流、敏感词审计、站内花束库 RAG 校验及模型路由。
+### 5.2 资产流水线统一入口与单波契约（`tools/asset-pipeline/`）
+- 所有店铺建档、IG 采集、拼图审片、Google Flow 2K/1K 生图、真花参考抓取、工作台导入、老店无损迁移与 ASPCA 养宠审计，**必须统一通过 [tools/asset-pipeline/cli/](tools/asset-pipeline/cli/)** 执行，严禁在各店铺目录下复制粘贴新的独立脚本。
+- **零本机路径硬编码**：`tools/asset-pipeline/` 全部脚本必须经 `lib/paths.mjs` 环境变量（`FLORA_REPO_ROOT`、`FLORA_ASSETS_ROOT`、`FLORA_MEDIA_ROOT`、`ORCA_CLI_COMMAND`、`HOME`）解析路径，严禁出现本机用户绝对路径或会话标识（由 `npm run check:guard` 强制拦截）。
+- **单波流水线契约**：2K 生图按单波执行，唯一写者原子落盘 `waves/W<n>.done.json`（含 `sha256{}` 与 `img-check` 0 Token `autoSuspects[]`）及 `logs/run-2k.jsonl`，随后由 `qa-board.mjs` 生成 `<= 1.5 MB` 对比板并产出 `waves/W<n>.qa.json` 骨架供人工签核或精准补拍。
+- **养宠双层毒理契约**：植物安全严格区分 `plantEvidence`（物种本体证据）与 `processing`（染色/漂白/永生/喷色等加工处理）；任何加工变体不得借用天然物种的 `petSafe = true`（由 `npm run check:pet` 强制守卫）。
 
-### 5.3 TypeScript 严格类型纪律
-- `tsconfig.json` 开启 `strict: true`、`noImplicitAny: true`、`noUnusedLocals: true`、`noUnusedParameters: true`、`strictNullChecks: true`。
-- 禁止随意使用 `any`、`as any`、`@ts-ignore`；所有页面 `data`、组件 `properties`、服务入参与返回值均须引用 `miniprogram/types/` 中的严格定义。
+### 5.3 AI 协议层与安全绝对红线
+- **严禁在微信小程序前端、工作台源码或资产流水线源码中硬编码任何大模型 API Key / 凭证**（包括 OpenAI / DeepSeek / 通义千问 / 豆包 / 云开发或 COS SecretKey / 微信 AppSecret）。
+- 智能挑花 AI 顾问统一经 [miniprogram/services/ai-advisor.ts](miniprogram/services/ai-advisor.ts) 对接标准 **OpenAI 兼容协议**，生产环境下由云函数/自有后端完成鉴权、限流、内容安全审计与站内花束库 RAG 白名单校验。
+
+### 5.4 TypeScript 严格类型纪律
+- `tsconfig.json` 开启 `strict: true`、`noImplicitAny: true`、`noUnusedLocals: true`、`noUnusedParameters: true`、`strictNullChecks: true`，禁止随意使用 `any`、`as any`、`@ts-ignore`。
 
 ---
 
 ## 6. 每次提交前的强制自检命令
 
-执行者（DeepSeek / Codex）完成任一任务卡后，**必须** 在仓库根目录运行以下全部检查（或直接执行 `npm run verify`）并确保零错误后方可提交：
+完成任一任务后，**必须** 在仓库根目录运行以下检查并确保全绿后方可提交：
 
 ```bash
-# 一键全量自检（依次执行 typecheck / check:guard / check:size / check:flows）
+# 一键 5 项全量自检（依次执行 typecheck / check:guard / check:pet / check:size / check:flows）
 npm run verify
 
-# 或分项执行：
-# 1. TypeScript 严格类型检查（必须零错误）
-npm run typecheck
+# 若修改了 tools/asset-pipeline/，同时必须通过全量离线单测：
+node tools/asset-pipeline/tests/run.mjs
 
-# 2. 工程卫生与红线检查（禁直引 mock、禁硬编码 API Key、禁杂文件）
-npm run check:guard
-
-# 3. 微信小程序主包与总包体积检查（主包必须 < 2MB）
-npm run check:size
-
-# 4. 核心业务流程模拟检查
-npm run check:flows
+# 若修改了 workbench/，同时必须通过工作台测试：
+npm run test:workbench
 ```
 
+分项说明：
+1. `npm run typecheck`：TypeScript 严格类型检查（零错误）；
+2. `npm run check:guard`：分层守卫 + 零密钥 + 手机号开关检查 + `workbench/` 与 `tools/asset-pipeline/` 路径/凭证安全扫描；
+3. `npm run check:pet`：ASPCA 养宠库、Studio 词表、Mock 与加工变体隔离只读审计；
+4. `npm run check:size`：小程序主包（`< 1800 KiB`）、单分包（`<= 2 MB`）与总包（`<= 20 MB`）体积门禁；
+5. `npm run check:flows`：核心业务流程与视觉对比度回归测试。
+
 ### Git 提交纪律
-- 提交前检查 `git status`，确保绝不提交 `.DS_Store`、`.impeccable/`、`node_modules/`、`project.private.config.json` 或调试临时截图。
-- 提交信息遵循 Conventional Commits：`feat(tiaohua): ...`、`fix(tabbar): ...`、`docs(arch): ...`、`chore(config): ...`。
-- 单个任务卡保持小步、聚焦变更，不顺手重构与当前任务卡无关的目录或原型文件。
+- 提交前检查 `git status`，确保绝不提交 `.DS_Store`、`.impeccable/`、`node_modules/`、`project.private.config.json`、`参考ui/` 或调试临时截图。
+- 提交信息遵循 Conventional Commits：`feat(pipeline): ...`、`fix(tabbar): ...`、`docs(sop): ...`、`chore(config): ...`。
+- 单个任务保持小步、聚焦变更，不顺手重构与当前任务无关的目录或历史归档文件。

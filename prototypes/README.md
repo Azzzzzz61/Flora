@@ -1,4 +1,7 @@
-# 芙洛拉 Flora · 逐页高保真原型评审画板
+> [!WARNING]
+> **HISTORICAL ARCHIVE (2025-12-07)** — 本目录为 v2.2 早期 16 屏 HTML 原型历史归档，**不代表当前 v2.3 线上与开发规格**（当时仍含旧「逛花｜挑花｜我的」三 Tab、花束爆炸拆解图、枝数展示及旧形态分组）。所有现行产品与工程规则请以 [AGENTS.md](../AGENTS.md)、[docs/product.md](../docs/product.md)（v2.3 现状修订头）及 [docs/architecture.md](../docs/architecture.md) 为唯一事实来源，**严禁将本目录旧原型当作最新实现依据**。
+
+# 芙洛拉 Flora · 逐页高保真原型评审画板（历史归档）
 
 本目录存放按 v1 三个核心底部入口（**逛花｜挑花｜我的**）逐页产出的高保真移动端 UI 原型，所有页面直接引用 [../design-system/tokens.css](../design-system/tokens.css)，离线双击即可在浏览器打开评审。
 

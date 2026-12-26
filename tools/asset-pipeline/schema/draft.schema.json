@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flora.local/schema/draft.schema.json",
+  "title": "Flora Single Bouquet Draft",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "draftId",
+    "postIndex",
+    "postCode",
+    "sourcePostCodes",
+    "shortName",
+    "name",
+    "form",
+    "materialType",
+    "plushiePlacement",
+    "wrappingPalette",
+    "wrappingStyle",
+    "shelfTier",
+    "petSafe",
+    "ingredients",
+    "speciesIds",
+    "missingSpecies",
+    "stemsSummary",
+    "recipeSummary",
+    "clusterKey",
+    "genSlides",
+    "refSlides"
+  ],
+  "not": {
+    "anyOf": [
+      { "required": ["count"] },
+      { "required": ["countText"] },
+      { "required": ["quantity"] }
+    ]
+  },
+  "properties": {
+    "draftId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{2,63}$"
+    },
+    "postIndex": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "postCode": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sourcePostCodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "shortName": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 16
+    },
+    "name": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 36
+    },
+    "form": {
+      "type": "string",
+      "enum": ["bouquet", "bucket", "basket", "box", "table", "mini"]
+    },
+    "materialType": {
+      "type": "string",
+      "enum": ["fresh", "dried-preserved", "artificial"]
+    },
+    "plushiePlacement": {
+      "type": "string",
+      "enum": ["none", "embedded", "detached"]
+    },
+    "wrappingPalette": {
+      "type": "string",
+      "enum": [
+        "cream-white", "blush-pink", "dark-black", "crimson-red", "kraft-oat",
+        "pastel-blue", "lavender", "mint-sage", "clear-acrylic", "natural-rattan", "bare-stem"
+      ]
+    },
+    "wrappingStyle": {
+      "type": "string",
+      "enum": [
+        "korean-matte", "organza-lace", "faux-fur", "french-minimal", "rattan-basket",
+        "acrylic-case", "hatbox-bucket", "ceramic-vase", "christmas-knit", "blindbox-wing"
+      ]
+    },
+    "shelfTier": {
+      "type": "string",
+      "enum": ["primary", "variant", "archive"]
+    },
+    "petSafe": { "type": "boolean" },
+    "ingredients": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role", "speciesId", "name"],
+        "additionalProperties": true,
+        "not": {
+          "anyOf": [
+            { "required": ["count"] },
+            { "required": ["countText"] },
+            { "required": ["quantity"] }
+          ]
+        },
+        "properties": {
+          "role": { "type": "string", "enum": ["main", "secondary", "foliage"] },
+          "speciesId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" },
+          "name": { "type": "string", "minLength": 1 },
+          "latin": { "type": "string" },
+          "isNewSpecies": { "type": "boolean" }
+        }
+      }
+    },
+    "speciesIds": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" }
+    },
+    "missingSpecies": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" }
+    },
+    "stemsSummary": { "type": "string", "minLength": 1 },
+    "recipeSummary": {
+      "type": "object",
+      "required": ["main", "secondary", "foliage"],
+      "properties": {
+        "main": { "type": "string" },
+        "secondary": { "type": "string" },
+        "foliage": { "type": "string" }
+      }
+    },
+    "clusterKey": { "type": "string", "minLength": 1 },
+    "genSlides": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4
+    },
+    "refSlides": {
+      "type": "array",
+      "maxItems": 12
+    },
+    "studioPrompt": { "type": "string" }
+  }
+}

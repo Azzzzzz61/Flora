@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flora.local/schema/shop-registry.schema.json",
+  "title": "Flora Shop Registry Index",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["version", "updatedAt", "shops"],
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "updatedAt": { "type": "string", "minLength": 1 },
+    "shops": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "slug",
+          "igHandle",
+          "blogger",
+          "draftPrefix",
+          "status",
+          "flowProjects",
+          "speciesBatch"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+          },
+          "igHandle": {
+            "type": "string",
+            "pattern": "^@?[A-Za-z0-9._]{1,64}$"
+          },
+          "blogger": { "type": "string", "minLength": 1 },
+          "draftPrefix": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,31}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["init", "crawled", "stage1", "generating", "qa", "imported", "archived"]
+          },
+          "flowProjects": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          "speciesBatch": {
+            "type": ["string", "null"]
+          }
+        }
+      }
+    }
+  }
+}
