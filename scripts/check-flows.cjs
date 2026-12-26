@@ -2033,8 +2033,8 @@ async function wave2Polish() {
     && appWxss.includes('.pet-inline-tip--warn') && appWxss.includes('.pet-inline-tip--danger')
     && appWxss.includes('.flora-empty') && appWxss.includes('.flora-skeleton') && appWxss.includes('.pet-note'));
   // P1-14：--flora-border-input 令牌三处 1:1 同步
-  const tokensCss = fs.readFileSync(require.resolve('../design-system/tokens.css'), 'utf8');
-  const tokensJson = JSON.parse(fs.readFileSync(require.resolve('../design-system/tokens.json'), 'utf8'));
+  const tokensCss = fs.readFileSync(require.resolve('../docs/design-system/tokens.css'), 'utf8');
+  const tokensJson = JSON.parse(fs.readFileSync(require.resolve('../docs/design-system/tokens.json'), 'utf8'));
   const tokensWxss = fs.readFileSync(require.resolve('../miniprogram/styles/tokens.wxss'), 'utf8');
   assert.ok(tokensCss.includes('--flora-border-input: #8D8799;')
     && tokensWxss.includes('--flora-border-input: #8D8799;')
@@ -2087,7 +2087,7 @@ async function wave2Polish() {
 
 // Wave 3 (P2×14) 回归：令牌同步、Canvas 3x 与统一色表、底栏类名平滑显隐、统一安全区、登录默认人像与 SVG 图标。
 async function wave3Polish() {
-  const tokensCss = fs.readFileSync(require.resolve('../design-system/tokens.css'), 'utf8');
+  const tokensCss = fs.readFileSync(require.resolve('../docs/design-system/tokens.css'), 'utf8');
   const tokensWxss = fs.readFileSync(require.resolve('../miniprogram/styles/tokens.wxss'), 'utf8');
   for (const token of ['--text-2xs:', '--text-md:', '--text-display-sm:', '--flora-shadow-pill:', '--flora-fade-white:']) {
     assert.ok(tokensCss.includes(token) && tokensWxss.includes(token), '令牌双向同步: ' + token);
@@ -2516,7 +2516,7 @@ async function splash() {
     return '#' + rgb.map(c => Math.round(c * ratio + 255 * (1 - ratio)).toString(16).padStart(2, '0')).join('').toUpperCase();
   };
   const tokensWxss = fs.readFileSync(require.resolve('../miniprogram/styles/tokens.wxss'), 'utf8');
-  const tokensCss = fs.readFileSync(require.resolve('../design-system/tokens.css'), 'utf8');
+  const tokensCss = fs.readFileSync(require.resolve('../docs/design-system/tokens.css'), 'utf8');
   const readCssBlock = (source, selectorRegex) => {
     const match = source.match(selectorRegex);
     assert.ok(match, '缺失选择器块: ' + selectorRegex);
@@ -2549,8 +2549,8 @@ async function splash() {
     assert.equal(readToken(wxssBlocks[s], '--flora-wash-mid'), SEASON_CONFIG[s].washMid, s + ' tokens.wxss wash-mid 须与 SEASON_CONFIG 一致');
     assert.equal(readToken(wxssBlocks[s], '--flora-wash-start-tint'), mixWithWhite(SEASON_CONFIG[s].washStart, 0.34), s + ' tokens.wxss wash-start-tint 须匹配 34% 白底混色');
     assert.equal(readToken(wxssBlocks[s], '--flora-wash-mid-tint'), mixWithWhite(SEASON_CONFIG[s].washMid, 0.22), s + ' tokens.wxss wash-mid-tint 须匹配 22% 白底混色');
-    assert.equal(readToken(cssBlocks[s], '--flora-wash-start'), SEASON_CONFIG[s].washStart, s + ' design-system/tokens.css wash-start 须与 SEASON_CONFIG 一致');
-    assert.equal(readToken(cssBlocks[s], '--flora-wash-mid'), SEASON_CONFIG[s].washMid, s + ' design-system/tokens.css wash-mid 须与 SEASON_CONFIG 一致');
+    assert.equal(readToken(cssBlocks[s], '--flora-wash-start'), SEASON_CONFIG[s].washStart, s + ' docs/design-system/tokens.css wash-start 须与 SEASON_CONFIG 一致');
+    assert.equal(readToken(cssBlocks[s], '--flora-wash-mid'), SEASON_CONFIG[s].washMid, s + ' docs/design-system/tokens.css wash-mid 须与 SEASON_CONFIG 一致');
   }
   const springMist = splashUtil.buildSplashMistStyles('spring');
   assert.ok(springMist.mistAStyle.includes('radial-gradient(closest-side') && springMist.mistAStyle.includes('0.78'));

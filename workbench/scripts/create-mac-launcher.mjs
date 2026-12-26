@@ -13,7 +13,22 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..', '..');
-const APP_DIR = path.join(ROOT, 'Flora Studio.app');
+
+function resolveAppDir() {
+  if (process.env.FLORA_LAUNCHER_DIR && process.env.FLORA_LAUNCHER_DIR.trim()) {
+    return path.join(path.resolve(process.env.FLORA_LAUNCHER_DIR.trim()), 'Flora Studio.app');
+  }
+  try {
+    fs.accessSync('/Applications', fs.constants.W_OK);
+    return path.join('/Applications', 'Flora Studio.app');
+  } catch {
+    const userApps = path.join(os.homedir(), 'Applications');
+    fs.mkdirSync(userApps, { recursive: true });
+    return path.join(userApps, 'Flora Studio.app');
+  }
+}
+
+const APP_DIR = resolveAppDir();
 const CONTENTS_DIR = path.join(APP_DIR, 'Contents');
 const RESOURCES_DIR = path.join(CONTENTS_DIR, 'Resources');
 const ICON_SRC = path.join(ROOT, 'miniprogram', 'assets', 'brand', 'flora-icon.png');
@@ -74,7 +89,7 @@ try {
 const launcherScript = `#!/bin/bash
 set -u
 
-export PATH="${NODE_DIR}:/Users/a1/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="${NODE_DIR}:\${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 PROJECT_DIR="${ROOT}"
 NODE_BIN="${NODE_BIN}"
 if [ ! -x "$NODE_BIN" ]; then

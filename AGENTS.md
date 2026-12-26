@@ -23,11 +23,11 @@
 动手开发任何页面、工作台或资产流水线前，按以下顺序查阅对应依据：
 
 1. **产品定位与范围边界**：[docs/product.md](docs/product.md)（见顶部 **v2.3 现状修订头**）
-2. **视觉与交互设计系统**：[design-system/DESIGN.md](design-system/DESIGN.md)、[design-system/tokens.css](design-system/tokens.css)、[design-system/tokens.json](design-system/tokens.json)
-3. **品牌视觉资产规范**：[brand/README.md](brand/README.md)（官方图标与中英艺术字）
+2. **视觉与交互设计系统**：[docs/design-system/DESIGN.md](docs/design-system/DESIGN.md)、[docs/design-system/tokens.css](docs/design-system/tokens.css)、[docs/design-system/tokens.json](docs/design-system/tokens.json)
+3. **品牌视觉资产规范**：小程序运行期轻量资产位于 `miniprogram/assets/brand/`；高分原稿与透明去底源档统一归档于云盘 `Flora-Assets/media/brand-kit/originals/`
 4. **工程架构与接口契约**：[docs/architecture.md](docs/architecture.md)（见顶部 **v2.3 现状修订头**）
 5. **公共资产流水线 CLI 索引**：[tools/asset-pipeline/README.md](tools/asset-pipeline/README.md)（唯一资产生产、质检、养宠审计与无损迁移入口）
-6. **历史归档参考（切勿当作当前规格）**：[prototypes/README.md](prototypes/README.md)（`2025-12-07` 历史原型归档）、[docs/archive/codex-roadmap.md](docs/archive/codex-roadmap.md)（早期阶段任务卡归档）
+6. **历史归档参考（切勿当作当前规格）**：[docs/archive/codex-roadmap.md](docs/archive/codex-roadmap.md)（早期阶段任务卡归档）；`2025-12-07` 历史高保真原型已无损归档至云盘 `Flora-Assets/_archive/prototypes/`
 
 ---
 
@@ -41,7 +41,7 @@
 - **严禁猜测、编造或录入枝数/数量**：花材配料永久只记纯品种与主花/配花/叶材角色，零 `count / countText / quantity` 键、零数字量词。
 - **严禁引入「调色盘多色筛选」**：已明确移出 v1，避免挑花首屏交互过重。
 - **严禁引入「同城」频道、「花店」入驻/认领、「消息」/站内 IM、站内交易与支付**：v1 坚持单边 C 端，通过「微信定制配方卡」自然衔接线下任意花店。
-- **严禁启用深色模式 UI**：v1 仅交付浅色模式（`design-system/` 中预留的深色变量保持不动，不给页面加暗黑主题开关）。
+- **严禁启用深色模式 UI**：v1 仅交付浅色模式（`docs/design-system/` 中预留的深色变量保持不动，不给页面加暗黑主题开关）。
 - **严禁污染花鉴与鲜花货架**：`materialType` 严格三分（`fresh` / `dried-preserved` / `artificial`），`artificial` 严禁写入花鉴单花母库或挂靠植物 `speciesId`，强制 `petSafe = false` 并在鲜花主列表隔离。
 - **严禁混淆「喜欢」与「收藏」分工**：挑花花束核心沉淀为「收藏」（置顶进入「我的」并可直出微信定制配方卡）；逛花社区（v1.1 开启后）笔记互动为「点赞（喜欢）+ 评论」。
 
@@ -49,7 +49,7 @@
 
 ## 3. 设计语言硬性红线（零容忍）
 
-所有 WXSS 必须优先引用 [miniprogram/styles/tokens.wxss](miniprogram/styles/tokens.wxss) 中与 `design-system/tokens.css` 1:1 同步的 CSS 变量，严禁随手硬编码偏离规范的色值。
+所有 WXSS 必须优先引用 [miniprogram/styles/tokens.wxss](miniprogram/styles/tokens.wxss) 中与 `docs/design-system/tokens.css` 1:1 同步的 CSS 变量，严禁随手硬编码偏离规范的色值。
 
 ### 3.1 色彩、画廊影棚底色与对比度（WCAG 2.1 AA）
 - **纯白画廊画布**：页面主底色固定 `#FFFFFF`（`--bg` / `--surface`）；编辑资料、发布表单等专注型表单页 **禁止** 叠加顶部氛围光晕，保持纯白画布。

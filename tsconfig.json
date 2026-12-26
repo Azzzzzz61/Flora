@@ -27,8 +27,6 @@
   ],
   "exclude": [
     "node_modules",
-    "prototypes",
-    "design-system",
-    "brand"
+    "docs/design-system"
   ]
 }

@@ -1,7 +1,7 @@
 /* ─────────────────────────────────────────────────────────────────────────
  * miniprogram/styles/tokens.wxss
  *
- * 1:1 映射自 design-system/tokens.css（芙洛拉 Flora Design System v2.3）
+ * 1:1 映射自 docs/design-system/tokens.css（芙洛拉 Flora Design System v2.3）
  * - 默认：浅色模式 + 春季樱桃嫩芽（spring）
  * - 换季铁律：.season-summer / .season-autumn / .season-winter 仅替换
  *   --flora-wash-start 与 --flora-wash-mid（及配套 AI 光球 5 个装饰变量），

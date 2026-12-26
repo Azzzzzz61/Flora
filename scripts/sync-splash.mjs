@@ -4,7 +4,7 @@
  *
  * 说明：
  *   微信小程序本地代码包硬编码后缀白名单不包含 .webp（真机预览与发版会被静默丢弃），
- *   因此开屏 4 朵主花统一由 Flora-Media/splash-seasons/cutout-1024/ 无损透明源图
+ *   因此开屏 4 朵主花统一由 Flora-Assets/media/splash-seasons/cutout-1024/ 无损透明源图
  *   生成 384×384 8-bit 索引透明 PNG（pngquant --quality=70-95 --speed 1 --strip），
  *   写入 miniprogram/assets/brand/splash/*.png。
  *
@@ -15,9 +15,10 @@
  * 源目录定位优先级（严禁硬编码本机用户名路径）：
  *   1. --source <dir>
  *   2. 环境变量 FLORA_SPLASH_SOURCE
- *   3. 环境变量 FLORA_MEDIA_DIR + /splash-seasons/cutout-1024
- *   4. 相对仓库上级兄弟目录 ../Flora-Media/splash-seasons/cutout-1024
- *   5. os.homedir() + /Projects/Flora-Media/splash-seasons/cutout-1024
+ *   3. 环境变量 FLORA_MEDIA_ROOT + /splash-seasons/cutout-1024（与 tools/asset-pipeline/lib/paths.mjs 统一）
+ *   4. 环境变量 FLORA_MEDIA_DIR + /splash-seasons/cutout-1024（兼容历史变量）
+ *   5. 相对仓库上级兄弟目录 ../Flora-Assets/media/splash-seasons/cutout-1024
+ *   6. os.homedir() + /Projects/Flora-Assets/media/splash-seasons/cutout-1024
  */
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -56,7 +57,7 @@ function parseArgs(argv) {
     } else if (arg.startsWith('--source=')) {
       sourceArg = arg.slice('--source='.length);
     } else if (arg === '-h' || arg === '--help') {
-      console.log('用法: node scripts/sync-splash.mjs [--check|--sync] [--source <Flora-Media/splash-seasons/cutout-1024>]');
+      console.log('用法: node scripts/sync-splash.mjs [--check|--sync] [--source <Flora-Assets/media/splash-seasons/cutout-1024>]');
       process.exit(0);
     } else {
       console.error(`未知参数: ${arg}`);
@@ -70,11 +71,14 @@ function resolveSourceDir(sourceArg) {
   const candidates = [
     sourceArg ? path.resolve(sourceArg) : '',
     process.env.FLORA_SPLASH_SOURCE ? path.resolve(process.env.FLORA_SPLASH_SOURCE) : '',
+    process.env.FLORA_MEDIA_ROOT
+      ? path.resolve(process.env.FLORA_MEDIA_ROOT, 'splash-seasons', 'cutout-1024')
+      : '',
     process.env.FLORA_MEDIA_DIR
       ? path.resolve(process.env.FLORA_MEDIA_DIR, 'splash-seasons', 'cutout-1024')
       : '',
-    path.resolve(REPO_ROOT, '..', 'Flora-Media', 'splash-seasons', 'cutout-1024'),
-    path.join(os.homedir(), 'Projects', 'Flora-Media', 'splash-seasons', 'cutout-1024'),
+    path.resolve(REPO_ROOT, '..', 'Flora-Assets', 'media', 'splash-seasons', 'cutout-1024'),
+    path.join(os.homedir(), 'Projects', 'Flora-Assets', 'media', 'splash-seasons', 'cutout-1024'),
   ].filter(Boolean);
 
   for (const dir of candidates) {
@@ -141,7 +145,7 @@ function main() {
   const { checkOnly, sourceArg } = parseArgs(process.argv.slice(2));
   const sourceDir = resolveSourceDir(sourceArg);
   if (!sourceDir) {
-    console.error('✖ 未找到四季开屏源目录，请通过 --source 或环境变量 FLORA_SPLASH_SOURCE / FLORA_MEDIA_DIR 指定 cutout-1024 目录');
+    console.error('✖ 未找到四季开屏源目录，请通过 --source 或环境变量 FLORA_SPLASH_SOURCE / FLORA_MEDIA_ROOT / FLORA_MEDIA_DIR 指定 cutout-1024 目录');
     process.exit(1);
   }
   if (!checkOnly) {

@@ -1,11 +1,11 @@
 /* ─────────────────────────────────────────────────────────────────────────
- * design-system/tokens.css
+ * docs/design-system/tokens.css
  *
  * Canonical compiled CSS custom properties for 芙洛拉 Flora Design System v2.3.
  * Implements all shared OpenDesign TOKEN_SCHEMA slots (A1, A2, B-slot) plus
  * Flora brand, glassmorphism, floating dock, and seasonal wash tokens.
  *
- * Synced 1:1 with design-system/tokens.json and design-system/DESIGN.md.
+ * Synced 1:1 with docs/design-system/tokens.json and docs/design-system/DESIGN.md.
  * ───────────────────────────────────────────────────────────────────────── */
 
 :root {

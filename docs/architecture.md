@@ -19,7 +19,7 @@
 | **编译方式** | 微信开发者工具内置 `useCompilerPlugins: ["typescript"]` + `es6: true` | 无 runtime npm 依赖，本地用 `tsc --noEmit` 做 CI/开发态强类型校验 |
 | **渲染引擎** | 标准 WebView 渲染器（`"style": "v2"` + `"lazyCodeLoading": "requiredComponents"`） | 稳定支持液态玻璃 `backdrop-filter`、CSS Grid、CSS Custom Properties 与 `Canvas 2D`，避免 Skyline 的样式兼容坑 |
 | **数据策略（v1）** | `USE_MOCK_DATA = true`（标准化异步 Promise 服务层） | UI 页面只依赖 `services/*`，后续切换 Node/TS + PostgreSQL + COS 真实后端无需改动页面层 |
-| **主题策略（v1）** | 浅色优先 + 四季流雾换肤（仅换 2 Token） | 1:1 映射 `design-system/tokens.css`，通过页面根容器类名 `.season-summer / .season-autumn / .season-winter` 切季 |
+| **主题策略（v1）** | 浅色优先 + 四季流雾换肤（仅换 2 Token） | 1:1 映射 `docs/design-system/tokens.css`，通过页面根容器类名 `.season-summer / .season-autumn / .season-winter` 切季 |
 
 ---
 
@@ -34,16 +34,17 @@ Flora/
 ├── tsconfig.json                     # 严格 TypeScript 编译配置
 ├── project.config.json               # 微信开发者工具配置（touristappid 占位）
 ├── docs/
-│   ├── product.md                    # v2.2 产品共识
+│   ├── product.md                    # 产品共识
 │   ├── architecture.md               # 本文档：工程架构与接口契约
-│   └── codex-roadmap.md              # 面向 Codex 的 10 张里程碑任务卡
+│   ├── design-system/                # 设计系统令牌与规范（DESIGN.md / tokens.css / tokens.json）
+│   └── archive/codex-roadmap.md      # 早期 10 张里程碑任务卡历史归档
 └── miniprogram/                      # 小程序源码根目录（miniprogramRoot）
     ├── app.json                      # 路由、custom-tab-bar、subpackages、preloadRule
     ├── app.ts                        # 全局状态（季节、胶囊安全区、登录态初始化）
     ├── app.wxss                      # 全局画布、排版辅助类与安全区工具类
     ├── sitemap.json                  # 索引配置
     ├── styles/
-    │   └── tokens.wxss               # 1:1 映射 design-system/tokens.css
+    │   └── tokens.wxss               # 1:1 映射 docs/design-system/tokens.css
     ├── config/
     │   ├── features.ts               # 特性开关（USE_MOCK_DATA / ENABLE_UGC_POSTING / ENABLE_PHONE_AUTH）
     │   ├── seasons.ts                # 四季配置（流雾双色、热门花材、搜索占位词、AI 光球色）
