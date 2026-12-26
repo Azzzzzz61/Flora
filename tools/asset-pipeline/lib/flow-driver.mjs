@@ -1,0 +1,649 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { sleepSync } from './orca.mjs';
+import { STUDIO_BACKDROP_HEX, SPECIMEN_BACKDROP_HEX } from './img-check.mjs';
+
+/**
+ * Exact Google Flow exit code contract (shared by run-2k and run-1k).
+ */
+export const EXIT_CODES = Object.freeze({
+  OK: 0,
+  QUOTA_EXCEEDED: 42,
+  AUTH_EXPIRED: 43,
+  DOM_MISMATCH: 44,
+  CAPTCHA: 45,
+  CONSECUTIVE_FAILS: 46,
+});
+
+/**
+ * Bilingual (Chinese + English) aria-label fallbacks for Google Flow DOM controls.
+ */
+export const FLOW_SELECTORS = Object.freeze({
+  settingsTrigger: [
+    'button[aria-label="设置触发器"]',
+    'button[aria-label="Settings trigger"]',
+    'button[aria-label="Generation settings"]',
+    'button[aria-label="Settings"]',
+  ],
+  addAssetButton: [
+    'button[aria-label="在提示框中添加素材"]',
+    'button[aria-label="Add media to prompt"]',
+    'button[aria-label="Add assets to prompt"]',
+    'button[aria-label="Add to prompt"]',
+  ],
+  uploadMediaButton: [
+    '[role=dialog] button[aria-label="上传媒体"]',
+    '[role=dialog] button[aria-label="Upload media"]',
+    'button[aria-label="上传媒体"]',
+    'button[aria-label="Upload media"]',
+  ],
+  searchAssetsInput: [
+    'input[aria-label="搜索资源"]',
+    '[role=textbox][aria-label="搜索资源"]',
+    'input[aria-label="Search assets"]',
+    '[role=textbox][aria-label="Search assets"]',
+  ],
+  clearPromptButton: [
+    'button[aria-label="清除提示"]',
+    'button[aria-label="Clear prompt"]',
+  ],
+  modelSelectButton: [
+    'button[aria-label="选择模型系列"]',
+    'button[aria-label="Select model family"]',
+    'button[aria-label="Select model"]',
+  ],
+  aspectRatioPrefix: ['宽高比', 'Aspect ratio'],
+  assetChipButton: [
+    'button[aria-label="素材"]',
+    'button[aria-label="Asset"]',
+    'button[aria-label="Reference"]',
+  ],
+  generateButton: [
+    'button[aria-label="开始生成"]',
+    'button[aria-label="Generate"]',
+    'button[aria-label="Create"]',
+  ],
+  stopButton: [
+    'button[aria-label="停止"]',
+    'button[aria-label="Stop"]',
+  ],
+  downloadButton: [
+    'button[aria-label="下载"]',
+    'button[aria-label="Download"]',
+  ],
+  removeCmdButton: [
+    'button[aria-label="移除命令"]',
+    'button[aria-label="Remove command"]',
+  ],
+  promptTextbox: '[role="textbox"][contenteditable="true"], textarea',
+});
+
+export const MATERIAL_TAILS = Object.freeze({
+  fresh:
+    'Ultra-photorealistic commercial botanical editorial photography on a medium-format camera with 85mm studio lens, crisp natural fresh petal veins, authentic paper/silk/acrylic/rattan/ceramic textures, true-to-life floral color fidelity, zero plastic gloss, zero AI painterly smoothing, and zero invented props or extra text.',
+  'dried-preserved':
+    'Keep the authentic matte, papery, crisp dried and preserved botanical textures and exact silhouette from the reference photo. Ultra-photorealistic commercial botanical editorial photography on a medium-format camera with 85mm studio lens, zero invented props or extra text.',
+  artificial:
+    'Faithfully preserve the authentic craft artificial floral textures (such as crepe paper, silk, crochet yarn, soap flower, or craft wire) and vessel exactly as shown in the reference photo—do NOT convert craft flowers into fresh cut flowers. Ultra-photorealistic commercial editorial product photography on a medium-format camera with 85mm studio lens, zero invented props or extra text.',
+});
+
+export function classifyFlowError(err) {
+  const msg = String(err?.message || err || '');
+  if (/FLOW_QUOTA_EXCEEDED|QUOTA_EXCEEDED|用量限额|配额已用完|daily limit|usage limit/i.test(msg)) {
+    return { code: EXIT_CODES.QUOTA_EXCEEDED, kind: 'quota_exceeded', retryable: false };
+  }
+  if (/AUTH_EXPIRED|accounts\.google\.com/i.test(msg)) {
+    return { code: EXIT_CODES.AUTH_EXPIRED, kind: 'auth_expired', retryable: false };
+  }
+  if (/CAPTCHA_DETECTED|人机验证|verify you are human/i.test(msg)) {
+    return { code: EXIT_CODES.CAPTCHA, kind: 'captcha', retryable: false };
+  }
+  if (
+    /DOM_MISMATCH|SETTINGS_POPOVER_NOT_OPEN|COULD_NOT_SWITCH_TO_SLASH_IMAGE|ABORT_NOT_2K|ABORT_NOT_1K|UNEXPECTED_NON_2K_OUTPUT|UNEXPECTED_NON_1K_OUTPUT|CHIP_COUNT_MISMATCH/i.test(
+      msg,
+    )
+  ) {
+    return { code: EXIT_CODES.DOM_MISMATCH, kind: 'dom_mismatch', retryable: false };
+  }
+  if (/SINGLE_ITEM_3_FAILS|CONSECUTIVE_FAILS/i.test(msg)) {
+    return { code: EXIT_CODES.CONSECUTIVE_FAILS, kind: 'consecutive_fails', retryable: false };
+  }
+  return { code: EXIT_CODES.CONSECUTIVE_FAILS, kind: 'transient_or_item_error', retryable: true };
+}
+
+/**
+ * Assemble the standardized bouquet 2K studio prompt.
+ * Hard-enforces #F6F6F8 light-neutral gallery backdrop (normalizing any legacy #F8F7F5 or #FFFFFF).
+ */
+export function buildBouquetStudioPrompt(draft, shopConfig = {}, overridePrompt = null) {
+  const backdropHex = STUDIO_BACKDROP_HEX;
+  const matTail = MATERIAL_TAILS[draft?.materialType] || MATERIAL_TAILS.fresh;
+  const brandTerms = Array.isArray(shopConfig?.brandEraseTerms)
+    ? shopConfig.brandEraseTerms.filter(Boolean)
+    : [];
+  const brandClause = brandTerms.length
+    ? `Completely remove ALL shop brand cards, hanging tags, printed logos/text on ribbons or boxes (${brandTerms.map((t) => `'${t}'`).join(', ')}), turning all branded ribbons completely plain and unprinted in their exact original color and fabric, `
+    : 'Completely remove ALL shop brand cards, hanging tags, and printed logos/text on ribbons or boxes (turning branded ribbons plain and unprinted in their exact original color and fabric), ';
+
+  let plushieClause = '';
+  if (draft?.plushiePlacement === 'embedded') {
+    plushieClause =
+      'Preserve the embedded plushie nested inside the floral arrangement in its exact position and expression, while removing any brand paper tag attached to the plushie. ';
+  } else if (draft?.plushiePlacement === 'detached') {
+    plushieClause =
+      'Completely erase any detached/standalone plushie or figurine placed next to the bouquet so ONLY the centered floral arrangement remains. ';
+  }
+
+  const ipCardClause =
+    'Preserve any authentic cartoon IP character mini card/pick attached inside the bouquet; erase all ordinary greeting cards (Happy Birthday / handwritten notes), shop name cards, QR codes, watermarks, video overlay text, human hands, arms, clothing, mirrors, car interiors, tables, pedestals, and background clutter. ';
+
+  const commonTail =
+    `Place the entire floral arrangement centered upright in a front-facing slightly elevated (~12 deg) full-frame composition with ~10% clean breathing margin on all four sides—never cropping any petal, foliage tip, paper wing, vessel base, basket handle, or ribbon tail—against a seamless, perfectly uniform light-neutral gallery studio backdrop (${backdropHex}) with soft diffused daylight softbox lighting and a gentle natural grounded contact shadow beneath the base. ` +
+    'Faithfully preserve the exact arrangement form, exact flower species and natural colors, and exact wrapping paper color, folds, vessels, and ribbons—NEVER bleach dark or colored wrapping paper into white. ' +
+    plushieClause +
+    brandClause +
+    ipCardClause +
+    'ZERO text, ZERO logo, ZERO shop tag, ZERO watermark, ZERO background distraction anywhere.';
+
+  const normalizeBackdrop = (text) =>
+    String(text || '')
+      .replace(/#F8F7F5/gi, backdropHex)
+      .replace(/soft warm-white gallery studio (?:product photograph|backdrop)/gi, `light-neutral gallery studio backdrop`)
+      .replace(/pure-?white(?: seamless)? (?:studio )?(?:gallery )?back(?:ground|drop)\s*\(#FFFFFF\)/gi, `light-neutral gallery studio backdrop (${backdropHex})`)
+      .replace(/#FFFFFF/gi, backdropHex)
+      .trim();
+
+  if (overridePrompt) {
+    if (typeof overridePrompt === 'object' && overridePrompt.raw && overridePrompt.prompt) {
+      return normalizeBackdrop(overridePrompt.prompt);
+    }
+    return `${normalizeBackdrop(overridePrompt)} ${commonTail} ${matTail}`.replace(/\s+/g, ' ').trim();
+  }
+
+  const base = draft?.studioPrompt
+    ? normalizeBackdrop(draft.studioPrompt)
+    : `Seamless light-neutral gallery studio product photograph (${backdropHex} background) of the exact ${draft?.form || 'bouquet'} floral arrangement (${draft?.stemsSummary || 'mixed botanicals'}) with ${draft?.wrapTag || draft?.wrappingStyle || 'original wrapping'} from the reference photo. ${draft?.promptNote || ''}`;
+
+  return `${base} ${commonTail} ${matTail}`.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Assemble the standardized single-species 1K specimen prompt (pure white #FFFFFF, shadowless).
+ */
+export function buildSpecies1kPrompt(spec) {
+  if (spec?.prompt && String(spec.prompt).trim()) {
+    const raw = String(spec.prompt).trim();
+    if (!raw.includes(SPECIMEN_BACKDROP_HEX)) {
+      return `${raw} Pure flat solid white seamless background (${SPECIMEN_BACKDROP_HEX}), completely shadowless, centered single botanical specimen with clean margin on all four sides, zero text, zero watermark.`;
+    }
+    return raw;
+  }
+  const name = spec?.nameEn || spec?.latin || spec?.nameZh || spec?.id || 'botanical flower';
+  const color = spec?.colorNote ? `${spec.colorNote} ` : '';
+  return (
+    `Studio botanical specimen photograph of a single ${color}${name} (${spec?.latin || ''}) cut-flower stem matching the attached real botanical reference photo. ` +
+    `Isolated on a pure flat solid white seamless background (${SPECIMEN_BACKDROP_HEX}), completely shadowless with uniform high-key lighting, centered upright with ~12% clean white margin on all four sides, crisp natural petal veins and botanical accuracy, zero vase, zero wrapping, zero hands, zero text, zero watermark.`
+  );
+}
+
+/**
+ * Close any stray non-asset dialogs/popovers (e.g. promo banners, tips, settings popovers)
+ * before starting an interaction on Google Flow.
+ */
+export function dismissNonAssetModals(page, orcaClient, sleepImpl = sleepSync) {
+  const closed = orcaClient.evalPage(
+    page,
+    `(() => {
+      const dialogs = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')];
+      let dismissed = 0;
+      for (const dlg of dialogs) {
+        const r = dlg.getBoundingClientRect();
+        if (r.width < 40 || r.height < 40) continue;
+        const isAssetPicker = !!(
+          dlg.querySelector('button[aria-label="上传媒体"], button[aria-label="Upload media"]') ||
+          dlg.querySelector('[role="listbox"]') ||
+          dlg.querySelector('input[aria-label="搜索资源"], input[aria-label="Search assets"]')
+        );
+        if (isAssetPicker) continue;
+        const closeBtn = dlg.querySelector(
+          'button[aria-label="关闭"], button[aria-label="Close"], button[aria-label="Dismiss"], button[aria-label="取消"]'
+        );
+        if (closeBtn) {
+          closeBtn.click();
+          dismissed++;
+        }
+      }
+      return dismissed;
+    })()`,
+  );
+  if (closed > 0) {
+    sleepImpl(350);
+  }
+  return closed;
+}
+
+export function checkAuthAndErrors(page, orcaClient) {
+  const st = orcaClient.evalPage(
+    page,
+    `(() => {
+      const href = location.href || '';
+      const alerts = [...document.querySelectorAll('[role="alert"], [role="status"], [aria-live]')]
+        .map(e => (e.innerText || '').trim()).filter(Boolean).join(' | ');
+      const txt = ((document.body?.innerText || '').slice(0, 5000) + ' ' + alerts);
+      const hasChallengeFrame = [...document.querySelectorAll('iframe[src*="recaptcha"][src*="bframe"], iframe[src*="turnstile"]')].some(f => {
+        const r = f.getBoundingClientRect();
+        const cs = getComputedStyle(f);
+        return r.width > 200 && r.height > 200 && cs.visibility !== 'hidden' && cs.display !== 'none';
+      });
+      const captchaText = /verify you are human|unusual traffic|人机验证|请完成验证|请勾选此框/i.test(txt);
+      const hasSettings = !!(document.querySelector('button[aria-label="设置触发器"], button[aria-label="Settings trigger"], button[aria-label="Generation settings"], button[aria-label="Settings"]'));
+      const needLogin = href.includes('accounts.google.com') || ((/\\bSign in\\b|登录/i.test(txt)) && !hasSettings && !href.includes('/project/'));
+      const qMatch = txt.match(/[^\\n。]*(您已达到用量限额|已达到用量限额|已达到限额|用量限额|用量上限|配额已用完|额度已用完|本次生成不计费|daily limit|usage limit|limit reached|quota exceeded|rate limit|Too Many Requests|\\b429\\b)[^\\n]*/i);
+      return {
+        href,
+        needLogin,
+        quotaErr: !!qMatch,
+        quotaText: qMatch ? qMatch[0].trim().slice(0, 200) : '',
+        captcha: hasChallengeFrame || captchaText,
+      };
+    })()`,
+  );
+  if (st?.captcha) throw new Error('CAPTCHA_DETECTED');
+  if (st?.needLogin) throw new Error('AUTH_EXPIRED');
+  if (st?.quotaErr) throw new Error(`FLOW_QUOTA_EXCEEDED: ${st.quotaText || 'quota limit'}`);
+  return st;
+}
+
+/**
+ * Narrow-viewport-safe composer chip count: only counts asset chips sharing a
+ * 6-level ancestor chain with the prompt textbox (ignores gallery tiles).
+ */
+export function countComposerChips(page, orcaClient) {
+  return Number(
+    orcaClient.evalPage(
+      page,
+      `(() => {
+        const btns = [...document.querySelectorAll('button[aria-label="素材"], button[aria-label="Asset"], button[aria-label="Reference"]')];
+        return btns.filter(b => {
+          let anc = b.parentElement;
+          for (let i = 0; i < 6 && anc; i++) {
+            if (anc.querySelector('[role=textbox][contenteditable=true], textarea')) return true;
+            anc = anc.parentElement;
+          }
+          return false;
+        }).length;
+      })()`,
+    ) || 0,
+  );
+}
+
+/**
+ * Fill prompt with IME-safe fallback: tries `fill` first, then falls back to
+ * select-all + backspace + `inserttext`.
+ */
+export function fillPromptSafe(page, prompt, orcaClient, sleepImpl = sleepSync) {
+  const boxSelector = '[role="textbox"][contenteditable="true"]';
+  const readReadyState = () =>
+    orcaClient.evalPage(
+      page,
+      `(() => {
+        const box = document.querySelector('[role="textbox"][contenteditable="true"], textarea');
+        const btn = document.querySelector('button[aria-label="开始生成"], button[aria-label="Generate"], button[aria-label="Create"]');
+        return {
+          textLen: (box?.innerText || box?.value || '').trim().length,
+          btnDisabled: btn ? !!btn.disabled : true,
+        };
+      })()`,
+    );
+
+  orcaClient.click(page, boxSelector);
+  sleepImpl(200);
+  try {
+    orcaClient.fill(page, boxSelector, prompt);
+  } catch {
+    // fallback below
+  }
+  sleepImpl(400);
+
+  let state = readReadyState();
+  if (!state || state.textLen < 20 || state.btnDisabled) {
+    orcaClient.click(page, boxSelector);
+    sleepImpl(150);
+    orcaClient.keypress(page, 'Meta+a');
+    sleepImpl(100);
+    orcaClient.keypress(page, 'Backspace');
+    sleepImpl(100);
+    orcaClient.insertText(page, prompt);
+    sleepImpl(450);
+    state = readReadyState();
+  }
+  if (!state || state.btnDisabled || state.textLen < 20) {
+    throw new Error(`DOM_MISMATCH: PROMPT_NOT_READY ${JSON.stringify(state)}`);
+  }
+  return state;
+}
+
+/**
+ * Enforce Google Flow generation settings:
+ * - Image mode (/image)
+ * - Nano Banana 3
+ * - Aspect ratio 1:1
+ * - Resolution: strict '2K' (r2k=true, r1k=false) OR strict '1K' (r1k=true, r2k=false, 2K=0)
+ * - Thinking: 高 / High
+ * - Output count: x1
+ */
+export function ensureFlowSettings(page, orcaClient, { resolution = '2K', sleepImpl = sleepSync } = {}) {
+  if (resolution !== '2K' && resolution !== '1K') {
+    throw new Error(`Unsupported Flow resolution: ${resolution}`);
+  }
+  dismissNonAssetModals(page, orcaClient, sleepImpl);
+
+  const settingsSelJoined = FLOW_SELECTORS.settingsTrigger.join(', ');
+  const settingsVisible = orcaClient.evalPage(
+    page,
+    `(() => {
+      const b = document.querySelector(${JSON.stringify(settingsSelJoined)});
+      if (!b) return false;
+      const r = b.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    })()`,
+  );
+
+  if (!settingsVisible) {
+    orcaClient.evalPage(
+      page,
+      `(() => {
+        const el = document.querySelector('[role=textbox][contenteditable=true], textarea');
+        if (el) { el.focus(); el.click(); }
+        return !!el;
+      })()`,
+    );
+    sleepImpl(250);
+    orcaClient.typeText(page, '/');
+    sleepImpl(600);
+    const picked = orcaClient.evalPage(
+      page,
+      `(() => {
+        const o = [...document.querySelectorAll('[role=option]')].find(x => /\\/image/i.test(x.innerText || ''));
+        if (o) { o.click(); return true; }
+        return false;
+      })()`,
+    );
+    sleepImpl(500);
+    if (!picked) throw new Error('COULD_NOT_SWITCH_TO_SLASH_IMAGE');
+  }
+
+  let popoverOpen = false;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const count = Number(orcaClient.evalPage(page, `document.querySelectorAll('[role=radio]').length`) || 0);
+    if (count >= 4) {
+      popoverOpen = true;
+      break;
+    }
+    orcaClient.evalPage(
+      page,
+      `(() => { const b = document.querySelector(${JSON.stringify(settingsSelJoined)}); if (b) b.click(); })()`,
+    );
+    sleepImpl(600);
+  }
+  if (!popoverOpen) throw new Error('SETTINGS_POPOVER_NOT_OPEN');
+
+  const targetRes = resolution;
+  orcaClient.evalPage(
+    page,
+    `(() => {
+      const radios = [...document.querySelectorAll('[role=radio]')];
+      const pick = (matchFn) => {
+        const el = radios.find(matchFn);
+        if (el && el.getAttribute('aria-checked') !== 'true') el.click();
+      };
+      pick(x => /图片|Image/i.test(x.innerText || ''));
+      pick(x => (x.innerText || '').trim() === ${JSON.stringify(targetRes)});
+      pick(x => /^(高|High)$/i.test((x.innerText || '').trim()));
+      pick(x => (x.innerText || '').trim().toLowerCase() === 'x1');
+      return true;
+    })()`,
+  );
+  sleepImpl(400);
+
+  const modelSelJoined = FLOW_SELECTORS.modelSelectButton.join(', ');
+  const curModel = orcaClient.evalPage(
+    page,
+    `(() => {
+      const m = document.querySelector(${JSON.stringify(modelSelJoined)});
+      return m ? (m.innerText || '').trim().replace(/\\s+/g, ' ') : '';
+    })()`,
+  );
+  if (curModel && !String(curModel).includes('Nano Banana 3')) {
+    orcaClient.evalPage(
+      page,
+      `(() => { const m = document.querySelector(${JSON.stringify(modelSelJoined)}); if (m) m.click(); })()`,
+    );
+    sleepImpl(350);
+    orcaClient.evalPage(
+      page,
+      `(() => {
+        const o = [...document.querySelectorAll('[role=menuitemradio], [role=option], [role=menuitem]')].find(x => (x.innerText || '').includes('Nano Banana 3'));
+        if (o) o.click();
+      })()`,
+    );
+    sleepImpl(350);
+    // Re-assert resolution after model switch
+    orcaClient.evalPage(
+      page,
+      `(() => {
+        const radios = [...document.querySelectorAll('[role=radio]')];
+        const pick = (matchFn) => {
+          const el = radios.find(matchFn);
+          if (el && el.getAttribute('aria-checked') !== 'true') el.click();
+        };
+        pick(x => (x.innerText || '').trim() === ${JSON.stringify(targetRes)});
+        pick(x => /^(高|High)$/i.test((x.innerText || '').trim()));
+        pick(x => (x.innerText || '').trim().toLowerCase() === 'x1');
+      })()`,
+    );
+    sleepImpl(350);
+  }
+
+  const ratioLabel = orcaClient.evalPage(
+    page,
+    `(() => {
+      const b = [...document.querySelectorAll('button')].find(x => /^(宽高比|Aspect ratio)/i.test(x.getAttribute('aria-label') || ''));
+      return b ? (b.getAttribute('aria-label') || '') : '';
+    })()`,
+  );
+  if (ratioLabel && !String(ratioLabel).includes('1:1')) {
+    orcaClient.evalPage(
+      page,
+      `(() => {
+        const b = [...document.querySelectorAll('button')].find(x => /^(宽高比|Aspect ratio)/i.test(x.getAttribute('aria-label') || ''));
+        if (b) b.click();
+      })()`,
+    );
+    sleepImpl(300);
+    orcaClient.evalPage(
+      page,
+      `(() => {
+        const o = [...document.querySelectorAll('[role=menuitemradio], [role=option]')].find(x => (x.innerText || '').includes('1:1'));
+        if (o) o.click();
+      })()`,
+    );
+    sleepImpl(300);
+  }
+
+  const removeSelJoined = FLOW_SELECTORS.removeCmdButton.join(', ');
+  const verified = orcaClient.evalPage(
+    page,
+    `(() => {
+      const radios = [...document.querySelectorAll('[role=radio]')];
+      const getChecked = (fn) => {
+        const el = radios.find(fn);
+        return el ? el.getAttribute('aria-checked') : 'missing';
+      };
+      const ratioBtn = [...document.querySelectorAll('button')].find(x => /^(宽高比|Aspect ratio)/i.test(x.getAttribute('aria-label') || ''));
+      const modelBtn = document.querySelector(${JSON.stringify(modelSelJoined)});
+      return {
+        img: getChecked(x => /图片|Image/i.test(x.innerText || '')),
+        hasRemoveCmd: !!document.querySelector(${JSON.stringify(removeSelJoined)}),
+        r2k: getChecked(x => (x.innerText || '').trim() === '2K'),
+        r1k: getChecked(x => (x.innerText || '').trim() === '1K'),
+        rHigh: getChecked(x => /^(高|High)$/i.test((x.innerText || '').trim())),
+        rx1: getChecked(x => (x.innerText || '').trim().toLowerCase() === 'x1'),
+        ratio: ratioBtn ? ratioBtn.getAttribute('aria-label') : 'missing',
+        model: modelBtn ? (modelBtn.innerText || '').trim().replace(/\\s+/g, ' ') : 'missing',
+      };
+    })()`,
+  );
+
+  orcaClient.keypress(page, 'Escape');
+  sleepImpl(300);
+
+  const imgOk = verified?.img === 'true' || Boolean(verified?.hasRemoveCmd);
+  const resOk =
+    resolution === '2K'
+      ? verified?.r2k === 'true' && verified?.r1k === 'false'
+      : verified?.r1k === 'true' && verified?.r2k === 'false';
+  const highOk = verified?.rHigh === 'true';
+  const x1Ok = verified?.rx1 === 'true';
+  const ratioOk = String(verified?.ratio || '').includes('1:1');
+  const modelOk = String(verified?.model || '').includes('Nano Banana 3');
+
+  if (!imgOk || !resOk || !highOk || !x1Ok || !ratioOk || !modelOk) {
+    throw new Error(`ABORT_NOT_${resolution}: ${JSON.stringify(verified)}`);
+  }
+  return verified;
+}
+
+export function listDownloads(downloadsDir) {
+  const map = new Map();
+  if (!downloadsDir || !fs.existsSync(downloadsDir)) return map;
+  for (const name of fs.readdirSync(downloadsDir)) {
+    if (name.startsWith('.') || /\.(crdownload|part|download)$/i.test(name)) continue;
+    if (!/\.(jpe?g|png|webp)$/i.test(name)) continue;
+    const abs = path.join(downloadsDir, name);
+    try {
+      const st = fs.statSync(abs);
+      if (st.isFile()) map.set(abs, { mtimeMs: st.mtimeMs, size: st.size });
+    } catch {
+      // ignore transient files
+    }
+  }
+  return map;
+}
+
+export function createFlowProject(page, projectName, orcaClient, sleepImpl = sleepSync) {
+  orcaClient.goto(page, 'https://flow.google.com/');
+  sleepImpl(3200);
+  checkAuthAndErrors(page, orcaClient);
+  dismissNonAssetModals(page, orcaClient, sleepImpl);
+
+  orcaClient.evalPage(
+    page,
+    `(() => {
+      const tabs = [...document.querySelectorAll('button[role="tab"], [role="tab"]')];
+      const projTab = tabs.find(t => /项目|Projects/i.test(t.innerText || '')) || tabs[1];
+      if (projTab) projTab.click();
+      return tabs.length;
+    })()`,
+  );
+  sleepImpl(1000);
+
+  const clicked = orcaClient.evalPage(
+    page,
+    `(() => {
+      const b = [...document.querySelectorAll('button, a')].find(x =>
+        /新建项目|新项目|New project/i.test((x.innerText || '') + ' ' + (x.getAttribute('aria-label') || ''))
+      );
+      if (b) { b.click(); return (b.innerText || b.getAttribute('aria-label') || 'clicked').trim(); }
+      return 'missing';
+    })()`,
+  );
+  if (clicked === 'missing') throw new Error('DOM_MISMATCH: NEW_PROJECT_BUTTON_MISSING');
+
+  let newUrl = null;
+  for (let i = 0; i < 25; i++) {
+    sleepImpl(800);
+    const href = String(orcaClient.evalPage(page, 'location.href') || '');
+    if (href.includes('accounts.google.com')) throw new Error('AUTH_EXPIRED');
+    const m = href.match(/https:\/\/flow\.google\.com\/project\/[a-z0-9-]+/i);
+    if (m) {
+      newUrl = m[0];
+      break;
+    }
+  }
+  if (!newUrl) throw new Error('DOM_MISMATCH: PROJECT_URL_DID_NOT_CHANGE');
+  sleepImpl(1500);
+
+  // Best-effort project rename
+  try {
+    const focused = orcaClient.evalPage(
+      page,
+      `(() => {
+        const h1 = document.querySelector('navigation h1, nav h1, header h1, h1');
+        if (h1) h1.click();
+        const inp = document.querySelector('[aria-label="可编辑文本"], input[aria-label*="项目"], input[aria-label*="project" i], input[aria-label*="title" i]');
+        if (inp) { inp.focus(); return true; }
+        return false;
+      })()`,
+    );
+    if (focused) {
+      sleepImpl(250);
+      orcaClient.keypress(page, 'Meta+a');
+      sleepImpl(100);
+      orcaClient.insertText(page, projectName);
+      sleepImpl(150);
+      orcaClient.keypress(page, 'Enter');
+      sleepImpl(400);
+    }
+  } catch {
+    // non-fatal
+  }
+  return newUrl;
+}
+
+export function gotoProjectGallery(page, projectUrl, orcaClient, { forceReload = false, sleepImpl = sleepSync } = {}) {
+  const addSel = FLOW_SELECTORS.addAssetButton.join(', ');
+  const setSel = FLOW_SELECTORS.settingsTrigger.join(', ');
+  const alreadyReady =
+    !forceReload &&
+    orcaClient.evalPage(
+      page,
+      `(() => {
+        const href = location.href || '';
+        if (!href.startsWith(${JSON.stringify(projectUrl)})) return false;
+        if (href.includes('/chat')) return false;
+        const hasInput = !!document.querySelector('[role=textbox][contenteditable=true], textarea');
+        const hasCtrl = !!document.querySelector(${JSON.stringify(addSel)}) || !!document.querySelector(${JSON.stringify(setSel)});
+        return hasInput && hasCtrl;
+      })()`,
+    );
+  if (alreadyReady) {
+    dismissNonAssetModals(page, orcaClient, sleepImpl);
+    sleepImpl(300);
+    return;
+  }
+  orcaClient.goto(page, projectUrl);
+  for (let i = 0; i < 35; i++) {
+    sleepImpl(500);
+    const state = orcaClient.evalPage(
+      page,
+      `(() => {
+        const href = location.href || '';
+        if (href.includes('accounts.google.com')) return { authExpired: true };
+        const txt = (document.body?.innerText || '').slice(0, 4000);
+        if (/verify you are human|unusual traffic|人机验证|captcha/i.test(txt)) return { captcha: true };
+        const hasInput = !!document.querySelector('[role=textbox][contenteditable=true], textarea');
+        const hasCtrl = !!document.querySelector(${JSON.stringify(addSel)}) || !!document.querySelector(${JSON.stringify(setSel)});
+        return { ready: hasInput && hasCtrl, authExpired: false, captcha: false };
+      })()`,
+    );
+    if (state?.captcha) throw new Error('CAPTCHA_DETECTED');
+    if (state?.authExpired) throw new Error('AUTH_EXPIRED');
+    if (state?.ready) {
+      dismissNonAssetModals(page, orcaClient, sleepImpl);
+      sleepImpl(800);
+      return;
+    }
+  }
+  throw new Error('DOM_MISMATCH: PROJECT_GALLERY_LOAD_TIMEOUT');
+}

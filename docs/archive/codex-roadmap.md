@@ -1,4 +1,7 @@
-# 芙洛拉 Flora · Codex 迭代路线图与里程碑任务卡（v1.0）
+> [!WARNING]
+> **HISTORICAL ARCHIVE** — 本文档为早期 v1.0 里程碑任务卡历史归档（已由 `docs/codex-roadmap.md` 迁入 `docs/archive/`），仅作历史追溯，**不代表现行开发任务或规范**。现行工程与协作标准请查阅 [AGENTS.md](../../AGENTS.md)。
+
+# 芙洛拉 Flora · Codex 迭代路线图与里程碑任务卡（v1.0 · 历史归档）
 
 > **v1.0 个人主体只上线「挑花｜我的」双 Tab，默认进入「挑花」。** 本路线图保留 3 个里程碑、10 张任务卡的编号。M1、M2 与原型中的三项底栏、逛花联动及「作品 / 喜欢」仅作后续参考。个人版以 [AGENTS.md](../AGENTS.md) 和 [提审核查清单](release-checklist.md) 为准。
 

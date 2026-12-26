@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flora.local/schema/wave-qa.schema.json",
+  "title": "Flora Wave Visual QA Verdict",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "runId",
+    "wave",
+    "pass",
+    "retake",
+    "boards"
+  ],
+  "properties": {
+    "version": { "type": "integer", "minimum": 1, "default": 1 },
+    "runId": { "type": "string", "minLength": 1 },
+    "wave": { "type": "string", "pattern": "^W[1-9][0-9]*$" },
+    "pass": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "retake": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "reason", "promptPatch"],
+        "additionalProperties": true,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 },
+          "promptPatch": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "boards": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "reviewedAt": { "type": ["string", "null"] }
+  }
+}

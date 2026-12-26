@@ -1,0 +1,899 @@
+#!/usr/bin/env node
+/**
+ * Full offline automated test suite for tools/asset-pipeline/.
+ * Zero browser, zero network, zero port 4321, zero hardcoded user paths.
+ */
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+import {
+  assertWithinRoot,
+  resolveAssetsRoot,
+  resolveMediaRoot,
+  resolveOrcaCli,
+  resolveRepoRoot,
+  resolveShopDir,
+  safeRealpath,
+} from '../lib/paths.mjs';
+import { createOrcaClient, isTransientOrcaError } from '../lib/orca.mjs';
+import {
+  EXIT_CODES,
+  FLOW_SELECTORS,
+  buildBouquetStudioPrompt,
+  buildSpecies1kPrompt,
+  classifyFlowError,
+  ensureFlowSettings,
+} from '../lib/flow-driver.mjs';
+import { appendJsonlEvent, recomputeProgressFromLog, writeDerivedProgress } from '../lib/jsonl-log.mjs';
+import { STUDIO_BACKDROP_HEX, batchPrecheck, evaluateImageSuspects, inspectImage, sha256File } from '../lib/img-check.mjs';
+import { validateAgainstSchema } from '../lib/schema-validator.mjs';
+import { createShopWorkspace } from '../cli/shop-new.mjs';
+import { createRateLimitTracker, runIgCrawl } from '../cli/ig-crawl.mjs';
+import { buildOverviewBoards } from '../cli/overview.mjs';
+import { buildReviewBoards } from '../cli/boards.mjs';
+import { buildQaBoards } from '../cli/qa-board.mjs';
+import { buildSpeciesCompareBoard } from '../cli/compare.mjs';
+import { buildStage1 } from '../cli/stage1-build.mjs';
+import { verifyStage1 } from '../cli/stage1-verify.mjs';
+import { runWave2k, writeWaveDoneManifest } from '../cli/run-2k.mjs';
+import { runBatch1k } from '../cli/run-1k.mjs';
+import {
+  LICENSE_TIERS,
+  assertImg2ImgEligible,
+  classifyLicenseTier,
+  storeRefInCache,
+  validateRefsManifestForImg2Img,
+} from '../cli/fetch-refs.mjs';
+import { computeIdempotencyKey, readStudioLock, runImportWorkbench } from '../cli/import-workbench.mjs';
+import { applyMigrationPlan, buildMigrationPlan, rollbackMigration } from '../cli/migrate-shop.mjs';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const CLI_DIR = path.resolve(THIS_DIR, '..', 'cli');
+
+const results = [];
+
+async function runTest(name, fn) {
+  const t0 = Date.now();
+  try {
+    await fn();
+    results.push({ name, ok: true, ms: Date.now() - t0 });
+    console.log(`✓ ${name} (${Date.now() - t0}ms)`);
+  } catch (err) {
+    results.push({ name, ok: false, error: err.stack || err.message });
+    console.error(`✖ ${name}: ${err.message}`);
+  }
+}
+
+function makeTempDir(prefix) {
+  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `flora-pipe-${prefix}-`)));
+}
+
+function makeTestPng(filePath, { width = 256, height = 256, bg = [246, 246, 248], center = [210, 90, 130], edgeIntrusion = false } = {}) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  execFileSync(
+    'python3',
+    [
+      '-c',
+      `
+import json, sys
+from PIL import Image, ImageDraw
+cfg = json.loads(sys.argv[1])
+im = Image.new("RGB", (cfg["width"], cfg["height"]), tuple(cfg["bg"]))
+d = ImageDraw.Draw(im)
+w, h = cfg["width"], cfg["height"]
+d.ellipse([w*0.25, h*0.25, w*0.75, h*0.75], fill=tuple(cfg["center"]))
+if cfg["edgeIntrusion"]:
+    d.rectangle([0, 0, w, max(16, h // 16)], fill=(40, 20, 20))
+im.save(cfg["path"], "PNG")
+`,
+      JSON.stringify({ path: filePath, width, height, bg, center, edgeIntrusion }),
+    ],
+    { encoding: 'utf8' },
+  );
+}
+
+function makeTestJpg(filePath, { width = 320, height = 320, color = [235, 190, 205] } = {}) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  execFileSync(
+    'python3',
+    [
+      '-c',
+      `
+import json, sys
+from PIL import Image
+cfg = json.loads(sys.argv[1])
+im = Image.new("RGB", (cfg["width"], cfg["height"]), tuple(cfg["color"]))
+im.save(cfg["path"], "JPEG", quality=88)
+`,
+      JSON.stringify({ path: filePath, width, height, color }),
+    ],
+    { encoding: 'utf8' },
+  );
+}
+
+const ALL_NEW_CLIS = [
+  'shop-new.mjs',
+  'ig-crawl.mjs',
+  'overview.mjs',
+  'boards.mjs',
+  'qa-board.mjs',
+  'compare.mjs',
+  'stage1-build.mjs',
+  'stage1-verify.mjs',
+  'run-2k.mjs',
+  'run-1k.mjs',
+  'fetch-refs.mjs',
+  'import-workbench.mjs',
+  'migrate-shop.mjs',
+];
+
+await runTest('1. All 13 new CLIs support --help with exit code 0', () => {
+  for (const cli of ALL_NEW_CLIS) {
+    const abs = path.join(CLI_DIR, cli);
+    assert.ok(fs.existsSync(abs), `Missing CLI: ${cli}`);
+    const out = execFileSync(process.execPath, [abs, '--help'], { encoding: 'utf8' });
+    assert.match(out, /Usage:/i, `${cli} --help should print Usage`);
+  }
+});
+
+await runTest('2. Phase 0 pet-db-audit.mjs --tracked stays intact', () => {
+  const out = execFileSync(process.execPath, [path.join(CLI_DIR, 'pet-db-audit.mjs'), '--tracked'], { encoding: 'utf8' });
+  assert.match(out, /Flora pet-db-audit/);
+  assert.match(out, /通过/);
+});
+
+await runTest('3. paths.mjs resolves env overrides & symlink realpath with zero hardcoding', () => {
+  const tmp = makeTempDir('paths');
+  try {
+    const realAssets = path.join(tmp, 'real-assets');
+    const linkAssets = path.join(tmp, 'link-assets');
+    fs.mkdirSync(path.join(realAssets, 'shops', 'demo-shop'), { recursive: true });
+    fs.symlinkSync(realAssets, linkAssets);
+
+    const env = {
+      FLORA_REPO_ROOT: tmp,
+      FLORA_ASSETS_ROOT: linkAssets,
+      FLORA_MEDIA_ROOT: path.join(linkAssets, 'media-cdn'),
+      ORCA_CLI_COMMAND: '/usr/local/bin/custom-orca',
+      HOME: tmp,
+    };
+
+    assert.equal(resolveRepoRoot(env), safeRealpath(tmp));
+    assert.equal(resolveAssetsRoot(env), safeRealpath(realAssets));
+    assert.equal(resolveMediaRoot(env), path.join(safeRealpath(realAssets), 'media-cdn'));
+    assert.equal(resolveOrcaCli(env), '/usr/local/bin/custom-orca');
+    assert.equal(resolveShopDir('demo-shop', env), path.join(safeRealpath(realAssets), 'shops', 'demo-shop'));
+
+    assert.throws(() => resolveShopDir('../escape', env), /Invalid shop slug/);
+    assert.throws(() => assertWithinRoot(realAssets, path.join(tmp, 'outside.txt')), /escapes root/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('4. All 5 JSON Schemas pass valid docs and reject invalid docs', () => {
+  const validShop = {
+    slug: 'demo-shop',
+    igHandle: '@demo.shop',
+    blogger: 'demo.shop',
+    draftPrefix: 'demo',
+    studioBackdropHex: '#F6F6F8',
+    brandEraseTerms: ['Demo Florist'],
+    waveDefs: [{ wave: 'W1', projectName: 'Flora-demo-2K-W1', startIdx: 0, endIdx: 36, projectUrl: null }],
+  };
+  assert.equal(validateAgainstSchema('shop', validShop).ok, true);
+  assert.equal(validateAgainstSchema('shop', { ...validShop, studioBackdropHex: '#F8F7F5' }).ok, false);
+
+  const validDraft = {
+    draftId: 'demo-001a',
+    postIndex: 1,
+    postCode: 'ABC123',
+    sourcePostCodes: ['ABC123'],
+    shortName: '奶白荔枝玫瑰束',
+    name: '韩系奶白荔枝玫瑰洋桔梗手捧花束',
+    form: 'bouquet',
+    materialType: 'fresh',
+    plushiePlacement: 'none',
+    wrappingPalette: 'cream-white',
+    wrappingStyle: 'korean-matte',
+    shelfTier: 'primary',
+    petSafe: true,
+    ingredients: [{ role: 'main', speciesId: 'rose-lychee', name: '荔枝玫瑰', latin: 'Rosa', isNewSpecies: false }],
+    speciesIds: ['rose-lychee'],
+    missingSpecies: [],
+    stemsSummary: '荔枝玫瑰',
+    recipeSummary: { main: '荔枝玫瑰', secondary: '无', foliage: '无' },
+    clusterKey: 'bouquet:fresh:rose-lychee',
+    genSlides: [{ postIndex: 1, postCode: 'ABC123', slide: 1 }],
+    refSlides: [1],
+  };
+  assert.equal(validateAgainstSchema('draft', validDraft).ok, true);
+  assert.equal(
+    validateAgainstSchema('draft', {
+      ...validDraft,
+      ingredients: [{ ...validDraft.ingredients[0], count: 6 }],
+    }).ok,
+    false,
+  );
+  assert.equal(
+    validateAgainstSchema('draft', {
+      ...validDraft,
+      materialType: 'artificial',
+      petSafe: true,
+    }).ok,
+    false,
+  );
+
+  const validDone = {
+    runId: 'demo-W1-abc',
+    wave: 'W1',
+    attempt: 1,
+    ids: ['demo-001a'],
+    sha256: { 'demo-001a': 'a'.repeat(64) },
+    autoSuspects: [],
+    startedAt: '2026-12-26T00:00:00.000Z',
+    finishedAt: '2026-12-26T00:05:00.000Z',
+    quotaStats: { totalSubmitted: 1, initialSubmitted: 1, retrySubmitted: 0, retakeSubmitted: 0, quotaBlocked: 0 },
+  };
+  assert.equal(validateAgainstSchema('wave-done', validDone).ok, true);
+  assert.equal(validateAgainstSchema('wave-done', { ...validDone, sha256: { 'demo-001a': 'not-a-hash' } }).ok, false);
+
+  const validQa = {
+    runId: 'demo-W1-abc',
+    wave: 'W1',
+    pass: ['demo-001a'],
+    retake: [{ id: 'demo-002a', reason: 'paper crop', promptPatch: 'increase margin to 12%' }],
+    boards: ['boards/qa/qa-demo-W1-01.jpg'],
+  };
+  assert.equal(validateAgainstSchema('wave-qa', validQa).ok, true);
+  assert.equal(validateAgainstSchema('wave-qa', { ...validQa, retake: [{ id: 'demo-002a' }] }).ok, false);
+
+  const validReg = {
+    version: 1,
+    updatedAt: '2026-12-26T00:00:00.000Z',
+    shops: [
+      {
+        slug: 'demo-shop',
+        igHandle: '@demo.shop',
+        blogger: 'demo.shop',
+        draftPrefix: 'demo',
+        status: 'init',
+        flowProjects: { W1: 'https://flow.google.com/project/demo' },
+        speciesBatch: null,
+      },
+    ],
+  };
+  assert.equal(validateAgainstSchema('shop-registry', validReg).ok, true);
+  assert.equal(validateAgainstSchema('shop-registry', { ...validReg, shops: [{ slug: 'bad' }] }).ok, false);
+});
+
+await runTest('5. orca.mjs transient retry + flow-driver exit codes, #F6F6F8 lock & 1K hard guard', () => {
+  assert.equal(isTransientOrcaError('browser_user_composing'), true);
+  assert.equal(isTransientOrcaError('fatal_error'), false);
+
+  let calls = 0;
+  const mockOrca = createOrcaClient({
+    command: 'mock-orca',
+    retryDelayMs: 0,
+    sleepImpl: () => {},
+    execImpl: () => {
+      calls += 1;
+      if (calls === 1) throw new Error('browser_user_composing');
+      return JSON.stringify({ ok: true, result: { result: '42' } });
+    },
+  });
+  assert.equal(mockOrca.evalPage('p1', '1+1'), 42);
+  assert.equal(calls, 2);
+
+  assert.equal(EXIT_CODES.OK, 0);
+  assert.equal(EXIT_CODES.QUOTA_EXCEEDED, 42);
+  assert.equal(EXIT_CODES.AUTH_EXPIRED, 43);
+  assert.equal(EXIT_CODES.DOM_MISMATCH, 44);
+  assert.equal(EXIT_CODES.CAPTCHA, 45);
+  assert.equal(EXIT_CODES.CONSECUTIVE_FAILS, 46);
+
+  assert.equal(classifyFlowError(new Error('FLOW_QUOTA_EXCEEDED')).code, 42);
+  assert.equal(classifyFlowError(new Error('FLOW_QUOTA_EXCEEDED')).retryable, false);
+  assert.equal(classifyFlowError(new Error('AUTH_EXPIRED')).code, 43);
+  assert.equal(classifyFlowError(new Error('ABORT_NOT_1K')).code, 44);
+  assert.equal(classifyFlowError(new Error('CAPTCHA_DETECTED')).code, 45);
+  assert.equal(classifyFlowError(new Error('SINGLE_ITEM_3_FAILS')).code, 46);
+
+  // Verify #F6F6F8 enforcement normalizes legacy #F8F7F5 and #FFFFFF
+  const prompt2k = buildBouquetStudioPrompt(
+    {
+      form: 'bouquet',
+      materialType: 'fresh',
+      plushiePlacement: 'detached',
+      stemsSummary: '荔枝玫瑰',
+      studioPrompt: 'Seamless soft warm-white gallery studio product photograph (#F8F7F5 background) on #FFFFFF',
+    },
+    { brandEraseTerms: ['LegacyShop', 'RibbonLogo'] },
+  );
+  assert.ok(prompt2k.includes('#F6F6F8'), 'Prompt must include #F6F6F8');
+  assert.equal(prompt2k.includes('#F8F7F5'), false, 'Legacy #F8F7F5 must be replaced');
+  assert.equal(prompt2k.includes('#FFFFFF'), false, 'Legacy #FFFFFF must be replaced for bouquets');
+  assert.ok(prompt2k.includes('LegacyShop') && prompt2k.includes('RibbonLogo'));
+  assert.ok(/erase any detached/i.test(prompt2k));
+
+  // Verify 1K specimen prompt locks pure white #FFFFFF
+  const prompt1k = buildSpecies1kPrompt({ id: 'rose-yellow', nameEn: 'Yellow Rose', latin: 'Rosa' });
+  assert.ok(prompt1k.includes('#FFFFFF'));
+  assert.ok(/shadowless/i.test(prompt1k));
+
+  // Verify bilingual selectors exist
+  assert.ok(FLOW_SELECTORS.settingsTrigger.some((s) => s.includes('设置触发器')));
+  assert.ok(FLOW_SELECTORS.settingsTrigger.some((s) => s.includes('Settings')));
+
+  // Verify ensureFlowSettings aborts if 1K requested but Flow stayed on 2K
+  const fakeBad1kOrca = {
+    evalPage: (_p, expr) => {
+      if (expr.includes('document.querySelectorAll(\'[role=radio]\').length')) return 6;
+      if (expr.includes('hasRemoveCmd')) {
+        return { img: 'true', hasRemoveCmd: true, r2k: 'true', r1k: 'false', rHigh: 'true', rx1: 'true', ratio: '宽高比 1:1', model: 'Nano Banana 3' };
+      }
+      return true;
+    },
+    keypress: () => ({ ok: true }),
+    typeText: () => ({ ok: true }),
+  };
+  assert.throws(() => ensureFlowSettings('p1', fakeBad1kOrca, { resolution: '1K', sleepImpl: () => {} }), /ABORT_NOT_1K/);
+});
+
+await runTest('6. jsonl-log.mjs appends events & deterministically derives progress.json', () => {
+  const tmp = makeTempDir('jsonl');
+  try {
+    const logPath = path.join(tmp, 'logs', 'run-2k.jsonl');
+    const progPath = path.join(tmp, 'progress.json');
+    appendJsonlEvent(logPath, { event: 'wave_project', wave: 'W1', projectName: 'Flora-demo-W1', projectUrl: 'https://flow.google.com/project/p1' });
+    appendJsonlEvent(logPath, { event: 'submit', wave: 'W1', id: 'demo-001a', resolution: '2K', submitKind: 'initial' });
+    appendJsonlEvent(logPath, { event: 'item_done', wave: 'W1', id: 'demo-001a', width: 2048, height: 2048, sha256: 'b'.repeat(64) });
+    appendJsonlEvent(logPath, { event: 'submit', wave: 'W1', id: 'demo-002a', resolution: '2K', submitKind: 'initial' });
+    appendJsonlEvent(logPath, { event: 'quota_blocked', wave: 'W1', id: 'demo-002a', error: 'FLOW_QUOTA_EXCEEDED' });
+
+    const p1 = writeDerivedProgress(logPath, progPath, { shop: 'demo' });
+    const p2 = recomputeProgressFromLog(logPath, { shop: 'demo' });
+    assert.equal(p1.summary.done, 1);
+    assert.equal(p1.summary.quotaStopped, 1);
+    assert.equal(p1.quotaStats.totalSubmitted, 2);
+    assert.equal(p1.quotaStats.quotaBlocked, 1);
+    assert.equal(p2.waves.W1.projectUrl, 'https://flow.google.com/project/p1');
+    assert.ok(fs.existsSync(progPath));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('7. img-check.mjs detects dimensions, duplicate SHA-256, |R-B| studio cast & edge crop', () => {
+  const tmp = makeTempDir('imgcheck');
+  try {
+    const cleanImg = path.join(tmp, 'clean.png');
+    const dupImg = path.join(tmp, 'dup.png');
+    const warmCastImg = path.join(tmp, 'warm.png');
+    const croppedImg = path.join(tmp, 'cropped.png');
+
+    makeTestPng(cleanImg, { width: 256, height: 256, bg: [246, 246, 248] });
+    fs.copyFileSync(cleanImg, dupImg);
+    makeTestPng(warmCastImg, { width: 256, height: 256, bg: [252, 240, 224] }); // |R-B| = 28 > 8
+    makeTestPng(croppedImg, { width: 256, height: 256, bg: [246, 246, 248], edgeIntrusion: true });
+
+    const cleanRes = inspectImage(cleanImg, { expectedSize: 256, mode: 'bouquet-2k' });
+    assert.equal(cleanRes.ok, true);
+    assert.equal(cleanRes.suspects.length, 0);
+
+    const batch = batchPrecheck(
+      [
+        { id: 'b1', path: cleanImg },
+        { id: 'b2', path: dupImg },
+        { id: 'b3', path: warmCastImg },
+        { id: 'b4', path: croppedImg },
+      ],
+      { expectedSize: 256, mode: 'bouquet-2k' },
+    );
+
+    assert.equal(batch.duplicates.length, 1);
+    assert.equal(batch.duplicates[0].id, 'b2');
+    const byId = new Map(batch.autoSuspects.map((s) => [s.id, s.reasons]));
+    assert.ok(byId.get('b2').some((r) => r.startsWith('DUPLICATE_SHA256')));
+    assert.ok(byId.get('b3').some((r) => r.startsWith('STUDIO_CAST_RB_DELTA')));
+    assert.ok(byId.get('b4').some((r) => r.startsWith('EDGE_CROP_TOP')));
+
+    const badDimReasons = evaluateImageSuspects({ ok: true, width: 1024, height: 1024, maxRbDelta: 1, minCornerLum: 245 }, { expectedSize: 2048 });
+    assert.ok(badDimReasons.some((r) => r.startsWith('BAD_DIMENSIONS')));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('8. shop-new + stage1-build + stage1-verify end-to-end & redline interceptions', async () => {
+  const tmp = makeTempDir('stage1');
+  try {
+    const shopDir = path.join(tmp, 'shops', 'test-shop');
+    const registryPath = path.join(tmp, 'registry', 'shops-registry.json');
+    const created = createShopWorkspace({
+      slug: 'test-shop',
+      igHandle: '@test.shop',
+      draftPrefix: 'test',
+      brandEraseTerms: ['TestShopSecret'],
+      shopDir,
+      registryPath,
+    });
+    assert.equal(created.shopConfig.studioBackdropHex, STUDIO_BACKDROP_HEX);
+    assert.ok(fs.existsSync(registryPath));
+
+    const slideImg = path.join(shopDir, 'raw', 'post-001', 'slide-01.jpg');
+    makeTestJpg(slideImg);
+    fs.writeFileSync(
+      path.join(shopDir, 'raw', 'posts-manifest.json'),
+      JSON.stringify([
+        { postIndex: 1, postCode: 'P001', isReel: false, slideCount: 1, caption: 'rose bouquet', slides: [{ index: 1, file: slideImg }] },
+        { postIndex: 2, postCode: 'P002', isReel: false, slideCount: 1, caption: 'craft tulip', slides: [{ index: 1, file: slideImg }] },
+      ]),
+    );
+
+    const draft1 = {
+      draftId: 'test-001a',
+      postIndex: 1,
+      postCode: 'P001',
+      shortName: '奶白荔枝玫瑰束',
+      name: '韩系奶白荔枝玫瑰手捧花束',
+      form: 'bouquet',
+      materialType: 'fresh',
+      plushiePlacement: 'none',
+      wrappingPalette: 'cream-white',
+      wrappingStyle: 'korean-matte',
+      wrapTag: '奶白哑光雾面纸',
+      ingredients: [{ role: 'main', speciesId: 'rose-lychee', name: '荔枝玫瑰', latin: 'Rosa' }],
+      genSlides: [{ postIndex: 1, postCode: 'P001', slide: 1 }],
+      refSlides: [1],
+      defaultGreeting: '愿这份温柔常伴左右。',
+      aiReason: '清透韩系柔白配色，适合日常赠礼。',
+    };
+    const draft2 = {
+      draftId: 'test-002a',
+      postIndex: 2,
+      postCode: 'P002',
+      shortName: '钩织毛线郁金香束',
+      name: '手工钩织毛线郁金香工艺迷你花束',
+      form: 'mini',
+      materialType: 'artificial',
+      plushiePlacement: 'embedded',
+      wrappingPalette: 'blush-pink',
+      wrappingStyle: 'korean-matte',
+      wrapTag: '柔粉哑光纸',
+      ingredients: [],
+      stemsSummary: '手工钩织毛线郁金香',
+      recipeSummary: { main: '手工钩织毛线郁金香', secondary: '无', foliage: '无' },
+      genSlides: [{ postIndex: 2, postCode: 'P002', slide: 1 }],
+      refSlides: [1],
+    };
+
+    fs.writeFileSync(path.join(shopDir, 'drafts', 'test-001a.json'), JSON.stringify(draft1, null, 2));
+    fs.writeFileSync(path.join(shopDir, 'drafts', 'test-002a.json'), JSON.stringify(draft2, null, 2));
+
+    const built = await buildStage1({ shopDir });
+    assert.equal(built.ok, true);
+    assert.equal(built.selectedCount, 2);
+
+    const verifiedOk = verifyStage1({ shopDir });
+    assert.equal(verifiedOk.ok, true, `Expected 0 errors, got: ${JSON.stringify(verifiedOk.errors)}`);
+
+    // Now inject redline violations and verify stage1-verify catches every single one!
+    const badPath = path.join(shopDir, 'drafts-selected', 'test-001a.json');
+    const badDraft = JSON.parse(fs.readFileSync(badPath, 'utf8'));
+    badDraft.ingredients[0].count = 9;
+    badDraft.name = '全网最佳9枝TestShopSecret玩偶花束';
+    badDraft.plushiePlacement = 'detached';
+    badDraft.materialType = 'plastic-fake';
+    badDraft.studioPrompt = 'pure white #FFFFFF';
+    fs.writeFileSync(badPath, JSON.stringify(badDraft, null, 2));
+
+    const verifiedBad = verifyStage1({ shopDir });
+    assert.equal(verifiedBad.ok, false);
+    const codes = new Set(verifiedBad.errors.map((e) => e.code));
+    assert.ok(codes.has('FORBIDDEN_QTY_KEY'), 'Must catch count key');
+    assert.ok(codes.has('NUMERIC_QTY_TEXT'), 'Must catch numeric quantity 9枝');
+    assert.ok(codes.has('AD_LAW_WORD'), 'Must catch ad-law 最佳');
+    assert.ok(codes.has('BRAND_LEAK'), 'Must catch TestShopSecret brand leak');
+    assert.ok(codes.has('DETACHED_PLUSHIE_TITLE'), 'Must catch detached plushie in title');
+    assert.ok(codes.has('DRAFT_SCHEMA'), 'Must catch invalid materialType');
+    assert.ok(codes.has('BACKDROP_MISMATCH'), 'Must catch non-#F6F6F8 studioPrompt');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('9. ig-crawl.mjs enforces --page, viewport reset, and 3x HTTP 429 circuit breaker', () => {
+  const tmp = makeTempDir('ig');
+  try {
+    assert.throws(() => runIgCrawl({ page: '', shopDir: tmp, blogger: 'demo' }), /IG_PAGE_REQUIRED/);
+    const tracker = createRateLimitTracker({ maxConsecutive: 3 });
+    assert.equal(tracker.recordStatus(429).tripped, false);
+    assert.equal(tracker.recordStatus(429).tripped, false);
+    assert.equal(tracker.recordStatus(429).tripped, true);
+    assert.equal(tracker.recordStatus(200).consecutive429, 0);
+
+    const viewports = [];
+    const mockClient = {
+      setViewport: (_p, w, h, s) => viewports.push([w, h, s]),
+      goto: () => ({ ok: true }),
+      evalPage: () => ({ href: 'https://www.instagram.com/demo/', is429: false, links: ['/p/AAA111/', '/reel/BBB222/'] }),
+    };
+    const res = runIgCrawl({ page: 'p1', shopDir: tmp, blogger: 'demo', orcaClient: mockClient, sleepImpl: () => {} });
+    assert.equal(res.ok, true);
+    assert.equal(res.totalIndexed, 1, 'Reels excluded by default');
+    assert.deepEqual(viewports, [
+      [1440, 900, 2],
+      [1280, 800, 1],
+    ]);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('10. overview, boards, qa-board (with W1.done -> W1.qa) & compare all produce <= 1.5 MB JPEGs', async () => {
+  const tmp = makeTempDir('boards');
+  try {
+    const shopDir = path.join(tmp, 'shops', 'board-shop');
+    createShopWorkspace({ slug: 'board-shop', igHandle: '@board.shop', draftPrefix: 'brd', shopDir, registryPath: path.join(tmp, 'reg.json') });
+
+    const slide = path.join(shopDir, 'raw', 'p1', 'slide-01.jpg');
+    makeTestJpg(slide);
+    fs.writeFileSync(
+      path.join(shopDir, 'raw', 'posts-manifest.json'),
+      JSON.stringify([{ postIndex: 1, postCode: 'C001', isReel: false, slideCount: 1, caption: 'test', slides: [{ index: 1, file: slide }] }]),
+    );
+    fs.writeFileSync(
+      path.join(shopDir, 'drafts', 'brd-001a.json'),
+      JSON.stringify({
+        draftId: 'brd-001a',
+        postIndex: 1,
+        postCode: 'C001',
+        shortName: '柔粉玫瑰花束',
+        name: '韩系柔粉玫瑰清透手捧花束',
+        form: 'bouquet',
+        materialType: 'fresh',
+        plushiePlacement: 'none',
+        wrappingPalette: 'blush-pink',
+        wrappingStyle: 'korean-matte',
+        ingredients: [{ role: 'main', speciesId: 'rose-lychee', name: '荔枝玫瑰', latin: 'Rosa' }],
+        genSlides: [{ postIndex: 1, postCode: 'C001', slide: 1 }],
+        refSlides: [1],
+      }),
+    );
+    await buildStage1({ shopDir });
+
+    const genImg = path.join(shopDir, 'generated-2k', 'brd-001a.png');
+    makeTestPng(genImg, { width: 2048, height: 2048, bg: [246, 246, 248] });
+
+    const ov = buildOverviewBoards({ shopDir });
+    assert.equal(ov.ok, true);
+    assert.ok(ov.boards[0].bytes <= 1_572_864);
+
+    const rev = buildReviewBoards({ shopDir });
+    assert.equal(rev.ok, true);
+    assert.ok(rev.boards.kept[0].bytes <= 1_572_864);
+
+    // Emit W1.done.json via run-2k helper & feed into qa-board.mjs
+    const doneRes = writeWaveDoneManifest({
+      shopDir,
+      shopSlug: 'board-shop',
+      wave: 'W1',
+      runId: 'board-shop-W1-test',
+      ids: ['brd-001a'],
+      startedAt: '2026-12-26T00:00:00.000Z',
+      finishedAt: '2026-12-26T00:01:00.000Z',
+      quotaStats: { totalSubmitted: 1, initialSubmitted: 1, retrySubmitted: 0, retakeSubmitted: 0, quotaBlocked: 0 },
+    });
+    assert.ok(fs.existsSync(doneRes.donePath));
+
+    const qa = buildQaBoards({ shopDir, wave: 'W1' });
+    assert.equal(qa.ok, true);
+    assert.ok(qa.boards[0].bytes <= 1_572_864);
+    assert.ok(fs.existsSync(qa.qaSkeletonPath));
+    assert.equal(validateAgainstSchema('wave-qa', qa.qaSkeleton).ok, true);
+
+    // Dry-run run-2k confirms #F6F6F8
+    const dry2k = runWave2k({ shopDir, wave: 'W1', dryRun: true });
+    assert.equal(dry2k.ok, true);
+    assert.equal(dry2k.backdropHex, '#F6F6F8');
+
+    // Compare board for species batch
+    const batchDir = path.join(tmp, 'species', 'demo-sp');
+    fs.mkdirSync(path.join(batchDir, 'real-refs'), { recursive: true });
+    fs.mkdirSync(path.join(batchDir, '_shop-crops'), { recursive: true });
+    fs.mkdirSync(path.join(batchDir, 'final-960'), { recursive: true });
+    makeTestJpg(path.join(batchDir, 'real-refs', 'rose-yellow.jpg'));
+    makeTestJpg(path.join(batchDir, '_shop-crops', 'rose-yellow.jpg'));
+    makeTestJpg(path.join(batchDir, 'final-960', 'rose-yellow.jpg'), { width: 960, height: 960, color: [255, 255, 255] });
+    fs.writeFileSync(
+      path.join(batchDir, 'prompts-1k.json'),
+      JSON.stringify({ prompts: [{ id: 'rose-yellow', nameZh: '黄玫瑰', latin: 'Rosa' }] }),
+    );
+    const cmp = buildSpeciesCompareBoard({ batchDir });
+    assert.equal(cmp.ok, true);
+    assert.ok(cmp.boards[0].bytes <= 1_572_864);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('11. fetch-refs.mjs licenseTier blocks commercial-ref-only from img2img & deduplicates cache', () => {
+  const tmp = makeTempDir('refs');
+  try {
+    assert.equal(classifyLicenseTier('CC BY-SA 4.0', 'wikimedia-commons'), LICENSE_TIERS.CC_SAFE);
+    assert.equal(classifyLicenseTier('CC0 1.0 Public Domain', 'wikimedia-commons'), LICENSE_TIERS.CC_SAFE);
+    assert.equal(classifyLicenseTier('CC BY-NC 4.0', 'inaturalist'), LICENSE_TIERS.COMMERCIAL_REF_ONLY);
+    assert.equal(classifyLicenseTier('All Rights Reserved', 'shutterstock'), LICENSE_TIERS.COMMERCIAL_REF_ONLY);
+    assert.equal(classifyLicenseTier('', ''), LICENSE_TIERS.COMMERCIAL_REF_ONLY);
+
+    assert.equal(assertImg2ImgEligible({ id: 'ok', licenseTier: 'cc-safe' }), true);
+    assert.throws(() => assertImg2ImgEligible({ id: 'bad', licenseTier: 'commercial-ref-only' }), /COMMERCIAL_REF_BLOCKED/);
+
+    const cacheDir = path.join(tmp, 'cache');
+    const bytes = Buffer.from('fake-jpeg-payload-123456');
+    const first = storeRefInCache({ cacheDir, sourceUrl: 'https://example.org/a.jpg', bytes, license: 'CC BY 4.0' });
+    const second = storeRefInCache({ cacheDir, sourceUrl: 'https://example.org/b.jpg', bytes, license: 'CC BY 4.0' });
+    assert.equal(first.deduplicated, false);
+    assert.equal(second.deduplicated, true);
+    assert.equal(first.sha256, second.sha256);
+
+    const badManifest = path.join(tmp, 'real-refs-manifest.json');
+    fs.writeFileSync(
+      badManifest,
+      JSON.stringify({
+        items: [
+          { id: 'sp-1', selectedCandidate: { file: first.file, licenseTier: 'cc-safe' } },
+          { id: 'sp-2', selectedCandidate: { file: first.file, licenseTier: 'commercial-ref-only', title: 'stock.jpg' } },
+        ],
+      }),
+    );
+    const gate = validateRefsManifestForImg2Img(badManifest);
+    assert.equal(gate.ok, false);
+    assert.equal(gate.summary.commercialBlocked, 1);
+
+    // run-1k.mjs dry-run MUST also block commercial-ref-only references!
+    const promptsPath = path.join(tmp, 'prompts-1k.json');
+    fs.writeFileSync(promptsPath, JSON.stringify({ prompts: [{ id: 'sp-2', nameZh: '测试花', latin: 'Testus' }] }));
+    assert.throws(() => runBatch1k({ batchDir: tmp, dryRun: true }), /COMMERCIAL_REF_BLOCKED/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('12. import-workbench.mjs inspects .studio.lock, offline verifies & posts Idempotency-Key', async () => {
+  const tmp = makeTempDir('import');
+  try {
+    const dataDir = path.join(tmp, 'wb-data');
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(path.join(dataDir, '.studio.lock'), JSON.stringify({ pid: process.pid, port: 4321 }));
+    const lock = readStudioLock(dataDir);
+    assert.equal(lock.present, true);
+    assert.equal(lock.pidAlive, true);
+
+    const shopDir = path.join(tmp, 'shops', 'imp-shop');
+    createShopWorkspace({ slug: 'imp-shop', igHandle: '@imp.shop', draftPrefix: 'imp', shopDir, registryPath: path.join(tmp, 'reg.json') });
+    fs.writeFileSync(
+      path.join(shopDir, 'drafts-selected', 'imp-001a.json'),
+      JSON.stringify({
+        draftId: 'imp-001a',
+        postIndex: 1,
+        postCode: 'IMP1',
+        sourcePostCodes: ['IMP1'],
+        shortName: '奶白玫瑰手捧束',
+        name: '韩系奶白玫瑰手捧花束',
+        form: 'bouquet',
+        materialType: 'fresh',
+        plushiePlacement: 'none',
+        wrappingPalette: 'cream-white',
+        wrappingStyle: 'korean-matte',
+        shelfTier: 'primary',
+        petSafe: true,
+        ingredients: [{ role: 'main', speciesId: 'rose-lychee', name: '荔枝玫瑰' }],
+        speciesIds: ['rose-lychee'],
+        missingSpecies: [],
+        stemsSummary: '荔枝玫瑰',
+        recipeSummary: { main: '荔枝玫瑰', secondary: '无', foliage: '无' },
+        clusterKey: 'bouquet:fresh:rose-lychee',
+        genSlides: [{ postIndex: 1, postCode: 'IMP1', slide: 1 }],
+        refSlides: [1],
+      }),
+    );
+    makeTestPng(path.join(shopDir, 'generated-2k', 'imp-001a.png'), { width: 256, height: 256 });
+
+    const offlineRes = await runImportWorkbench({ shopDir, dataDir, offline: true });
+    assert.equal(offlineRes.ok, true);
+    assert.equal(offlineRes.bouquetCount, 1);
+
+    const key2 = computeIdempotencyKey({
+      shopSlug: 'imp-shop',
+      items: [{ draftId: 'imp-001a', generatedSha256: sha256File(path.join(shopDir, 'generated-2k', 'imp-001a.png')), materialType: 'fresh' }],
+    });
+    assert.equal(offlineRes.idempotencyKey, key2);
+
+    // Test mocked HTTP POST /api/imports/batch
+    let captured = null;
+    const httpRes = await runImportWorkbench({
+      shopDir,
+      dataDir,
+      studioUrl: 'http://127.0.0.1:49999',
+      offline: false,
+      fetchImpl: async (url, init) => {
+        captured = { url, headers: init.headers, body: JSON.parse(init.body) };
+        return { ok: true, status: 200, text: async () => JSON.stringify({ imported: 1 }) };
+      },
+    });
+    assert.equal(httpRes.ok, true);
+    assert.equal(captured.url, 'http://127.0.0.1:49999/api/imports/batch');
+    assert.equal(captured.headers['Idempotency-Key'], offlineRes.idempotencyKey);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('13. migrate-shop.mjs full Codex 7-step lifecycle: dry-run -> apply -> verify -> rollback', () => {
+  const tmp = makeTempDir('migrate');
+  try {
+    const legacyShop = path.join(tmp, 'legacy-shop');
+    const planDir = path.join(tmp, 'plan-out');
+    const targetDir = path.join(tmp, 'migrated-gen2');
+
+    // Create mock legacy shop layout mimicking real 7 shops
+    const filesToCreate = [
+      ['raw/posts-manifest.json', JSON.stringify([{ postIndex: 1, postCode: 'L001' }])],
+      ['raw/p001/slide-01.jpg', 'RAW-SLIDE-BYTES-001'],
+      ['_overview-sheets/ov-01.jpg', 'OVERVIEW-BOARD-001'],
+      ['_review-boards/kept-01.jpg', 'REVIEW-BOARD-001'],
+      ['_qa-boards/qa-01.jpg', 'QA-BOARD-001'],
+      ['_generated-2k/legacy-001a.png', 'PNG-2K-BYTES-001'],
+      ['drafts-selected/legacy-001a.json', '{"draftId":"legacy-001a"}'],
+      ['drafts-overflow/legacy-002a.json', '{"draftId":"legacy-002a"}'],
+      ['staging/legacy-001a-L001-s01.jpg', 'STAGED-SLIDE-001'],
+      ['run-2k.log', 'log line 1\n'],
+      ['stage1-report.md', '# Stage 1\n'],
+      ['run-legacy-2k.mjs', '// old script\n'],
+    ];
+    for (const [rel, content] of filesToCreate) {
+      const abs = path.join(legacyShop, rel);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, content, 'utf8');
+    }
+
+    // 13a. Dry-run with cloud metadata entry check (zero implicit download)
+    const cloudDummy = path.join(legacyShop, 'raw', 'cloud-stub.jpg');
+    fs.writeFileSync(cloudDummy, 'stub');
+    const cloudPlanDir = path.join(tmp, 'plan-cloud');
+    const cloudPlan = buildMigrationPlan({
+      shopSlug: 'legacy-shop',
+      sourceDir: legacyShop,
+      planOutDir: cloudPlanDir,
+      metadataMap: {
+        'raw/cloud-stub.jpg': { cloudOnly: true, bytes: 4096, sha256Checksum: 'c'.repeat(64) },
+      },
+    });
+    const parsedCloudPlan = JSON.parse(fs.readFileSync(cloudPlan.planPath, 'utf8'));
+    const cloudEntry = parsedCloudPlan.entries.find((e) => e.oldRel === 'raw/cloud-stub.jpg');
+    assert.equal(cloudEntry.hashSource, 'metadata-sha256Checksum');
+    assert.equal(cloudEntry.action, 'cloud-deferred-copy');
+    fs.unlinkSync(cloudDummy);
+
+    // 13b. Dry-run on materialized legacy shop
+    const planRes = buildMigrationPlan({ shopSlug: 'legacy-shop', sourceDir: legacyShop, planOutDir: planDir });
+    assert.equal(planRes.ok, true);
+    assert.equal(planRes.summary.totalFiles, filesToCreate.length);
+    assert.equal(planRes.summary.rawFiles, 2);
+    assert.equal(planRes.summary.boardFiles, 3);
+    assert.equal(planRes.summary.deleteCount, 0);
+    assert.equal(fs.existsSync(targetDir), false, 'dry-run must NOT create targetDir');
+
+    // 13c. Apply MUST reject mismatched plan-sha256
+    assert.throws(
+      () => applyMigrationPlan({ shopSlug: 'legacy-shop', planDir, expectedPlanSha256: '0'.repeat(64), targetDir }),
+      /PLAN_SHA256_MISMATCH/,
+    );
+
+    // 13d. Apply with valid plan-sha256 -> isolated target + multiset verification + crosswalk + rollback log
+    const applied = applyMigrationPlan({
+      shopSlug: 'legacy-shop',
+      planDir,
+      expectedPlanSha256: planRes.planSha256,
+      targetDir,
+    });
+    assert.equal(applied.ok, true);
+    assert.equal(applied.verifiedFiles, filesToCreate.length);
+    assert.equal(applied.rawPreserved, '2/2');
+    assert.equal(applied.boardsPreserved, '3/3');
+    assert.equal(applied.multisetDiffs, 0);
+    assert.ok(fs.existsSync(path.join(targetDir, 'boards/overview/ov-01.jpg')));
+    assert.ok(fs.existsSync(path.join(targetDir, 'boards/review/kept-01.jpg')));
+    assert.ok(fs.existsSync(path.join(targetDir, 'boards/qa/qa-01.jpg')));
+    assert.ok(fs.existsSync(path.join(targetDir, 'raw/p001/slide-01.jpg')));
+    assert.ok(fs.existsSync(path.join(targetDir, 'generated-2k/legacy-001a.png')));
+    assert.ok(fs.existsSync(applied.crosswalkPath));
+    assert.ok(fs.existsSync(applied.rollbackLogPath));
+
+    const crosswalk = JSON.parse(fs.readFileSync(applied.crosswalkPath, 'utf8'));
+    assert.equal(crosswalk.oldToNew['_qa-boards/qa-01.jpg'], 'boards/qa/qa-01.jpg');
+    assert.equal(crosswalk.newToOld['boards/qa/qa-01.jpg'], '_qa-boards/qa-01.jpg');
+
+    // 13e. Rollback removes isolated target cleanly & leaves source 100% intact
+    const rb = rollbackMigration({ rollbackLogPath: applied.rollbackLogPath });
+    assert.equal(rb.ok, true);
+    assert.equal(rb.sourceDirIntact, true);
+    assert.equal(fs.existsSync(targetDir), false);
+    assert.equal(fs.readFileSync(path.join(legacyShop, 'raw/p001/slide-01.jpg'), 'utf8'), 'RAW-SLIDE-BYTES-001');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('14. CLI subprocess end-to-end: migrate-shop + fetch-refs --assert-img2img', () => {
+  const tmp = makeTempDir('cli-e2e');
+  try {
+    const srcShop = path.join(tmp, 'src-shop');
+    const planOut = path.join(tmp, 'plans');
+    const target = path.join(tmp, 'gen2');
+    fs.mkdirSync(path.join(srcShop, 'raw'), { recursive: true });
+    fs.mkdirSync(path.join(srcShop, '_qa-boards'), { recursive: true });
+    fs.writeFileSync(path.join(srcShop, 'raw', 'a.jpg'), 'RAW-A');
+    fs.writeFileSync(path.join(srcShop, '_qa-boards', 'q1.jpg'), 'QA-1');
+
+    const migrateCli = path.join(CLI_DIR, 'migrate-shop.mjs');
+    const dryOut = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [migrateCli, '--shop', 'subproc-shop', '--source-dir', srcShop, '--dry-run', '--plan-out', planOut],
+        { encoding: 'utf8' },
+      ),
+    );
+    assert.equal(dryOut.ok, true);
+
+    const applyOut = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [migrateCli, '--shop', 'subproc-shop', '--apply', '--plan-dir', planOut, '--plan-sha256', dryOut.planSha256, '--target-dir', target],
+        { encoding: 'utf8' },
+      ),
+    );
+    assert.equal(applyOut.ok, true);
+    assert.equal(applyOut.rawPreserved, '1/1');
+    assert.equal(applyOut.boardsPreserved, '1/1');
+
+    const rbOut = JSON.parse(
+      execFileSync(process.execPath, [migrateCli, '--rollback', '--rollback-log', applyOut.rollbackLogPath], { encoding: 'utf8' }),
+    );
+    assert.equal(rbOut.ok, true);
+    assert.equal(rbOut.sourceDirIntact, true);
+
+    // fetch-refs --assert-img2img subprocess exit code 0 vs 1
+    const fetchCli = path.join(CLI_DIR, 'fetch-refs.mjs');
+    const okManifest = path.join(tmp, 'ok-refs.json');
+    const badManifest = path.join(tmp, 'bad-refs.json');
+    fs.writeFileSync(okManifest, JSON.stringify({ items: [{ id: 'r1', selectedCandidate: { licenseTier: 'cc-safe' } }] }));
+    fs.writeFileSync(badManifest, JSON.stringify({ items: [{ id: 'r2', selectedCandidate: { licenseTier: 'commercial-ref-only' } }] }));
+
+    const okRes = JSON.parse(execFileSync(process.execPath, [fetchCli, '--assert-img2img', okManifest], { encoding: 'utf8' }));
+    assert.equal(okRes.ok, true);
+
+    let failedCode = 0;
+    try {
+      execFileSync(process.execPath, [fetchCli, '--assert-img2img', badManifest], { encoding: 'utf8', stdio: 'pipe' });
+    } catch (err) {
+      failedCode = err.status;
+    }
+    assert.equal(failedCode, 1, 'commercial-ref-only manifest must exit 1');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\nSummary: ${results.length - failed.length}/${results.length} passed.`);
+if (failed.length > 0) {
+  process.exit(1);
+}

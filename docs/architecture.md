@@ -1,4 +1,11 @@
-# 芙洛拉 Flora · 微信小程序工程架构与接口契约（v1.0）
+> [!IMPORTANT]
+> **v2.3 现状修订头（2026-12 · 与现行代码及资产流水线对齐，优先级高于下文历史 v1.0 正文）**
+> - **主包正式 3 Tab**：`miniprogram/app.json` 主包 3 Tab 为 **`pages/huajian/index`（花鉴）｜`pages/tiaohua/index`（挑花 · 默认首页）｜`pages/wode/index`（我的）**，液态玻璃悬浮底栏尺寸为 `284px × 60px`（内胶囊 `92px × 52px`）；`逛花` 作为 v1.1 企业主体预留能力受 `ENABLE_GUANGHUA = false` 控制。
+> - **云端既定方向**：切真实后端时统一对接 **微信云开发 CloudBase**（云函数、云数据库、云存储），取代下文早期 Node/PostgreSQL/COS 草案；UI 层仍只依赖 `miniprogram/services/*` 与 `miniprogram/config/media.ts`。
+> - **数据契约现行定稿**：全站已永久移除 **爆炸图（`explodedImageKey`）** 与 **包装/丝带独立文字字段**；花束配料严格执行 **纯品种零枝数**（零 `count / countText / quantity`）；挑花形态收敛为 **6 项**（`bouquet / bucket / basket / box / table / mini`）；全面落地 **三档材质（`fresh / dried-preserved / artificial`）** 与 **双层毒理（`plantEvidence` + `processing`）加工变体隔离**。
+> - **统一资产流水线与 5 项验收门禁**：所有素材生产、质检、养宠审计与老店无损迁移统一收口至 [tools/asset-pipeline/](../tools/asset-pipeline/README.md)；提交前以 `npm run verify`（`typecheck / check:guard / check:pet / check:size < 1800 KiB / check:flows`）与微信开发者工具真包实测为唯一准入标准。
+
+# 芙洛拉 Flora · 微信小程序工程架构与接口契约（v1.0 历史基线 · 现行变更见上方 v2.3 修订头）
 
 > 本文档定义「芙洛拉 Flora」原生微信小程序（`WXML / WXSS + TypeScript`）的目录架构、分包与 2MB 体积治理、6 大核心领域模型、未来真实后端 REST 与 OpenAI 兼容 AI 接口契约，以及 `custom-tab-bar`（WXS 跟手）与 `Canvas 2D` 高清配方卡导出的核心技术方案。
 
