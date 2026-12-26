@@ -236,7 +236,24 @@ function assertSpeciesPet(sp) {
   }
 }
 
+function assertNoPrivateAuthorCaption(data, label) {
+  const stack = [data];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current || typeof current !== 'object') continue;
+    if (Array.isArray(current)) {
+      for (const item of current) stack.push(item);
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(current, 'authorCaption')) {
+      throw exporterError(`导出内容 ${label} 严禁包含私有原帖 authorCaption`);
+    }
+    for (const child of Object.values(current)) stack.push(child);
+  }
+}
+
 function assertContent(data, kind) {
+  assertNoPrivateAuthorCaption(data, kind);
   const issues = walk(data, [], { kind });
   if (issues.length) throw exporterError('导出内容未通过合规复检：' + issues[0].field + ' ' + issues[0].label);
 }
@@ -393,6 +410,11 @@ function createProvenance(job, context) {
     bytes: item.bytes ?? null,
     sha256: item.sha256 || null,
   }));
+  let sanitizedSourceMeta = null;
+  if (job.sourceMeta && typeof job.sourceMeta === 'object') {
+    sanitizedSourceMeta = cloneJson(job.sourceMeta);
+    delete sanitizedSourceMeta.authorCaption;
+  }
   const payload = {
     schemaVersion: 1,
     bouquetId,
@@ -400,8 +422,7 @@ function createProvenance(job, context) {
     exportedAt: approvedAt,
     approvedBy,
     userPrompt: typeof job.userPrompt === 'string' ? job.userPrompt : '',
-    authorCaption: typeof job.authorCaption === 'string' ? job.authorCaption : '',
-    sourceMeta: job.sourceMeta && typeof job.sourceMeta === 'object' ? cloneJson(job.sourceMeta) : null,
+    sourceMeta: sanitizedSourceMeta,
     sourceNote: job.sourceNote || '',
     copyrightNote: job.copyrightNote || '',
     modelProviders: {
@@ -420,6 +441,7 @@ function createProvenance(job, context) {
     secretPolicy: 'API keys are never written to logs, API responses or export packages.',
     secretsIncluded: false,
   };
+  assertNoPrivateAuthorCaption(payload, 'provenance.json');
   // 防御式脱敏：即使来源备注意外包含当前进程密钥，也在导出前清除
   const secrets = [config?.visionApiKey, config?.imageApiKey].filter(
     (secret) => typeof secret === 'string' && secret.length > 0,

@@ -177,26 +177,13 @@ function buildActionPrompt(action, context = {}) {
       .filter(Boolean)
       .join(' ');
   }
-  if (action === 'generateSpecimen') {
-    const sp = context.species || {};
-    return [
-      `Flora botanical specimen photograph of a single ${sp.name || context.speciesId || 'flower'} (${sp.latin || ''}).`,
-      'Pure white #FFFFFF seamless background, 1:1 square, the entire bloom and stem centered with clean breathing margin.',
-      'Soft even diffused studio light, natural tiny shadow, accurate species shape and color, no text, no label, no watermark, no vase.',
-      userPrompt
-        ? `User custom instruction (highest priority, follow strictly while keeping the pure white 960×960 specimen requirement): ${userPrompt}`
-        : '',
-      context.prompt || '',
-    ]
-      .filter(Boolean)
-      .join(' ');
-  }
+  const sp = context.species || {};
   return [
-    'Flora Studio exploded flat-lay bouquet ingredient board.',
-    `Clean 4:3 landscape composition, pure white #FFFFFF seamless background, each ingredient separated with even spacing in a minimal borderless gallery: ${labels || context.prompt || 'all flowers and wrapping'}.`,
-    'Top-down editorial product photography, true species and colors, no text, no labels, no watermark, no hands, no frame.',
+    `Flora botanical specimen photograph of a single ${sp.name || context.speciesId || 'flower'} (${sp.latin || ''}).`,
+    'Pure white #FFFFFF seamless background, 1:1 square, the entire bloom and stem centered with clean breathing margin.',
+    'Soft even diffused studio light, natural tiny shadow, accurate species shape and color, no text, no label, no watermark, no vase.',
     userPrompt
-      ? `User custom instruction (highest priority, follow strictly while keeping the 4:3 pure white exploded layout): ${userPrompt}`
+      ? `User custom instruction (highest priority, follow strictly while keeping the pure white 960×960 specimen requirement): ${userPrompt}`
       : '',
     context.prompt || '',
   ]
@@ -353,7 +340,7 @@ async function requestCustomHttpImage({ config, prompt, referencePaths, action }
     model: config.imageModel || 'flora-custom-image',
     prompt,
     action,
-    size: action === 'generateAiExploded' ? '1200x900' : '1024x1024',
+    size: '1024x1024',
     referenceImages: refs,
     referenceImage: refs[0]?.dataUrl || null,
     referenceImageBase64: refs[0]?.dataBase64 || null,
@@ -424,17 +411,6 @@ function normalizeGeneratedToSpecimen({ config, generated, outPath }) {
     const rawPath = path.join(dir, `generated${detectImageExt(generated.buffer)}`);
     fs.writeFileSync(rawPath, generated.buffer);
     return runMediaTool(['normalize-specimen', '--input', rawPath, '--out', outPath], { config });
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function normalizeGeneratedToExploded({ config, generated, outPath }) {
-  const dir = tempDir();
-  try {
-    const rawPath = path.join(dir, `generated${detectImageExt(generated.buffer)}`);
-    fs.writeFileSync(rawPath, generated.buffer);
-    return runMediaTool(['normalize-exploded', '--input', rawPath, '--out', outPath], { config });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -599,93 +575,11 @@ export async function generateSpecimen(options = {}) {
   };
 }
 
-function writeSpecFile(specItems) {
-  const dir = tempDir('flora-exploded-');
-  const file = path.join(dir, 'spec.json');
-  const items = Array.isArray(specItems) ? specItems : specItems?.items || [];
-  fs.writeFileSync(file, JSON.stringify({ items }, null, 2));
-  return { dir, file };
-}
-
-/**
- * 生成 1200x900 4:3 拆解图：
- * - live 模式调用图像模型并标准化；
- * - demo 模式使用 Pillow 确定性 4 列画廊拼版（explodedMode='ai' 记录）。
- */
-export async function generateAiExploded(options = {}) {
-  const config = options.config || {};
-  const outPath = options.outPath || options.path || options.out;
-  if (!outPath) throw new Error('generateAiExploded 需要 outPath');
-  ensureDir(outPath);
-  const specItems = options.specItems || options.items || options.slots || [];
-  const referencePaths = (options.referencePaths || [options.referencePath]).filter(
-    (p) => p && fs.existsSync(p),
-  );
-  const live = canUseLive(config, options.forceDemo);
-  let meta;
-  let normalized;
-  if (live) {
-    const prompt = buildActionPrompt('generateAiExploded', { ...options, items: specItems });
-    const generated = await requestLiveImage({
-      config,
-      prompt,
-      referencePaths,
-      action: 'generateAiExploded',
-    });
-    normalized = normalizeGeneratedToExploded({ config, generated, outPath });
-    meta = providerMeta({ config, live: true, action: 'generateAiExploded', liveProvider: config.imageProvider });
-  } else {
-    let specFile = options.specJsonPath;
-    let cleanupDir = null;
-    if (!specFile) {
-      const created = writeSpecFile(specItems);
-      specFile = created.file;
-      cleanupDir = created.dir;
-    }
-    try {
-      const layout = '4col';
-      normalized = runMediaTool(
-        [
-          'compose-exploded',
-          '--spec-json',
-          specFile,
-          '--out',
-          outPath,
-          '--layout',
-          layout,
-          '--variant',
-          'ai',
-        ],
-        { config },
-      );
-    } finally {
-      if (cleanupDir) fs.rmSync(cleanupDir, { recursive: true, force: true });
-    }
-    meta = providerMeta({ config, live: false, action: 'generateAiExploded' });
-  }
-  const output = normalized.output || normalized;
-  return {
-    ok: true,
-    action: 'generateAiExploded',
-    ...meta,
-    explodedMode: 'ai',
-    path: outPath,
-    output,
-    width: 1200,
-    height: 900,
-    bytes: output.bytes,
-    sha256: output.sha256,
-    normalized,
-  };
-}
-
 export function createImageProvider(config = {}) {
   return {
     generateCover: (options = {}) => generateCover({ ...options, config }),
     generateSpecimen: (options = {}) => generateSpecimen({ ...options, config }),
-    generateAiExploded: (options = {}) => generateAiExploded({ ...options, config }),
   };
 }
 
-export const imageProvider = { generateCover, generateSpecimen, generateAiExploded, runMediaTool };
-export const generateExploded = generateAiExploded;
+export const imageProvider = { generateCover, generateSpecimen, runMediaTool };

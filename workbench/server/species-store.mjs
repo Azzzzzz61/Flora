@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isSafeRelativeMediaKey, SPECIES_ID_REGEX } from '../shared/schema.mjs';
 import { ASSETS_MOCK_DIR, CATALOG_SPECIES, getCatalogSpeciesById } from './catalog.mjs';
+import { assertStudioLockHeld, withStudioLock } from './studio-lock.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MEDIA_TOOLS = path.resolve(THIS_DIR, 'media-tools.py');
@@ -250,16 +251,27 @@ export function createSpeciesStore(options = {}) {
   if (!options.dataDir) throw new Error('createSpeciesStore 需要 dataDir');
   const dataDir = path.resolve(options.dataDir);
   const distDir = path.resolve(options.distDir || path.join(dataDir, '..', 'dist-packages'));
+  const externalLock = options.lock || null;
   const speciesRoot = path.join(dataDir, 'species');
   const speciesFile = path.join(speciesRoot, 'species.json');
   let species = [];
   let initialized = false;
 
+  function runWithLock(owner, fn) {
+    if (externalLock) {
+      assertStudioLockHeld(externalLock, dataDir);
+      return fn();
+    }
+    return withStudioLock(dataDir, { owner }, fn);
+  }
+
   function persist() {
-    atomicWriteJson(speciesFile, {
-      version: SPECIES_STORE_VERSION,
-      updatedAt: new Date().toISOString(),
-      species,
+    runWithLock('species-store-persist', () => {
+      atomicWriteJson(speciesFile, {
+        version: SPECIES_STORE_VERSION,
+        updatedAt: new Date().toISOString(),
+        species,
+      });
     });
   }
 
@@ -269,74 +281,83 @@ export function createSpeciesStore(options = {}) {
 
   function init() {
     if (initialized) return store;
-    fs.mkdirSync(speciesRoot, { recursive: true });
-    let existingList = [];
-    let changed = !fs.existsSync(speciesFile);
-    if (fs.existsSync(speciesFile)) {
-      const raw = fs.readFileSync(speciesFile, 'utf8').trim();
-      if (raw) {
-        let parsed;
-        try {
-          parsed = JSON.parse(raw);
-        } catch (error) {
-          throw new Error(`species.json 解析失败：${error.message}`);
+    runWithLock('species-store-init', () => {
+      if (initialized) return;
+      fs.mkdirSync(speciesRoot, { recursive: true });
+      let existingList = [];
+      let changed = !fs.existsSync(speciesFile);
+      if (fs.existsSync(speciesFile)) {
+        const raw = fs.readFileSync(speciesFile, 'utf8').trim();
+        if (raw) {
+          let parsed;
+          try {
+            parsed = JSON.parse(raw);
+          } catch (error) {
+            throw new Error(`species.json 解析失败：${error.message}`);
+          }
+          if (Array.isArray(parsed)) existingList = parsed;
+          else if (parsed && Array.isArray(parsed.species)) existingList = parsed.species;
+          else if (parsed && typeof parsed === 'object' && Object.keys(parsed).length === 0) existingList = [];
+          else throw new Error('species.json 结构不合法');
         }
-        if (Array.isArray(parsed)) existingList = parsed;
-        else if (parsed && Array.isArray(parsed.species)) existingList = parsed.species;
-        else if (parsed && typeof parsed === 'object' && Object.keys(parsed).length === 0) existingList = [];
-        else throw new Error('species.json 结构不合法');
       }
-    }
-    const existingMap = new Map();
-    for (const item of existingList) {
-      if (!item || typeof item !== 'object' || !isValidSpeciesId(item.id)) continue;
-      existingMap.set(item.id, item);
-    }
-    const now = new Date().toISOString();
-    const baseRecords = [];
-    const catalogIds = new Set();
-    for (const catalogItem of CATALOG_SPECIES) {
-      catalogIds.add(catalogItem.id);
-      const existing = existingMap.get(catalogItem.id) || null;
-      const record = buildFloraBaseRecord(catalogItem, now, existing);
-      const destRel = record.media?.specimen || SPECIES_MEDIA_SPECIMEN;
-      const destAbs = path.resolve(speciesRoot, record.id, ...destRel.split('/'));
-      const allowRefresh =
-        !existing ||
-        (record.origin === 'flora-base' &&
-          (!Array.isArray(existing.exportHistory) || existing.exportHistory.length === 0) &&
-          !existing.replacedAt &&
-          !existing.regeneratedAt);
-      try {
-        if (copyCatalogSpecimen(catalogItem, destAbs, allowRefresh)) changed = true;
-      } catch {
-        // 图片预加载失败不阻断启动，由单花预审给出缺失提示
+      const existingMap = new Map();
+      for (const item of existingList) {
+        if (!item || typeof item !== 'object' || !isValidSpeciesId(item.id)) continue;
+        existingMap.set(item.id, item);
       }
-      if (!existing) changed = true;
-      else if (JSON.stringify(record) !== JSON.stringify(existing)) changed = true;
-      baseRecords.push(record);
-    }
-    const extraRecords = [];
-    for (const [id, raw] of existingMap.entries()) {
-      if (catalogIds.has(id)) continue;
-      const normalized = normalizeRecord(raw, now);
-      if (
-        !normalized.createdAt ||
-        !normalized.updatedAt ||
-        JSON.stringify(normalized) !== JSON.stringify(raw)
-      ) {
+      const now = new Date().toISOString();
+      const baseRecords = [];
+      const catalogIds = new Set();
+      for (const catalogItem of CATALOG_SPECIES) {
+        catalogIds.add(catalogItem.id);
+        const existing = existingMap.get(catalogItem.id) || null;
+        const record = buildFloraBaseRecord(catalogItem, now, existing);
+        const destRel = record.media?.specimen || SPECIES_MEDIA_SPECIMEN;
+        const destAbs = path.resolve(speciesRoot, record.id, ...destRel.split('/'));
+        const allowRefresh =
+          !existing ||
+          (record.origin === 'flora-base' &&
+            (!Array.isArray(existing.exportHistory) || existing.exportHistory.length === 0) &&
+            !existing.replacedAt &&
+            !existing.regeneratedAt);
+        try {
+          if (copyCatalogSpecimen(catalogItem, destAbs, allowRefresh)) changed = true;
+        } catch {
+          // 图片预加载失败不阻断启动，由单花预审给出缺失提示
+        }
+        if (!existing) changed = true;
+        else if (JSON.stringify(record) !== JSON.stringify(existing)) changed = true;
+        baseRecords.push(record);
+      }
+      const extraRecords = [];
+      for (const [id, raw] of existingMap.entries()) {
+        if (catalogIds.has(id)) continue;
+        const normalized = normalizeRecord(raw, now);
+        if (
+          !normalized.createdAt ||
+          !normalized.updatedAt ||
+          JSON.stringify(normalized) !== JSON.stringify(raw)
+        ) {
+          changed = true;
+        }
+        extraRecords.push(normalized);
+      }
+      // 若已有记录缺少 Flora 新增字段，也标记一次持久化
+      const nextList = [...baseRecords, ...extraRecords];
+      if (!changed && JSON.stringify(nextList.map((item) => item.id)) !== JSON.stringify(existingList.map((item) => item?.id))) {
         changed = true;
       }
-      extraRecords.push(normalized);
-    }
-    // 若已有记录缺少 Flora 新增字段，也标记一次持久化
-    const nextList = [...baseRecords, ...extraRecords];
-    if (!changed && JSON.stringify(nextList.map((item) => item.id)) !== JSON.stringify(existingList.map((item) => item?.id))) {
-      changed = true;
-    }
-    species = nextList;
-    if (changed) persist();
-    initialized = true;
+      species = nextList;
+      if (changed) {
+        atomicWriteJson(speciesFile, {
+          version: SPECIES_STORE_VERSION,
+          updatedAt: new Date().toISOString(),
+          species,
+        });
+      }
+      initialized = true;
+    });
     return store;
   }
 

@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -18,15 +19,19 @@ import {
   loadConfig,
   redactSecrets,
 } from './env.mjs';
-import { createStore, isValidJobId } from './store.mjs';
+import { PET_DB_DIGEST } from './auto-qa.mjs';
+import { createStore, getJobQaStaleReason, isJobQaFresh, isValidJobId } from './store.mjs';
 import { SPECIES_MEDIA_SPECIMEN, createSpeciesStore, isValidSpeciesId } from './species-store.mjs';
+import { acquireStudioLock } from './studio-lock.mjs';
 import {
   approveSpecies,
   approveJob,
+  batchApproveJobs,
   createJob,
   createWorkbenchSpecies,
   ensureSeedJobs,
   ensureSpeciesQaReport,
+  importJobsBatch,
   listPendingSpecies,
   patchJob,
   patchSpecies,
@@ -42,6 +47,7 @@ import {
   unpublishSpecies,
 } from './pipeline.mjs';
 import {
+  BOUQUET_FORMS,
   MATERIAL_TYPES,
   curationFields,
   deriveJobCluster,
@@ -52,6 +58,9 @@ import {
 
 const MAX_BODY_BYTES = 120 * 1024 * 1024;
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff']);
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+const STUDIO_TOKEN_FILE = '.studio.token';
+const PUBLISHED_JOB_STATUSES = new Set(['published', 'exported', 'approved']);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -107,19 +116,88 @@ function mimeForFile(filePath) {
   return MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
 }
 
-function applyCors(req, res) {
+function isLoopbackHost(host) {
+  return LOOPBACK_HOSTS.has(String(host || '').trim().toLowerCase());
+}
+
+function isLoopbackRemoteAddress(addr) {
+  if (!addr) return true;
+  const normalized = String(addr).trim().toLowerCase();
+  return normalized === '127.0.0.1' || normalized === '::1' || normalized === '::ffff:127.0.0.1';
+}
+
+function isAllowedHostHeader(hostHeader, boundPort = 0) {
+  if (typeof hostHeader !== 'string' || !hostHeader.trim()) return false;
+  const match = /^(localhost|127\.0\.0\.1|\[::1\])(?::(\d+))?$/i.exec(hostHeader.trim());
+  if (!match) return false;
+  if (boundPort > 0) {
+    if (match[2] !== undefined && Number(match[2]) !== boundPort) return false;
+    if (match[2] === undefined && boundPort !== 80) return false;
+  }
+  return true;
+}
+
+function isAllowedOriginHeader(originHeader, boundPort = 0) {
+  if (originHeader === undefined || originHeader === null || originHeader === '') return true;
+  if (typeof originHeader !== 'string') return false;
+  const match = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::(\d+))?$/i.exec(originHeader.trim());
+  if (!match) return false;
+  if (boundPort > 0) {
+    if (match[2] !== undefined && Number(match[2]) !== boundPort) return false;
+    if (match[2] === undefined && boundPort !== 80 && boundPort !== 443) return false;
+  }
+  return true;
+}
+
+function timingSafeEqualStr(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const ba = Buffer.from(a, 'utf8');
+  const bb = Buffer.from(b, 'utf8');
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+function assertProtectedWriteRequest(req, security = {}) {
+  const boundPort = Number(security.getPort ? security.getPort() : security.boundPort || 0);
+  const sessionToken = String(security.sessionToken || '');
+  if (!isLoopbackRemoteAddress(req.socket?.remoteAddress)) {
+    throw httpError('受控写入接口仅允许本机回环地址访问', 403);
+  }
+  if (!isAllowedHostHeader(req.headers.host, boundPort)) {
+    throw httpError('非法 Host 请求头，已拒绝受控写入', 403);
+  }
+  const fetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    throw httpError(`非法 Sec-Fetch-Site（${fetchSite}），已拒绝受控写入`, 403);
+  }
+  if (req.headers.origin !== undefined && !isAllowedOriginHeader(req.headers.origin, boundPort)) {
+    throw httpError('非法 Origin 来源，已拒绝受控写入', 403);
+  }
+  const contentType = String(req.headers['content-type'] || '').trim().toLowerCase();
+  if (!contentType.startsWith('application/json')) {
+    throw httpError('受控写入接口仅接受 Content-Type: application/json', 415);
+  }
+  const headerToken = String(
+    req.headers['x-flora-studio-token'] || req.headers['x-flora-csrf-token'] || '',
+  ).trim();
+  if (!sessionToken || !timingSafeEqualStr(headerToken, sessionToken)) {
+    throw httpError('缺少或无效的本地受保护会话 / CSRF 令牌', 403);
+  }
+}
+
+function applyCors(req, res, boundPort = 0) {
   const origin = req.headers.origin;
-  if (typeof origin === 'string' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+  if (typeof origin === 'string' && origin && isAllowedOriginHeader(origin, boundPort)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-Flora-CSRF-Token, X-Flora-Studio-Token');
 }
 
-function sendJson(req, res, status, payload, config) {
-  applyCors(req, res);
+function sendJson(req, res, status, payload, config, boundPort = 0) {
+  applyCors(req, res, boundPort);
   let body;
   try {
     body = redactSecrets(JSON.stringify(payload), config);
@@ -436,7 +514,7 @@ function parseReplaceInput(req, buffer, body) {
     const speciesId = fields.speciesId || fields.species;
     const file =
       files.find((item) => item.field === target) ||
-      files.find((item) => /image|file|upload|replacement|cover|exploded|specimen/i.test(item.field)) ||
+      files.find((item) => /image|file|upload|replacement|cover|specimen/i.test(item.field)) ||
       files[0];
     return { target, speciesId, file };
   }
@@ -598,11 +676,26 @@ function summarizeClusters(jobs) {
   };
 }
 
-function serializeJob(job, { store, groups = groupJobs(store.listJobs()) }) {
-  const clone = JSON.parse(JSON.stringify(job));
-  clone.clusterKey = deriveJobCluster(job).clusterKey;
-  clone.clusterSize = groups.get(clone.clusterKey)?.length || 1;
-  Object.assign(clone, jobCuration(job));
+function jobShopId(job) {
+  return String(
+    job?.sourceMeta?.shopId ||
+      job?.sourceMeta?.handle ||
+      job?.sourceMeta?.blogger ||
+      (job?.origin === 'flora-base' ? 'flora-base' : ''),
+  )
+    .trim()
+    .replace(/^@+/, '');
+}
+
+function jobShopKey(job) {
+  return jobShopId(job).toLowerCase();
+}
+
+function isJobApprovable(job) {
+  return Boolean(job && !job.qaStale && job.qa?.summary?.canApprove === true && isJobQaFresh(job, job.qa));
+}
+
+function resolveJobCoverUrls(job, store) {
   const isFloraBase = job.origin === 'flora-base';
   const catalogAssets =
     job.catalogAssets && typeof job.catalogAssets === 'object' && !Array.isArray(job.catalogAssets)
@@ -632,6 +725,203 @@ function serializeJob(job, { store, groups = groupJobs(store.listJobs()) }) {
   const localThumbUrl = fileUrl(job.id, job.media?.coverThumb);
   const coverThumbUrl =
     isFloraBase && !jobFileExists(job.media?.coverThumb) ? coverUrl : localThumbUrl;
+  return { coverUrl, coverThumbUrl };
+}
+
+function latestExportVersionOf(job) {
+  const latest = Number(job?.latestExport?.version);
+  if (Number.isFinite(latest) && latest > 0) return latest;
+  const exportsList = Array.isArray(job?.exports) ? job.exports : [];
+  for (let i = exportsList.length - 1; i >= 0; i -= 1) {
+    const version = Number(exportsList[i]?.version);
+    if (Number.isFinite(version) && version > 0) return version;
+  }
+  return 0;
+}
+
+function serializeJobSummary(job, { store, groups }) {
+  const clusterKey = deriveJobCluster(job).clusterKey;
+  const clusterSize = groups.get(clusterKey)?.length || 1;
+  const curation = jobCuration(job);
+  const { coverUrl, coverThumbUrl } = resolveJobCoverUrls(job, store);
+  const canApprove = isJobApprovable(job);
+  const rawSummary = job.qa?.summary;
+  const qaSummary = rawSummary
+    ? {
+        total: Number(rawSummary.total) || 0,
+        passed: Number(rawSummary.passed) || 0,
+        warned: Number(rawSummary.warned) || 0,
+        blocked: Number(rawSummary.blocked) || 0,
+        canApprove,
+      }
+    : null;
+  const placement = curation.plushiePlacement;
+  const hasPlushie =
+    placement === 'embedded' || placement === 'detached' || (!placement && job.sourceMeta?.hasPlushie === true);
+  return {
+    id: job.id,
+    origin: job.origin || 'workbench',
+    status: job.status,
+    shop: jobShopId(job),
+    draftId: String(job.sourceMeta?.draftId || ''),
+    shortName: job.bouquet?.shortName || '',
+    name: job.bouquet?.name || '',
+    stemsSummary: job.bouquet?.stemsSummary || '',
+    form: job.bouquet?.form || 'bouquet',
+    petSafe: job.bouquet?.petSafe === true,
+    dailyLight: job.bouquet?.dailyLight === true,
+    ...curation,
+    hasPlushie,
+    clusterKey,
+    clusterSize,
+    coverUrl,
+    coverThumbUrl,
+    updatedAt: job.updatedAt || '',
+    publishedAt: job.publishedAt || null,
+    revision: job.updatedAt || '',
+    latestExportVersion: latestExportVersionOf(job),
+    hasExport: Boolean(job.latestExport || (Array.isArray(job.exports) && job.exports.length > 0)),
+    hasRejection: Boolean(job.lastRejection || (Array.isArray(job.rejections) && job.rejections.length > 0)),
+    qaStale: Boolean(job.qaStale),
+    qaStaleReason: getJobQaStaleReason(job),
+    qaSummary,
+    canApprove,
+  };
+}
+
+function encodeJobsCursor(offset, version) {
+  return Buffer.from(JSON.stringify({ o: offset, v: version }), 'utf8').toString('base64url');
+}
+
+function decodeJobsCursor(raw) {
+  if (!raw) return { offset: 0, version: '' };
+  try {
+    const parsed = JSON.parse(Buffer.from(String(raw), 'base64url').toString('utf8'));
+    if (!parsed || typeof parsed !== 'object' || !Number.isInteger(parsed.o) || parsed.o < 0) {
+      throw new Error('invalid');
+    }
+    return { offset: parsed.o, version: typeof parsed.v === 'string' ? parsed.v : '' };
+  } catch {
+    throw httpError('cursor 参数不合法', 400);
+  }
+}
+
+function filterJobsByParams(all, groups, searchParams) {
+  const clusterKey = searchParams.get('clusterKey') || '';
+  const plushie = searchParams.get('plushie') || '';
+  const materialType = searchParams.get('materialType') || '';
+  const status = searchParams.get('status') || '';
+  const shop = (searchParams.get('shop') || '').trim().replace(/^@+/, '').toLowerCase();
+  const form = (searchParams.get('form') || '').trim();
+  const petSafeParam = (searchParams.get('petSafe') || '').trim().toLowerCase();
+  const multiClusterOnly = ['1', 'true'].includes((searchParams.get('multiClusterOnly') || '').trim().toLowerCase());
+  const dailyLightOnly = ['1', 'true'].includes((searchParams.get('dailyLight') || '').trim().toLowerCase());
+  const query = (searchParams.get('q') || '').trim().toLowerCase();
+
+  const selected = clusterKey ? groups.get(clusterKey) || [] : all;
+  return selected.filter((job) => {
+    if (!job) return false;
+    if (materialType && resolveMaterialType(job) !== materialType) return false;
+    if (status) {
+      if (status === 'pending') {
+        if (PUBLISHED_JOB_STATUSES.has(job.status)) return false;
+      } else if (status === 'published') {
+        if (!PUBLISHED_JOB_STATUSES.has(job.status)) return false;
+      } else if (job.status !== status) {
+        return false;
+      }
+    }
+    if (shop && jobShopKey(job) !== shop) return false;
+    if (form && (job.bouquet?.form || 'bouquet') !== form) return false;
+    if (petSafeParam === 'true' || petSafeParam === '1') {
+      if (job.bouquet?.petSafe !== true) return false;
+    } else if (petSafeParam === 'false' || petSafeParam === '0') {
+      if (job.bouquet?.petSafe !== false) return false;
+    }
+    if (dailyLightOnly && job.bouquet?.dailyLight !== true) return false;
+    if (multiClusterOnly) {
+      const ck = deriveJobCluster(job).clusterKey;
+      if ((groups.get(ck)?.length || 1) < 2) return false;
+    }
+    if (plushie) {
+      const placement = resolvePlushiePlacement(job);
+      if (plushie === 'any') {
+        if (!(placement === 'embedded' || placement === 'detached' || (!placement && job.sourceMeta?.hasPlushie === true))) {
+          return false;
+        }
+      } else if (placement !== plushie) {
+        return false;
+      }
+    }
+    if (query) {
+      const haystack = [
+        job.id,
+        jobShopId(job),
+        job.sourceMeta?.draftId,
+        job.bouquet?.shortName,
+        job.bouquet?.name,
+        job.bouquet?.stemsSummary,
+        ...(job.ingredients || []).flatMap((item) => [item?.name, item?.latin, item?.speciesId]),
+        ...(job.newSpecies || []).flatMap((item) => [item?.name, item?.latin]),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
+    return true;
+  });
+}
+
+function computeJobsSummaryCounts(all, filteredCount) {
+  const byMaterial = Object.fromEntries(MATERIAL_TYPES.map((m) => [m, 0]));
+  const byForm = Object.fromEntries(BOUQUET_FORMS.map((f) => [f, 0]));
+  const byShop = {};
+  let pending = 0;
+  let published = 0;
+  let readyForReview = 0;
+  let needsAttention = 0;
+  let approvable = 0;
+  for (const job of all) {
+    if (!job) continue;
+    if (PUBLISHED_JOB_STATUSES.has(job.status)) {
+      published += 1;
+    } else {
+      pending += 1;
+      if (job.status === 'ready_for_review') readyForReview += 1;
+      else if (job.status === 'needs_attention') needsAttention += 1;
+      if (isJobApprovable(job)) approvable += 1;
+    }
+    const mat = resolveMaterialType(job);
+    byMaterial[mat] = (byMaterial[mat] || 0) + 1;
+    const f = job.bouquet?.form || 'bouquet';
+    byForm[f] = (byForm[f] || 0) + 1;
+    const s = jobShopId(job);
+    if (s) byShop[s] = (byShop[s] || 0) + 1;
+  }
+  const shops = Object.keys(byShop).sort((a, b) => a.localeCompare(b));
+  return {
+    all: all.length,
+    total: all.length,
+    filtered: filteredCount,
+    pending,
+    published,
+    readyForReview,
+    needsAttention,
+    approvable,
+    byMaterial,
+    byForm,
+    byShop,
+    shops,
+  };
+}
+
+function serializeJob(job, { store, groups = groupJobs(store.listJobs()) }) {
+  const clone = JSON.parse(JSON.stringify(job));
+  clone.clusterKey = deriveJobCluster(job).clusterKey;
+  clone.clusterSize = groups.get(clone.clusterKey)?.length || 1;
+  Object.assign(clone, jobCuration(job));
+  const { coverUrl, coverThumbUrl } = resolveJobCoverUrls(job, store);
   const referenceUrls = (Array.isArray(job.referenceImages) ? job.referenceImages : [])
     .map((rel) => fileUrl(job.id, rel))
     .filter(Boolean);
@@ -652,6 +942,8 @@ function serializeJob(job, { store, groups = groupJobs(store.listJobs()) }) {
   clone.coverUrl = coverUrl;
   clone.coverThumbUrl = coverThumbUrl;
   clone.referenceUrls = referenceUrls;
+  clone.shop = jobShopId(job);
+  clone.revision = job.updatedAt || '';
   clone.authorCaption = typeof clone.authorCaption === 'string' ? clone.authorCaption : '';
   clone.sourceMeta = clone.sourceMeta && typeof clone.sourceMeta === 'object' ? clone.sourceMeta : null;
   clone.ingredients = (clone.ingredients || [])
@@ -674,9 +966,12 @@ function serializeJob(job, { store, groups = groupJobs(store.listJobs()) }) {
         : catalogFileUrl(stem.imageKey)
       : null,
   }));
-  clone.qaSummary = clone.qa?.summary || null;
+  const canApprove = isJobApprovable(job);
+  clone.qaStale = Boolean(job.qaStale);
+  clone.qaStaleReason = getJobQaStaleReason(job);
+  clone.qaSummary = clone.qa?.summary ? { ...clone.qa.summary, canApprove } : null;
   clone.qaReport = clone.qa || null;
-  clone.canApprove = Boolean(clone.qa?.summary?.canApprove);
+  clone.canApprove = canApprove;
   // 双通道兼容：顶层即任务字段，同时提供 job 字段
   return { ...clone, job: clone };
 }
@@ -1067,12 +1362,13 @@ function openInFinder(dir) {
   });
 }
 
-async function handleApi(req, res, url, { store, speciesStore, config }) {
+async function handleApi(req, res, url, { store, speciesStore, config, security = {} }) {
+  const boundPort = Number(security.getPort ? security.getPort() : security.boundPort || 0);
   let pathname = url.pathname;
   if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
   const method = req.method || 'GET';
   if (method === 'OPTIONS') {
-    applyCors(req, res);
+    applyCors(req, res, boundPort);
     res.writeHead(204, { 'Content-Length': '0' });
     res.end();
     return;
@@ -1080,12 +1376,22 @@ async function handleApi(req, res, url, { store, speciesStore, config }) {
   if (pathname === '/api/status' && (method === 'GET' || method === 'HEAD')) {
     const publicStatus = getPublicStatus(config);
     const webDir = path.resolve(config.webDir || DEFAULT_WEB_DIR);
+    const allowCsrf =
+      isLoopbackRemoteAddress(req.socket?.remoteAddress) &&
+      isAllowedHostHeader(req.headers.host, boundPort) &&
+      isAllowedOriginHeader(req.headers.origin, boundPort);
+    if (allowCsrf && security.sessionToken) {
+      res.setHeader('Set-Cookie', `flora_studio_csrf=${security.sessionToken}; Path=/; SameSite=Strict`);
+    }
     sendJson(
       req,
       res,
       200,
       {
         ...publicStatus,
+        ...(allowCsrf && security.sessionToken ? { csrfToken: security.sessionToken } : {}),
+        petDbDigest: PET_DB_DIGEST,
+        storeVersion: store.getVersion(),
         catalog: getCatalogSummary(),
         catalogCount: CATALOG_SPECIES.length,
         speciesCount: speciesStore.listSpecies().length,
@@ -1100,49 +1406,101 @@ async function handleApi(req, res, url, { store, speciesStore, config }) {
         },
       },
       config,
+      boundPort,
     );
     return;
   }
+  if (pathname === '/api/imports/batch') {
+    if (method !== 'POST') {
+      sendError(req, res, 405, '批量导入仅支持 POST', config);
+      return;
+    }
+    assertProtectedWriteRequest(req, security);
+    const buffer = await readBody(req);
+    const payload = parseJsonBuffer(buffer, { allowEmpty: false });
+    const result = await store.enqueueWrite(() =>
+      importJobsBatch({ store, config, speciesStore, payload }),
+    );
+    sendJson(req, res, 200, result, config, boundPort);
+    return;
+  }
+  if (pathname === '/api/jobs/batch-approve') {
+    if (method !== 'POST') {
+      sendError(req, res, 405, '批量签核仅支持 POST', config);
+      return;
+    }
+    assertProtectedWriteRequest(req, security);
+    const buffer = await readBody(req);
+    const payload = parseJsonBuffer(buffer, { allowEmpty: false });
+    const result = await store.enqueueWrite(() =>
+      batchApproveJobs({ store, config, speciesStore, payload }),
+    );
+    sendJson(req, res, 200, result, config, boundPort);
+    return;
+  }
   if (pathname === '/api/catalog' && (method === 'GET' || method === 'HEAD')) {
-    sendJson(req, res, 200, { ok: true, count: CATALOG_SPECIES.length, species: getCatalogSummary() }, config);
+    sendJson(req, res, 200, { ok: true, count: CATALOG_SPECIES.length, species: getCatalogSummary() }, config, boundPort);
     return;
   }
   if (pathname === '/api/pending-species' && (method === 'GET' || method === 'HEAD')) {
     const items = listPendingSpecies({ store, speciesStore });
-    sendJson(req, res, 200, { ok: true, count: items.length, items, pendingSpecies: items }, config);
+    sendJson(req, res, 200, { ok: true, count: items.length, items, pendingSpecies: items }, config, boundPort);
     return;
   }
   if (pathname === '/api/clusters' && (method === 'GET' || method === 'HEAD')) {
-    sendJson(req, res, 200, summarizeClusters(store.listJobs()), config);
+    sendJson(req, res, 200, summarizeClusters(store.listJobs()), config, boundPort);
     return;
   }
   if (pathname === '/api/jobs' && (method === 'GET' || method === 'HEAD')) {
     const all = store.listJobs();
     const groups = groupJobs(all);
-    const clusterKey = url.searchParams.get('clusterKey');
-    const plushie = url.searchParams.get('plushie');
-    const materialType = url.searchParams.get('materialType');
-    const status = url.searchParams.get('status');
-    const selected = clusterKey ? groups.get(clusterKey) || [] : all;
-    const jobs = selected.filter((job) => {
-      if (materialType && resolveMaterialType(job) !== materialType) return false;
-      if (status && job.status !== status) return false;
-      if (!plushie) return true;
-      const placement = resolvePlushiePlacement(job);
-      if (plushie === 'any') {
-        return placement === 'embedded' || placement === 'detached' || (!placement && job.sourceMeta?.hasPlushie === true);
+    const filtered = filterJobsByParams(all, groups, url.searchParams);
+    const view = (url.searchParams.get('view') || '').trim().toLowerCase();
+    if (view === 'summary') {
+      const limitRaw = url.searchParams.get('limit');
+      let limit = 50;
+      if (limitRaw !== null && limitRaw !== '') {
+        const parsedLimit = Number(limitRaw);
+        if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 200) {
+          throw httpError('limit 必须是 1–200 的整数', 400);
+        }
+        limit = parsedLimit;
       }
-      return placement === plushie;
-    }).map((job) => serializeJob(job, { store, groups }));
-    sendJson(req, res, 200, { ok: true, total: jobs.length, count: jobs.length, jobs, items: jobs }, config);
+      const { offset } = decodeJobsCursor(url.searchParams.get('cursor'));
+      const version = store.getVersion();
+      const pageItems = filtered.slice(offset, offset + limit);
+      const rows = pageItems.map((job) => serializeJobSummary(job, { store, groups }));
+      const nextCursor = offset + limit < filtered.length ? encodeJobsCursor(offset + limit, version) : null;
+      const counts = computeJobsSummaryCounts(all, filtered.length);
+      sendJson(
+        req,
+        res,
+        200,
+        {
+          ok: true,
+          view: 'summary',
+          version,
+          total: filtered.length,
+          limit,
+          nextCursor,
+          counts,
+          rows,
+        },
+        config,
+        boundPort,
+      );
+      return;
+    }
+    const jobs = filtered.map((job) => serializeJob(job, { store, groups }));
+    sendJson(req, res, 200, { ok: true, total: jobs.length, count: jobs.length, jobs, items: jobs }, config, boundPort);
     return;
   }
   if (pathname === '/api/jobs' && method === 'POST') {
     const buffer = await readBody(req);
     const input = parseJobInput(req, buffer);
-    const job = await createJob({ store, config, input, speciesStore });
+    const job = await store.enqueueWrite(() => createJob({ store, config, input, speciesStore }));
     const serialized = serializeJob(job, { store, config });
-    sendJson(req, res, 201, { ...serialized, ok: true }, config);
+    sendJson(req, res, 201, { ...serialized, ok: true }, config, boundPort);
     return;
   }
   const jobMatch = pathname.match(/^\/api\/jobs\/([^/]+)$/);
@@ -1158,15 +1516,15 @@ async function handleApi(req, res, url, { store, speciesStore, config }) {
         sendError(req, res, 404, '任务不存在', config);
         return;
       }
-      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config);
+      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
       return;
     }
     if (method === 'PATCH') {
       const buffer = await readBody(req);
       const patch = parseJsonBuffer(buffer, { allowEmpty: false });
       validateMaterialInput(patch, patch.bouquet, patch.sourceMeta ?? patch.source_meta);
-      const job = patchJob({ store, config, jobId, patch });
-      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config);
+      const job = await store.enqueueWrite(() => patchJob({ store, config, jobId, patch }));
+      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
       return;
     }
     sendError(req, res, 405, '不支持的请求方法', config);
@@ -1194,75 +1552,85 @@ async function handleApi(req, res, url, { store, speciesStore, config }) {
     if (action === 'regenerate') {
       const buffer = await readBody(req);
       const body = parseRegenerateInput(req, buffer);
-      const { job, artifact } = await regenerateAsset({
-        store,
-        config,
-        jobId,
-        target: body.target,
-        speciesId: body.speciesId || body.species,
-        userPrompt: body.userPrompt ?? body.prompt ?? body.user_prompt,
-        speciesStore,
-      });
+      const { job, artifact } = await store.enqueueWrite(() =>
+        regenerateAsset({
+          store,
+          config,
+          jobId,
+          target: body.target,
+          speciesId: body.speciesId || body.species,
+          userPrompt: body.userPrompt ?? body.prompt ?? body.user_prompt,
+          speciesStore,
+        }),
+      );
       sendJson(
         req,
         res,
         200,
         { ...serializeJob(job, { store, config }), ok: true, regenerated: summarizeArtifact(artifact) },
         config,
+        boundPort,
       );
       return;
     }
     if (action === 'replace-image') {
       const buffer = await readBody(req);
       const parsed = parseReplaceInput(req, buffer);
-      const { job, artifact } = await replaceJobImage({
-        store,
-        config,
-        jobId,
-        target: parsed.target || url.searchParams.get('target') || undefined,
-        speciesId: parsed.speciesId || url.searchParams.get('speciesId') || url.searchParams.get('species') || undefined,
-        file: parsed.file,
-      });
+      const { job, artifact } = await store.enqueueWrite(() =>
+        replaceJobImage({
+          store,
+          config,
+          jobId,
+          target: parsed.target || url.searchParams.get('target') || undefined,
+          speciesId: parsed.speciesId || url.searchParams.get('speciesId') || url.searchParams.get('species') || undefined,
+          file: parsed.file,
+        }),
+      );
       sendJson(
         req,
         res,
         200,
         { ...serializeJob(job, { store, config }), ok: true, replaced: summarizeArtifact(artifact) },
         config,
+        boundPort,
       );
       return;
     }
     if (action === 'qa') {
       await readBody(req).catch(() => Buffer.alloc(0));
-      const job = rerunQA({ store, config, jobId });
-      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config);
+      const job = await store.enqueueWrite(() => rerunQA({ store, config, jobId }));
+      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
       return;
     }
     if (action === 'reject') {
       const buffer = await readBody(req);
       const body = parseJsonBuffer(buffer);
-      const job = rejectJob({
-        store,
-        config,
-        jobId,
-        reason: body.reason || body.note || body.message,
-        reviewer: body.reviewer || body.rejectedBy || body.approver,
-      });
-      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config);
+      const job = await store.enqueueWrite(() =>
+        rejectJob({
+          store,
+          config,
+          jobId,
+          reason: body.reason || body.note || body.message,
+          reviewer: body.reviewer || body.rejectedBy || body.approver,
+        }),
+      );
+      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
       return;
     }
     if (action === 'approve') {
       const buffer = await readBody(req);
       const body = parseJsonBuffer(buffer);
       try {
-        const { job, export: exportResult } = await approveJob({
-          store,
-          config,
-          jobId,
-          approver: body.approver || body.approvedBy || body.reviewer,
-          note: body.note ?? body.approvalNote ?? body.comment,
-          speciesStore,
-        });
+        const { job, export: exportResult } = await store.enqueueWrite(() =>
+          approveJob({
+            store,
+            config,
+            jobId,
+            approver: body.approver || body.approvedBy || body.reviewer,
+            note: body.note ?? body.approvalNote ?? body.comment,
+            speciesStore,
+          }),
+        );
         sendJson(
           req,
           res,
@@ -1274,6 +1642,7 @@ async function handleApi(req, res, url, { store, speciesStore, config }) {
             version: exportResult.version,
           },
           config,
+          boundPort,
         );
       } catch (error) {
         sendError(req, res, error.statusCode || 400, error.message, config, error.qa ? { qa: error.qa } : {});
@@ -1282,8 +1651,8 @@ async function handleApi(req, res, url, { store, speciesStore, config }) {
     }
     if (action === 'unpublish') {
       await readBody(req).catch(() => Buffer.alloc(0));
-      const job = unpublishJob({ store, config, jobId });
-      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config);
+      const job = await store.enqueueWrite(() => unpublishJob({ store, config, jobId }));
+      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
       return;
     }
     if (action === 'open-export') {
@@ -1651,7 +2020,7 @@ async function handleApi(req, res, url, { store, speciesStore, config }) {
   sendError(req, res, 404, 'API 路由不存在', config);
 }
 
-function createRequestHandler({ store, speciesStore, config }) {
+function createRequestHandler({ store, speciesStore, config, security = {} }) {
   return async function requestHandler(req, res) {
     try {
       const host = req.headers.host || '127.0.0.1';
@@ -1664,7 +2033,7 @@ function createRequestHandler({ store, speciesStore, config }) {
       }
       const pathname = url.pathname;
       if (pathname.startsWith('/api/')) {
-        await handleApi(req, res, url, { store, speciesStore, config });
+        await handleApi(req, res, url, { store, speciesStore, config, security });
         return;
       }
       if (pathname.startsWith('/files/')) {
@@ -1715,9 +2084,27 @@ function createRequestHandler({ store, speciesStore, config }) {
   };
 }
 
+function writeStudioTokenFile(tokenPath, payload) {
+  const tempPath = `${tokenPath}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+  fs.writeFileSync(tempPath, JSON.stringify(payload) + '\n', { encoding: 'utf8', mode: 0o600 });
+  fs.renameSync(tempPath, tokenPath);
+}
+
+function removeOwnStudioTokenFile(tokenPath, expectedToken) {
+  try {
+    if (!tokenPath || !fs.existsSync(tokenPath)) return;
+    const parsed = JSON.parse(fs.readFileSync(tokenPath, 'utf8'));
+    if (parsed && parsed.token === expectedToken) {
+      fs.unlinkSync(tokenPath);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 /**
- * 启动本地 Flora Studio HTTP 服务（仅监听 127.0.0.1）
- * 支持 startServer({ port, dataDir, distDir })；port 可传 0 使用随机空闲端口。
+ * 启动本地 Flora Studio HTTP 服务（仅监听回环地址 127.0.0.1）
+ * 严格在 init / seed 之前获取 canonical dataDir/.studio.lock 独占锁，启动失败或退出时仅释放自有锁。
  */
 export async function startServer(options = {}) {
   const config = options.config
@@ -1740,44 +2127,111 @@ export async function startServer(options = {}) {
     throw new Error('端口号不合法');
   }
   const host = options.host || '127.0.0.1';
-  const store = createStore({ dataDir: config.dataDir, distDir: config.distDir, env: options.env });
-  store.init();
-  const speciesStore = createSpeciesStore({ dataDir: config.dataDir, distDir: config.distDir });
-  speciesStore.init();
-  if (options.seed !== false) {
-    await ensureSeedJobs({ store, config, speciesStore, env: options.env });
+  if (!isLoopbackHost(host)) {
+    throw new Error(`Flora Studio 仅允许绑定本地回环地址（127.0.0.1 / localhost / ::1），已拒绝 ${host}`);
   }
-  const handler = createRequestHandler({ store, speciesStore, config });
-  const server = http.createServer((req, res) => {
-    handler(req, res);
+
+  // 必须在 init / seed 之前抢先获取 canonical dataDir/.studio.lock 独占锁，杜绝第二进程未绑端口前改盘
+  const studioLock = acquireStudioLock(config.dataDir, {
+    owner: options.lockOwner || 'flora-studio-server',
+    port: null,
   });
-  await new Promise((resolve, reject) => {
-    const onError = (error) => reject(error);
-    server.once('error', onError);
-    server.listen(port, host, () => {
-      server.removeListener('error', onError);
-      resolve();
+  const sessionToken = crypto.randomBytes(32).toString('hex');
+  const tokenPath = path.join(studioLock.dataDir, STUDIO_TOKEN_FILE);
+  let actualPort = 0;
+  let closed = false;
+
+  try {
+    writeStudioTokenFile(tokenPath, {
+      token: sessionToken,
+      pid: process.pid,
+      port: null,
+      startedAt: studioLock.meta.startedAt,
     });
-  });
-  const address = server.address();
-  const actualPort = typeof address === 'object' && address ? address.port : port;
-  const close = () =>
-    new Promise((resolve, reject) => {
-      server.close((error) => (error ? reject(error) : resolve()));
-      if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+    const store = createStore({
+      dataDir: studioLock.dataDir,
+      distDir: config.distDir,
+      env: options.env,
+      lock: studioLock,
     });
-  return {
-    server,
-    port: actualPort,
-    host,
-    url: `http://${host}:${actualPort}`,
-    dataDir: store.dataDir,
-    distDir: store.distDir,
-    config,
-    store,
-    speciesStore,
-    close,
-  };
+    store.init();
+    const speciesStore = createSpeciesStore({
+      dataDir: studioLock.dataDir,
+      distDir: config.distDir,
+      lock: studioLock,
+    });
+    speciesStore.init();
+    if (options.seed !== false) {
+      await ensureSeedJobs({ store, config, speciesStore, env: options.env });
+    }
+    const security = {
+      sessionToken,
+      getPort: () => actualPort,
+    };
+    const handler = createRequestHandler({ store, speciesStore, config, security });
+    const server = http.createServer((req, res) => {
+      handler(req, res);
+    });
+    await new Promise((resolve, reject) => {
+      const onError = (error) => reject(error);
+      server.once('error', onError);
+      server.listen(port, host, () => {
+        server.removeListener('error', onError);
+        resolve();
+      });
+    });
+    const address = server.address();
+    actualPort = typeof address === 'object' && address ? address.port : port;
+    // 原地更新同一锁文件 fd 的 port 元信息，绝不替换锁 inode
+    studioLock.update({ port: actualPort });
+    writeStudioTokenFile(tokenPath, {
+      token: sessionToken,
+      pid: process.pid,
+      port: actualPort,
+      startedAt: studioLock.meta.startedAt,
+    });
+
+    const close = () =>
+      new Promise((resolve, reject) => {
+        if (closed) {
+          resolve();
+          return;
+        }
+        closed = true;
+        const finishCleanup = () => {
+          removeOwnStudioTokenFile(tokenPath, sessionToken);
+          studioLock.release();
+        };
+        server.close((error) => {
+          finishCleanup();
+          if (error) reject(error);
+          else resolve();
+        });
+        if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+      });
+
+    return {
+      server,
+      port: actualPort,
+      host,
+      url: `http://${host}:${actualPort}`,
+      dataDir: store.dataDir,
+      distDir: store.distDir,
+      lockPath: studioLock.lockPath,
+      lock: studioLock,
+      tokenPath,
+      sessionToken,
+      csrfToken: sessionToken,
+      config,
+      store,
+      speciesStore,
+      close,
+    };
+  } catch (error) {
+    removeOwnStudioTokenFile(tokenPath, sessionToken);
+    studioLock.release();
+    throw error;
+  }
 }
 
 export const createStudioServer = startServer;

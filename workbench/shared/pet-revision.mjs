@@ -3,6 +3,8 @@ import { PET_SAFETY_DB } from './pet-safety.mjs';
 
 const digest = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const dbRevision = digest(PET_SAFETY_DB);
+export const PET_DB_DIGEST = dbRevision;
+export const petDbDigest = (db = PET_SAFETY_DB) => (db === PET_SAFETY_DB ? dbRevision : digest(db));
 const fields = row => [
   row?.id, row?.speciesId, row?.role, row?.name, row?.latin, row?.materialType,
   row?.processing, row?.petSafe, row?.petLabel, row?.catSafe, row?.dogSafe,

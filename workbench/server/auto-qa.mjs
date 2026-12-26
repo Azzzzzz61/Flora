@@ -1,4 +1,5 @@
-import { petRevision } from '../shared/pet-revision.mjs';
+import { PET_DB_DIGEST, petDbDigest, petRevision } from '../shared/pet-revision.mjs';
+export { PET_DB_DIGEST, petDbDigest };
 import { walk } from '../shared/compliance.mjs';
 import {
   PET_SAFETY_DB, computePetSafety, reconcilePetRecord, recordIsSafe, processingConflict, materialConflict, petIssues,
@@ -28,6 +29,35 @@ import { ASSETS_MOCK_DIR, CATALOG_SPECIES, getFloraBouquetById, resolveMockAsset
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MEDIA_TOOLS = path.resolve(THIS_DIR, 'media-tools.py');
 const PET_DB_PATH = path.resolve(THIS_DIR, '..', 'shared', 'pet-safety-db.json');
+
+export const QA_CACHE_VERSION = 1;
+
+function computeQaRulesDigest() {
+  const hash = crypto.createHash('sha256');
+  hash.update(`qa-rules-v${QA_CACHE_VERSION}\n`);
+  hash.update(PET_DB_DIGEST + '\n');
+  for (const rel of [
+    path.resolve(THIS_DIR, 'auto-qa.mjs'),
+    path.resolve(THIS_DIR, '..', 'shared', 'compliance.mjs'),
+    path.resolve(THIS_DIR, '..', 'shared', 'schema.mjs'),
+    path.resolve(THIS_DIR, '..', 'shared', 'pet-safety.mjs'),
+  ]) {
+    try {
+      hash.update(path.basename(rel) + '\n');
+      hash.update(fs.readFileSync(rel));
+    } catch {
+      // 忽略只读哈希降级
+    }
+  }
+  return hash.digest('hex');
+}
+
+export const QA_RULES_DIGEST = computeQaRulesDigest();
+
+export function computeQaDigest(qa) {
+  if (!qa || typeof qa !== 'object') return '';
+  return crypto.createHash('sha256').update(JSON.stringify(qa)).digest('hex');
+}
 
 export function loadPetSafetyDb() {
   return JSON.parse(fs.readFileSync(PET_DB_PATH, 'utf8'));
@@ -700,7 +730,7 @@ export function runAutoQA(job, options = {}) {
   const passed = checks.filter((item) => item.level === 'pass').length;
   const warned = checks.filter((item) => item.level === 'warn').length;
   const blocked = checks.filter((item) => item.level === 'block').length;
-  return {
+  const qaPayload = {
     summary: {
       total: checks.length,
       passed,
@@ -710,9 +740,13 @@ export function runAutoQA(job, options = {}) {
     },
     checks,
     petRevision: petRevision(safeJob, db),
+    rulesDigest: QA_RULES_DIGEST,
+    petDbDigest: petDbDigest(db),
     computedPetSafe: petAssess.computedPetSafe,
     generatedAt: new Date().toISOString(),
   };
+  qaPayload.qaDigest = computeQaDigest(qaPayload);
+  return qaPayload;
 }
 
 /**
@@ -754,6 +788,15 @@ export function runSpeciesAutoQa(species, options = {}) {
       if (!abs) {
         issues.push(`标本图路径存在路径穿越或符号链接逃逸风险：${rel}`);
       } else {
+        let referencePath = null;
+        const firstRef = Array.isArray(safeSpecies.referenceImages) ? safeSpecies.referenceImages[0] : null;
+        const refRel = typeof firstRef === 'string' ? firstRef : firstRef?.path;
+        if (refRel && isSafeRelativeMediaKey(refRel)) {
+          const resolvedRef = safeResolve(speciesDir, refRel);
+          if (resolvedRef && fs.existsSync(resolvedRef) && fs.statSync(resolvedRef).isFile()) {
+            referencePath = resolvedRef;
+          }
+        }
         const batch = runAuditBatch([
           {
             id: 'specimen',
@@ -762,6 +805,8 @@ export function runSpeciesAutoQa(species, options = {}) {
             expectedWidth: 960,
             expectedHeight: 960,
             relPath: rel,
+            ...(referencePath ? { referencePath } : {}),
+            category: safeSpecies.category === 'foliage' ? 'foliage' : 'cut-flower',
           },
         ]);
         if (!batch.ok) {
@@ -773,6 +818,9 @@ export function runSpeciesAutoQa(species, options = {}) {
         }
       }
     }
+    const colorDiff = specimenResult?.colorDiff || null;
+    const colorDiffNote =
+      colorDiff && colorDiff.level === 'warn' && colorDiff.warning ? `（软色差提醒：${colorDiff.warning}）` : '';
     checks.push({
       id: 'media.specimen',
       category: 'media',
@@ -781,9 +829,10 @@ export function runSpeciesAutoQa(species, options = {}) {
       level: issues.length === 0 ? 'pass' : 'block',
       message:
         issues.length === 0
-          ? `标本图 ${specimenResult.width}×${specimenResult.height} RGB，纯白底外缘纯净度 ${specimenResult.edgePurity}`
+          ? `标本图 ${specimenResult.width}×${specimenResult.height} RGB，纯白底外缘纯净度 ${specimenResult.edgePurity}${colorDiffNote}`
           : issues.join('；'),
       issues,
+      colorDiff,
       specimen: specimenResult
         ? {
             width: specimenResult.width,

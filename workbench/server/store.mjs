@@ -1,12 +1,23 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { currentPetRevision } from '../shared/pet-revision.mjs';
 import { deriveBouquetFields, isSafeRelativeMediaKey, resolveMaterialType, stripQuantitySuffix } from '../shared/schema.mjs';
 import { CATALOG_SPECIES, loadFloraBouquetCatalog } from './catalog.mjs';
-import { PET_SAFETY_DB, runAutoQA } from './auto-qa.mjs';
+import {
+  PET_DB_DIGEST,
+  PET_SAFETY_DB,
+  QA_CACHE_VERSION,
+  QA_RULES_DIGEST,
+  computeQaDigest,
+  runAutoQA,
+} from './auto-qa.mjs';
+import { assertStudioLockHeld, withStudioLock } from './studio-lock.mjs';
 
 export const JOB_ID_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}$/;
 export const JOBS_STORE_VERSION = 2;
+export const QA_CACHE_FILE = 'qa-cache.json';
+export const IMPORT_LEDGER_FILE = 'import-ledger.json';
 export const STUDIO_PREFS_FILE = 'studio-prefs.json';
 
 function isEnvFlagEnabled(env, key) {
@@ -296,6 +307,7 @@ function buildFloraBaseJobRecord(catalogItem, timestamp, jobDir) {
     coverUrl: catalogItem.coverUrl || '',
     card: { greeting: catalogItem.defaultGreeting },
     qa: null,
+    qaStale: false,
     suggestedPetSafe: catalogItem.petSafe === true,
     rejections: [],
     approvals: [],
@@ -322,6 +334,7 @@ function buildFloraBaseJobRecord(catalogItem, timestamp, jobDir) {
       config: {},
     });
     job.qa = qa;
+    job.qaStale = false;
     job.suggestedPetSafe = qa.computedPetSafe;
   } catch (error) {
     // 初始预审异常不阻断启动；用户可在工作台手动重跑 QA
@@ -338,9 +351,12 @@ function buildFloraBaseJobRecord(catalogItem, timestamp, jobDir) {
           issues: [String(error?.message || error)],
         },
       ],
+      rulesDigest: QA_RULES_DIGEST,
+      petDbDigest: PET_DB_DIGEST,
       computedPetSafe: catalogItem.petSafe === true,
       generatedAt: timestamp,
     };
+    job.qaStale = false;
   }
   return job;
 }
@@ -354,33 +370,195 @@ function assertSafeId(id) {
   return id;
 }
 
-function atomicWriteJson(filePath, payload) {
+function atomicWriteJson(filePath, payload, { compact = true } = {}) {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
   const tempPath = `${filePath}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-  fs.writeFileSync(tempPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+  const text = compact ? JSON.stringify(payload) + '\n' : JSON.stringify(payload, null, 2) + '\n';
+  fs.writeFileSync(tempPath, text, 'utf8');
   fs.renameSync(tempPath, filePath);
 }
 
+/** 从主记录剥离可重算的派生 QA，严格保留 approvals / exports / history 等全部不可变审计字段 */
+function stripDerivedQaForDisk(job) {
+  if (!job || typeof job !== 'object') return job;
+  const {
+    qa: _qa,
+    qaReport: _qaReport,
+    qaSummary: _qaSummary,
+    qaStale: _qaStale,
+    qaStaleReason: _qaStaleReason,
+    qaDigest: _qaDigest,
+    canApprove: _canApprove,
+    ...rest
+  } = job;
+  return rest;
+}
+
+export function isJobQaFresh(job, qa = job?.qa) {
+  if (!job || !qa || typeof qa !== 'object') return false;
+  if (job.qaStale === true) return false;
+  if (qa.rulesDigest && qa.rulesDigest !== QA_RULES_DIGEST) return false;
+  if (qa.petDbDigest && qa.petDbDigest !== PET_DB_DIGEST) return false;
+  if (!currentPetRevision(job, qa, PET_SAFETY_DB)) return false;
+  return true;
+}
+
+const qaStaleReasons = new WeakMap();
+
+export function getJobQaStaleReason(job) {
+  return (job && typeof job === 'object' ? qaStaleReasons.get(job) : '') || '';
+}
+
+function setJobQaStaleState(job, stale, reason = '') {
+  if (!job || typeof job !== 'object') return;
+  job.qaStale = Boolean(stale);
+  delete job.qaStaleReason;
+  delete job.qaDigest;
+  if (stale && reason) qaStaleReasons.set(job, reason);
+  else qaStaleReasons.delete(job);
+}
+
+function normalizeJobQaFreshness(job) {
+  if (!job || typeof job !== 'object') return job;
+  if (!job.qa || typeof job.qa !== 'object') {
+    job.qa = null;
+    setJobQaStaleState(job, true, getJobQaStaleReason(job) || '缺少最新机器预审结果，批准前需重算预审');
+    return job;
+  }
+  const rulesOk = !job.qa.rulesDigest || job.qa.rulesDigest === QA_RULES_DIGEST;
+  const petDbOk = !job.qa.petDbDigest || job.qa.petDbDigest === PET_DB_DIGEST;
+  const revOk = currentPetRevision(job, job.qa, PET_SAFETY_DB);
+  if (rulesOk && petDbOk && revOk) {
+    setJobQaStaleState(job, false, '');
+  } else {
+    setJobQaStaleState(
+      job,
+      true,
+      !rulesOk || !petDbOk
+        ? 'QA 规则或毒理库摘要已变更，批准前需重算预审'
+        : '花束配方或毒理版本已变更，批准前需重算预审',
+    );
+    if (job.qa.summary && typeof job.qa.summary === 'object') {
+      job.qa = { ...job.qa, summary: { ...job.qa.summary, canApprove: false } };
+    }
+  }
+  return job;
+}
+
+function readQaCacheFile(qaCacheFile) {
+  if (!fs.existsSync(qaCacheFile)) return { exists: false, data: null, error: 'missing' };
+  try {
+    const raw = fs.readFileSync(qaCacheFile, 'utf8').trim();
+    if (!raw) return { exists: true, data: null, error: 'empty' };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { exists: true, data: null, error: 'invalid' };
+    }
+    return { exists: true, data: parsed, error: null };
+  } catch {
+    return { exists: true, data: null, error: 'corrupt' };
+  }
+}
+
+function readImportLedgerFile(ledgerFile) {
+  if (!fs.existsSync(ledgerFile)) return {};
+  try {
+    const raw = fs.readFileSync(ledgerFile, 'utf8').trim();
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.entries && typeof parsed.entries === 'object') {
+      return parsed.entries;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
 /**
- * 本地 JSON 持久化与任务工作区路径安全解析。
- * jobs.json 形如 { version: 1, updatedAt, jobs: [...] }，所有媒体路径均为任务工作区相对路径。
+ * 本地紧凑 JSON 持久化与任务工作区路径安全解析：
+ * - jobs.json 使用紧凑 JSON，剥离派生 qa（保留 approvals/exports/history 等审计字段）；
+ * - qa-cache.json 与 jobs.json 同代 generation + rulesDigest + petDbDigest 绑定；
+ * - 强制经由 .studio.lock 独占锁保护写入，并提供单进程串行写队列与 copy-on-write 批量提交。
  */
 export function createStore(options = {}) {
   if (!options.dataDir) throw new Error('createStore 需要 dataDir');
   const dataDir = path.resolve(options.dataDir);
   const distDir = path.resolve(options.distDir || path.join(dataDir, 'dist-packages'));
   const env = options.env;
+  const externalLock = options.lock || null;
   const jobsFile = path.join(dataDir, 'jobs.json');
+  const qaCacheFile = path.join(dataDir, QA_CACHE_FILE);
+  const importLedgerFile = path.join(dataDir, IMPORT_LEDGER_FILE);
   const jobsRoot = path.join(dataDir, 'jobs');
   let jobs = [];
+  let importLedger = {};
+  let generation = '';
+  let genSeq = 0;
   let initialized = false;
+  let writeChain = Promise.resolve();
 
-  function persist() {
+  function runWithLock(owner, fn) {
+    if (externalLock) {
+      assertStudioLockHeld(externalLock, dataDir);
+      return fn();
+    }
+    return withStudioLock(dataDir, { owner }, fn);
+  }
+
+  function nextGeneration() {
+    genSeq += 1;
+    return `g-${Date.now().toString(36)}-${genSeq}-${crypto.randomBytes(3).toString('hex')}`;
+  }
+
+  function writeStateFiles(nextJobs, nextLedger, nextGen) {
+    const now = new Date().toISOString();
+    const diskJobs = nextJobs.map(stripDerivedQaForDisk);
+    const cacheEntries = {};
+    for (const job of nextJobs) {
+      if (!job || !job.id || !job.qa || typeof job.qa !== 'object') continue;
+      if (job.qaStale === true) continue;
+      const qaDigest = job.qa.qaDigest || computeQaDigest(job.qa);
+      cacheEntries[job.id] = {
+        jobUpdatedAt: job.updatedAt || '',
+        petRevision: job.qa.petRevision || null,
+        rulesDigest: job.qa.rulesDigest || QA_RULES_DIGEST,
+        petDbDigest: job.qa.petDbDigest || PET_DB_DIGEST,
+        qaDigest,
+        qa: job.qa,
+      };
+    }
+    // 先写 qa-cache.json（同代 generation），再写 import-ledger.json（若有），最后原子切换 jobs.json
+    atomicWriteJson(qaCacheFile, {
+      version: QA_CACHE_VERSION,
+      generation: nextGen,
+      rulesDigest: QA_RULES_DIGEST,
+      petDbDigest: PET_DB_DIGEST,
+      updatedAt: now,
+      entries: cacheEntries,
+    }, { compact: true });
+    if (nextLedger && Object.keys(nextLedger).length > 0) {
+      atomicWriteJson(importLedgerFile, {
+        version: 1,
+        generation: nextGen,
+        updatedAt: now,
+        entries: nextLedger,
+      }, { compact: true });
+    }
     atomicWriteJson(jobsFile, {
       version: JOBS_STORE_VERSION,
-      updatedAt: new Date().toISOString(),
-      jobs,
+      generation: nextGen,
+      updatedAt: now,
+      jobs: diskJobs,
+    }, { compact: true });
+  }
+
+  function persist() {
+    runWithLock('store-persist', () => {
+      const nextGen = nextGeneration();
+      writeStateFiles(jobs, importLedger, nextGen);
+      generation = nextGen;
     });
   }
 
@@ -399,50 +577,156 @@ export function createStore(options = {}) {
     return added;
   }
 
+  function hydrateQaFromSplitCache(loadedJobs, parsedGeneration, hadLegacyInlineQa) {
+    if (hadLegacyInlineQa && !parsedGeneration) {
+      // 旧版带内嵌 qa 的 jobs.json：向后兼容保留可检视 checks，若摘要过期则强置 canApprove=false
+      for (const job of loadedJobs) {
+        if (!job || typeof job !== 'object') continue;
+        normalizeJobQaFreshness(job);
+      }
+      return;
+    }
+    const cacheRead = readQaCacheFile(qaCacheFile);
+    const cache = cacheRead.data;
+    const cacheValid = Boolean(
+      cache &&
+        cache.version === QA_CACHE_VERSION &&
+        typeof parsedGeneration === 'string' &&
+        parsedGeneration.length > 0 &&
+        cache.generation === parsedGeneration &&
+        cache.rulesDigest === QA_RULES_DIGEST &&
+        cache.petDbDigest === PET_DB_DIGEST &&
+        cache.entries &&
+        typeof cache.entries === 'object' &&
+        !Array.isArray(cache.entries),
+    );
+    const staleReason = !cacheRead.exists
+      ? '缺少 qa-cache.json，批准前必须重算预审'
+      : cacheRead.error
+        ? 'qa-cache.json 损坏或无法解析，批准前必须重算预审'
+        : cache?.generation !== parsedGeneration
+          ? 'qa-cache.json 与 jobs.json 版本代际不一致，批准前必须重算预审'
+          : 'qa-cache.json 规则或毒理库摘要已过期，批准前必须重算预审';
+
+    for (const job of loadedJobs) {
+      if (!job || typeof job !== 'object') continue;
+      if (job.qa && typeof job.qa === 'object' && !cacheValid) {
+        // 混合迁移场景：旧记录偶带内嵌 qa，仍按最新规则校验
+        normalizeJobQaFreshness(job);
+        continue;
+      }
+      if (!cacheValid) {
+        job.qa = null;
+        setJobQaStaleState(job, true, staleReason);
+        continue;
+      }
+      const entry = cache.entries[job.id];
+      if (
+        !entry ||
+        typeof entry !== 'object' ||
+        !entry.qa ||
+        typeof entry.qa !== 'object' ||
+        entry.jobUpdatedAt !== (job.updatedAt || '') ||
+        (entry.rulesDigest && entry.rulesDigest !== QA_RULES_DIGEST) ||
+        (entry.petDbDigest && entry.petDbDigest !== PET_DB_DIGEST) ||
+        !currentPetRevision(job, entry.qa, PET_SAFETY_DB)
+      ) {
+        job.qa = null;
+        setJobQaStaleState(
+          job,
+          true,
+          !entry
+            ? '该任务缺少 qa-cache.json 缓存条目，批准前必须重算预审'
+            : '该任务 QA 缓存已过期或与最新配方/毒理库不匹配，批准前必须重算预审',
+        );
+        continue;
+      }
+      job.qa = entry.qa;
+      setJobQaStaleState(job, false, '');
+    }
+  }
+
   function init() {
     if (initialized) return store;
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.mkdirSync(jobsRoot, { recursive: true });
-    fs.mkdirSync(distDir, { recursive: true });
-    let changed = false;
-    if (fs.existsSync(jobsFile)) {
-      const raw = fs.readFileSync(jobsFile, 'utf8').trim();
-      if (!raw) {
-        jobs = [];
-      } else {
-        let parsed;
-        try {
-          parsed = JSON.parse(raw);
-        } catch (error) {
-          throw new Error(`jobs.json 解析失败：${error.message}`);
+    runWithLock('store-init', () => {
+      if (initialized) return;
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.mkdirSync(jobsRoot, { recursive: true });
+      fs.mkdirSync(distDir, { recursive: true });
+      let changed = false;
+      let parsedGeneration = '';
+      let hadLegacyInlineQa = false;
+      if (fs.existsSync(jobsFile)) {
+        const raw = fs.readFileSync(jobsFile, 'utf8').trim();
+        if (!raw) {
+          jobs = [];
+        } else {
+          let parsed;
+          try {
+            parsed = JSON.parse(raw);
+          } catch (error) {
+            throw new Error(`jobs.json 解析失败：${error.message}`);
+          }
+          if (Array.isArray(parsed)) {
+            jobs = parsed;
+            changed = true;
+          } else if (parsed && Array.isArray(parsed.jobs)) {
+            jobs = parsed.jobs;
+            if (typeof parsed.generation === 'string' && parsed.generation.trim()) {
+              parsedGeneration = parsed.generation.trim();
+            }
+          } else if (parsed && typeof parsed === 'object' && Object.keys(parsed).length === 0) {
+            jobs = [];
+            changed = true;
+          } else {
+            throw new Error('jobs.json 结构不合法');
+          }
+          let migrated = false;
+          jobs = jobs.map((job) => {
+            if (job && typeof job === 'object' && job.qa && typeof job.qa === 'object') {
+              hadLegacyInlineQa = true;
+            }
+            const result = migrateLegacyJob(job);
+            if (result.changed) migrated = true;
+            return result.job;
+          });
+          if (migrated || hadLegacyInlineQa || !parsedGeneration) {
+            changed = true;
+          }
         }
-        if (Array.isArray(parsed)) jobs = parsed;
-        else if (parsed && Array.isArray(parsed.jobs)) jobs = parsed.jobs;
-        else if (parsed && typeof parsed === 'object' && Object.keys(parsed).length === 0) jobs = [];
-        else throw new Error('jobs.json 结构不合法');
-        let migrated = false;
-        jobs = jobs.map((job) => {
-          const result = migrateLegacyJob(job);
-          if (result.changed) migrated = true;
-          return result.job;
-        });
-        if (migrated) changed = true;
+      } else {
+        jobs = [];
+        changed = true;
       }
-    } else {
-      jobs = [];
-      changed = true;
-    }
-    const timestamp = new Date().toISOString();
-    if (ensureFloraBaseJobs(timestamp)) changed = true;
-    if (changed) {
-      persist();
-    }
-    initialized = true;
+      hydrateQaFromSplitCache(jobs, parsedGeneration, hadLegacyInlineQa);
+      importLedger = readImportLedgerFile(importLedgerFile);
+      const timestamp = new Date().toISOString();
+      if (ensureFloraBaseJobs(timestamp)) changed = true;
+      if (changed) {
+        const nextGen = nextGeneration();
+        writeStateFiles(jobs, importLedger, nextGen);
+        generation = nextGen;
+      } else {
+        generation = parsedGeneration || nextGeneration();
+      }
+      initialized = true;
+    });
     return store;
   }
 
   function ensureInitialized() {
     if (!initialized) init();
+  }
+
+  function enqueueWrite(fn) {
+    const next = writeChain.then(() => fn());
+    writeChain = next.catch(() => {});
+    return next;
+  }
+
+  function getVersion() {
+    ensureInitialized();
+    return generation;
   }
 
   function listJobs() {
@@ -464,6 +748,7 @@ export function createStore(options = {}) {
     ensureInitialized();
     assertSafeId(job?.id);
     if (hasJob(job.id)) throw new Error(`任务 ID 已存在：${job.id}`);
+    normalizeJobQaFreshness(job);
     jobs.push(job);
     persist();
     return job;
@@ -472,6 +757,7 @@ export function createStore(options = {}) {
   function saveJob(job) {
     ensureInitialized();
     assertSafeId(job?.id);
+    normalizeJobQaFreshness(job);
     const index = jobs.findIndex((item) => item && item.id === job.id);
     if (index >= 0) jobs[index] = job;
     else jobs.push(job);
@@ -498,6 +784,41 @@ export function createStore(options = {}) {
     jobs.splice(index, 1);
     persist();
     return true;
+  }
+
+  /**
+   * Copy-on-write 单次原子批量提交：先完整克隆/构建新快照并写入磁盘，
+   * 仅当磁盘原子落盘全部成功后才切换内存引用，杜绝半提交状态。
+   */
+  function commitJobsBatch(mutator) {
+    ensureInitialized();
+    return runWithLock('store-batch-commit', () => {
+      const draftJobs = cloneJson(jobs);
+      const draftLedger = cloneJson(importLedger);
+      const result = mutator({ jobs: draftJobs, importLedger: draftLedger });
+      for (const job of draftJobs) {
+        if (!job || typeof job !== 'object') continue;
+        assertSafeId(job.id);
+        normalizeJobQaFreshness(job);
+      }
+      const nextGen = nextGeneration();
+      writeStateFiles(draftJobs, draftLedger, nextGen);
+      jobs = draftJobs;
+      importLedger = draftLedger;
+      generation = nextGen;
+      return { result, generation };
+    });
+  }
+
+  function getImportLedgerEntry(key) {
+    ensureInitialized();
+    if (typeof key !== 'string' || !key) return null;
+    return importLedger[key] || null;
+  }
+
+  function getImportLedgerSnapshot() {
+    ensureInitialized();
+    return cloneJson(importLedger);
   }
 
   /** 将已发布花束撤回为待终审（保留历史导出记录、latestExport 与已有图片，不删除硬盘包） */
@@ -562,8 +883,15 @@ export function createStore(options = {}) {
     dataDir,
     distDir,
     jobsFile,
+    qaCacheFile,
+    importLedgerFile,
     jobsRoot,
     init,
+    getVersion,
+    enqueueWrite,
+    commitJobsBatch,
+    getImportLedgerEntry,
+    getImportLedgerSnapshot,
     listJobs,
     getJob,
     hasJob,

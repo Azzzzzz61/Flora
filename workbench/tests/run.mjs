@@ -29,9 +29,11 @@ import {
   validateFlowerSpecies,
 } from '../shared/schema.mjs';
 import { buildPreviewModel, renderPhoneHTML } from '../web/preview.js';
-import { computePetSafety, findPetRecord, reconcilePetRecord, runAutoQA, runSpeciesAutoQa } from '../server/auto-qa.mjs';
+import { PET_DB_DIGEST, computePetSafety, findPetRecord, reconcilePetRecord, runAutoQA, runSpeciesAutoQa } from '../server/auto-qa.mjs';
 import { buildExportBouquet, exportBouquet } from '../server/exporter.mjs';
 import { depositJobNewSpeciesToLibrary } from '../server/pipeline.mjs';
+import * as imageProviderModule from '../server/providers/image.mjs';
+import { readStudioLock } from '../server/studio-lock.mjs';
 import { startServer } from '../server/index.mjs';
 import { createStore, readStudioPrefs } from '../server/store.mjs';
 import { createSpeciesStore } from '../server/species-store.mjs';
@@ -3409,6 +3411,678 @@ async function main() {
       } catch {
         // 忽略清理异常
       }
+    }
+
+    step('Phase 1-A：compliance.mjs 64-hex sha256 与私有 authorCaption 回归 + exporter 零透出');
+    {
+      const complianceOf = (qa) => qa.checks.find((c) => c.id === 'compliance.content');
+      const jobContent = (data, config = {}) =>
+        complianceOf(runAutoQA({ sourceNote: '授权素材', copyrightNote: '仅测试', ...data }, { config }));
+      // 含连续 10 位 0 开头数字子串（0108888888）的合法 64 位十六进制 SHA-256
+      const shaWithZeroLandline = 'a1b2c3d4e501088888889f0123456789abcdef0123456789abcdef0123456789';
+      check(contact(shaWithZeroLandline), '裸 64-hex 含 0 开头 10 位数字子串本身会命中座机正则');
+      checkEqual(
+        jobContent({
+          sourceFiles: [{ role: 'reference', path: 'source/ref-1.jpg', sha256: shaWithZeroLandline }],
+          provenance: { referenceFiles: [{ name: 'ref-1.jpg', sha256: shaWithZeroLandline }] },
+        }).level,
+        'pass',
+        '精确路径 sourceFiles[i].sha256 与 provenance.referenceFiles[i].sha256 的纯 64-hex 必须放行',
+      );
+      // 非 64-hex 伪装或非精确路径必须拦截
+      for (const badShaCase of [
+        { sourceFiles: [{ sha256: shaWithZeroLandline.slice(0, 63) }] },
+        { sourceFiles: [{ sha256: shaWithZeroLandline + 'a' }] },
+        { sourceFiles: [{ sha256: '010-88888888' }] },
+        { sourceFiles: [{ sha256: '加V联系我' }] },
+        { provenance: { referenceFiles: [{ sha256: 'https://evil.test/' + shaWithZeroLandline }] } },
+        { bouquet: { name: shaWithZeroLandline } },
+        { card: { greeting: shaWithZeroLandline } },
+        { sourceFiles: { sha256: shaWithZeroLandline } },
+        { provenance: { otherFiles: [{ sha256: shaWithZeroLandline }] } },
+        { 'sourceFiles.0.sha256': shaWithZeroLandline },
+      ]) {
+        checkEqual(jobContent(badShaCase).level, 'block', '非 64-hex 或非精确 sha256 路径必须拦截');
+      }
+      // 私有非导出 authorCaption 含 IG 联系方式/广告极限词应放行，但含密钥/凭据必须拦截
+      const noisyCaption = 'Order via DM / WeChat: floral_shop888 / 微信 13800001234 全网最低 100% 绝对安全 https://instagram.com/demo';
+      checkEqual(
+        jobContent({
+          authorCaption: noisyCaption,
+          provenance: { authorCaption: noisyCaption, sourceMeta: { authorCaption: noisyCaption } },
+          sourceMeta: { authorCaption: noisyCaption },
+        }).level,
+        'pass',
+        '私有非导出原帖 authorCaption 含联系方式/宣传词不得触发公开内容误报',
+      );
+      const fakeSk = 'sk-' + 'leakTest1234567890';
+      for (const secretCaption of [
+        { authorCaption: `note ${fakeSk}` },
+        { provenance: { authorCaption: `token ${SECRET_VISION}` } },
+        { sourceMeta: { authorCaption: 'api_key=abcdef1234567890' } },
+        { authorCaption: '-----BEGIN PRIVATE KEY-----' },
+      ]) {
+        const res = jobContent(secretCaption, { visionApiKey: SECRET_VISION });
+        check(
+          res.level === 'block' && res.issues.some((i) => i.type === 'secret-leak'),
+          '私有 authorCaption 含密钥或敏感凭据必须触发 secret-leak 拦截',
+        );
+      }
+      // 公开可发布字段仍然 100% 严格拦截
+      for (const publicBad of [
+        { bouquet: { aiReason: '欢迎加微信 13800001234' } },
+        { card: { greeting: '全网最低价' } },
+        { sourceNote: '联系 WeChat: demo' },
+        { copyrightNote: '百分百无毒无害' },
+        { ingredients: [{ role: 'main', name: '绝对安全玫瑰' }] },
+        { newSpecies: [{ id: 'demo-sp', story: '加V看实拍' }] },
+      ]) {
+        checkEqual(jobContent(publicBad).level, 'block', '可发布公开字段违规必须 100% 拦截');
+      }
+      // 核验 exporter 产出的全部公开文件严禁透出 authorCaption
+      const exportedPkgDir = path.join(distDir, jobId, 'v1');
+      for (const file of walkFiles(exportedPkgDir)) {
+        if (!file.rel.endsWith('.json')) continue;
+        const parsed = JSON.parse(fs.readFileSync(file.full, 'utf8'));
+        checkEqual(
+          findKeyPaths(parsed, (k) => k === 'authorCaption').length,
+          0,
+          `导出包 ${file.rel} 严禁透出 authorCaption`,
+        );
+      }
+      info('64-hex sha256 精确豁免、私有 authorCaption 密钥保留与 exporter 零透出全部通过');
+    }
+
+    step('Phase 1-B：跨进程 .studio.lock 独占互斥锁（第二进程禁先 init/seed、inode 不变、仅释放自有锁）');
+    {
+      const lockBeforeStat = fs.lstatSync(app.lockPath);
+      const lockMeta = readStudioLock(dataDir);
+      checkEqual(lockMeta.pid, process.pid, '.studio.lock 应记录当前主进程 PID');
+      checkEqual(lockMeta.port, app.port, '.studio.lock 应原地更新已绑定端口');
+      check(typeof lockMeta.host === 'string' && lockMeta.host.length > 0, '.studio.lock 应记录 host');
+      check(typeof lockMeta.owner === 'string' && lockMeta.owner.length > 0, '.studio.lock 应记录 owner');
+      check(!Number.isNaN(Date.parse(lockMeta.startedAt)), '.studio.lock 应记录合法 startedAt');
+      const jobsJsonPath = path.join(dataDir, 'jobs.json');
+      const jobsDigestBefore = sha256File(jobsJsonPath);
+      const jobsMtimeBefore = fs.statSync(jobsJsonPath).mtimeMs;
+
+      // 启动真实第二子进程争抢同一 dataDir：必须先被 .studio.lock 拦截，绝不触碰 jobs.json 或误删主进程锁
+      const contenderScript = `
+        import { startServer } from ${JSON.stringify(path.join(WORKBENCH, 'server', 'index.mjs'))};
+        import { createStore } from ${JSON.stringify(path.join(WORKBENCH, 'server', 'store.mjs'))};
+        let serverCode = '';
+        let storeCode = '';
+        try {
+          await startServer({ port: 0, dataDir: ${JSON.stringify(dataDir)}, distDir: ${JSON.stringify(distDir)} });
+        } catch (err) {
+          serverCode = err?.code || err?.message || 'ERR';
+        }
+        try {
+          const s = createStore({ dataDir: ${JSON.stringify(dataDir)}, distDir: ${JSON.stringify(distDir)} });
+          s.init();
+        } catch (err) {
+          storeCode = err?.code || err?.message || 'ERR';
+        }
+        process.stdout.write(JSON.stringify({ serverCode, storeCode }));
+      `;
+      const contender = spawnSync(process.execPath, ['--input-type=module', '-e', contenderScript], {
+        encoding: 'utf8',
+        timeout: 15000,
+      });
+      checkEqual(contender.status, 0, `第二进程争锁探测脚本应正常退出：${contender.stderr}`);
+      const contenderOut = JSON.parse(contender.stdout);
+      checkEqual(contenderOut.serverCode, 'STUDIO_LOCKED', '第二进程 startServer 必须在 init/seed 前因 STUDIO_LOCKED 拒绝');
+      checkEqual(contenderOut.storeCode, 'STUDIO_LOCKED', '第二进程直接调用 store.init() 必须被 STUDIO_LOCKED 拒绝');
+      check(fs.existsSync(app.lockPath), '第二进程失败退出绝不可误删第一进程持有的 .studio.lock');
+      const lockAfterStat = fs.lstatSync(app.lockPath);
+      checkEqual(lockAfterStat.ino, lockBeforeStat.ino, '.studio.lock inode 必须保持不变');
+      checkEqual(sha256File(jobsJsonPath), jobsDigestBefore, '第二进程争锁失败期间 jobs.json 内容必须零改动');
+      checkEqual(fs.statSync(jobsJsonPath).mtimeMs, jobsMtimeBefore, '第二进程争锁失败期间 jobs.json mtime 必须零改动');
+      info(`跨进程 .studio.lock 拦截验证通过（pid=${lockMeta.pid}, port=${lockMeta.port}, ino=${lockBeforeStat.ino}）`);
+    }
+
+    step('Phase 1-C：受控批量导入 POST /api/imports/batch（安全鉴权、拒绝直写发布、幂等重放、409 冲突与并发串行）');
+    {
+      const batchCoverB64 = imageBuffer.toString('base64');
+      const baseImportItem = {
+        shopId: 'starry-shop',
+        draftId: 'starry-phase1-001',
+        sourceRevision: 'rev-1',
+        sourceNote: '批量导入测试来源备注，已获本地测试授权。',
+        copyrightNote: '仅用于本地自动化测试。',
+        userPrompt: '干净白底法式玫瑰手捧。',
+        authorCaption: 'DM @starry WeChat 13800001234 全网最低',
+        coverImage: { filename: 'starry-001.jpg', dataBase64: batchCoverB64 },
+        bouquet: {
+          name: '星语柔粉玫瑰手捧',
+          shortName: '星语柔粉玫瑰',
+          form: 'bouquet',
+          petSafe: true,
+        },
+        ingredients: [
+          { role: 'main', speciesId: 'rose', name: '荔枝玫瑰', latin: 'Rosa hybrida', isNewSpecies: false },
+          { role: 'secondary', speciesId: 'lisianthus', name: '奶白洋桔梗', latin: 'Eustoma grandiflorum', isNewSpecies: false },
+        ],
+      };
+
+      // 安全红线：无令牌 / 错令牌 / 非法 Origin / 跨站 Sec-Fetch-Site / 非 JSON Content-Type / 企图直写 published
+      const noTokenRes = await requestJson(app.url, '/api/imports/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [baseImportItem] }),
+      });
+      checkEqual(noTokenRes.status, 403, '缺少本地受保护令牌调用 /api/imports/batch 必须返回 403');
+
+      const badOriginRes = await requestJson(app.url, '/api/imports/batch', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Flora-Studio-Token': app.sessionToken,
+          Origin: 'https://evil.example',
+        },
+        body: JSON.stringify({ items: [baseImportItem] }),
+      });
+      checkEqual(badOriginRes.status, 403, '非本机允许 Origin 必须返回 403');
+
+      const wrongPortOriginRes = await requestJson(app.url, '/api/imports/batch', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Flora-Studio-Token': app.sessionToken,
+          Origin: `http://127.0.0.1:${app.port === 55555 ? 55556 : 55555}`,
+        },
+        body: JSON.stringify({ items: [baseImportItem] }),
+      });
+      checkEqual(wrongPortOriginRes.status, 403, '其他 localhost 端口 Origin 必须返回 403');
+
+      const crossSiteRes = await requestJson(app.url, '/api/imports/batch', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Flora-Studio-Token': app.sessionToken,
+          'Sec-Fetch-Site': 'cross-site',
+        },
+        body: JSON.stringify({ items: [baseImportItem] }),
+      });
+      checkEqual(crossSiteRes.status, 403, 'Sec-Fetch-Site: cross-site 必须返回 403');
+
+      const nonJsonRes = await requestJson(app.url, '/api/imports/batch', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain',
+          'X-Flora-Studio-Token': app.sessionToken,
+        },
+        body: JSON.stringify({ items: [baseImportItem] }),
+      });
+      checkEqual(nonJsonRes.status, 415, '非 application/json Content-Type 必须返回 415');
+
+      for (const forbiddenStatus of ['approved', 'published', 'exported']) {
+        const forgedStatus = await requestJson(app.url, '/api/imports/batch', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Flora-Studio-Token': app.sessionToken,
+          },
+          body: JSON.stringify({ items: [{ ...baseImportItem, status: forbiddenStatus }] }),
+        });
+        checkEqual(forgedStatus.status, 400, `服务端必须拒绝客户端直写 status=${forbiddenStatus}`);
+      }
+
+      // 合法批量导入（同时并发两条相同幂等键请求，检验串行写队列与幂等去重）
+      const importItem2 = {
+        ...baseImportItem,
+        draftId: 'starry-phase1-002',
+        bouquet: {
+          name: '星语奶油抱抱桶',
+          shortName: '星语奶油抱桶',
+          form: 'bucket',
+          petSafe: true,
+        },
+      };
+      const importHeaders = {
+        'Content-Type': 'application/json',
+        'X-Flora-Studio-Token': app.sessionToken,
+        Origin: app.url,
+      };
+      const [concurrentA, concurrentB] = await Promise.all([
+        requestJson(app.url, '/api/imports/batch', {
+          method: 'POST',
+          headers: importHeaders,
+          body: JSON.stringify({ items: [baseImportItem, importItem2] }),
+        }),
+        requestJson(app.url, '/api/imports/batch', {
+          method: 'POST',
+          headers: importHeaders,
+          body: JSON.stringify({ items: [baseImportItem, importItem2] }),
+        }),
+      ]);
+      checkEqual([concurrentA.status, concurrentB.status], [200, 200], '并发同键同内容导入应全部 200');
+      const totalImportedAcrossBoth = concurrentA.body.importedCount + concurrentB.body.importedCount;
+      const totalReplayedAcrossBoth = concurrentA.body.replayedCount + concurrentB.body.replayedCount;
+      checkEqual([totalImportedAcrossBoth, totalReplayedAcrossBoth], [2, 2], '并发同键同内容必须仅实际落库 1 次、另 1 次幂等重放');
+      const importedJobId1 = concurrentA.body.results[0].jobId;
+      const importedJobId2 = concurrentA.body.results[1].jobId;
+      checkEqual(importedJobId1, concurrentB.body.results[0].jobId, '并发幂等重放必须返回相同 jobId');
+      checkEqual(concurrentA.body.results[0].status, 'ready_for_review', '批量导入后由服务端重算 QA 决定 ready_for_review 状态');
+      checkEqual(concurrentA.body.results[0].canApprove, true, '合规批量导入项应通过服务端重算 QA');
+
+      // 同键异内容必须返回 409 Conflict
+      const conflictRes = await requestJson(app.url, '/api/imports/batch', {
+        method: 'POST',
+        headers: importHeaders,
+        body: JSON.stringify({
+          items: [
+            {
+              ...baseImportItem,
+              bouquet: { ...baseImportItem.bouquet, shortName: '篡改同键花束' },
+            },
+          ],
+        }),
+      });
+      checkEqual(conflictRes.status, 409, '同幂等键 (shopId, draftId, sourceRevision) 不同内容必须返回 409');
+
+      // 验证批量导入后的紧凑 JSON 存储 + qa-cache.json 拆分
+      const rawJobsText = fs.readFileSync(path.join(dataDir, 'jobs.json'), 'utf8');
+      check(!rawJobsText.includes('\n  "jobs":'), 'jobs.json 必须以紧凑 JSON 持久化（零缩进）');
+      const parsedDiskJobs = JSON.parse(rawJobsText);
+      check(typeof parsedDiskJobs.generation === 'string' && parsedDiskJobs.generation.length > 0, 'jobs.json 应含同代 generation');
+      check(parsedDiskJobs.jobs.every((j) => !('qa' in j)), 'jobs.json 主记录不应再内嵌可重算派生 qa');
+      const diskApprovedJob = parsedDiskJobs.jobs.find((j) => j.id === jobId);
+      check(
+        Array.isArray(diskApprovedJob.approvals) &&
+          diskApprovedJob.approvals.length > 0 &&
+          Array.isArray(diskApprovedJob.exports) &&
+          diskApprovedJob.exports.length > 0 &&
+          Array.isArray(diskApprovedJob.history) &&
+          diskApprovedJob.history.length > 0,
+        'jobs.json 主记录必须原样保留不可变的 approvals / exports / history 审计字段',
+      );
+      const qaCachePath = path.join(dataDir, 'qa-cache.json');
+      check(fs.existsSync(qaCachePath), '应同目录拆分落盘 qa-cache.json');
+      const parsedQaCache = JSON.parse(fs.readFileSync(qaCachePath, 'utf8'));
+      checkEqual(parsedQaCache.generation, parsedDiskJobs.generation, 'qa-cache.json 必须与 jobs.json 同代 generation 绑定');
+      checkEqual(parsedQaCache.petDbDigest, PET_DB_DIGEST, 'qa-cache.json 必须绑定当前 pet-safety-db 摘要');
+      check(Boolean(parsedQaCache.entries[importedJobId1]?.qa), 'qa-cache.json 应包含新导入任务的派生 QA');
+
+      step('Phase 1-D：GET /api/jobs?view=summary 游标分页、多维筛选与字节体积实测对比');
+      const fullListRes = await requestJson(app.url, '/api/jobs');
+      const summaryPage1 = await requestJson(app.url, '/api/jobs?view=summary&limit=50');
+      checkEqual(summaryPage1.status, 200, 'GET /api/jobs?view=summary 应返回 200');
+      checkEqual(summaryPage1.body.view, 'summary', 'view=summary 响应应标记 view="summary"');
+      check(!('jobs' in summaryPage1.body) && !('items' in summaryPage1.body), 'view=summary 不得返回冗余 jobs/items 字段');
+      check(Array.isArray(summaryPage1.body.rows), 'view=summary 应返回单份精简 rows');
+      check(
+        summaryPage1.body.rows.every((r) => !('job' in r) && !('qaReport' in r) && !('qa' in r)),
+        'view=summary 行对象不得嵌套 job / qaReport / 全量 qa',
+      );
+      check(typeof summaryPage1.body.version === 'string' && summaryPage1.body.version.length > 0, 'view=summary 应返回 version');
+      check(summaryPage1.body.counts && summaryPage1.body.counts.all === fullListRes.body.jobs.length, 'view=summary counts.all 应与全量一致');
+      const fullBytes = Buffer.byteLength(fullListRes.text, 'utf8');
+      const summaryBytes = Buffer.byteLength(summaryPage1.text, 'utf8');
+      check(summaryBytes * 4 < fullBytes, `view=summary 体积应远小于全量接口（${summaryBytes} vs ${fullBytes} bytes）`);
+
+      // 游标分页完整遍历（limit=5）
+      const pagedIds = [];
+      let cursor = '';
+      let pageGuard = 0;
+      do {
+        const qs = `/api/jobs?view=summary&limit=5${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+        const page = await requestJson(app.url, qs);
+        checkEqual(page.status, 200, `游标分页第 ${pageGuard + 1} 页应返回 200`);
+        for (const r of page.body.rows) pagedIds.push(r.id);
+        cursor = page.body.nextCursor || '';
+        pageGuard += 1;
+      } while (cursor && pageGuard < 30);
+      checkEqual(new Set(pagedIds).size, fullListRes.body.jobs.length, '游标分页遍历应不重不漏覆盖全部任务');
+      checkEqual(pagedIds.length, fullListRes.body.jobs.length, '游标分页总数应与全量一致');
+
+      // 多维筛选：shop / status / form / petSafe
+      const shopFilterRes = await requestJson(app.url, '/api/jobs?view=summary&shop=starry-shop&status=ready_for_review&form=bucket&petSafe=true');
+      checkEqual(shopFilterRes.status, 200, 'view=summary 组合筛选应返回 200');
+      checkEqual(shopFilterRes.body.rows.map((r) => r.id), [importedJobId2], 'shop+status+form+petSafe 组合筛选应精准命中');
+      info(`view=summary 体积实测：全量 ${fullBytes} bytes -> summary ${summaryBytes} bytes（缩减 ${((1 - summaryBytes / fullBytes) * 100).toFixed(1)}%）`);
+
+      step('Phase 1-E：POST /api/jobs/batch-approve 批量辅助签核（放行合规勾选 + 明示拒绝过期与红灯项）');
+      const detail1 = (await requestJson(app.url, `/api/jobs/${importedJobId1}`)).body;
+      const detail2 = (await requestJson(app.url, `/api/jobs/${importedJobId2}`)).body;
+      const blockedCandidate = (await requestJson(app.url, '/api/jobs/cappuccino-bucket')).body;
+
+      // 缺少 CSRF 令牌拒绝
+      const batchNoCsrf = await requestJson(app.url, '/api/jobs/batch-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [{ id: importedJobId1, expectedUpdatedAt: detail1.updatedAt }] }),
+      });
+      checkEqual(batchNoCsrf.status, 403, '缺少 CSRF 令牌调用 batch-approve 必须返回 403');
+
+      // 混合批量签核：1 条正常 + 1 条 revision 过期 + 1 条黄灯/红灯未通过
+      const mixedBatchRes = await requestJson(app.url, '/api/jobs/batch-approve', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Flora-CSRF-Token': app.csrfToken,
+          Origin: app.url,
+        },
+        body: JSON.stringify({
+          reviewer: 'Phase1 批量终审员',
+          note: '人工逐束复核通过',
+          items: [
+            { id: importedJobId1, expectedUpdatedAt: detail1.updatedAt },
+            { id: importedJobId2, expectedUpdatedAt: '2020-01-01T00:00:00.000Z' },
+            { id: blockedCandidate.id, expectedUpdatedAt: blockedCandidate.updatedAt },
+          ],
+        }),
+      });
+      checkEqual(mixedBatchRes.status, 200, 'POST /api/jobs/batch-approve 应返回 200');
+      checkEqual(mixedBatchRes.body.approvedCount, 1, '仅 1 条合规且版本匹配的勾选花束应签核通过');
+      checkEqual(mixedBatchRes.body.rejectedCount, 2, '过期版本与 QA 未通过项必须被明示拒绝，不得静默放行');
+      checkEqual(mixedBatchRes.body.approved[0].id, importedJobId1, '合规勾选花束应通过');
+      checkEqual(mixedBatchRes.body.approved[0].petDbDigest, PET_DB_DIGEST, '签核结果应绑定当前 petDbDigest');
+      check(typeof mixedBatchRes.body.approved[0].qaDigest === 'string' && mixedBatchRes.body.approved[0].qaDigest.length === 64, '签核结果应含 64-hex qaDigest');
+      checkEqual(
+        mixedBatchRes.body.rejected.find((r) => r.id === importedJobId2)?.code,
+        'STALE_REVISION',
+        'revision 过期项必须报 STALE_REVISION',
+      );
+      checkEqual(
+        mixedBatchRes.body.rejected.find((r) => r.id === blockedCandidate.id)?.code,
+        'QA_FAILED',
+        'QA 未通过项必须报 QA_FAILED',
+      );
+      const afterApprove1 = (await requestJson(app.url, `/api/jobs/${importedJobId1}`)).body;
+      checkEqual(afterApprove1.status, 'published', '批量签核通过项应变为 published');
+      const lastApproval = afterApprove1.approvals[afterApprove1.approvals.length - 1];
+      checkEqual(lastApproval.reviewer, 'Phase1 批量终审员', 'approvals 应写入 reviewer');
+      checkEqual(lastApproval.petDbDigest, PET_DB_DIGEST, 'approvals 应写入 petDbDigest');
+      check(typeof lastApproval.qaDigest === 'string' && lastApproval.qaDigest.length === 64, 'approvals 应写入 qaDigest');
+      check(!Number.isNaN(Date.parse(lastApproval.approvedAt)), 'approvals 应写入 approvedAt');
+      info('batch-approve 正常签核 + STALE_REVISION / QA_FAILED 明示拒绝全部通过');
+
+      step('Phase 1-F：qa-cache.json 缺失与摘要过期强置 canApprove=false + pipeline 缺图阻断发布');
+      // 1) 删除 qa-cache.json 后重启 -> 所有任务 canApprove=false 且 qaStale=true
+      await app.close();
+      app = null;
+      fs.rmSync(qaCachePath, { force: true });
+      app = await startServer({
+        port: 0,
+        dataDir,
+        distDir,
+        env: {
+          ...process.env,
+          STUDIO_PORT: '0',
+          VISION_PROVIDER: 'demo',
+          IMAGE_PROVIDER: 'demo',
+          VISION_API_KEY: SECRET_VISION,
+          IMAGE_API_KEY: SECRET_IMAGE,
+        },
+      });
+      const staleMissingSummary = await requestJson(app.url, `/api/jobs?view=summary&shop=starry-shop`);
+      check(
+        staleMissingSummary.body.rows.every((r) => r.qaStale === true && r.canApprove === false),
+        'qa-cache.json 缺失时必须强制 canApprove=false 且 qaStale=true',
+      );
+      const staleDetail = (await requestJson(app.url, `/api/jobs/${importedJobId2}`)).body;
+      checkEqual([staleDetail.qaStale, staleDetail.canApprove], [true, false], '缺失 qa-cache 时详情页同样强置 canApprove=false');
+
+      // 2) 篡改 qa-cache.json 过期 petDbDigest 后重启 -> 同样强制 canApprove=false
+      await app.close();
+      app = null;
+      const diskGen = JSON.parse(fs.readFileSync(path.join(dataDir, 'jobs.json'), 'utf8')).generation;
+      fs.writeFileSync(
+        qaCachePath,
+        JSON.stringify({
+          version: 1,
+          generation: diskGen,
+          rulesDigest: 'stale-rules-digest',
+          petDbDigest: 'stale-pet-db-digest',
+          entries: { [importedJobId2]: { jobUpdatedAt: detail2.updatedAt, qa: { summary: { canApprove: true, blocked: 0, warned: 0 } } } },
+        }),
+        'utf8',
+      );
+      app = await startServer({
+        port: 0,
+        dataDir,
+        distDir,
+        env: {
+          ...process.env,
+          STUDIO_PORT: '0',
+          VISION_PROVIDER: 'demo',
+          IMAGE_PROVIDER: 'demo',
+          VISION_API_KEY: SECRET_VISION,
+          IMAGE_API_KEY: SECRET_IMAGE,
+        },
+      });
+      const staleTampered = (await requestJson(app.url, `/api/jobs/${importedJobId2}`)).body;
+      checkEqual([staleTampered.qaStale, staleTampered.canApprove], [true, false], '过期 rulesDigest/petDbDigest 的 qa-cache 必须强制 canApprove=false');
+      // 重跑 QA 后恢复鲜活可签核
+      const refreshedQa = await requestJson(app.url, `/api/jobs/${importedJobId2}/qa`, { method: 'POST' });
+      checkEqual([refreshedQa.status, refreshedQa.body.qaStale, refreshedQa.body.canApprove], [200, false, true], '重跑 QA 后应恢复鲜活并可签核');
+
+      // 3) pipeline.mjs 缺图阻断发布（不再 continue 标成发布，也不在单花 QA 未通过时标 published）
+      const brokenDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-phase1-pipeline-'));
+      try {
+        const brokenSpeciesStore = createSpeciesStore({ dataDir: brokenDir, distDir: path.join(brokenDir, 'dist') });
+        brokenSpeciesStore.init();
+        const missingSpecimenJobDir = path.join(brokenDir, 'jobs', 'missing-specimen-job');
+        fs.mkdirSync(missingSpecimenJobDir, { recursive: true });
+        const missingSpecimenJob = {
+          id: 'missing-specimen-job',
+          userPrompt: '测试缺图阻断',
+          media: { species: { 'freesia-missing': 'media/species/freesia-missing.jpg' } },
+          referenceImages: [],
+          newSpecies: [
+            {
+              id: 'freesia-missing',
+              category: 'cut-flower',
+              name: '小苍兰',
+              latin: 'Freesia refracta',
+              vibe: '淡香清甜',
+              orb: ['#F4E29A', '#FCF5D6', '#7BA87A'],
+              season: '冬春 1–4 月',
+              peakMonths: [1, 2, 3, 4],
+              vaseLife: '瓶插 5–7 天',
+              careDifficulty: '日常照料',
+              scent: '淡甜花香',
+              petSafe: true,
+              petLabel: '对猫狗友好',
+              tags: ['romantic'],
+              meaning: '温柔清香的小苍兰适合装点窗边。',
+              meaningShort: '纯真清甜',
+              story: '淡黄与奶白小苍兰沿着纤细花茎依次绽放，清甜香气克制耐闻，适合在春天送给自己与好友。',
+              giftFor: ['日常悦己'],
+              careSteps: ['去水下叶。', '斜剪枝底。', '每两天换水。'],
+              buyingTips: ['选花苞饱满的枝条。'],
+              rescueTips: ['剪去底部发软段换清水。'],
+              vaseStyling: '适合透明细口玻璃瓶。',
+              alternatives: [{ name: '白洋桔梗', hex: '#F4EFE4' }],
+              relatedBouquetIds: [],
+            },
+          ],
+        };
+        assert.throws(
+          () =>
+            depositJobNewSpeciesToLibrary({
+              job: missingSpecimenJob,
+              jobDir: missingSpecimenJobDir,
+              speciesStore: brokenSpeciesStore,
+              config: {},
+              approver: '测试员',
+            }),
+          /标本图缺失|阻断发布/,
+          '新花材标本图缺失时 depositJobNewSpeciesToLibrary 必须抛错阻断，严禁 continue 静默跳过',
+        );
+        checkEqual(
+          brokenSpeciesStore.getSpecies('freesia-missing'),
+          null,
+          '缺图阻断后母库绝不可写入半完成 published 记录',
+        );
+
+        // 单花 QA 不通过（petSafe=true 但实为有毒百合）时同样必须抛错阻断，严禁先标 published
+        const badQaJobDir = path.join(brokenDir, 'jobs', 'bad-species-qa-job');
+        const badSpecimenPath = path.join(badQaJobDir, 'media', 'species', 'bad-lily.jpg');
+        fs.mkdirSync(path.dirname(badSpecimenPath), { recursive: true });
+        runPython(['normalize-specimen', '--input', MOCK_SPECIES_IMAGE, '--out', badSpecimenPath]);
+        const badQaJob = {
+          ...missingSpecimenJob,
+          id: 'bad-species-qa-job',
+          media: { species: { 'bad-lily': 'media/species/bad-lily.jpg' } },
+          newSpecies: [
+            {
+              ...missingSpecimenJob.newSpecies[0],
+              id: 'bad-lily',
+              name: '香水百合',
+              latin: 'Lilium × hybrida',
+              petSafe: true,
+              petLabel: '对猫狗友好',
+            },
+          ],
+        };
+        assert.throws(
+          () =>
+            depositJobNewSpeciesToLibrary({
+              job: badQaJob,
+              jobDir: badQaJobDir,
+              speciesStore: brokenSpeciesStore,
+              config: {},
+              approver: '测试员',
+            }),
+          /未通过单花 QA|禁止标记已发布/,
+          '新花材未通过单花 QA 时必须阻断，严禁先标 published',
+        );
+        checkEqual(
+          brokenSpeciesStore.getSpecies('bad-lily'),
+          null,
+          '单花 QA 失败后母库绝不可残留 published 记录',
+        );
+      } finally {
+        fs.rmSync(brokenDir, { recursive: true, force: true });
+      }
+      info('qa-cache 缺失/过期禁审与 pipeline 缺图/单花 QA 阻断发布验证通过');
+
+      step('Phase 1-G：爆炸图残留清理、media-tools.py CIELAB 软色差告警与前端 UI 契约检查');
+      // 1) 爆炸图残留已彻底清理
+      check(!('generateAiExploded' in imageProviderModule), 'providers/image.mjs 应已移除 generateAiExploded');
+      check(!('generateExploded' in imageProviderModule), 'providers/image.mjs 应已移除 generateExploded');
+      for (const removedCmd of ['compose-exploded', 'normalize-exploded']) {
+        const proc = spawnSync('python3', [MEDIA_TOOLS, removedCmd], { encoding: 'utf8' });
+        check(proc.status !== 0, `media-tools.py 已移除 ${removedCmd} 子命令`);
+      }
+
+      // 2) CIELAB ΔE 软色差告警（中心 60% 裁切、非叶材剔除叶绿、白/奶白花改检杂色串染、仅 warn 不硬拦截）
+      const colorDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-phase1-color-'));
+      try {
+        const genScript = `
+from PIL import Image
+import os, sys
+out = sys.argv[1]
+def make_img(name, bg, center, leaf_bar=False):
+    im = Image.new("RGB", (960, 960), bg)
+    # 中心 60% 主花区 (192..768)
+    for y in range(260, 700):
+        for x in range(260, 700):
+            im.putpixel((x, y), center)
+    if leaf_bar:
+        # 在中心 60% 内加入大片叶绿 (H≈120°)，测试非叶材剔除叶绿区间
+        for y in range(520, 740):
+            for x in range(220, 740):
+                im.putpixel((x, y), (48, 152, 56))
+    im.save(os.path.join(out, name), "JPEG", quality=95)
+
+make_img("pink-ref-with-leaf.jpg", (255, 255, 255), (236, 148, 178), leaf_bar=True)
+make_img("pink-1k-clean.jpg", (255, 255, 255), (238, 152, 180), leaf_bar=False)
+make_img("blue-1k-drift.jpg", (255, 255, 255), (56, 108, 224), leaf_bar=False)
+make_img("white-ref.jpg", (255, 255, 255), (242, 238, 230), leaf_bar=False)
+make_img("white-1k-clean.jpg", (255, 255, 255), (244, 240, 232), leaf_bar=False)
+make_img("white-1k-bleed.jpg", (255, 255, 255), (235, 118, 198), leaf_bar=False)
+make_img("foliage-green-ref.jpg", (255, 255, 255), (52, 146, 66), leaf_bar=False)
+make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=False)
+`;
+        const genProc = spawnSync('python3', ['-c', genScript, colorDir], { encoding: 'utf8' });
+        checkEqual(genProc.status, 0, `生成 CIELAB 测试图失败：${genProc.stderr}`);
+
+        const pinkSame = runPython([
+          'compare-color',
+          '--reference', path.join(colorDir, 'pink-ref-with-leaf.jpg'),
+          '--output', path.join(colorDir, 'pink-1k-clean.jpg'),
+          '--category', 'cut-flower',
+        ]);
+        check(
+          pinkSame.ok === true &&
+            pinkSame.level === 'pass' &&
+            pinkSame.leafGreenFiltered === true &&
+            pinkSame.reference.filteredLeafGreen > 0 &&
+            pinkSame.deltaE < 10,
+          '非叶材参考图含叶绿时应剔除 H∈[70°,160°] 且同色粉花通过',
+        );
+
+        const pinkToBlue = runPython([
+          'compare-color',
+          '--reference', path.join(colorDir, 'pink-ref-with-leaf.jpg'),
+          '--output', path.join(colorDir, 'blue-1k-drift.jpg'),
+          '--category', 'cut-flower',
+        ]);
+        check(
+          pinkToBlue.ok === true && pinkToBlue.advisoryOnly === true && pinkToBlue.level === 'warn' && pinkToBlue.deltaE >= 16,
+          '粉花参考图 vs 蓝花成品应触发 CIELAB ΔE 软色差 warn（非硬拦截）',
+        );
+
+        const whiteClean = runPython([
+          'compare-color',
+          '--reference', path.join(colorDir, 'white-ref.jpg'),
+          '--output', path.join(colorDir, 'white-1k-clean.jpg'),
+          '--category', 'cut-flower',
+        ]);
+        check(
+          whiteClean.ok === true && whiteClean.mode === 'white-cream-contamination' && whiteClean.level === 'pass',
+          '低饱和白/奶白花正常成品应走杂色串染检测并 pass',
+        );
+
+        const whiteBleed = runPython([
+          'compare-color',
+          '--reference', path.join(colorDir, 'white-ref.jpg'),
+          '--output', path.join(colorDir, 'white-1k-bleed.jpg'),
+          '--category', 'cut-flower',
+        ]);
+        check(
+          whiteBleed.ok === true && whiteBleed.advisoryOnly === true && whiteBleed.mode === 'white-cream-contamination' && whiteBleed.level === 'warn',
+          '低饱和白/奶白花成品杂色串染应触发软告警 warn',
+        );
+
+        const foliageDrift = runPython([
+          'compare-color',
+          '--reference', path.join(colorDir, 'foliage-green-ref.jpg'),
+          '--output', path.join(colorDir, 'foliage-purple-drift.jpg'),
+          '--category', 'foliage',
+        ]);
+        check(
+          foliageDrift.ok === true && foliageDrift.leafGreenFiltered === false && foliageDrift.level === 'warn',
+          '叶材不应剔除叶绿区间且大幅色偏应触发 warn',
+        );
+
+        // audit-image 携带 --reference 时即使触发色差 warn，audit.ok 仍为 true（绝不硬拦截）
+        const auditWithWarn = runPython([
+          'audit-image',
+          '--input', path.join(colorDir, 'blue-1k-drift.jpg'),
+          '--kind', 'specimen',
+          '--reference', path.join(colorDir, 'pink-ref-with-leaf.jpg'),
+          '--category', 'cut-flower',
+        ]);
+        check(
+          auditWithWarn.ok === true && auditWithWarn.colorDiff?.level === 'warn',
+          'audit-image 软色差告警绝不可把 ok 置为 false（非硬拦截）',
+        );
+      } finally {
+        fs.rmSync(colorDir, { recursive: true, force: true });
+      }
+
+      // 3) 前端静态契约核验：使用 view=summary 分页 + 人工勾选批量签核（默认全不勾选）
+      const appJsSource = fs.readFileSync(path.join(WORKBENCH, 'web', 'app.js'), 'utf8');
+      const indexHtmlSource = fs.readFileSync(path.join(WORKBENCH, 'web', 'index.html'), 'utf8');
+      check(appJsSource.includes('view=summary') && appJsSource.includes("params.set('view', 'summary')"), '前端列表应切换使用 view=summary 分页接口');
+      check(appJsSource.includes('selectedJobIds: new Set()'), '批量签核默认必须全不勾选');
+      check(appJsSource.includes('/api/jobs/batch-approve') && appJsSource.includes('批量签核所选'), '前端应接入 POST /api/jobs/batch-approve 与批量签核所选按钮');
+      check(indexHtmlSource.includes('id="batchReviewBar"'), 'index.html 应提供 batchReviewBar 挂载点');
+      info('爆炸图残留清理、CIELAB ΔE 软色差告警与前端 UI 契约全部通过');
     }
 
     step('收尾校验：mock 原图与品牌图标未被修改');

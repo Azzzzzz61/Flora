@@ -7,7 +7,35 @@ const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(THIS_DIR, '..', '..');
 export const MINIPROGRAM_DIR = path.join(REPO_ROOT, 'miniprogram');
 export const ASSETS_MOCK_DIR = path.join(MINIPROGRAM_DIR, 'assets', 'mock');
-export const SPECIES_MASTERS_DIR = path.join(REPO_ROOT, 'workbench', 'data', 'species-masters', 'final');
+function resolveSpeciesMastersDir() {
+  const localDir = path.join(REPO_ROOT, 'workbench', 'data', 'species-masters', 'final');
+  if (fs.existsSync(localDir)) return localDir;
+  const gitMarker = path.join(REPO_ROOT, '.git');
+  try {
+    if (fs.existsSync(gitMarker) && fs.statSync(gitMarker).isFile()) {
+      const text = fs.readFileSync(gitMarker, 'utf8');
+      const match = /^gitdir:\s*(.+)$/m.exec(text);
+      if (match) {
+        const gitDir = path.resolve(REPO_ROOT, match[1].trim());
+        const commonDirFile = path.join(gitDir, 'commondir');
+        let commonGitDir = gitDir;
+        if (fs.existsSync(commonDirFile)) {
+          commonGitDir = path.resolve(gitDir, fs.readFileSync(commonDirFile, 'utf8').trim());
+        }
+        if (path.basename(commonGitDir) === '.git') {
+          const mainRoot = path.dirname(commonGitDir);
+          const sharedMasters = path.join(mainRoot, 'workbench', 'data', 'species-masters', 'final');
+          if (fs.existsSync(sharedMasters)) return sharedMasters;
+        }
+      }
+    }
+  } catch {
+    // 忽略只读探测异常，回退本地路径
+  }
+  return localDir;
+}
+
+export const SPECIES_MASTERS_DIR = resolveSpeciesMastersDir();
 export const SPECIES_MOCK_FILE = path.join(MINIPROGRAM_DIR, 'mock', 'species.ts');
 export const BOUQUETS_MOCK_FILE = path.join(MINIPROGRAM_DIR, 'mock', 'bouquets.ts');
 const PET_SAFETY_DB_FILE = path.join(REPO_ROOT, 'workbench', 'shared', 'pet-safety-db.json');

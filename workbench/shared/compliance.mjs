@@ -24,8 +24,53 @@ const marketing = [
 const secretNames = new Set(['apikey', 'api_key', 'visionapikey', 'imageapikey', 'secret', 'authorization']);
 const historyKeys = new Set(['qa', 'qaReport', 'history', 'exports', 'approvals', 'rejections', 'latestExport']);
 const exactUrl = /^https:\/\/www\.instagram\.com\/p\/([A-Za-z0-9_-]{11})\/(?:\?img_index=[1-9]\d*)?$/;
+const exactSha256 = /^[0-9a-f]{64}$/i;
+const secretValuePattern = /sk-[A-Za-z0-9_-]{12,}|(?:api[_-]?key|secret[_-]?key|access[_-]?token|appsecret|authorization)\s*[:=]\s*["']?[A-Za-z0-9._-]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
 const code = v => typeof v === 'string' && /^[A-Za-z0-9_-]{11}$/.test(v) && !/^\d+$/.test(v);
 const at = (path, ...parts) => path.length === parts.length && parts.every((p, i) => path[i] === p);
+
+function isSha256Slot(path, kind) {
+  if (kind === 'job') {
+    if (path.length === 3 && path[0] === 'sourceFiles' && Number.isInteger(path[1]) && path[2] === 'sha256') {
+      return true;
+    }
+    if (
+      path.length === 4 &&
+      path[0] === 'provenance' &&
+      path[1] === 'referenceFiles' &&
+      Number.isInteger(path[2]) &&
+      path[3] === 'sha256'
+    ) {
+      return true;
+    }
+    return false;
+  }
+  if (kind === 'species') {
+    if (path.length === 3 && path[0] === 'referenceImages' && Number.isInteger(path[1]) && path[2] === 'sha256') {
+      return true;
+    }
+    if (
+      path.length === 4 &&
+      path[0] === 'provenance' &&
+      path[1] === 'referenceImages' &&
+      Number.isInteger(path[2]) &&
+      path[3] === 'sha256'
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isPrivateAuthorCaptionSlot(path, kind) {
+  if (kind !== 'job') return false;
+  return (
+    at(path, 'authorCaption') ||
+    at(path, 'provenance', 'authorCaption') ||
+    at(path, 'sourceMeta', 'authorCaption') ||
+    at(path, 'provenance', 'sourceMeta', 'authorCaption')
+  );
+}
 
 // 精确匹配路径段，不接受伪造的 "sourceMeta.postCode" 或字符串下标。
 function sourceSlot(path, kind) {
@@ -67,13 +112,16 @@ export function walk(fields, pathSegments = [], scope = {}) {
       if (!exempt) issue('provenance', '原帖链接或短码校验失败');
     }
     if (typeof v === 'string') {
-      if (secrets.some(secret => v.includes(secret)) || /sk-[A-Za-z0-9_-]{12,}/.test(v)) {
-        issue('secret-leak', '疑似 API Key 原文泄露');
+      if (secrets.some(secret => v.includes(secret)) || secretValuePattern.test(v)) {
+        issue('secret-leak', '疑似 API Key 或敏感凭据泄露');
         return;
       }
       if (internal) return;
       if (v.length > 1_000_000) return issue('schema', '文本过长，须人工复核');
-      if (!exempt && contact(v)) issue('contact', '联系方式/站外导流');
+      // 私有非导出原帖配文仅跳过公开宣传/联系方式误报，上方密钥与敏感凭据扫描始终强制执行。
+      if (isPrivateAuthorCaptionSlot(path, kind)) return;
+      const sha256Exempt = isSha256Slot(path, kind) && exactSha256.test(v);
+      if (!exempt && !sha256Exempt && contact(v)) issue('contact', '联系方式/站外导流');
       for (const [type, label, regex] of marketing) {
         for (const match of v.matchAll(regex)) issue(type, label, { term: match[0], offset: match.index });
       }
@@ -90,7 +138,7 @@ export function walk(fields, pathSegments = [], scope = {}) {
     } else if (v && typeof v === 'object') {
       for (const [key, child] of Object.entries(v)) {
         if (secretNames.has(key.toLowerCase())) issue('secret-leak', '数据存在敏感字段', { field: field + '.' + key });
-        if (/[.[\]]/.test(key) && /postCode|postUrl|sourceMeta|sourcePostCodes/i.test(key)) {
+        if (/[.[\]]/.test(key) && /postCode|postUrl|sourceMeta|sourcePostCodes|sha256|authorCaption/i.test(key)) {
           issue('provenance', '伪造的来源字段');
         }
         const history = !path.length && historyKeys.has(key);

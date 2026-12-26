@@ -5,12 +5,11 @@ Flora Studio 确定性媒体处理引擎
 Subcommands (all print JSON to stdout):
   normalize-cover     标准化 1200x1200 影棚主图 + 600x600 缩略图
   normalize-specimen  标准化 960x960 纯白底单花标本图
-  compose-exploded    确定性 1200x900 纯白底 4:3 花材拆解拼版
-  audit-image         单图体检（尺寸/比例/RGB/边缘纯净度/SHA-256）
+  audit-image         单图体检（尺寸/比例/RGB/边缘纯净度/SHA-256，可选 CIELAB 软色差告警）
   audit-batch         批量体检（供 Auto-QA 一次调用）
+  compare-color       单花参考图 vs 1K 成品 CIELAB ΔE 软色差检测（仅 warn 非硬拦截）
   render-specimen     Pillow 柔和植物标本渲染（Demo 新花材）
   dominant-color      提取参考图主色（Demo 识花/配色）
-  normalize-exploded  任意拆解图标准化为 1200x900 纯白底
 """
 
 import argparse
@@ -460,295 +459,303 @@ def cmd_normalize_specimen(args):
     }
 
 
-def load_spec_items(spec_json):
-    with open(spec_json, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    if isinstance(data, list):
-        items = data
-    elif isinstance(data, dict):
-        items = (
-            data.get("items")
-            or data.get("ingredients")
-            or data.get("slots")
-            or data.get("components")
-            or []
-        )
+# ─────────────────────────────────────────────────────────────
+# 单花参考图 vs 1K 成品 CIELAB ΔE 软色差告警（warn，非硬拦截）
+# ─────────────────────────────────────────────────────────────
+
+def _srgb_channel_to_linear(c):
+    v = c / 255.0
+    if v <= 0.04045:
+        return v / 12.92
+    return ((v + 0.055) / 1.055) ** 2.4
+
+
+def rgb_to_lab(r, g, b):
+    """sRGB (0..255) -> D65 CIELAB (L*, a*, b*)"""
+    rl = _srgb_channel_to_linear(r)
+    gl = _srgb_channel_to_linear(g)
+    bl = _srgb_channel_to_linear(b)
+    x = (rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375) / 0.95047
+    y = (rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750) / 1.00000
+    z = (rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041) / 1.08883
+
+    def f(t):
+        return t ** (1.0 / 3.0) if t > 0.008856 else (7.787 * t + 16.0 / 116.0)
+
+    fx, fy, fz = f(x), f(y), f(z)
+    l_val = 116.0 * fy - 16.0
+    a_val = 500.0 * (fx - fy)
+    b_val = 200.0 * (fy - fz)
+    return (l_val, a_val, b_val)
+
+
+def ciede2000(lab1, lab2):
+    """标准 CIEDE2000 色差 ΔE00"""
+    l1, a1, b1 = lab1
+    l2, a2, b2 = lab2
+    c1 = math.hypot(a1, b1)
+    c2 = math.hypot(a2, b2)
+    c_bar = 0.5 * (c1 + c2)
+    c_bar7 = c_bar ** 7
+    g = 0.5 * (1.0 - math.sqrt(c_bar7 / (c_bar7 + 25.0 ** 7))) if c_bar > 0 else 0.0
+    a1p = (1.0 + g) * a1
+    a2p = (1.0 + g) * a2
+    c1p = math.hypot(a1p, b1)
+    c2p = math.hypot(a2p, b2)
+
+    def hue_deg(ap, bp):
+        if ap == 0.0 and bp == 0.0:
+            return 0.0
+        deg = math.degrees(math.atan2(bp, ap))
+        return deg + 360.0 if deg < 0 else deg
+
+    h1p = hue_deg(a1p, b1)
+    h2p = hue_deg(a2p, b2)
+    dlp = l2 - l1
+    dcp = c2p - c1p
+    if c1p * c2p == 0.0:
+        dhp = 0.0
     else:
-        items = []
-    if not isinstance(items, list):
-        raise ValueError("compose-exploded spec 必须是数组或包含 items/ingredients 的对象")
-    return items, os.path.dirname(os.path.abspath(spec_json))
+        diff = h2p - h1p
+        if abs(diff) <= 180.0:
+            dhp = diff
+        elif diff > 180.0:
+            dhp = diff - 360.0
+        else:
+            dhp = diff + 360.0
+    d_hp = 2.0 * math.sqrt(c1p * c2p) * math.sin(math.radians(dhp * 0.5))
 
-
-def resolve_item_image(item, spec_dir):
-    raw = item.get("imagePath") or item.get("image_path") or item.get("image") or item.get("path")
-    if not raw or not isinstance(raw, str):
-        return None
-    raw = raw.strip()
-    if not raw:
-        return None
-    if os.path.isabs(raw):
-        return raw if os.path.isfile(raw) else None
-    for base in (spec_dir, os.getcwd()):
-        candidate = os.path.abspath(os.path.join(base, raw))
-        if os.path.isfile(candidate):
-            return candidate
-    return None
-
-
-def draw_packaging_placeholder(cell_w, cell_h):
-    """无字极简浅灰白包材剪影占位卡（雾面包装纸 + 丝带蝴蝶结）"""
-    canvas = Image.new("RGBA", (cell_w, cell_h), (255, 255, 255, 0))
-    draw = ImageDraw.Draw(canvas)
-    cx = cell_w / 2
-    cy = cell_h / 2
-    scale = min(cell_w, cell_h)
-    paper_w = scale * 0.44
-    paper_h = scale * 0.56
-    top_y = cy - paper_h * 0.48
-    bot_y = cy + paper_h * 0.45
-    fill = (241, 239, 244, 255)
-    fill2 = (232, 229, 237, 255)
-    outline = (221, 217, 228, 255)
-    ribbon = (230, 216, 200, 255)
-    ribbon_dark = (213, 195, 175, 255)
-
-    # 背后第二层包装纸
-    back = [
-        (cx - paper_w * 0.58, top_y + paper_h * 0.04),
-        (cx + paper_w * 0.36, top_y),
-        (cx + paper_w * 0.22, bot_y + paper_h * 0.08),
-        (cx - paper_w * 0.22, bot_y + paper_h * 0.06),
-    ]
-    draw.polygon(back, fill=fill2, outline=outline)
-
-    # 前层主包装纸，柔和收口
-    front = [
-        (cx - paper_w * 0.46, top_y + paper_h * 0.1),
-        (cx + paper_w * 0.46, top_y + paper_h * 0.14),
-        (cx + paper_w * 0.31, cy + paper_h * 0.08),
-        (cx + paper_w * 0.12, bot_y),
-        (cx - paper_w * 0.1, bot_y + paper_h * 0.01),
-        (cx - paper_w * 0.33, cy + paper_h * 0.08),
-    ]
-    draw.polygon(front, fill=fill, outline=outline)
-
-    # 折痕柔线
-    for t in (0.34, 0.66):
-        x_top = cx - paper_w * 0.46 + paper_w * 0.92 * t
-        draw.line(
-            [(x_top, top_y + paper_h * 0.13), (cx + (t - 0.5) * paper_w * 0.25, bot_y - paper_h * 0.03)],
-            fill=(230, 227, 235, 255),
-            width=max(2, int(scale * 0.004)),
-        )
-
-    # 丝带束口
-    band_y = cy + paper_h * 0.04
-    band_h = max(10, int(scale * 0.045))
-    draw.rounded_rectangle(
-        [cx - paper_w * 0.29, band_y - band_h / 2, cx + paper_w * 0.29, band_y + band_h / 2],
-        radius=band_h / 2,
-        fill=ribbon,
-        outline=ribbon_dark,
-        width=max(2, int(scale * 0.004)),
-    )
-
-    # 蝴蝶结两环 + 中心结 + 飘带
-    bow_y = band_y - black_bar_offset(scale)
-    loop_w = paper_w * 0.19
-    loop_h = paper_h * 0.14
-    draw.ellipse(
-        [cx - loop_w * 1.28, bow_y - loop_h * 0.55, cx - loop_w * 0.08, bow_y + loop_h * 0.55],
-        fill=ribbon,
-        outline=ribbon_dark,
-        width=max(2, int(scale * 0.004)),
-    )
-    draw.ellipse(
-        [cx + loop_w * 0.08, bow_y - loop_h * 0.55, cx + loop_w * 1.28, bow_y + loop_h * 0.55],
-        fill=ribbon,
-        outline=ribbon_dark,
-        width=max(2, int(scale * 0.004)),
-    )
-    draw.ellipse(
-        [cx - loop_w * 0.35, bow_y - loop_h * 0.34, cx + loop_w * 0.35, bow_y + loop_h * 0.34],
-        fill=ribbon_dark,
-    )
-    tail_len = paper_h * 0.24
-    draw.polygon(
-        [
-            (cx - loop_w * 0.25, bow_y + loop_h * 0.2),
-            (cx + loop_w * 0.05, bow_y + loop_h * 0.25),
-            (cx - loop_w * 0.55, bow_y + tail_len),
-            (cx - loop_w * 0.82, bow_y + tail_len * 0.86),
-        ],
-        fill=ribbon,
-    )
-    draw.polygon(
-        [
-            (cx + loop_w * 0.25, bow_y + loop_h * 0.2),
-            (cx - loop_w * 0.05, bow_y + loop_h * 0.25),
-            (cx + loop_w * 0.62, bow_y + tail_len),
-            (cx + loop_w * 0.9, bow_y + tail_len * 0.84),
-        ],
-        fill=ribbon,
-    )
-    return canvas
-
-
-def black_bar_offset(scale):
-    return max(2.0, scale * 0.006)
-
-
-def draw_missing_flower(cell_w, cell_h):
-    """缺失单花图时的中性柔和植物剪影（不烘焙文字）"""
-    canvas = Image.new("RGBA", (cell_w, cell_h), (255, 255, 255, 0))
-    draw = ImageDraw.Draw(canvas)
-    cx, cy = cell_w / 2, cell_h / 2
-    scale = min(cell_w, cell_h)
-    r = scale * 0.12
-    fill = (239, 237, 242, 255)
-    line = (221, 217, 228, 255)
-    draw.line([(cx, cy + r * 0.2), (cx, cy + r * 2.7)], fill=line, width=max(5, int(scale * 0.012)))
-    for angle in range(0, 360, 60):
-        rad = math.radians(angle)
-        px = cx + math.cos(rad) * r * 0.82
-        py = cy + math.sin(rad) * r * 0.82
-        draw.ellipse(
-            [px - r * 0.7, py - r * 0.48, px + r * 0.7, py + r * 0.48],
-            fill=fill,
-            outline=line,
-            width=max(2, int(scale * 0.004)),
-        )
-    draw.ellipse([cx - r * 0.45, cy - r * 0.45, cx + r * 0.45, cy + r * 0.45], fill=(226, 222, 233, 255))
-    return canvas
-
-
-def cmd_compose_exploded(args):
-    items, spec_dir = load_spec_items(args.spec_json)
-    if len(items) == 0:
-        raise ValueError("compose-exploded 至少需要 1 个花材项")
-    width, height = 1200, 900
-    canvas = Image.new("RGB", (width, height), WHITE)
-
-    n = len(items)
-    forced = (args.layout or "auto").lower()
-    variant = (args.variant or "default").lower()
-    if forced == "2x2":
-        cols = 2 if n <= 4 else 3
-    elif forced in ("4col", "4-column", "4columns"):
-        cols = 4
+    lp_bar = 0.5 * (l1 + l2)
+    cp_bar = 0.5 * (c1p + c2p)
+    if c1p * c2p == 0.0:
+        hp_bar = h1p + h2p
     else:
-        if n <= 1:
-            cols = 1
-        elif n <= 3:
-            cols = n
-        elif n == 4:
-            cols = 4 if variant == "ai" else 2
-        elif n <= 6:
-            cols = 3
+        if abs(h1p - h2p) <= 180.0:
+            hp_bar = 0.5 * (h1p + h2p)
+        elif (h1p + h2p) < 360.0:
+            hp_bar = 0.5 * (h1p + h2p + 360.0)
         else:
-            cols = 4
-    rows = max(1, math.ceil(n / cols))
-    margin_x = 42
-    margin_y = 38
-    gap_x = 22
-    gap_y = 18
-    cell_w = (width - 2 * margin_x - (cols - 1) * gap_x) / cols
-    cell_h = (height - 2 * margin_y - (rows - 1) * gap_y) / rows
+            hp_bar = 0.5 * (h1p + h2p - 360.0)
 
-    rendered_items = []
-    for idx, item in enumerate(items):
-        if not isinstance(item, dict):
-            item = {"label": str(item)}
-        row = idx // cols
-        col_in_row = idx % cols
-        row_start = row * cols
-        row_count = min(cols, n - row_start)
-        row_width = row_count * cell_w + (row_count - 1) * gap_x
-        x0 = (width - row_width) / 2
-        cell_x = x0 + col_in_row * (cell_w + gap_x)
-        cell_y = margin_y + row * (cell_h + gap_y)
+    t = (
+        1.0
+        - 0.17 * math.cos(math.radians(hp_bar - 30.0))
+        + 0.24 * math.cos(math.radians(2.0 * hp_bar))
+        + 0.32 * math.cos(math.radians(3.0 * hp_bar + 6.0))
+        - 0.20 * math.cos(math.radians(4.0 * hp_bar - 63.0))
+    )
+    d_theta = 30.0 * math.exp(-(((hp_bar - 275.0) / 25.0) ** 2))
+    cp_bar7 = cp_bar ** 7
+    rc = 2.0 * math.sqrt(cp_bar7 / (cp_bar7 + 25.0 ** 7)) if cp_bar > 0 else 0.0
+    sl_num = (lp_bar - 50.0) ** 2
+    sl = 1.0 + (0.015 * sl_num) / math.sqrt(20.0 + sl_num)
+    sc = 1.0 + 0.045 * cp_bar
+    sh = 1.0 + 0.015 * cp_bar * t
+    rt = -math.sin(math.radians(2.0 * d_theta)) * rc
+    return math.sqrt(
+        (dlp / sl) ** 2
+        + (dcp / sc) ** 2
+        + (d_hp / sh) ** 2
+        + rt * (dcp / sc) * (d_hp / sh)
+    )
 
-        role = item.get("role") or item.get("type") or "flower"
-        label = item.get("label") or item.get("name") or role
-        image_path = resolve_item_image(item, spec_dir)
-        used_placeholder = False
-        cell_w_int = int(round(cell_w))
-        cell_h_int = int(round(cell_h))
 
-        if image_path:
-            try:
-                img = load_rgb(image_path, bg=WHITE)
-                inner_w = max(1, cell_w_int - 28)
-                inner_h = max(1, cell_h_int - 28)
-                w, h = img.size
-                scale = min(inner_w / w, inner_h / h)
-                nw, nh = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
-                resized = img.resize((nw, nh), Image.Resampling.LANCZOS)
-                px = int(round(cell_x + (cell_w_int - nw) / 2))
-                py = int(round(cell_y + (cell_h_int - nh) / 2))
-                canvas.paste(resized, (px, py))
-            except Exception:
-                used_placeholder = True
-        else:
-            used_placeholder = True
+def _median_float(values, fallback=0.0):
+    if not values:
+        return fallback
+    s = sorted(values)
+    mid = len(s) // 2
+    if len(s) % 2 == 1:
+        return float(s[mid])
+    return 0.5 * (float(s[mid - 1]) + float(s[mid]))
 
-        if used_placeholder:
-            if str(role).lower() == "wrapping":
-                overlay = draw_packaging_placeholder(cell_w_int, cell_h_int)
-            else:
-                overlay = draw_missing_flower(cell_w_int, cell_h_int)
-            canvas.paste(overlay, (int(round(cell_x)), int(round(cell_y))), overlay)
 
-        rendered_items.append(
-            {
-                "index": idx,
-                "role": role,
-                "label": label,
-                "hasImage": bool(image_path) and not used_placeholder,
-                "usedPlaceholder": used_placeholder,
-                "imagePath": image_path,
-            }
-        )
+def _sample_flower_color_stats(im, is_foliage=False):
+    """
+    中心 60% 裁切 + 去纯白棚拍底；非叶材剔除叶绿区间 H ∈ [70°, 160°]。
+    返回前景像素 CIELAB / 色度 / 杂色统计。
+    """
+    w, h = im.size
+    x0 = int(round(w * 0.20))
+    y0 = int(round(h * 0.20))
+    x1 = max(x0 + 1, int(round(w * 0.80)))
+    y1 = max(y0 + 1, int(round(h * 0.80)))
+    crop = im.crop((x0, y0, x1, y1))
+    crop.thumbnail((128, 128), Image.Resampling.BILINEAR)
+    pixels = list(crop.getdata())
 
-    save_jpeg(canvas, args.out, quality=94, optimize=True, progressive=True, subsampling=0)
-    meta = image_meta(args.out)
+    fg_labs = []
+    fg_rgbs = []
+    fg_chromas = []
+    fg_sats = []
+    chromatic_labs = []
+    chromatic_rgbs = []
+    filtered_leaf_green = 0
+    skipped_bg = 0
+
+    for r, g, b in pixels:
+        mx, mn = max(r, g, b), min(r, g, b)
+        lum = 0.299 * r + 0.587 * g + 0.114 * b
+        # 剔除纯白影棚背景与极暗阴影噪点，同时保留白/奶白花瓣像素
+        if (mn >= 248 and (mx - mn) <= 4) or lum < 12:
+            skipped_bg += 1
+            continue
+        h_norm, s_val, v_val = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+        h_deg = h_norm * 360.0
+        # 非叶材剔除叶绿区间 H ∈ [70°, 160°]（仅针对有明显绿饱和度的叶茎像素）
+        if not is_foliage and 70.0 <= h_deg <= 160.0 and s_val >= 0.14 and v_val >= 0.12:
+            filtered_leaf_green += 1
+            continue
+        lab = rgb_to_lab(r, g, b)
+        chroma = math.hypot(lab[1], lab[2])
+        fg_labs.append(lab)
+        fg_rgbs.append((r, g, b))
+        fg_chromas.append(chroma)
+        fg_sats.append(s_val)
+        if chroma >= 10.0:
+            chromatic_labs.append(lab)
+            chromatic_rgbs.append((r, g, b))
+
+    # 若中心区域几乎全是接近纯白的白花瓣（像素被严格纯白底判空），回退使用中心全部非极暗像素
+    if len(fg_labs) < 12:
+        for r, g, b in pixels:
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 12:
+                continue
+            h_norm, s_val, v_val = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+            h_deg = h_norm * 360.0
+            if not is_foliage and 70.0 <= h_deg <= 160.0 and s_val >= 0.14 and v_val >= 0.12:
+                continue
+            lab = rgb_to_lab(r, g, b)
+            chroma = math.hypot(lab[1], lab[2])
+            fg_labs.append(lab)
+            fg_rgbs.append((r, g, b))
+            fg_chromas.append(chroma)
+            fg_sats.append(s_val)
+
+    all_med_lab = (
+        _median_float([p[0] for p in fg_labs], 95.0),
+        _median_float([p[1] for p in fg_labs], 0.0),
+        _median_float([p[2] for p in fg_labs], 0.0),
+    )
+    med_chroma = _median_float(fg_chromas, 0.0)
+    mean_sat = (sum(fg_sats) / len(fg_sats)) if fg_sats else 0.0
+    is_white_cream = (not is_foliage) and all_med_lab[0] >= 75.0 and (med_chroma < 14.0 or mean_sat < 0.14)
+
+    # 彩色花且存在足够花瓣彩色像素时，优先以彩色花瓣像素中位 Lab 代表主色，避免白缝/阴影稀释花色
+    use_chromatic = (not is_white_cream) and len(chromatic_labs) >= max(16, int(len(fg_labs) * 0.15))
+    rep_labs = chromatic_labs if use_chromatic else fg_labs
+    rep_rgbs = chromatic_rgbs if use_chromatic else fg_rgbs
+    rep_lab = (
+        _median_float([p[0] for p in rep_labs], all_med_lab[0]),
+        _median_float([p[1] for p in rep_labs], all_med_lab[1]),
+        _median_float([p[2] for p in rep_labs], all_med_lab[2]),
+    )
+    rep_rgb = _median_rgb(rep_rgbs, WHITE)
+    contaminated = sum(1 for c in fg_chromas if c >= 20.0)
+    contaminated_ratio = (contaminated / len(fg_chromas)) if fg_chromas else 0.0
+
     return {
-        "ok": True,
-        "command": "compose-exploded",
-        "out": meta["path"],
-        "output": meta,
-        "width": width,
-        "height": height,
-        "bytes": meta["bytes"],
-        "sha256": meta["sha256"],
-        "itemCount": n,
-        "layout": f"{cols}x{rows}",
-        "variant": variant,
-        "items": rendered_items,
+        "totalSamples": len(pixels),
+        "foregroundSamples": len(fg_labs),
+        "skippedBackground": skipped_bg,
+        "filteredLeafGreen": filtered_leaf_green,
+        "medianLab": [round(rep_lab[0], 2), round(rep_lab[1], 2), round(rep_lab[2], 2)],
+        "rawLab": rep_lab,
+        "medianChroma": round(med_chroma, 2),
+        "meanSaturation": round(mean_sat, 4),
+        "contaminatedRatio": round(contaminated_ratio, 4),
+        "isWhiteOrCream": is_white_cream,
+        "hex": f"#{rep_rgb[0]:02X}{rep_rgb[1]:02X}{rep_rgb[2]:02X}",
     }
 
 
-def cmd_normalize_exploded(args):
-    im = load_rgb(args.input, bg=WHITE)
-    src_w, src_h = im.size
-    adjusted = white_point_correct(gentle_white_balance(im))
-    out = fit_contain(adjusted, 1200, 900, bg=WHITE, padding_ratio=0.03)
-    save_jpeg(out, args.out, quality=94, optimize=True, progressive=True, subsampling=0)
-    meta = image_meta(args.out)
+def compare_specimen_color(reference_path, output_path, category="cut-flower"):
+    """
+    单花参考图 vs 1K 成品 CIELAB ΔE 软色差告警（严格仅返回 pass / warn，绝不硬拦截）。
+    - 中心 60% 裁切
+    - 非叶材剔除叶绿区间 H ∈ [70°, 160°]
+    - 低饱和白/奶白花跳过色相比较，改检杂色串染
+    """
+    is_foliage = str(category or "").strip().lower() == "foliage"
+    ref_im = load_rgb(reference_path, bg=WHITE)
+    out_im = load_rgb(output_path, bg=WHITE)
+    ref_stats = _sample_flower_color_stats(ref_im, is_foliage=is_foliage)
+    out_stats = _sample_flower_color_stats(out_im, is_foliage=is_foliage)
+
+    ref_lab = ref_stats["rawLab"]
+    out_lab = out_stats["rawLab"]
+    de00 = round(ciede2000(ref_lab, out_lab), 2)
+    de76 = round(
+        math.sqrt(
+            (out_lab[0] - ref_lab[0]) ** 2
+            + (out_lab[1] - ref_lab[1]) ** 2
+            + (out_lab[2] - ref_lab[2]) ** 2
+        ),
+        2,
+    )
+    delta_c = round(out_stats["medianChroma"] - ref_stats["medianChroma"], 2)
+
+    if ref_stats["isWhiteOrCream"]:
+        mode = "white-cream-contamination"
+        warn = (
+            (out_stats["medianChroma"] >= 18.0 and delta_c >= 8.0)
+            or out_stats["contaminatedRatio"] >= 0.18
+            or de00 >= 18.0
+        )
+        level = "warn" if warn else "pass"
+        warning = (
+            f"低饱和白/奶白花检测到杂色串染风险（成品色度 C*={out_stats['medianChroma']}，杂色像素占比 {round(out_stats['contaminatedRatio'] * 100, 1)}%，ΔE00={de00}），建议人工目视核对"
+            if warn
+            else ""
+        )
+    else:
+        mode = "cielab-delta-e"
+        warn = de00 >= 16.0
+        level = "warn" if warn else "pass"
+        warning = (
+            f"单花参考图与成品色差偏大（CIELAB ΔE00={de00} ≥ 16，参考 {ref_stats['hex']} vs 成品 {out_stats['hex']}），建议人工核对花色"
+            if warn
+            else ""
+        )
+
     return {
         "ok": True,
-        "command": "normalize-exploded",
-        "input": os.path.abspath(args.input),
-        "out": meta["path"],
-        "output": meta,
-        "width": 1200,
-        "height": 900,
-        "bytes": meta["bytes"],
-        "sha256": meta["sha256"],
-        "background": "#FFFFFF",
-        "source": {"width": src_w, "height": src_h},
+        "advisoryOnly": True,
+        "level": level,
+        "mode": mode,
+        "category": "foliage" if is_foliage else "cut-flower",
+        "cropRatio": 0.6,
+        "leafGreenFiltered": not is_foliage,
+        "deltaE": de00,
+        "deltaE2000": de00,
+        "deltaE76": de76,
+        "deltaC": delta_c,
+        "reference": {
+            "path": os.path.abspath(reference_path),
+            "lab": ref_stats["medianLab"],
+            "chroma": ref_stats["medianChroma"],
+            "meanSaturation": ref_stats["meanSaturation"],
+            "isWhiteOrCream": ref_stats["isWhiteOrCream"],
+            "filteredLeafGreen": ref_stats["filteredLeafGreen"],
+            "hex": ref_stats["hex"],
+        },
+        "output": {
+            "path": os.path.abspath(output_path),
+            "lab": out_stats["medianLab"],
+            "chroma": out_stats["medianChroma"],
+            "meanSaturation": out_stats["meanSaturation"],
+            "contaminatedRatio": out_stats["contaminatedRatio"],
+            "filteredLeafGreen": out_stats["filteredLeafGreen"],
+            "hex": out_stats["hex"],
+        },
+        "warning": warning,
     }
+
+
+def cmd_compare_color(args):
+    result = compare_specimen_color(args.reference, args.output, category=args.category)
+    return {"command": "compare-color", **result}
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1257,7 +1264,6 @@ def cmd_dominant_color(args):
 
 EXPECTED_SPECS = {
     "cover": {"width": 1200, "height": 1200, "ratio": 1.0, "edge": "studio", "threshold": 0.72, "maxBytes": 10 * 1024 * 1024},
-    "exploded": {"width": 1200, "height": 900, "ratio": 4 / 3, "edge": "white", "threshold": 0.85, "maxBytes": 10 * 1024 * 1024},
     "specimen": {"width": 960, "height": 960, "ratio": 1.0, "edge": "white", "threshold": 0.9, "maxBytes": 5 * 1024 * 1024},
 }
 
@@ -1326,7 +1332,7 @@ def edge_stats(im):
     }
 
 
-def audit_image_core(path, kind="cover", expected_width=None, expected_height=None):
+def audit_image_core(path, kind="cover", expected_width=None, expected_height=None, reference_path=None, category="cut-flower"):
     resolved = os.path.abspath(path)
     kind = kind if kind in EXPECTED_SPECS else "cover"
     spec = EXPECTED_SPECS[kind]
@@ -1445,11 +1451,26 @@ def audit_image_core(path, kind="cover", expected_width=None, expected_height=No
             "issues": issues,
         }
     )
+    if reference_path and kind == "specimen" and os.path.isfile(os.path.abspath(reference_path)):
+        try:
+            color_diff = compare_specimen_color(reference_path, resolved, category=category)
+            base["colorDiff"] = color_diff
+            if color_diff.get("level") == "warn" and color_diff.get("warning"):
+                base["warnings"] = [color_diff["warning"]]
+        except Exception as exc:
+            base["colorDiff"] = {"ok": False, "advisoryOnly": True, "level": "warn", "error": str(exc)}
     return base
 
 
 def cmd_audit_image(args):
-    return audit_image_core(args.input, args.kind, args.expected_width, args.expected_height)
+    return audit_image_core(
+        args.input,
+        args.kind,
+        args.expected_width,
+        args.expected_height,
+        reference_path=getattr(args, "reference", None),
+        category=getattr(args, "category", "cut-flower"),
+    )
 
 
 def cmd_audit_batch(args):
@@ -1470,6 +1491,8 @@ def cmd_audit_batch(args):
             kind,
             item.get("expectedWidth") or item.get("width"),
             item.get("expectedHeight") or item.get("height"),
+            reference_path=item.get("referencePath") or item.get("reference"),
+            category=item.get("category") or "cut-flower",
         )
         for key in ("id", "label", "role"):
             if key in item:
@@ -1492,24 +1515,21 @@ def build_parser():
     p.add_argument("--input", required=True)
     p.add_argument("--out", required=True)
 
-    p = sub.add_parser("normalize-exploded")
-    p.add_argument("--input", required=True)
-    p.add_argument("--out", required=True)
-
-    p = sub.add_parser("compose-exploded")
-    p.add_argument("--spec-json", required=True)
-    p.add_argument("--out", required=True)
-    p.add_argument("--layout", default="auto")
-    p.add_argument("--variant", default="default")
-
     p = sub.add_parser("audit-image")
     p.add_argument("--input", required=True)
-    p.add_argument("--kind", default="cover", choices=["cover", "exploded", "specimen"])
+    p.add_argument("--kind", default="cover", choices=["cover", "specimen"])
     p.add_argument("--expected-width", type=int, default=None)
     p.add_argument("--expected-height", type=int, default=None)
+    p.add_argument("--reference", default=None)
+    p.add_argument("--category", default="cut-flower", choices=["cut-flower", "foliage"])
 
     p = sub.add_parser("audit-batch")
     p.add_argument("--spec-json", required=True)
+
+    p = sub.add_parser("compare-color")
+    p.add_argument("--reference", required=True)
+    p.add_argument("--output", required=True)
+    p.add_argument("--category", default="cut-flower", choices=["cut-flower", "foliage"])
 
     p = sub.add_parser("render-specimen")
     p.add_argument("--spec-json", required=True)
@@ -1533,14 +1553,12 @@ def main(argv=None):
             payload = cmd_normalize_cover(args)
         elif args.command == "normalize-specimen":
             payload = cmd_normalize_specimen(args)
-        elif args.command == "normalize-exploded":
-            payload = cmd_normalize_exploded(args)
-        elif args.command == "compose-exploded":
-            payload = cmd_compose_exploded(args)
         elif args.command == "audit-image":
             payload = cmd_audit_image(args)
         elif args.command == "audit-batch":
             payload = cmd_audit_batch(args)
+        elif args.command == "compare-color":
+            payload = cmd_compare_color(args)
         elif args.command == "render-specimen":
             payload = cmd_render_specimen(args)
         elif args.command == "dominant-color":
