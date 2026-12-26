@@ -130,7 +130,7 @@
   text-overflow: ellipsis;
 }
 
-.ai-inline-pill {
+.scene-inline-pill {
   position: relative;
   height: 26px;
   padding: 0 10px;
@@ -147,24 +147,24 @@
   transition: transform var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
 }
 
-.ai-inline-pill::before {
+.scene-inline-pill::before {
   content: "";
   position: absolute;
   inset: -9px -4px -9px -3px;
 }
 
-.ai-inline-pill:active {
+.scene-inline-pill:active {
   transform: scale(0.98);
   background-color: var(--flora-cta-pressed);
 }
 
-.ai-spark {
+.scene-spark {
   font-size: var(--text-xs);
   line-height: 1;
   color: var(--flora-cta-fg);
 }
 
-.ai-help-label {
+.scene-help-label {
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--flora-cta-fg);

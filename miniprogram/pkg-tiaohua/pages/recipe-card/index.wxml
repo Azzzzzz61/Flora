@@ -60,10 +60,9 @@
     </view>
   </view>
   <view wx:elif="{{ready || loadError}}" class="flora-empty">
-    <text class="flora-empty__title">{{loadError ? '花束卡加载失败' : (fromSaved ? (loggedIn ? '还没有收藏的花束' : '登录后查看收藏的花束') : '暂时找不到这款花束')}}</text>
-    <text class="flora-empty__sub">{{loadError ? '请稍后重试读取花束配方' : (fromSaved ? (loggedIn ? '在「挑花」挑一束喜欢的花，收藏后随时导出花束卡' : '登录微信账号即可同步个人收藏夹') : '回挑花广场看看其他花束款式')}}</text>
+    <text class="flora-empty__title">{{loadError ? '花束卡加载失败' : (fromSaved ? '还没有收藏的花束' : '暂时找不到这款花束')}}</text>
+    <text class="flora-empty__sub">{{loadError ? '请稍后重试读取花束配方' : (fromSaved ? '在「挑花」挑一束喜欢的花，收藏后随时查看和导出花束卡' : '回挑花广场看看其他花束款式')}}</text>
     <button wx:if="{{loadError}}" class="flora-empty__action" bindtap="loadCards">重新加载</button>
-    <button wx:elif="{{fromSaved && !loggedIn}}" class="flora-empty__action" bindtap="onLogin">去登录</button>
     <button wx:else class="flora-empty__action" bindtap="onBrowse">去挑花</button>
   </view>
   <view wx:else class="recipe-body" aria-hidden="true">

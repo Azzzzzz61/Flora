@@ -86,26 +86,5 @@
         </view>
       </view>
     </view>
-
-    <view wx:if="{{enableGuanghua && postResults.length > 0}}" class="res-section">
-      <text class="res-title">逛花美学与养护攻略（<text class="tabular">{{postResults.length}}</text>）</text>
-      <view class="res-list">
-        <view
-          wx:for="{{postResults}}"
-          wx:key="id"
-          class="res-row" aria-role="button"
-          data-id="{{item.id}}"
-          bindtap="onOpenPost"
-        >
-          <view class="res-thumb">
-            <image class="res-thumb-img" src="{{item.coverUrl}}" mode="aspectFill" />
-          </view>
-          <view class="res-info">
-            <text class="res-name">{{item.title}}</text>
-            <text class="res-sub">{{item.authorName}} · ♡ {{item.likeCount}}</text>
-          </view>
-        </view>
-      </view>
-    </view>
   </view>
 </view>

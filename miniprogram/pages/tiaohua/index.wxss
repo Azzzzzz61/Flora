@@ -127,8 +127,8 @@
 .skel-line-sm { width: 52%; height: 11px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .header-mist-veil, .ai-inline-pill, .form-tab, .king-item, .king-bar { transition: none; }
-  .ai-inline-pill:active, .king-item:active { transform: none; }
+  .header-mist-veil, .scene-inline-pill, .form-tab, .king-item, .king-bar { transition: none; }
+  .scene-inline-pill:active, .king-item:active { transform: none; }
   .splash-back-mist .splash-mist--a, .splash-back-mist .splash-mist--b { animation: splashMistIn 320ms var(--ease-standard) both; transform: none; }
   .splash-back-mist.is-exiting .splash-mist-track--a, .splash-back-mist.is-exiting .splash-mist-track--b { transform: none; opacity: 0; }
   .catalog-header.is-splash-concealed, .catalog-main.is-splash-concealed { transform: none; }

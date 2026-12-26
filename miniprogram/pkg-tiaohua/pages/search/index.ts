@@ -1,10 +1,8 @@
-import { FEATURES } from '../../../config/features';
+import { resolveMediaUrl } from '../../../config/media';
+import { listBouquets } from '../../../services/bouquet';
 import { listSpecies } from '../../../services/species';
 import type { BouquetItem } from '../../../types/bouquet';
 import type { FlowerSpecies } from '../../../types/species';
-import { resolveMediaUrl } from '../../../config/media';
-import { listBouquets } from '../../../services/bouquet';
-import { listFeedPosts } from '../../services/post';
 
 interface BouquetResultView {
   readonly id: string;
@@ -15,17 +13,11 @@ interface BouquetResultView {
 
 function toResult(bouquet: BouquetItem): BouquetResultView {
   return {
-    id: bouquet.id, name: bouquet.name, stemsSummary: bouquet.stemsSummary,
+    id: bouquet.id,
+    name: bouquet.name,
+    stemsSummary: bouquet.stemsSummary,
     coverUrl: resolveMediaUrl(bouquet.coverImageKey),
   };
-}
-
-interface PostResultView {
-  readonly id: string;
-  readonly title: string;
-  readonly authorName: string;
-  readonly likeCount: number;
-  readonly coverUrl: string;
 }
 
 interface SpeciesResultView extends Pick<FlowerSpecies, 'id' | 'name' | 'latin'> {
@@ -51,15 +43,11 @@ Page({
     searched: false,
     suggestions: [] as BouquetResultView[],
     keyword: '',
-    enableGuanghua: FEATURES.ENABLE_GUANGHUA,
-    title: FEATURES.ENABLE_GUANGHUA ? '搜索花植与养护' : '搜索花束与花材',
-    placeholder: FEATURES.ENABLE_GUANGHUA ? '搜多肉徒长、郁金香醒花、荔枝玫瑰…' : '搜花材、荔枝玫瑰、抱抱桶、送长辈…',
+    title: '搜索花束与花材',
+    placeholder: '搜花材、荔枝玫瑰、抱抱桶、送长辈…',
     speciesResults: [] as SpeciesResultView[],
-    hotQueries: FEATURES.ENABLE_GUANGHUA
-      ? ['郁金香醒花', '多肉徒长', '荔枝玫瑰', '龟背竹', '抱抱桶']
-      : ['荔枝玫瑰', '抱抱桶', '郁金香', '马醉木', '水养绿枝', '猫狗友好', '养宠安全', '吊钟'],
+    hotQueries: ['荔枝玫瑰', '抱抱桶', '郁金香', '马醉木', '水养绿枝', '猫狗友好', '养宠安全', '吊钟'],
     bouquetResults: [] as BouquetResultView[],
-    postResults: [] as PostResultView[],
   },
 
   onLoad(options: Record<string, string | undefined>) {
@@ -82,14 +70,29 @@ Page({
 
   onInput(e: WechatMiniprogram.Input) {
     this.version++;
-    this.setData({ keyword: e.detail.value, searched: false, loading: false, empty: false, failed: false,
-      bouquetResults: [], speciesResults: [], postResults: [] });
+    this.setData({
+      keyword: e.detail.value,
+      searched: false,
+      loading: false,
+      empty: false,
+      failed: false,
+      bouquetResults: [],
+      speciesResults: [],
+    });
   },
 
   onClear() {
     this.version++;
-    this.setData({ keyword: '', searched: false, loading: false, empty: false, failed: false, focus: true,
-      bouquetResults: [], speciesResults: [], postResults: [] });
+    this.setData({
+      keyword: '',
+      searched: false,
+      loading: false,
+      empty: false,
+      failed: false,
+      focus: true,
+      bouquetResults: [],
+      speciesResults: [],
+    });
   },
 
   onBlur() {
@@ -116,12 +119,18 @@ Page({
       return;
     }
     const version = ++this.version;
-    this.setData({ loading: true, searched: true, empty: false, failed: false, bouquetResults: [], speciesResults: [], postResults: [] });
+    this.setData({
+      loading: true,
+      searched: true,
+      empty: false,
+      failed: false,
+      bouquetResults: [],
+      speciesResults: [],
+    });
     try {
-      const [bouquets, posts, species] = await Promise.all([
+      const [bouquets, species] = await Promise.all([
         listBouquets({ keyword: kw }),
-        FEATURES.ENABLE_GUANGHUA ? listFeedPosts({ keyword: kw }) : [],
-        FEATURES.ENABLE_GUANGHUA ? [] : listSpecies(),
+        listSpecies(),
       ]);
       if (version !== this.version) return;
       const query = kw.toLowerCase();
@@ -139,19 +148,21 @@ Page({
           sp.giftFor.some(gift => gift.includes(term) || term.includes(gift)) ||
           (sp.tags.includes('elder') && ['送长辈', '送妈妈', '母亲节'].includes(term));
       }).map(sp => ({
-        id: sp.id, name: sp.name, latin: sp.latin, ...splitLatin(sp.latin), coverUrl: resolveMediaUrl(sp.imageKey),
+        id: sp.id,
+        name: sp.name,
+        latin: sp.latin,
+        ...splitLatin(sp.latin),
+        coverUrl: resolveMediaUrl(sp.imageKey),
       }));
-      const empty = !bouquets.length && !speciesResults.length && !posts.length;
+      const empty = !bouquets.length && !speciesResults.length;
       const recommended = empty ? (await listBouquets()).slice(0, 3) : [];
       if (version !== this.version) return;
       this.setData({
-        loading: false, empty, speciesResults,
+        loading: false,
+        empty,
+        speciesResults,
         bouquetResults: bouquets.map(toResult),
         suggestions: recommended.map(toResult),
-        postResults: posts.map(p => ({
-          id: p.id, title: p.title, authorName: p.author.name,
-          likeCount: p.likeCount, coverUrl: resolveMediaUrl(p.coverImageKey),
-        })),
       });
     } catch {
       if (version === this.version) this.setData({ loading: false, failed: true });
@@ -169,13 +180,5 @@ Page({
   onOpenSpecies(e: WechatMiniprogram.BaseEvent) {
     const id = e.currentTarget.dataset.id;
     if (id) wx.navigateTo({ url: '/pkg-tiaohua/pages/species-detail/index?id=' + encodeURIComponent(id) });
-  },
-
-  onOpenPost(e: WechatMiniprogram.BaseEvent) {
-    const id = (e.currentTarget.dataset as { id?: string }).id;
-    if (!id) {
-      return;
-    }
-    wx.navigateTo({ url: `/pkg-guanghua/pages/post-detail/index?id=${encodeURIComponent(id)}` });
   },
 });

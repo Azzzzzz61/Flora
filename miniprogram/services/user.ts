@@ -1,15 +1,8 @@
 import { FEATURES } from '../config/features';
-import {
-  CITY_OPTIONS,
-  MOCK_DEFAULT_PROFILE,
-  MOCK_INITIAL_SAVED_BOUQUETS,
-  MOCK_MY_LIKES,
-  MOCK_MY_WORKS,
-} from '../mock/user';
+import { CITY_OPTIONS, createEmptyLocalProfile } from '../mock/user';
 import type { BouquetRecipeCard } from '../types/bouquet';
 import type {
   ProfileDraft,
-  ProfileNoteTile,
   SavedBouquetRecord,
   UserProfile,
   UserSession,
@@ -23,8 +16,17 @@ export function getCityOptions(): readonly string[] {
   return CITY_OPTIONS;
 }
 
-// 演示版只有一个本地账号。退出时把资料和访客状态一次写完，不保留登录凭据。
+// 本地模式下仅保存用户主动填写的资料；退出后不自动恢复凭据，保留干净访客态。
 type LocalSession = UserSession & { readonly lastProfile?: UserProfile };
+
+function createGuestSession(updatedAt = new Date().toISOString()): UserSession {
+  return {
+    isLoggedIn: false,
+    profile: null,
+    policyAgreed: false,
+    updatedAt,
+  };
+}
 
 function saveSession(session: LocalSession): void {
   if (!writeStorage(STORAGE_KEYS.SESSION, session)) {
@@ -32,54 +34,44 @@ function saveSession(session: LocalSession): void {
   }
 }
 
-function lastMockProfile(): UserProfile {
+function lastLocalProfile(): UserProfile | null {
   const stored = readStorageStrict<LocalSession | null>(STORAGE_KEYS.SESSION, null);
-  return stored?.profile ?? stored?.lastProfile ?? MOCK_DEFAULT_PROFILE;
-}
-
-function getDefaultLoggedInSession(): UserSession {
-  return {
-    isLoggedIn: true,
-    accessToken: 'mock-flora-session-token',
-    profile: { ...MOCK_DEFAULT_PROFILE },
-    policyAgreed: true,
-    updatedAt: new Date().toISOString(),
-  };
+  return stored?.profile ?? stored?.lastProfile ?? null;
 }
 
 export async function getUserSession(): Promise<UserSession> {
   if (!FEATURES.USE_MOCK_DATA) {
     const cached = readStorage<UserSession | null>(STORAGE_KEYS.SESSION, null);
     if (!cached?.isLoggedIn) {
-      return {
-        isLoggedIn: false,
-        profile: null,
-        policyAgreed: false,
-        updatedAt: new Date().toISOString(),
-      };
+      return createGuestSession();
     }
     return apiRequest<UserSession>({ path: '/v1/me' });
   }
 
   const cached = readStorageStrict<LocalSession | null>(STORAGE_KEYS.SESSION, null);
-  if (cached) {
-    if (cached.isLoggedIn) return mockDelay(cached);
-    return mockDelay({ isLoggedIn: false, profile: null, policyAgreed: false, updatedAt: cached.updatedAt });
+  if (cached && cached.isLoggedIn && cached.profile) {
+    return mockDelay({
+      isLoggedIn: true,
+      accessToken: cached.accessToken,
+      profile: cached.profile,
+      policyAgreed: cached.policyAgreed,
+      updatedAt: cached.updatedAt,
+    });
   }
-  const initial = getDefaultLoggedInSession();
-  saveSession(initial);
-  return mockDelay(initial);
+  return mockDelay(createGuestSession(cached?.updatedAt));
 }
 
 /**
- * v1.0 个人主体登录（ENABLE_PHONE_AUTH = false）：微信 OpenID + 头像昵称填写
+ * v1.0 个人主体（ENABLE_PHONE_AUTH = false）：
+ * - 本地模式：保存用户主动设置的头像与昵称至本机存储，生成花艺名片
+ * - 生产模式（USE_MOCK_DATA = false）：无缝对接 CloudBase / 微信 wx.login() OpenID + 头像昵称
  */
 export async function loginWithWeChatOpenId(input: WeChatOpenIdLoginInput): Promise<UserSession> {
   if (!input.policyAgreed) {
     throw new FloraApiError(40001, '请先勾选同意《用户协议》与《隐私政策》');
   }
   const nickname = input.nickname.trim();
-  if (!nickname) {
+  if (!nickname || nickname.length > 16) {
     throw new FloraApiError(40002, '请先填写昵称（1–16 个字符）');
   }
 
@@ -91,10 +83,10 @@ export async function loginWithWeChatOpenId(input: WeChatOpenIdLoginInput): Prom
     });
   }
 
-  const previous = lastMockProfile();
+  const previous = lastLocalProfile() || createEmptyLocalProfile();
   const session: UserSession = {
     isLoggedIn: true,
-    accessToken: `mock-openid-${Date.now()}`,
+    accessToken: `local-profile-${Date.now()}`,
     policyAgreed: true,
     updatedAt: new Date().toISOString(),
     profile: {
@@ -128,10 +120,10 @@ export async function loginWithWeChatPhone(input: WeChatPhoneLoginInput): Promis
     });
   }
 
-  const previous = lastMockProfile();
+  const previous = lastLocalProfile() || createEmptyLocalProfile();
   const session: UserSession = {
     isLoggedIn: true,
-    accessToken: `mock-phone-${Date.now()}`,
+    accessToken: `local-phone-${Date.now()}`,
     policyAgreed: true,
     updatedAt: new Date().toISOString(),
     profile: {
@@ -145,13 +137,9 @@ export async function loginWithWeChatPhone(input: WeChatPhoneLoginInput): Promis
 }
 
 export async function logout(): Promise<UserSession> {
-  const guest: UserSession = {
-    isLoggedIn: false,
-    profile: null,
-    policyAgreed: false,
-    updatedAt: new Date().toISOString(),
-  };
-  saveSession(FEATURES.USE_MOCK_DATA ? { ...guest, lastProfile: lastMockProfile() } : guest);
+  const guest = createGuestSession();
+  const prev = FEATURES.USE_MOCK_DATA ? lastLocalProfile() : null;
+  saveSession(prev ? { ...guest, lastProfile: prev } : guest);
   return mockDelay(guest);
 }
 
@@ -175,7 +163,7 @@ export async function updateUserProfile(draft: ProfileDraft): Promise<UserProfil
   }
 
   const current = await getUserSession();
-  if (!current.isLoggedIn || !current.profile) throw new FloraApiError(40101, '请先登录');
+  if (!current.isLoggedIn || !current.profile) throw new FloraApiError(40101, '请先设置个人资料');
   const base = current.profile;
   const updated: UserProfile = {
     ...base,
@@ -195,15 +183,7 @@ export async function updateUserProfile(draft: ProfileDraft): Promise<UserProfil
 
 function readSavedBouquetsStore(): SavedBouquetRecord[] {
   const cached = readStorageStrict<SavedBouquetRecord[] | null>(STORAGE_KEYS.SAVED_BOUQUETS, null);
-  if (cached) {
-    return cached;
-  }
-  const initial = MOCK_INITIAL_SAVED_BOUQUETS.map((item) => ({
-    ...item,
-    selectedPrefs: [...item.selectedPrefs],
-  }));
-  saveBouquetsStore(initial);
-  return initial;
+  return Array.isArray(cached) ? cached : [];
 }
 
 function saveBouquetsStore(list: SavedBouquetRecord[]): void {
@@ -302,25 +282,7 @@ export async function updateSavedBouquetRecipe(
   return mockDelay(record);
 }
 
-export async function listMyWorks(): Promise<ProfileNoteTile[]> {
-  if (!FEATURES.ENABLE_UGC_POSTING) {
-    return mockDelay([]);
-  }
-  if (!FEATURES.USE_MOCK_DATA) {
-    return apiRequest<ProfileNoteTile[]>({ path: '/v1/me/works' });
-  }
-  return mockDelay([...MOCK_MY_WORKS]);
-}
-
-export async function listMyLikes(): Promise<ProfileNoteTile[]> {
-  if (!FEATURES.USE_MOCK_DATA) {
-    return apiRequest<ProfileNoteTile[]>({ path: '/v1/me/likes' });
-  }
-  return mockDelay([...MOCK_MY_LIKES]);
-}
-
 export async function clearLocalCache(): Promise<boolean> {
-  if (!FEATURES.ENABLE_GUANGHUA) return false;
   const key = STORAGE_KEYS.LIKED_POST_IDS;
   if (!readStorage<string[]>(key, []).length) return false;
   removeStorage(key);

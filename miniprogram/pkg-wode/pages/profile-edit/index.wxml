@@ -9,8 +9,8 @@
     <view class="skel-bar flora-skeleton"></view>
     <view class="skel-card flora-skeleton"></view>
   </view>
-  <view wx:elif="{{!profile}}" class="pad form-col"><text>登录后即可编辑资料，制作自己的花艺名片。</text>
-    <navigator class="flora-cta-primary" url="/pkg-wode/pages/login/index">前往登录</navigator>
+  <view wx:elif="{{!profile}}" class="pad form-col"><text>设置头像与昵称后，即可编辑资料并制作专属花艺名片。</text>
+    <navigator class="flora-cta-primary" url="/pkg-wode/pages/login/index">前往设置</navigator>
   </view>
   <block wx:else>
     <view class="seg-wrap"><view class="seg-bar">

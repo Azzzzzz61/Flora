@@ -9,20 +9,11 @@
       "root": "pkg-tiaohua",
       "name": "pkgTiaohua",
       "pages": [
-        "pages/form-category/index",
-        "pages/ai-advisor/index",
+        "pages/scene-picker/index",
+        "pages/search/index",
         "pages/bouquet-detail/index",
         "pages/species-detail/index",
         "pages/recipe-card/index"
-      ]
-    },
-    {
-      "root": "pkg-guanghua",
-      "name": "pkgGuanghua",
-      "pages": [
-        "pages/post-detail/index",
-        "pages/search/index",
-        "pages/compose/index"
       ]
     },
     {

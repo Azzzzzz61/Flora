@@ -1,14 +1,14 @@
 <view class="flora-page login-page {{seasonClass}}">
-  <top-nav title="账号与登录" showBack="{{true}}" bordered="{{scrolled}}" />
+  <top-nav title="{{isLocalMode ? '个人资料设置' : '账号与登录'}}" showBack="{{true}}" bordered="{{scrolled}}" />
   <view class="login-body">
     <button wx:if="{{loadFailed}}" class="flora-cta-outline" bindtap="refresh">加载失败，点击重试</button>
-    <text wx:elif="{{!ready}}">正在读取账号…</text>
+    <text wx:elif="{{!ready}}">正在读取资料…</text>
     <view wx:elif="{{profile}}" class="openid-card signed-in">
       <image class="account-avatar" src="{{avatarUrl}}" mode="aspectFill" />
       <text class="headline">{{profile.nickname}}</text>
-      <text class="mode-badge">已登录 · 微信账号</text>
+      <text class="mode-badge">{{isLocalMode ? '已设置 · 本机花艺名片' : '已登录 · 微信账号'}}</text>
       <navigator class="flora-cta-primary" url="/pages/wode/index" open-type="switchTab">返回「我的」</navigator>
-      <button class="logout-btn" disabled="{{busy}}" bindtap="onLogout">退出当前登录</button>
+      <button class="logout-btn" disabled="{{busy}}" bindtap="onLogout">{{isLocalMode ? '退出资料状态' : '退出当前登录'}}</button>
     </view>
     <block wx:else>
       <view class="brand-hero">
@@ -17,11 +17,11 @@
           <image class="bw-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" />
           <image class="bw-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
         </view>
-        <text class="headline">把喜欢的花，存在自己的小本子里</text>
-        <text class="sub">{{enableGuanghua ? '自由浏览花艺笔记与图鉴' : '自由浏览花束图鉴和单花百科'}}，登录后留下你的选花偏好。</text>
+        <text class="headline">定制你的专属花艺名片</text>
+        <text class="sub">花束图鉴与本机收藏无需设置即可直接使用；填写头像与昵称，生成你的个人花艺名片。</text>
       </view>
       <view class="benefits">
-        <view><text>收藏心仪花束</text><text>把中意的款式收进个人收藏夹。</text></view>
+        <view><text>收藏心仪花束</text><text>把中意的款式收进个人收藏夹，保存在本机随时翻看。</text></view>
         <view><text>一键保存花束卡</text><text>随时查看完整花材配比，保存相册或分享好友。</text></view>
         <view><text>专属花艺名片</text><text>定制你的头像、城市与花艺签名。</text></view>
       </view>
@@ -33,7 +33,7 @@
             <text>选头像</text>
           </button>
           <input class="nick-input {{nickFocused ? 'is-focused' : ''}}" type="nickname" maxlength="16" aria-label="微信昵称" value="{{nickname}}" disabled="{{busy}}" focus="{{focusNickname}}"
-            placeholder="填写微信昵称" bindinput="onNicknameInput" bindfocus="onFocusNickname" bindblur="onBlurNickname" />
+            placeholder="填写昵称" bindinput="onNicknameInput" bindfocus="onFocusNickname" bindblur="onBlurNickname" />
         </view>
         <text wx:if="{{nicknameError}}" class="policy-error">{{nicknameError}}</text>
         <view class="policy-row">
@@ -45,7 +45,7 @@
           <view class="policy-text"><text>已阅读并同意</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=terms">《用户协议》</navigator><text>与</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=privacy">《隐私政策》</navigator></view>
         </view>
         <text wx:if="{{policyError}}" class="policy-error">{{policyError}}</text>
-        <button class="flora-cta-primary" disabled="{{busy}}" bindtap="onOpenIdLogin">微信登录</button>
+        <button class="flora-cta-primary" disabled="{{busy}}" bindtap="onOpenIdLogin">{{isLocalMode ? '保存并生成名片' : '微信登录'}}</button>
       </view>
     </block>
   </view>

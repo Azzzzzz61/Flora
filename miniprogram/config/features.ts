@@ -21,17 +21,16 @@ export interface FloraFeatureFlags {
 
   /**
    * 个人主体合规开关 — UGC 社区发帖与评论提交：
-   * - false（v1.0 默认）：启用「逛花」后仅展示官方精选只读内容，
-   *   隐藏发布入口与评论提交框，并拦截 pkg-guanghua/pages/compose 路由；
-   * - true（拿企业/个体户主体后）：一键开启 UGC，并强制接入微信内容安全审核
+   * - false（v1.0 默认）：仅展示平台 PGC 图鉴，不包含社区发帖与评论能力；
+   * - true（拿企业/个体户主体后）：按需接入 UGC 与微信内容安全审核
    *   （msgSecCheck / mediaCheckAsync）。
    */
   readonly ENABLE_UGC_POSTING: boolean;
 
   /**
    * 个人主体合规开关 — 微信授权绑定手机号登录：
-   * - false（v1.0 默认）：个人主体仅使用微信 OpenID +
-   *   头像昵称填写（chooseAvatar + nickname）登录；
+   * - false（v1.0 默认）：个人主体仅使用本地资料设置或微信 OpenID +
+   *   头像昵称填写（chooseAvatar + nickname）；
    * - true（取得相应资质后）：需另行接入手机号授权界面并验收服务端流程。
    */
   readonly ENABLE_PHONE_AUTH: boolean;
@@ -45,12 +44,6 @@ export interface FloraFeatureFlags {
   /** 真实生产媒体 CDN 基址（腾讯 COS，仅 USE_MOCK_DATA = false 时生效） */
   readonly COS_CDN_BASE_URL: string;
 
-  /**
-   * AI 帮挑后端代理路径（OpenAI 兼容协议封装在自有服务端）：
-   * 绝对红线：生产环境绝不把 DeepSeek / 通义千问 / 豆包等 API Key 打包进小程序前端。
-   */
-  readonly AI_ADVISOR_ENDPOINT: string;
-
   /** Mock 异步请求模拟延迟（ms），用于联调加载态与骨架态 */
   readonly MOCK_LATENCY_MS: number;
 }
@@ -63,6 +56,5 @@ export const FEATURES: FloraFeatureFlags = {
   DEFAULT_SEASON: 'spring',
   API_BASE_URL: 'https://api.flora.example.com',
   COS_CDN_BASE_URL: 'https://cdn.flora.example.com',
-  AI_ADVISOR_ENDPOINT: '/v1/ai/advisor/chat',
   MOCK_LATENCY_MS: 80,
 };

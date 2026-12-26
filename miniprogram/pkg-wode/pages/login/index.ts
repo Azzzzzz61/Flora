@@ -9,10 +9,23 @@ const agreementError = '请先勾选同意《用户协议》与《隐私政策�
 
 Page({
   data: {
-    brandAssets: BRAND_ASSETS, seasonClass: '',
-    enableGuanghua: FEATURES.ENABLE_GUANGHUA, profile: null as UserProfile | null, avatarUrl: '',
-    ready: false, loadFailed: false, busy: false, scrolled: false, nickname: '', selectedAvatar: '', previewUrl: '',
-    policyAgreed: false, policyError: '', nicknameError: '', focusNickname: false, nickFocused: false,
+    brandAssets: BRAND_ASSETS,
+    seasonClass: '',
+    isLocalMode: FEATURES.USE_MOCK_DATA,
+    profile: null as UserProfile | null,
+    avatarUrl: '',
+    ready: false,
+    loadFailed: false,
+    busy: false,
+    scrolled: false,
+    nickname: '',
+    selectedAvatar: '',
+    previewUrl: '',
+    policyAgreed: false,
+    policyError: '',
+    nicknameError: '',
+    focusNickname: false,
+    nickFocused: false,
   },
   onLoad() { this.refresh(); },
   onShow() {
@@ -31,9 +44,19 @@ Page({
   },
   showSession(session: UserSession) {
     const profile = session.isLoggedIn ? session.profile : null;
-    this.setData({ profile, avatarUrl: resolveMediaUrl(profile?.avatarKey || '') || BRAND_ASSETS.icon,
-      ready: true, loadFailed: false, policyAgreed: false, policyError: '', nicknameError: '',
-      nickname: '', selectedAvatar: '', previewUrl: '', focusNickname: false });
+    this.setData({
+      profile,
+      avatarUrl: resolveMediaUrl(profile?.avatarKey || '') || BRAND_ASSETS.icon,
+      ready: true,
+      loadFailed: false,
+      policyAgreed: false,
+      policyError: '',
+      nicknameError: '',
+      nickname: '',
+      selectedAvatar: '',
+      previewUrl: '',
+      focusNickname: false,
+    });
   },
   onChooseAvatar(e: WechatMiniprogram.CustomEvent<{ avatarUrl: string }>) {
     const url = e.detail.avatarUrl;
@@ -71,10 +94,10 @@ Page({
         }))
         : tempFilePath;
       this.showSession(await loginWithWeChatOpenId({ nickname, avatarKey, policyAgreed: this.data.policyAgreed }));
-      wx.showToast({ title: '登录成功', icon: 'success' });
+      wx.showToast({ title: FEATURES.USE_MOCK_DATA ? '花艺名片已保存' : '登录成功', icon: 'success' });
       wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/wode/index' }) });
     } catch (error) {
-      this.setData({ policyError: error instanceof Error ? error.message : '登录失败，请稍后重试' });
+      this.setData({ policyError: error instanceof Error ? error.message : '保存失败，请稍后重试' });
     } finally { this.setData({ busy: false }); }
   },
   async onLogout() {
@@ -82,9 +105,9 @@ Page({
     this.setData({ busy: true });
     try {
       this.showSession(await logout());
-      wx.showToast({ title: '已退出登录', icon: 'none' });
+      wx.showToast({ title: FEATURES.USE_MOCK_DATA ? '已退出资料状态' : '已退出登录', icon: 'none' });
     } catch {
-      wx.showToast({ title: '退出失败，请重试', icon: 'none' });
+      wx.showToast({ title: '操作失败，请重试', icon: 'none' });
     } finally { this.setData({ busy: false }); }
   },
 });

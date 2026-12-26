@@ -11,11 +11,6 @@ export interface SeasonMeta {
   readonly washEnd: string;
   /** 挑花首屏「四季动态热门花材快选条」展示的 6 种当季主花 ID */
   readonly spotlightSpeciesIds: readonly string[];
-  /** 逛花首屏随季节变化的实用养护搜索占位词 */
-  readonly guanghuaSearchHint: {
-    readonly recommend: string;
-    readonly follow: string;
-  };
   /** 花季氛围联想说明 */
   readonly flowerMood: string;
 }
@@ -32,10 +27,6 @@ export const SEASON_CONFIG: Readonly<Record<SeasonKey, SeasonMeta>> = {
     washMid: '#E0EDC8',
     washEnd: '#FFFFFF',
     spotlightSpeciesIds: ['peony', 'tulip', 'rose', 'ranunculus', 'camellia', 'chamomile'],
-    guanghuaSearchHint: {
-      recommend: '搜多肉徒长怎么办、郁金香醒花、居家绿植…',
-      follow: '搜已关注花友的养植日记、插瓶与晒花…',
-    },
     flowerMood: '荔枝玫瑰、郁金香、芍药',
   },
   summer: {
@@ -47,10 +38,6 @@ export const SEASON_CONFIG: Readonly<Record<SeasonKey, SeasonMeta>> = {
     washMid: '#BCEAD5',
     washEnd: '#FFFFFF',
     spotlightSpeciesIds: ['hydrangea', 'sunflower', 'lisianthus', 'rose', 'calla', 'chamomile'],
-    guanghuaSearchHint: {
-      recommend: '搜绣球垂头怎么救、多肉度夏控水、客厅绿植…',
-      follow: '搜已关注花友的度夏养护、清透插瓶动态…',
-    },
     flowerMood: '绣球、荷花、洋桔梗、白绿色系',
   },
   autumn: {
@@ -62,10 +49,6 @@ export const SEASON_CONFIG: Readonly<Record<SeasonKey, SeasonMeta>> = {
     washMid: '#F4B99B',
     washEnd: '#FFFFFF',
     spotlightSpeciesIds: ['rose', 'carnation', 'sunflower', 'calla', 'lisianthus', 'orchid'],
-    guanghuaSearchHint: {
-      recommend: '搜多肉上色露养、秋季插瓶配色、送花灵感…',
-      follow: '搜已关注花友的秋日露养、低饱和花束动态…',
-    },
     flowerMood: '桂花、香槟/焦糖玫瑰、向日葵',
   },
   winter: {
@@ -77,10 +60,6 @@ export const SEASON_CONFIG: Readonly<Record<SeasonKey, SeasonMeta>> = {
     washMid: '#DFCBEB',
     washEnd: '#FFFFFF',
     spotlightSpeciesIds: ['camellia', 'orchid', 'tulip', 'rose', 'carnation', 'hydrangea'],
-    guanghuaSearchHint: {
-      recommend: '搜龟背竹越冬浇水、银柳腊梅插瓶、年宵盆栽…',
-      follow: '搜已关注花友的冬日暖房养护与晒花动态…',
-    },
     flowerMood: '冬青红果、白雪山、冷调花束',
   },
 };

@@ -27,17 +27,17 @@
       </view>
     </view>
     <view class="sheet-list">
-      <button wx:if="{{!isLoggedIn}}" class="sheet-row" bindtap="login" aria-label="账号状态，当前为访客浏览模式，去登录">
-        <view class="row-main"><text>账号状态</text><text class="row-sub">当前为访客浏览模式</text></view>
-        <text class="row-value">去登录 ›</text>
+      <button wx:if="{{!isLoggedIn}}" class="sheet-row" bindtap="login" aria-label="个人资料，未设置头像与昵称，前往设置">
+        <view class="row-main"><text>个人资料</text><text class="row-sub">本机收藏正常可用，可按需设置名片</text></view>
+        <text class="row-value">去设置 ›</text>
       </button>
       <view wx:elif="{{enablePhoneAuth}}" class="sheet-row">
         <view class="row-main"><text>账号与绑定手机</text><text class="row-sub">微信手机号 · 多端通用</text></view>
         <text class="row-value tabular">{{maskedPhone || '未绑定'}}</text>
       </view>
       <view wx:else class="sheet-row">
-        <view class="row-main"><text>账号登录方式</text><text class="row-sub">微信账号</text></view>
-        <text class="row-value">已登录</text>
+        <view class="row-main"><text>个人资料状态</text><text class="row-sub">本机花艺名片已设置</text></view>
+        <text class="row-value">已设置</text>
       </view>
       <button class="sheet-row" bindtap="legal" aria-label="查看用户协议与隐私政策">
         <text>《用户协议》与《隐私政策》</text><text class="row-value">查看 ›</text>
@@ -49,7 +49,7 @@
         <text>意见反馈与帮助</text><text class="row-value">›</text>
       </button>
     </view>
-    <button wx:if="{{isLoggedIn}}" class="logout" bindtap="confirmLogout" aria-label="退出登录">退出登录</button>
-    <button wx:else class="flora-cta-primary" bindtap="login" aria-label="前往登录">前往登录</button>
+    <button wx:if="{{isLoggedIn}}" class="logout" bindtap="confirmLogout" aria-label="退出资料状态">退出资料状态</button>
+    <button wx:else class="flora-cta-primary" bindtap="login" aria-label="设置头像与昵称">设置头像与昵称</button>
   </view>
 </view>

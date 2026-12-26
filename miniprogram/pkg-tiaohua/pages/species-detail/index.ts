@@ -1,4 +1,3 @@
-import { FEATURES } from '../../../config/features';
 import { resolveMediaUrl } from '../../../config/media';
 import { getBouquetById, listBouquets } from '../../../services/bouquet';
 import { listSpecies } from '../../../services/species';
@@ -82,7 +81,6 @@ Page({
   bouquets: [] as (BouquetTile & { speciesIds: readonly string[] })[],
   petFlashTimer: undefined as ReturnType<typeof setTimeout> | undefined,
   data: {
-    enableGuanghua: FEATURES.ENABLE_GUANGHUA,
     species: null as Entry | null,
     activeTab: 'story' as DetailTab,
     scrolled: false,
@@ -335,12 +333,5 @@ Page({
 
   onSeeAll() {
     this.setData({ expanded: !this.data.expanded });
-  },
-
-  onGoGuanghuaNotes() {
-    if (!this.data.species) return;
-    wx.navigateTo({
-      url: '/pkg-guanghua/pages/search/index?keyword=' + encodeURIComponent(this.data.species.name),
-    });
   },
 });

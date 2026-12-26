@@ -1,13 +1,12 @@
 import type { RecipePrefTag } from './bouquet';
 
 /**
- * 领域模型 4 & 5：用户资料、合规会话态与个人花束配方收藏夹
- * 对照：prototypes/wode.html（S01–S04）
+ * 领域模型 4 & 5：用户资料、合规会话态与个人花束收藏夹
  */
 
 /**
  * 登录模式：
- * - openid_profile：v1.0 个人主体（ENABLE_PHONE_AUTH = false）微信 OpenID + 头像昵称填写
+ * - openid_profile：v1.0 个人主体（ENABLE_PHONE_AUTH = false）本机资料设置 / 微信 OpenID + 头像昵称填写
  * - phone：企业/个体户主体（ENABLE_PHONE_AUTH = true）微信一键绑定手机号多端通用账号
  */
 export type AuthMode = 'openid_profile' | 'phone';
@@ -30,7 +29,7 @@ export interface ProfileDraft {
   bio: string;
 }
 
-/** 「我的 · 收藏」单条记录（含随时可改的偏好标签与给花店备注） */
+/** 「我的 · 收藏」单条记录 */
 export interface SavedBouquetRecord {
   readonly bouquetId: string;
   readonly savedAt: string;
@@ -39,16 +38,6 @@ export interface SavedBouquetRecord {
   readonly customGreeting?: string;
   readonly budget?: string;
   readonly pickupTime?: string;
-}
-
-/** 「我的 · 作品 / 喜欢」3 列柔圆图格展示项 */
-export interface ProfileNoteTile {
-  readonly postId: string;
-  readonly title: string;
-  readonly shortLabel: string;
-  readonly coverImageKey: string;
-  readonly likeCount: number;
-  readonly isVideo: boolean;
 }
 
 export interface UserSession {

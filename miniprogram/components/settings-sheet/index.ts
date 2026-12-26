@@ -34,9 +34,9 @@ Component({
     },
     confirmLogout() {
       wx.showModal({
-        title: '退出登录？',
-        content: '退出后仍可浏览花束图鉴。再次登录即可查看收藏与配方备注。',
-        confirmText: '退出登录',
+        title: '退出资料状态？',
+        content: '退出后仍可浏览图鉴并保留本机收藏，重新填写头像昵称即可恢复个人花艺名片。',
+        confirmText: '确认退出',
         success: ({ confirm }) => {
           if (confirm) this.triggerEvent('logout');
         },

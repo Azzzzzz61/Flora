@@ -1,7 +1,7 @@
 import { resolveMediaUrl } from '../../../config/media';
 import { toCard, type BouquetCard } from '../../../components/bouquet-card/model';
 import { getBouquetById, listSimilarBouquets } from '../../../services/bouquet';
-import { getUserSession, isBouquetSaved, toggleSaveBouquet } from '../../../services/user';
+import { isBouquetSaved, toggleSaveBouquet } from '../../../services/user';
 import type { BouquetItem } from '../../../types/bouquet';
 import { listSpecies } from '../../../services/species';
 import { getNavMetrics } from '../../../utils/nav';
@@ -18,7 +18,7 @@ function cleanMaterialText(value?: string): string {
 }
 
 Page({
-  advisorGreeting: '',
+  customGreeting: '',
   data: {
     bouquet: null as BouquetItem | null,
     coverUrl: '',
@@ -38,7 +38,12 @@ Page({
 
   async onLoad(options: Record<string, string | undefined>) {
     try {
-      this.advisorGreeting = options.greeting || '';
+      if (options.greeting) {
+        try { this.customGreeting = decodeURIComponent(options.greeting).slice(0, 120); }
+        catch { this.customGreeting = options.greeting.slice(0, 120); }
+      } else {
+        this.customGreeting = '';
+      }
       const bouquetId = options.id || 'marigold-sculpture';
       const [bouquet, similar, species] = await Promise.all([
         getBouquetById(bouquetId),
@@ -108,8 +113,7 @@ Page({
     if (!bouquet) return;
     const version = ++this.saveVersion;
     try {
-      const session = await getUserSession();
-      const saved = session.isLoggedIn && await isBouquetSaved(bouquet.id);
+      const saved = await isBouquetSaved(bouquet.id);
       if (version === this.saveVersion) this.setData({ isSaved: saved });
     } catch {
       if (version === this.saveVersion) wx.showToast({ title: '收藏状态读取失败', icon: 'none' });
@@ -124,13 +128,6 @@ Page({
     this.saveVersion++;
     this.setData({ saving: true });
     try {
-      const session = await getUserSession();
-      if (!session.isLoggedIn) {
-        this.setData({ isSaved: false });
-        await wx.navigateTo({ url: '/pkg-wode/pages/login/index' });
-        wx.showToast({ title: '登录后即可收藏花束', icon: 'none' });
-        return;
-      }
       const { saved } = await toggleSaveBouquet(bouquet.id);
       this.setData({ isSaved: saved });
       wx.showToast({ title: saved ? '已收入「我的 · 收藏」' : '已取消收藏', icon: 'none' });
@@ -201,7 +198,7 @@ Page({
     if (!this.data.bouquet) return;
     wx.navigateTo({
       url: '/pkg-tiaohua/pages/recipe-card/index?bouquetId=' + encodeURIComponent(this.data.bouquet.id)
-        + (this.advisorGreeting ? '&greeting=' + this.advisorGreeting : ''),
+        + (this.customGreeting ? '&greeting=' + encodeURIComponent(this.customGreeting) : ''),
     });
   },
 });

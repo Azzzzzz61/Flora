@@ -79,7 +79,7 @@ Page({
   requestedId: '',
   cards: [] as BouquetRecipeCard[],
   petNotes: {} as Record<string, PetNote>,
-  advisorGreeting: '',
+  customGreeting: '',
   undoEntry: null as UndoEntry | null,
   undoTimer: undefined as ReturnType<typeof setTimeout> | undefined,
   closed: false,
@@ -88,8 +88,10 @@ Page({
   onLoad(options: Record<string, string | undefined>) {
     this.requestedId = options.bouquetId || '';
     if (options.greeting) {
-      try { this.advisorGreeting = decodeURIComponent(options.greeting).slice(0, 120); }
-      catch { this.advisorGreeting = ''; }
+      try { this.customGreeting = decodeURIComponent(options.greeting).slice(0, 120); }
+      catch { this.customGreeting = options.greeting.slice(0, 120); }
+    } else {
+      this.customGreeting = '';
     }
     this.setData({ fromSaved: options.source === 'saved' });
     this.loadCards();
@@ -115,8 +117,7 @@ Page({
   async loadCards() {
     this.setData({ ready: false, loadError: false });
     try {
-      const session = await getUserSession();
-      const saved = session.isLoggedIn ? await listSavedBouquets() : [];
+      const [session, saved] = await Promise.all([getUserSession(), listSavedBouquets()]);
       const id = this.requestedId || 'marigold-sculpture';
       const relevant = this.data.fromSaved ? saved : saved.filter(r => r.bouquetId === id);
       const cards = await Promise.all(relevant.map(savedRecipe));
@@ -126,7 +127,7 @@ Page({
       await this.loadPetNotes([...this.cards, current]);
       if (this.closed) return;
       this.setData({ loggedIn: session.isLoggedIn, ready: true });
-      this.display(current || null, this.data.fromSaved ? '' : this.advisorGreeting);
+      this.display(current || null, this.data.fromSaved ? '' : this.customGreeting);
     } catch {
       if (!this.closed) this.setData({ loadError: true });
     }

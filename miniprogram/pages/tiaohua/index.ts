@@ -299,12 +299,12 @@ Page({
     this.refreshBouquets();
   },
 
-  onOpenAiAdvisor() {
-    wx.navigateTo({ url: '/pkg-tiaohua/pages/ai-advisor/index' });
+  onOpenScenePicker() {
+    wx.navigateTo({ url: '/pkg-tiaohua/pages/scene-picker/index' });
   },
 
   onOpenSearch() {
-    wx.navigateTo({ url: '/pkg-guanghua/pages/search/index?scope=tiaohua' });
+    wx.navigateTo({ url: '/pkg-tiaohua/pages/search/index?scope=tiaohua' });
   },
 
   onOpenBouquet(e: WechatMiniprogram.CustomEvent<{ id: string }>) {

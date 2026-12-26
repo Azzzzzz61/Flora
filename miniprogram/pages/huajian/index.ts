@@ -162,7 +162,7 @@ Page({
   },
 
   onOpenSearch() {
-    wx.navigateTo({ url: '/pkg-guanghua/pages/search/index?scope=huajian' });
+    wx.navigateTo({ url: '/pkg-tiaohua/pages/search/index?scope=huajian' });
   },
 
   onOpenSpecies(e: WechatMiniprogram.BaseEvent) {

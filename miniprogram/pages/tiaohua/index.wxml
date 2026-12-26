@@ -14,9 +14,9 @@
           <view class="search-icon" aria-hidden="true"></view>
           <text class="search-placeholder">搜花束、花材…</text>
         </view>
-        <view class="ai-inline-pill" catchtap="onOpenAiAdvisor" aria-role="button" aria-label="打开智能挑花 AI 花艺顾问">
-          <text class="ai-spark" aria-hidden="true">✦</text>
-          <text class="ai-help-label">AI 帮挑</text>
+        <view class="scene-inline-pill" catchtap="onOpenScenePicker" aria-role="button" aria-label="打开场景快选挑花向导">
+          <text class="scene-spark" aria-hidden="true">✦</text>
+          <text class="scene-help-label">场景快选</text>
         </view>
       </view>
     </view>

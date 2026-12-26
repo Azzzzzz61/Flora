@@ -6,7 +6,7 @@
       <button class="{{doc === 'privacy' ? 'active' : ''}}" data-doc="privacy" bindtap="onSwitch">隐私政策</button>
     </view>
     <text class="legal-head">芙洛拉 Flora {{doc === 'privacy' ? '隐私政策' : '用户协议'}}</text>
-    <text class="date tabular">更新日期 · 2026 年 12 月 9 日</text>
+    <text class="date tabular">更新日期 · 2026 年 12 月 27 日</text>
     <view wx:for="{{sections}}" wx:key="heading" class="section">
       <text class="heading">{{item.heading}}</text>
       <text class="legal-p" user-select="true">{{item.body}}</text>
