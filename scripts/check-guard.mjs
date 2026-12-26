@@ -65,6 +65,9 @@ function inspectFile(filePath) {
     rel.startsWith('miniprogram/components/') ||
     rel.startsWith('miniprogram/custom-tab-bar/');
 
+  if (/\b(?:from|import|require)\s*(?:\(\s*)?['"`][^'"`]*asset-pipeline\b/.test(content)) {
+    errors.push('[分层违规] ' + rel + ' 禁止依赖资产流水线');
+  }
   if (isUiLayer && /\bfrom\s+['"][^'"]*\/mock(?:\/|['"])|\brequire\(['"][^'"]*\/mock(?:\/|['"])/.test(content)) {
     errors.push(`[分层违规] ${rel} 直接引用了 mock/，UI 层只能调用 services/*`);
   }
@@ -104,7 +107,33 @@ function inspectWorkbenchFile(filePath) {
   const content = fs.readFileSync(filePath, 'utf8');
   for (const rule of SECRET_PATTERNS) {
     if (rule.regex.test(content)) {
-      errors.push(`[安全红线] ${rel} 检测到 ${rule.name}，严禁在 workbench 源码中硬编码密钥`);
+      errors.push(`[安全红线] ${rel} 检测到 ${rule.name}，严禁在源码中硬编码密钥`);
+    }
+  }
+}
+
+// 资产链工具独立扫描。data/、模板、脚本或隐藏文件都不得借目录名豁免。
+function walkPipeline(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    const rel = path.relative(ROOT, file);
+    if (entry.isSymbolicLink() || /^\.env(?:\.|$)/.test(entry.name)) {
+      errors.push('[流水线] 禁止符号链接或环境文件 ' + rel);
+    } else if (entry.isDirectory()) {
+      walkPipeline(file);
+    } else if (entry.isFile()) {
+      inspectWorkbenchFile(file);
+      const content = fs.readFileSync(file, 'utf8').replace(/\\/g, '/');
+      if (/\/Users\/[^/\s]+|\/home\/[^/\s]+|[A-Za-z]:\/+Users\/|orca_session_id:/i.test(content)) {
+        errors.push('[流水线] ' + rel + ' 含本机绝对路径或会话标识');
+      }
+      if (/\bsk-[A-Za-z0-9_-]{16,}|(?:api[_-]?key|secret[_-]?key|appsecret|access[_-]?token|authorization|cookie)["']?\s*[:=]\s*["'][^"'\n]{8,}/i.test(content)) {
+        errors.push('[流水线] ' + rel + ' 疑似硬编码凭证');
+      }
+      // 允许只读 AST 解析 Mock 数据，禁止执行、导入或打包客户端代码。
+      if (/\b(?:import|from|require(?:\.resolve)?)\s*(?:\(\s*)?['"\x60][^'"\x60]*\bminiprogram\b|\b(?:import|from)\s+miniprogram\b/i.test(content)) {
+        errors.push('[分层违规] ' + rel + ' 不可依赖 miniprogram 代码');
+      }
     }
   }
 }
@@ -117,6 +146,7 @@ if (!fs.existsSync(MINIPROGRAM_DIR)) {
 const phoneAuthEnabled = isPhoneAuthEnabled();
 walk(MINIPROGRAM_DIR);
 walkWorkbench(WORKBENCH_DIR);
+walkPipeline(path.join(ROOT, 'tools', 'asset-pipeline'));
 
 if (errors.length > 0) {
   console.error('✖ Flora 工程守卫检查未通过：');
@@ -126,4 +156,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log('✓ Flora 工程守卫检查通过（分层规范 + 零前端 API Key + 手机号授权开关检查 + workbench 源码密钥扫描）');
+console.log('✓ Flora 工程守卫检查通过（分层规范 + 零前端 API Key + 手机号授权开关检查 + workbench 和资产链源码扫描）');

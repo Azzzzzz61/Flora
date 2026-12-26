@@ -564,7 +564,7 @@
       "vaseLife": "瓶插 5–7 天",
       "scent": "甜润古典玫瑰芍药香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "romantic",
         "elder"
@@ -629,7 +629,7 @@
       "vaseLife": "瓶插 5–7 天",
       "scent": "淡雅清香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "romantic"
@@ -693,7 +693,7 @@
       "vaseLife": "瓶插 5–7 天",
       "scent": "淡雅甜香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "romantic"
@@ -758,7 +758,7 @@
       "vaseLife": "瓶插 5–7 天",
       "scent": "极淡清香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic"
       ],
@@ -823,7 +823,7 @@
       "vaseLife": "瓶插 5–7 天",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic",
         "elder"
@@ -886,7 +886,7 @@
       "vaseLife": "瓶插 10–14 天（可自然风干）",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal"
       ],
@@ -1087,7 +1087,7 @@
       "vaseLife": "瓶插 10–14 天",
       "scent": "微辛甜丁香花香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "elder",
         "romantic"
@@ -1155,7 +1155,7 @@
       "vaseLife": "瓶插 10–14 天",
       "scent": "淡雅丁香清香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "elder"
@@ -1226,7 +1226,7 @@
       "vaseLife": "瓶插 10–14 天",
       "scent": "淡甜花香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic",
         "elder"
@@ -1361,7 +1361,7 @@
       "vaseLife": "瓶插 6–9 天",
       "scent": "极淡青草香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic"
       ],
@@ -1425,7 +1425,7 @@
       "vaseLife": "瓶插 6–9 天",
       "scent": "极淡清香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "romantic"
@@ -1559,7 +1559,7 @@
       "vaseLife": "瓶插 7–10 天",
       "scent": "淡雅清香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "romantic"
@@ -1630,7 +1630,7 @@
       "vaseLife": "瓶插 12–18 天",
       "scent": "淡雅菊花青草香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "romantic"
@@ -1703,7 +1703,7 @@
       "vaseLife": "瓶插 10–14 天",
       "scent": "清新菊草香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "romantic"
@@ -1771,7 +1771,7 @@
       "vaseLife": "瓶插 5–7 天",
       "scent": "浓郁甜美丁香花香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "romantic"
       ],
@@ -1836,7 +1836,7 @@
       "vaseLife": "瓶插 5–7 天",
       "scent": "浓郁清甜花香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "minimal",
         "romantic"
@@ -1899,7 +1899,7 @@
       "vaseLife": "瓶插 5–7 天",
       "scent": "极浓郁甜润水生花香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic"
       ],
@@ -1962,7 +1962,7 @@
       "vaseLife": "瓶插 5–7 天",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "romantic"
@@ -2026,7 +2026,7 @@
       "vaseLife": "瓶插 4–6 天",
       "scent": "极淡清香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic",
         "minimal"
@@ -2092,7 +2092,7 @@
       "vaseLife": "瓶插 14–21 天（极佳干花）",
       "scent": "淡雅木质清香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "minimal",
         "elder"
@@ -2156,7 +2156,7 @@
       "vaseLife": "瓶插 4–6 天",
       "scent": "高级蜂蜜果香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "romantic"
       ],
@@ -2223,7 +2223,7 @@
       "vaseLife": "瓶插 4–6 天",
       "scent": "淡雅冷香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "romantic"
@@ -2291,7 +2291,7 @@
       "vaseLife": "瓶插 8–12 天",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "elder",
         "romantic"
@@ -2355,7 +2355,7 @@
       "vaseLife": "瓶插 5–7 天",
       "scent": "清冽经典水仙冷香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "elder"
@@ -2493,7 +2493,7 @@
       "vaseLife": "瓶插 6–9 天",
       "scent": "淡雅青草香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic",
         "minimal"
@@ -2559,7 +2559,7 @@
       "vaseLife": "瓶插 7–10 天",
       "scent": "淡雅清香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "minimal",
         "romantic"
@@ -2630,7 +2630,7 @@
       "vaseLife": "瓶插 14 天+（永久干花）",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "minimal"
       ],
@@ -2902,7 +2902,7 @@
       "vaseLife": "瓶插 10–14 天",
       "scent": "淡雅微甜丁香调",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "romantic",
         "longLasting"
@@ -2964,7 +2964,7 @@
       "vaseLife": "瓶插 10–14 天（可做干花）",
       "scent": "淡微甜草香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "romantic"
       ],
@@ -3100,7 +3100,7 @@
       "vaseLife": "瓶插 7–10 天",
       "scent": "淡草木香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "elder"
       ],
@@ -3164,7 +3164,7 @@
       "vaseLife": "鲜插 10 天 / 干花 1 年+",
       "scent": "淡麦田干草香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "防误吞或划伤 · 请远离猫狗",
       "tags": [
         "minimal",
         "romantic"
@@ -3227,7 +3227,7 @@
       "vaseLife": "鲜插 7 天 / 干花 1 年+",
       "scent": "经典舒缓草本薰衣草香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "romantic"
@@ -3298,7 +3298,7 @@
       "vaseLife": "水养 2–3 周（可自然风干）",
       "scent": "清冽舒畅桉树薄荷木香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal"
       ],
@@ -3368,7 +3368,7 @@
       "vaseLife": "水养 2–3 周",
       "scent": "柔和清爽薄荷木香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "romantic"
@@ -3435,7 +3435,7 @@
       "vaseLife": "水养 2–4 周（可永存干果）",
       "scent": "浓郁清新木质桉香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal"
       ],
@@ -3505,7 +3505,7 @@
       "vaseLife": "水养 10–14 天",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "elder"
@@ -3576,7 +3576,7 @@
       "vaseLife": "水养 3–6 周",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "elder"
@@ -3718,7 +3718,7 @@
       "vaseLife": "水养 2–4 周",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal"
       ],
@@ -3788,7 +3788,7 @@
       "vaseLife": "水养 2–4 周",
       "scent": "淡青叶清香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "elder",
         "minimal"
@@ -3859,7 +3859,7 @@
       "vaseLife": "水养 3–5 周",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "elder"
@@ -3930,7 +3930,7 @@
       "vaseLife": "水养 10–14 天",
       "scent": "极淡清草木香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "romantic",
         "elder"
@@ -3994,7 +3994,7 @@
       "vaseLife": "瓶插 7–10 天",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "乳汁有毒 · 避开宠物与皮肤",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal"
       ],
@@ -4064,7 +4064,7 @@
       "vaseLife": "水养 2–4 周（易生根）",
       "scent": "淡雅青叶香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic",
         "minimal"
@@ -4200,7 +4200,7 @@
       "vaseLife": "瓶插 10–14 天",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "elder",
         "romantic"
@@ -4266,7 +4266,7 @@
       "vaseLife": "瓶插 10–14 天",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic"
       ],
@@ -4328,7 +4328,7 @@
       "vaseLife": "水养 2–4 周",
       "scent": "淡雅微甜果香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒，请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "elder",
         "minimal"
@@ -4390,7 +4390,7 @@
       "vaseLife": "水养 7–14 天",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "minimal"
       ],
@@ -4452,7 +4452,7 @@
       "vaseLife": "干插半年+ / 水养 3–4 周",
       "scent": "无明显香味",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "elder",
         "minimal"
@@ -4734,7 +4734,7 @@
       "vaseLife": "瓶插 14–28 天",
       "scent": "几乎无香 · 敏感友好",
       "petSafe": false,
-      "petLabel": "对猫狗有毒 · 请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "elder"
@@ -4805,7 +4805,7 @@
       "vaseLife": "瓶插 14–28 天",
       "scent": "几乎无香 · 敏感友好",
       "petSafe": false,
-      "petLabel": "对猫狗有毒 · 请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal"
       ],
@@ -4868,7 +4868,7 @@
       "vaseLife": "瓶插 8–12 天",
       "scent": "几乎无香 · 敏感友好",
       "petSafe": false,
-      "petLabel": "毛茛科有毒 · 请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic",
         "minimal"
@@ -4936,7 +4936,7 @@
       "vaseLife": "瓶插 10–14 天",
       "scent": "几乎无香 · 敏感友好",
       "petSafe": false,
-      "petLabel": "对猫狗有毒 · 请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "elder"
@@ -5001,7 +5001,7 @@
       "vaseLife": "瓶插 5–7 天",
       "scent": "极淡草本香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒 · 请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic",
         "minimal"
@@ -5067,7 +5067,7 @@
       "vaseLife": "瓶插 5–8 天",
       "scent": "几乎无香 · 敏感友好",
       "petSafe": false,
-      "petLabel": "对猫狗有毒 · 请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "romantic",
         "minimal"
@@ -5131,7 +5131,7 @@
       "vaseLife": "瓶插 4–6 天",
       "scent": "清雅淡甜水莲香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "养宠慎用 · 请远离猫狗",
       "tags": [
         "minimal",
         "romantic"
@@ -5262,7 +5262,7 @@
       "vaseLife": "瓶插 10–14 天 · 可风干",
       "scent": "几乎无香",
       "petSafe": false,
-      "petLabel": "苞片带尖刺 · 请高处摆放",
+      "petLabel": "防误吞或划伤 · 请远离猫狗",
       "tags": [
         "minimal"
       ],
@@ -5394,7 +5394,7 @@
       "vaseLife": "瓶插 14–21 天",
       "scent": "几乎无香",
       "petSafe": false,
-      "petLabel": "养宠建议高处摆放",
+      "petLabel": "防误吞或划伤 · 请远离猫狗",
       "tags": [
         "minimal",
         "elder"
@@ -5465,7 +5465,7 @@
       "vaseLife": "水养 10–14 天",
       "scent": "极淡草木清香",
       "petSafe": false,
-      "petLabel": "对猫狗有毒 · 请高处摆放",
+      "petLabel": "对猫狗有毒，请远离",
       "tags": [
         "minimal",
         "elder"
@@ -5599,7 +5599,7 @@
       "vaseLife": "鲜插 7–10 天 · 可风干",
       "scent": "极淡清新荷香",
       "petSafe": false,
-      "petLabel": "硬梗防误吞 · 请高处摆放",
+      "petLabel": "防误吞或划伤 · 请远离猫狗",
       "tags": [
         "minimal",
         "elder"
@@ -5662,7 +5662,7 @@
       "vaseLife": "水养 15–30 天",
       "scent": "极淡木果清香",
       "petSafe": false,
-      "petLabel": "防误食果核 · 请高处摆放",
+      "petLabel": "防误吞或划伤 · 请远离猫狗",
       "tags": [
         "elder",
         "minimal"

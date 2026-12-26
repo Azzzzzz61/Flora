@@ -397,7 +397,7 @@ function applyDerivedBouquetFields(job, options = {}) {
     id: job.id,
     coverImageKey: job.media?.cover || 'media/cover/cover.jpg',
   };
-  const pet = computePetSafety(job.ingredients || [], PET_SAFETY_DB, job.newSpecies || []);
+  const pet = computePetSafety(job.ingredients || [], PET_SAFETY_DB, job.newSpecies || [], resolveMaterialType(job));
   job.suggestedPetSafe = pet.computedPetSafe;
   if (options.initializePetSafe && typeof job.bouquet.petSafe !== 'boolean') {
     job.bouquet.petSafe = pet.computedPetSafe;
@@ -509,7 +509,7 @@ function buildBouquetFromDraft(job, draft, ingredients, newSpecies) {
     vaseLife: String(draft.vaseLife || '瓶插花期 5–7 天').trim(),
     dailyLight: draft.dailyLight === true,
     petSafe: artificial ? false : typeof draft.petSafe === 'boolean'
-      ? draft.petSafe : computePetSafety(ingredients, PET_SAFETY_DB, newSpecies).computedPetSafe,
+      ? draft.petSafe : computePetSafety(ingredients, PET_SAFETY_DB, newSpecies, resolveMaterialType(job)).computedPetSafe,
     defaultGreeting: String(draft.defaultGreeting || '愿这束花把好天气和温柔一起带到你身边。').trim(),
     aiReason: String(draft.aiReason || 'AI 根据参考图花材与配色生成的法式花束方案。').trim(),
     coverImageKey: job.media.cover,
@@ -530,13 +530,16 @@ function normalizeSourceMeta(raw) {
   const meta = {
     platform: pick('platform', 40),
     handle: pick('handle', 80),
-    postUrl: pick('postUrl', 300),
+    // 机器值保留原始字节供 QA 严格核验，不能先截短、去空白或丢弃非字符串。
+    ...(raw.postUrl !== undefined && raw.postUrl !== '' ? { postUrl: raw.postUrl } : {}),
+    ...(raw.postCode !== undefined ? { postCode: raw.postCode } : {}),
+    ...(raw.sourcePostCodes !== undefined ? { sourcePostCodes: raw.sourcePostCodes } : {}),
     authorCaption: pick('authorCaption', 2000),
     tags,
     collectedAt: pick('collectedAt', 60),
     ...curationFields(raw),
   };
-  for (const [key, limit] of [['draftId', 128], ['blogger', 100], ['postCode', 100], ['visualNotes', 2000]]) {
+  for (const [key, limit] of [['draftId', 128], ['blogger', 100], ['visualNotes', 2000]]) {
     const value = pick(key, limit);
     if (value) meta[key] = value;
   }
@@ -1518,7 +1521,7 @@ const RUSCUS_DRAFT = {
   careDifficulty: '省心好养',
   scent: '无明显香味',
   petSafe: false,
-  petLabel: '养宠建议高处摆放',
+  petLabel: findPetRecord('ruscus').petLabel,
   tags: ['minimal'],
   meaning: '油亮细长深绿叶枝线条利落，法式婚礼与抱抱桶中极耐放的高级叶材。',
   meaningShort: '沉静长青',
@@ -1556,7 +1559,7 @@ const TWEEDIA_DRAFT = {
   careDifficulty: '需多留意',
   scent: '极淡青草香',
   petSafe: false,
-  petLabel: '养宠请高处摆放，避免误食',
+  petLabel: findPetRecord('tweedia').petLabel,
   tags: ['romantic', 'minimal'],
   meaning: '细小蓝星聚成清澈星点，像把晴空与惦念一起放进花束。',
   meaningShort: '清澈守候',

@@ -1,3 +1,5 @@
+import { PET_SAFETY_DB, PET_LABELS, findPetRecord, processingConflict, recordIsSafe } from './pet-safety.mjs';
+
 /**
  * Flora Studio 共享 Schema 与纯派生函数
  *
@@ -306,23 +308,6 @@ function findSpeciesRecord(list, id) {
   return list.find((item) => item && item.id === id) || null;
 }
 
-function findPetRecord(context, speciesId, name) {
-  const db = context.petSafetyDb || context.petDb || context.petSafety || null;
-  const list = Array.isArray(db) ? db : Array.isArray(db?.species) ? db.species : Array.isArray(db?.items) ? db.items : [];
-  if (list.length === 0) return null;
-  if (speciesId) {
-    const byId = list.find((item) => item && item.id === speciesId);
-    if (byId) return byId;
-  }
-  if (name) {
-    const byName = list.find(
-      (item) => item && Array.isArray(item.names) && item.names.some((alias) => alias === name),
-    );
-    if (byName) return byName;
-  }
-  return null;
-}
-
 /**
  * 由结构化 ingredients 派生完整 StemSpec[]。
  * context 支持 { catalog | speciesCatalog, newSpecies, petSafetyDb, relatedBouquetIds, wrappingImageKey }
@@ -343,7 +328,9 @@ export function deriveStems(input, context = {}) {
     const catalogSpecies = findSpeciesRecord(catalog, speciesId);
     const newSpeciesRecord = findSpeciesRecord(newSpecies, speciesId);
     const species = newSpeciesRecord || catalogSpecies || null;
-    const petRecord = findPetRecord(context, speciesId, ingredient.name);
+    const db = context.petSafetyDb ?? context.petDb ?? context.petSafety ?? PET_SAFETY_DB;
+    const petRecord = findPetRecord(speciesId, stripQuantitySuffix(ingredient.name || species?.name || ''),
+      ingredient.latin || species?.latin, db);
     const roleLabel = STEM_ROLE_LABELS[role];
     const stepIndex = STEM_ROLE_STEP_INDEX[role];
     const baseName = isNonEmptyString(ingredient.name)
@@ -386,19 +373,11 @@ export function deriveStems(input, context = {}) {
     const altText =
       (isNonEmptyString(ingredient.altText) && ingredient.altText) ||
       (alternatives.length > 0 ? alternatives.map((alt) => alt?.name).filter(Boolean).join(' / ') : '同色系花材');
-    const petSafe =
-      typeof ingredient.petSafe === 'boolean'
-        ? ingredient.petSafe
-        : typeof species?.petSafe === 'boolean'
-          ? species.petSafe
-          : typeof petRecord?.petSafe === 'boolean'
-            ? petRecord.petSafe
-            : false;
-    const petLabel =
-      (isNonEmptyString(ingredient.petLabel) && ingredient.petLabel.trim()) ||
-      (isNonEmptyString(species?.petLabel) && species.petLabel.trim()) ||
-      petRecord?.petLabel ||
-      (petSafe ? '对猫狗友好' : '养宠建议高处摆放');
+    // 明细只是派生缓存。以登记品种为准，母库明确从严时也不可自动翻绿。
+    const petSafe = Boolean(speciesId && petRecord && recordIsSafe(petRecord) &&
+      catalogSpecies?.petSafe !== false && !processingConflict(ingredient, petRecord));
+    const petLabel = petSafe ? PET_LABELS.friendly : !petRecord || petRecord.petSafe
+      ? PET_LABELS.unknown : petRecord.petLabel;
 
     result.push({
       id: baseId,
@@ -516,8 +495,8 @@ export function validateBouquet(input, options = {}) {
   if (artificial && hasPlantReferences({ bouquet: value })) {
     pushError(details, 'stems', '仿真工艺花束不得关联植物或单花分卡');
   }
-  if (artificial && value.petSafe !== false) {
-    pushError(details, 'petSafe', '仿真工艺花束 petSafe 必须为 false');
+  if ((artificial || value.materialType === 'dried-preserved') && value.petSafe !== false) {
+    pushError(details, 'petSafe', '仿真或干花永生花束 petSafe 必须为 false');
   } else if (typeof value.petSafe !== 'boolean') {
     pushError(details, 'petSafe', 'petSafe 必须是布尔值');
   }
@@ -758,7 +737,7 @@ export function normalizeIngredient(raw = {}) {
     imagePath: isNonEmptyString(raw.imagePath) ? raw.imagePath.trim() : '',
   };
   if (isNonEmptyString(raw.id)) ingredient.id = raw.id.trim();
-  for (const key of ['vibe', 'petSafe', 'petLabel', 'season', 'vaseLife', 'careDifficulty', 'scent', 'meaning']) {
+  for (const key of ['vibe', 'petSafe', 'petLabel', 'processing', 'materialType', 'season', 'vaseLife', 'careDifficulty', 'scent', 'meaning']) {
     if (raw[key] !== undefined) ingredient[key] = raw[key];
   }
   if (isHexOrb(raw.orb)) ingredient.orb = raw.orb.map((c) => c.toUpperCase());

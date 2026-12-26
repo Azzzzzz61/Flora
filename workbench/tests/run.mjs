@@ -11,6 +11,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { auditDatabase, auditSnapshot } from '../../tools/asset-pipeline/lib/pet-audit.mjs';
+import { checkAvalanche } from '../../tools/asset-pipeline/lib/avalanche.mjs';
+import { contact, walk } from '../shared/compliance.mjs';
+import { PET_LABELS, decision } from '../shared/pet-safety.mjs';
 import * as schemaModule from '../shared/schema.mjs';
 import {
   deriveClusterKey,
@@ -576,7 +580,9 @@ async function main() {
     check(Array.isArray(petDb) && petDb.length >= 36, 'pet-safety-db 至少包含 36 种花材');
     for (const item of petDb) {
       check(typeof item.id === 'string' && Array.isArray(item.names) && item.names.length > 0, `毒理库条目 ${item.id} 应含 names`);
-      check(typeof item.latin === 'string' && item.source === 'ASPCA', `毒理库条目 ${item.id} 来源应为 ASPCA`);
+      check(typeof item.latin === 'string' && item.source && item.plantEvidence?.scope && item.processing?.kinds.length &&
+        Object.values(PET_LABELS).includes(item.petLabel) && Object.entries(decision(item)).every(([k, v]) => item[k] === v),
+        item.id + ' 必须有植物证据和加工来源且成品判断一致');
       check(item.petSafe === (item.catSafe && item.dogSafe), `毒理库条目 ${item.id} petSafe 应等于 catSafe && dogSafe`);
       check(typeof item.riskNote === 'string' && item.riskNote.length > 0, `毒理库条目 ${item.id} 应有 riskNote`);
     }
@@ -1132,14 +1138,14 @@ async function main() {
     // 关键临床与加工风险说明回归。
     const cauliflowerRec = findPetRecord('cauliflower-white', '切花白花椰菜', 'Brassica oleracea var. botrytis', petDb);
     check(
-      /未收录/.test(cauliflowerRec?.riskNote || '') &&
-        /异硫氰酸酯|isothiocyanates/i.test(cauliflowerRec?.riskNote || '') &&
+      cauliflowerRec?.reasonCode === 'unknown' && cauliflowerRec.source === 'Flora' &&
+        /证据/.test(cauliflowerRec.riskNote) && !/ASPCA/.test(cauliflowerRec.riskNote) &&
         /保鲜剂|农残/.test(cauliflowerRec?.riskNote || ''),
-      'cauliflower-white 应写清 ASPCA 植物主库未收录、异硫氰酸酯及切花保鲜/农残风险',
+      'cauliflower-white 应写清 同种证据不足和切花保鲜/农残风险',
     );
     const cottonRec = findPetRecord('cotton-boll-dried', '干花棉花枝', "Gossypium hirsutum 'Dried'", petDb);
     check(
-      /棉酚|gossypol/i.test(cottonRec?.riskNote || '') &&
+      cottonRec?.plantEvidence.refs[0].organization === 'MSD Veterinary Manual' && /棉酚|gossypol/i.test(cottonRec?.riskNote || '') &&
         /异物|梗阻/.test(cottonRec?.riskNote || '') &&
         /干花/.test(cottonRec?.riskNote || ''),
       'cotton-boll-dried 应写清棉酚（gossypol）、纤维异物梗阻与干花加工风险',
@@ -1150,7 +1156,7 @@ async function main() {
     ]) {
       const rec = findPetRecord(id, name, latin, petDb);
       check(
-        /生氰苷|cyanogenic/i.test(rec?.riskNote || '') && /保鲜/.test(rec?.riskNote || ''),
+        rec?.plantEvidence.refs[0].organization === 'NCSU' && /生氰苷|cyanogenic/i.test(rec?.riskNote || '') && /保鲜/.test(rec?.riskNote || ''),
         `${id} 应注明绣球生氰苷毒性及漂白/染色保鲜加工风险`,
       );
     }
@@ -1159,18 +1165,20 @@ async function main() {
         /干花/.test(findPetRecord('', '', "Chrysanthemum × morifolium 'Dried White'", petDb)?.riskNote || ''),
       'daisy-dried-white 应注明菊属除虫菊酯毒性及干花加工风险',
     );
-    check(
-      /皂苷/.test(findPetRecord('', '', "Gypsophila paniculata 'Preserved'", petDb)?.riskNote || '') &&
-        /保鲜|风干/.test(findPetRecord('', '', "Gypsophila paniculata 'Preserved'", petDb)?.riskNote || ''),
-      'gypsophila-preserved 应注明满天星皂苷轻毒及永生干花加工风险',
-    );
+    for (const id of ['gypsophila', 'gypsophila-pink', 'gypsophila-preserved']) {
+      const r = petDb.find(item => item.id === id);
+      check(r.petSafe === false && r.plantEvidence.cat === 'unknown' && r.plantEvidence.dog === 'unknown'
+        && r.plantEvidence.refs[0].latin === 'Gypsophila elegans' && /无毒.*胃肠不适.*paniculata/.test(r.riskNote)
+        && !/皂苷|轻毒/.test(r.riskNote + r.petLabel), id + ' 不可跨种推论');
+      if (id.endsWith('preserved')) check(r.reasonCode === 'processing' && /永生保鲜/.test(r.riskNote), '永生满天星加工风险');
+    }
     // 吸色/永生/干花严格防漂移隔离回归：误传裸原种学名必须触发冲突并阻断 petSafe=true。
     for (const [id, name, qualifiedLatin, bareLatin, riskRegex] of [
-      ['rose-klein-blue-dyed', '克莱因蓝吸色玫瑰', "Rosa hybrida 'Klein Blue Dyed'", 'Rosa hybrida', /本种.*吸色|染色/],
-      ['rose-preserved-pink', '浅粉永生玫瑰', "Rosa hybrida 'Preserved Pink'", 'Rosa hybrida', /本种.*永生/],
-      ['rose-preserved-cream', '奶白香槟永生玫瑰', "Rosa hybrida 'Preserved Cream'", 'Rosa hybrida', /本种.*永生/],
-      ['rose-preserved-gray', '雾灰蓝永生玫瑰', "Rosa hybrida 'Preserved Gray'", 'Rosa hybrida', /本种.*永生/],
-      ['rose-preserved-terracotta', '焦糖橘永生玫瑰', "Rosa hybrida 'Preserved Terracotta'", 'Rosa hybrida', /本种.*永生/],
+      ['rose-klein-blue-dyed', '克莱因蓝吸色玫瑰', "Rosa hybrida 'Klein Blue Dyed'", 'Rosa hybrida', /玫瑰属.*吸色.*加工/],
+      ['rose-preserved-pink', '浅粉永生玫瑰', "Rosa hybrida 'Preserved Pink'", 'Rosa hybrida', /玫瑰属.*永生.*加工/],
+      ['rose-preserved-cream', '奶白香槟永生玫瑰', "Rosa hybrida 'Preserved Cream'", 'Rosa hybrida', /玫瑰属.*永生.*加工/],
+      ['rose-preserved-gray', '雾灰蓝永生玫瑰', "Rosa hybrida 'Preserved Gray'", 'Rosa hybrida', /玫瑰属.*永生.*加工/],
+      ['rose-preserved-terracotta', '焦糖橘永生玫瑰', "Rosa hybrida 'Preserved Terracotta'", 'Rosa hybrida', /玫瑰属.*永生.*加工/],
       ['hydrangea-preserved-white', '漂白永生绣球', "Hydrangea macrophylla 'Preserved White'", 'Hydrangea macrophylla', /漂白.*保鲜/],
       ['hydrangea-preserved-crimson', '酒红永生绣球', "Hydrangea macrophylla 'Preserved Crimson'", 'Hydrangea macrophylla', /保鲜.*染色/],
       ['daisy-dried-white', '干花白雏菊', "Chrysanthemum × morifolium 'Dried White'", 'Chrysanthemum × morifolium', /除虫菊酯.*干花/],
@@ -1281,6 +1289,192 @@ async function main() {
       check(!qa.computedPetSafe && gate?.level === 'block', `含 ${latin} 的混合花束不可宣称养宠安全`);
     }
 
+    {
+      step('核对加工变体、天然同种、旧分卡和材质伪装');
+      const rose = petDb.find(r => r.id === 'rose-avalanche');
+      const ingredientOf = r => ({ role: 'main', speciesId: r.id, name: r.names[0], latin: r.latin });
+      const roseItem = ingredientOf(rose);
+      const natural = { ingredients: [roseItem], bouquet: { ...schemaModule.deriveBouquetFields([roseItem]), petSafe: true } };
+      const petGate = job => runAutoQA(job).checks.find(c => c.id === 'pet-safety.aspca');
+      check(petGate(natural).level === 'pass', '天然白雪山保持友好');
+      for (const id of ['rose-royal-blue', 'orchid-blue', 'rose-mint', 'rose-ice-blue']) {
+        const r = petDb.find(item => item.id === id);
+        const variant = ingredientOf(r);
+        const mixed = computePetSafety([roseItem, variant]);
+        check(mixed.records[0].petSafe && mixed.records[1].petSafe === false && !mixed.conflicts.length &&
+          !mixed.computedPetSafe && mixed.riskySpecies[0].riskLevel === 'processing' && r.reasonCode === 'processing'
+          && !/有毒|剧毒|严禁|食用级/.test(r.petLabel + r.riskNote), id + ' 禁止加工风险冒充植物毒性');
+        check(petGate({ ingredients: [variant], bouquet: { petSafe: true } }).level === 'block', id + ' 不可发友好标');
+        check(!findPetRecord('', '', r.latin)?.petSafe, id + ' 裸学名不得直接返回友好');
+        const stale = { ...variant, petSafe: true, petLabel: PET_LABELS.friendly };
+        const [stem] = deriveStems([stale], { catalog: [{ ...stale, id }] });
+        check(!stem.petSafe && stem.petLabel === r.petLabel, '陈旧明细和母库不能覆盖当前判定');
+      }
+      for (const fake of [
+        { ...roseItem, speciesId: 'new-dried', name: '未知干花' }, { ...roseItem, name: '新喷色玫瑰' },
+        { ...roseItem, latin: rose.latin + ' · 喷色' }, { ...roseItem, speciesId: '' },
+        { ...roseItem, processing: { kinds: ['dried'], verified: true } },
+        { ...roseItem, materialType: 'dried-preserved' }, { latin: 'Rosa hybrida' },
+      ]) check(!computePetSafety([fake]).computedPetSafe, '未知或加工商品不能按裸学名继承安全');
+      check(!findPetRecord('', '风铃草', '')?.petSafe && !findPetRecord('bells-of-ireland', '贝壳花', 'Moluccella laevis').petSafe &&
+        reconcilePetRecord('bells-of-ireland', '风铃草', 'Campanula spp.').conflict, '历史错配词条隔离');
+      for (const materialType of ['dried-preserved', 'artificial']) {
+        for (const mixed of [
+          { ...natural, bouquet: { ...natural.bouquet, materialType } },
+          { ...natural, sourceMeta: { materialType }, bouquet: { ...natural.bouquet, materialType: 'fresh' } },
+        ]) check(petGate(mixed).level === 'block', '材质被伪装为 fresh 也要阻断');
+      }
+      const staleOncidium = { ...ingredientOf(petDb.find(r => r.id === 'oncidium-yellow')), petSafe: true, petLabel: PET_LABELS.friendly };
+      const [correctStem] = deriveStems([staleOncidium]);
+      check(correctStem.petSafe === false && correctStem.petLabel === PET_LABELS.unknown, '跳舞兰分卡从 DB 重建');
+      const staleJob = { ingredients: [ingredientOf(petDb.find(r => r.id === 'oncidium-yellow'))],
+        bouquet: { petSafe: false, stems: [correctStem] } };
+      check(petGate(staleJob).level === 'pass', '正确跳舞兰警示无冲突');
+      for (const change of [{ petSafe: true }, { petLabel: PET_LABELS.friendly }, { petLabel: '未知旧标' }]) {
+        const changed = structuredClone(staleJob);
+        Object.assign(changed.bouquet.stems[0], change);
+        check(petGate(changed).level === 'block', '陈旧分卡阻断');
+        assert.throws(() => buildExportBouquet(changed), /分卡/, '旧 QA 不得覆盖导出复检');
+      }
+      const recipes = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/asset-pipeline/fixtures/avalanche.json'), 'utf8'));
+      checkEqual(checkAvalanche(recipes, petDb), { natural: 123, sprayed: 2, conflicts: 0 }, '125 束白雪山同学名真实配方');
+      info('历史配方天然 123 束、喷色 2 束，125 束身份冲突为 0');
+      for (const [code, mutate] of [
+        ['STRUCTURE', r => { r.version = 0; }], ['DUPLICATE_ID', r => { r.id = 'rose'; }],
+        ['ALIAS_COLLISION', r => { r.names.push('玫瑰'); }], ['PROCESSING', r => { r.processing.kinds = ['fresh']; }],
+        ['INHERITANCE', r => { r.inheritsFrom = r.id; }], ['INHERITANCE', r => { r.inheritsFrom = 'orchid'; }],
+        ['DECISION', r => { r.reasonCode = 'toxic'; }], ['EVIDENCE', r => { r.plantEvidence.refs = []; }],
+      ]) {
+        const copy = structuredClone(petDb);
+        mutate(copy.find(r => r.id === 'rose-ice-blue'));
+        const errors = [];
+        auditDatabase(copy, kind => errors.push(kind));
+        check(errors.includes(code), code + ' 变异样本必须触发门禁');
+      }
+      for (const [id, kind, parent] of [
+        ['rose-ice-blue', 'sprayed', 'rose-avalanche'], ['rose-mint', 'sprayed', 'rose'],
+        ['rose-royal-blue', 'dyed', 'rose'], ['orchid-blue', 'dyed', 'orchid'],
+      ]) {
+        const variant = petDb.find(r => r.id === id);
+        checkEqual([variant.processing.kinds, variant.inheritsFrom], [[kind], parent], id + ' 固定工艺和母本');
+        for (const fake of ['fresh', kind === 'dyed' ? 'sprayed' : 'dyed']) {
+          const copy = structuredClone(petDb);
+          const row = copy.find(r => r.id === id);
+          row.processing.kinds = [fake];
+          const errors = [];
+          auditDatabase(copy, (code, target) => { if (target === id) errors.push(code); });
+          check(errors.includes('PROCESSING'), id + ' 工艺篡改必须独立报告 PROCESSING');
+          Object.assign(row, { catSafe: true, dogSafe: true, petSafe: true, petLabel: PET_LABELS.friendly });
+          check(!computePetSafety([ingredientOf(row)], copy).computedPetSafe, id + ' 工艺及三布尔同时篡改仍禁绿');
+        }
+      }
+      const snapshot = { species: [{ ...correctStem, id: 'oncidium-yellow' }], jobs: [{ ...staleJob, id: 'test',
+        sourceMeta: { draftId: 'old-stem' }, bouquet: { ...staleJob.bouquet, speciesIds: ['oncidium-yellow'],
+          stems: [{ ...correctStem, petSafe: true, petLabel: PET_LABELS.friendly }] } }] };
+      const before = JSON.stringify(snapshot);
+      const report = auditSnapshot(snapshot, petDb, () => {});
+      check(report.affected === 1 && report.staleStems === 1 && report.repairs[0].draft === 'old-stem' &&
+        report.repairs[0].fixes[0].index === 0 && before === JSON.stringify(snapshot), '只读快照干跑定位到具体分卡且绝不修改输入');
+
+      step('单花、花束与嵌入来源共用的联系方式和精确路径回归');
+      const codes = 'DeVxYxmR_tx DVxPEe0kf3u DVf13c9kUvX DVXt13hEWau DUIdUVXkRRy DOvXD1oAfab DVXvlKtgVur DKl02vXJiIj DKOcehlyVxU DezKIVXHSll DaVXUuxHbDa CeYMUS1vXw3'.split(' ');
+      const registry = new Set(codes);
+      checkEqual(registry.size, 12, '不同真实短码样本数');
+      const complianceOf = qa => qa.checks.find(c => c.id === 'compliance.content');
+      const jobContent = data => complianceOf(runAutoQA({ sourceNote: '授权素材', copyrightNote: '仅测试', ...data }, { sourcePostCodes: registry }));
+      const speciesContent = data => complianceOf(runSpeciesAutoQa(data, { sourcePostCodes: registry }));
+      for (const postCode of codes) {
+        const postUrl = 'https://www.instagram.com/p/' + postCode + '/';
+        const sourceMeta = { platform: 'instagram', postCode, postUrl, sourcePostCodes: [postCode] };
+        const species = { sourcePostCodes: [postCode], provenance: { sourcePostCodes: [postCode] } };
+        const job = { sourceMeta, provenance: { sourceMeta: { ...sourceMeta, postUrl: postUrl + '?img_index=1' } }, newSpecies: [species] };
+        for (let n = 0; n < 2; n++) {
+          check(!contact(postCode) && speciesContent(species).level === 'pass' && jobContent(job).level === 'pass',
+            'IG 短码与 URL 不能误伤 ' + postCode);
+        }
+      }
+      const blockedContacts = ['加vx：abc123', '微信：xxx', 'V信', 'vX', 'ＶＸ：abc123', 'v . x', 'v_x123', 'v\u200bx',
+        'VXabcdef', 'vx123456', '加V', '加 v', '+v', '➕Ｖ', '加我薇', '加个V', '加一下V', '加微', '微❤️信', '薇芯',
+        '微\u200d信', 'w e c h a t', 'WeChat', 'WX：user01', '找我V', '私聊V', 'V：abc', 'xxVX:abc123', 'v1234567',
+        '138 0000 1234', '１３８００００１２３４', '010-88888888', '０２１ ８８８８ ８８８８', '花店 test@flora.test',
+        'https://flora.test', 'http://flora.test', 'www.flora.test', 'Q Q 号', '公众 号', '二 维 码', '威訫', '搜我wx', 'v ID', '微-芯'];
+      const allowedTexts = ['加VIP', '加 VIP 会员', '增加VIP等级', 'V形花束', '花期5-7天', 'MVX100', 'abvxcd', '增加花量',
+        '加维生素', '加一枝玫瑰', '修剪 V 型枝条', '花瓶直径 15 cm', '清水养护', '花艺练习'];
+      checkEqual([blockedContacts.length, allowedTexts.length], [44, 14], '拦截与放行样本数');
+      for (const value of [...blockedContacts, ...allowedTexts]) {
+        const blocked = blockedContacts.includes(value);
+        check(contact(value) === blocked && [speciesContent({ story: value }), jobContent({ card: { greeting: value } })]
+          .every(c => c.issues.some(issue => issue.type === 'contact') === blocked), '联系方式判定 ' + value);
+      }
+      const validSource = { platform: 'instagram', postCode: codes[0], postUrl: 'https://www.instagram.com/p/' + codes[0] + '/' };
+      for (const postUrl of [validSource.postUrl + '?img_index=0', validSource.postUrl + '?story=加V',
+        validSource.postUrl.replace('.com/', '.com.invalid/'), validSource.postUrl + '#foo',
+        validSource.postUrl.replace('https:', 'http:'), validSource.postUrl.replace('www.', 'user@www.'),
+        validSource.postUrl.replace('.com/', '.com:443/'), validSource.postUrl.replace('/p/', '/%70/')]) {
+        check(jobContent({ sourceMeta: { ...validSource, postUrl } }).level === 'block', '伪造来源链接拒绝');
+      }
+      for (const sourcePostCodes of [[codes[0], '13800001234'], [13800001234], [{}], [codes[0] + '\n'], [codes[0] + 'X'],
+        ['ZZZZZZZZZZZ'], { 0: codes[0] }, Array(1)]) {
+        check(speciesContent({ sourcePostCodes }).level === 'block' &&
+          jobContent({ newSpecies: [{ provenance: { sourcePostCodes } }] }).level === 'block', '拒绝非法短码或数组形状');
+      }
+      for (const bad of [{ story: '加V' }, { provenance: { sourceNote: '微信' } }, { 'sourceMeta.postCode': codes[0] },
+        { sourceMeta: { ...validSource, platform: 'other' } }, { sourceMeta: { ...validSource, postCode: codes[1] } },
+        { provenance: { sourceMeta: { ...validSource, apiKey: 'private' } } }, { card: { greeting: validSource.postUrl } },
+        { newSpecies: [{ sourcePostCodes: codes, story: '加V' }] }, { bouquet: { stems: [{ meaning: '联系我v' }] } }]) {
+        check(jobContent({ sourceMeta: validSource, ...bad }).level === 'block', '精确路径豁免不得吞掉相邻问题');
+      }
+      check(speciesContent({ sourcePostCodes: codes, story: '加V' }).level === 'block', '单花短码旁仍检测正文');
+      check(walk({ sourcePostCodes: codes, provenance: { apiKey: 'test' } }, [], { kind: 'species', registry })
+        .some(issue => issue.type === 'secret-leak'), '来源豁免不跳过密钥检查');
+      check(walk(Array.from({ length: 35 }).reduce(v => ({ v }), '加V')).some(i => i.type === 'schema'), '过深对象阻断');
+      const untrusted = { sourcePostCodes: ['vx123456789'] };
+      check(walk(untrusted, [], { kind: 'species' }).some(issue => issue.type === 'contact'), '无受信短码时不能借字段名发布账号');
+      check(walk({ sourceMeta: validSource, copyrightNote: '全网最低' }).some(issue => issue.type === 'ad-law'),
+        '有效来源旁广告法扫描仍生效');
+      check(walk({ sourceMeta: validSource, story: '可食用' }).some(issue => issue.type === 'exaggeration'),
+        '有效来源旁危险用语扫描仍生效');
+      check(jobContent({ sourceMeta: validSource, copyrightNote: '' }).level === 'block', '有效短码不能绕过版权检查');
+      info('12 个真实短码、44 个拦截、14 个放行，两个入口及精确路径防绕行通过');
+
+    }
+    step('离线快照入口、待入库批次与只读修补清单');
+    {
+      const dir = path.join(tempRoot, 'pet-snapshot');
+      const file = path.join(dir, 'jobs.json');
+      const invoke = () => spawnSync(process.execPath, [
+        path.join(ROOT, 'tools/asset-pipeline/cli/pet-db-audit.mjs'),
+        '--snapshot', dir, '--require-complete', '--json',
+      ], { encoding: 'utf8' });
+      fs.mkdirSync(path.join(dir, 'species'), { recursive: true });
+      fs.mkdirSync(path.join(dir, 'batches'), { recursive: true });
+      checkEqual(invoke().status, 2, '缺失必要输入返回 2');
+      const r = petDb.find(item => item.id === 'oncidium-yellow');
+      const sp = { id: r.id, name: r.names[0], latin: r.latin, petSafe: r.petSafe, petLabel: r.petLabel };
+      const ingredients = [{ speciesId: r.id, name: sp.name, latin: sp.latin, role: 'main' }];
+      const job = { id: 'example', ingredients, newSpecies: [], suggestedPetSafe: false,
+        bouquet: { ...schemaModule.deriveBouquetFields(ingredients), petSafe: false } };
+      job.qa = runAutoQA(job);
+      const save = () => fs.writeFileSync(file, JSON.stringify({ version: 2, jobs: [job] }));
+      save();
+      fs.writeFileSync(path.join(dir, 'species', 'species.json'), JSON.stringify({ version: 1, species: [sp] }));
+      const batch = path.join(dir, 'batches', 'test.json');
+      fs.writeFileSync(batch, JSON.stringify([{ ...sp, petSafe: true }]));
+      checkEqual(invoke().status, 1, '批次单花违规返回 1');
+      fs.writeFileSync(batch, JSON.stringify([sp]));
+      checkEqual(invoke().status, 0, '完整、无漂移快照返回 0');
+      Object.assign(job.bouquet.stems[0], { petSafe: true, petLabel: PET_LABELS.friendly });
+      save();
+      const digest = sha256File(file);
+      const result = invoke();
+      const report = JSON.parse(result.stdout);
+      checkEqual([result.status, report.affected, report.staleStems, report.repairs[0].fixes[0].speciesId, sha256File(file)],
+        [1, 1, 1, 'oncidium-yellow', digest], '旧分卡只读定位，不能修改原文件');
+      check(report.findings.some(f => f.code === 'REVISION'), '绑定配方的审批摘要必须随分卡失效');
+      fs.writeFileSync(batch, '[{"id":"test","id":"test"}]');
+      check(JSON.parse(invoke().stdout).counts.DUPLICATE_KEY === 1, '拒绝重复 JSON 键');
+    }
+
     // 通过正式合规入口扫描两个完整源文件，不在测试里复制或裁剪正则。
     for (const file of ['miniprogram/mock/species.ts', 'workbench/shared/studio-species-catalog.json']) {
       const sourceNote = fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -1361,7 +1555,7 @@ async function main() {
       );
       check(
         safety.computedPetSafe === false &&
-          safety.riskySpecies.some((entry) => entry.speciesId === id && entry.riskLevel === 'toxic'),
+          safety.riskySpecies.some((entry) => entry.speciesId === id && entry.riskLevel === (id === 'ruscus' ? 'unknown' : 'toxic')),
         `${name} 不得被判定为安全花材`,
       );
     }
@@ -2090,7 +2284,7 @@ async function main() {
     checkEqual(seedLychee.mediaUrls.spin, undefined, '示例任务 mediaUrls 不应含 spin');
     checkEqual(seedCappuccino.status, 'needs_attention', '奶油卡布奇诺抱抱桶应为 needs_attention');
     checkEqual(seedCappuccino.qa.summary.warned, 1, '奶油卡布奇诺抱抱桶应有 1 条黄灯提示');
-    checkEqual(seedCappuccino.qa.summary.blocked, 0, '奶油卡布奇诺抱抱桶不应有红灯');
+    checkEqual(seedCappuccino.qa.summary.blocked, 0, '奶油卡布奇诺抱抱桶不应有红灯 ' + seedCappuccino.qa.checks.filter(c => c.level === 'block').map(c => c.message));
     check(seedCappuccino.qa.checks.some((c) => c.id === 'newSpecies.review' && c.level === 'warn'), '黄灯应来自待确认新花材');
     checkEqual(seedBlue.status, 'published', '蓝星花法式手捧应为 published');
     check(seedBlue.exports.length >= 1 && seedBlue.exports[0].version === 1, '蓝星花法式手捧应已导出 v1');
@@ -2238,6 +2432,12 @@ async function main() {
       checkEqual(result.status, 200, 'PATCH 策展字段应成功');
       return result.body;
     };
+    const changedAfterQA = structuredClone(created);
+    changedAfterQA.bouquet.stems[0].petLabel = '陈旧分卡';
+    assert.throws(() => exportBouquet(changedAfterQA, {
+      distDir, jobDir: path.join(dataDir, 'jobs', jobId), qaReport: created.qa,
+    }), /养宠库或花束配方已变更/, '旧 QA 不能放行签核后被改动的分卡');
+    assertionCount += 1;
     const clusterRes = await requestJson(app.url, '/api/clusters');
     checkEqual(clusterRes.status, 200, 'GET /api/clusters 成功');
     const { totalJobs, clusters, clusterCount, multiItemClusters } = clusterRes.body;
@@ -2672,7 +2872,7 @@ async function main() {
     const fixSpeciesRes = await requestJson(app.url, '/api/species/gardenia', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ petSafe: false, petLabel: '对猫狗有毒，请高处摆放' }),
+      body: JSON.stringify({ petSafe: false, petLabel: PET_LABELS.toxic }),
     });
     checkEqual(fixSpeciesRes.status, 200, '修正栀子花 petSafe=false 应成功');
     checkEqual(fixSpeciesRes.body.qaReport.summary.blocked, 0, '修正后单花预审应无 block');

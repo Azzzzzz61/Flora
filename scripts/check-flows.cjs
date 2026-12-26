@@ -635,9 +635,27 @@ async function huajian() {
   }
   assert.equal(speciesById.get('lily').petSafe, false, 'lily 严格 petSafe === false');
   assert.equal(speciesById.get('lily').petLabel, '对猫剧毒 · 养猫家庭严禁摆放');
-  assert.equal(speciesById.get('gypsophila').petLabel, '对猫狗有轻毒 · 避免误食');
-  assert.equal(speciesById.get('delphinium').petLabel, '对猫狗有毒 · 请高处摆放');
-  assert.equal(speciesById.get('tweedia').petLabel, '乳汁具刺激性 · 避开宠物');
+  assert.equal(speciesById.get('gypsophila').petLabel, '养宠慎用 · 请远离猫狗');
+  assert.equal(speciesById.get('delphinium').petLabel, '对猫狗有毒，请远离');
+  assert.equal(speciesById.get('tweedia').petLabel, '养宠慎用 · 请远离猫狗');
+  assert.match(petDb.get('tweedia').riskNote, /乳汁/);
+  assert.equal(all.filter(sp => sp.petSafe).length, 25);
+  assert.equal(speciesById.get('rose-ice-blue').petSafe, false);
+  assert.match(speciesById.get('rose-ice-blue').careSteps.join(''), /喷色.*猫狗/);
+  assert.equal(speciesById.get('rose-avalanche').petSafe, true);
+  for (const id of ['rose-royal-blue', 'orchid-blue', 'rose-mint', 'rose-ice-blue']) {
+    const r = petDb.get(id);
+    assert.deepEqual([r.catSafe, r.dogSafe, r.petSafe, r.reasonCode], [false, false, false, 'processing'], id);
+    assert.doesNotMatch(r.petLabel, /剧毒|友好/);
+  }
+  for (const id of ['gypsophila', 'gypsophila-pink', 'gypsophila-preserved']) {
+    const r = petDb.get(id);
+    assert.equal(r.petSafe, false);
+    assert.equal(r.plantEvidence.cat, 'unknown');
+    assert.doesNotMatch(r.riskNote + r.petLabel, /轻毒|皂苷/);
+  }
+  assert.equal(petDb.get('bells-of-ireland').latin, 'Moluccella laevis');
+  assert.equal(petDb.get('campanula-unspecified').petSafe, false);
   assert.ok(speciesById.get('lily').careSteps.join('').includes('花药'), 'lily 养护步骤必须提醒去除花药');
   assert.ok(speciesById.get('lily').careSteps.join('').includes('养猫'), 'lily 养护步骤必须提醒养猫风险');
   const pinkRoseBasket = bouquets.find(b => b.id === 'pink-rose-basket');
@@ -667,6 +685,8 @@ async function huajian() {
       return row?.catSafe === true && row.dogSafe === true && row.petSafe === true;
     }), b.id + ' 必须按全配方逐项核对猫狗安全性');
     for (const stem of b.stems) {
+      assert.equal(stem.petSafe, petDb.get(stem.speciesId).petSafe, b.id + ' 分卡判定已过期');
+      assert.equal(stem.petLabel, petDb.get(stem.speciesId).petLabel, b.id + ' 分卡提示已过期');
       assert.notEqual(stem.role, 'wrapping', b.id + ' stems 不得包含包装项');
       assert.ok(stem.speciesId && speciesById.has(stem.speciesId), b.id + ' stem 必须关联已登记 speciesId');
       assert.ok(stem.careDifficulty && stem.careDifficulty.trim().length > 0,
@@ -1801,6 +1821,8 @@ async function petSafety() {
   // 数据不一致时从严：整束标 petSafe 但含风险花材 → 仍按风险提示
   const lily = { id: 'lily-test', name: '百合', petSafe: false, petLabel: '对猫剧毒 · 养猫家庭严禁摆放' };
   const rose = { id: 'rose-test', name: '玫瑰', petSafe: true, petLabel: '对猫狗友好' };
+  assert.notEqual(getBouquetPetNote({ materialType: 'dried-preserved', petSafe: true,
+    speciesIds: ['rose-test'], stems: [] }, [rose]).tone, 'success');
   const mixed = getBouquetPetNote({ petSafe: true, speciesIds: ['rose-test', 'lily-test'], stems: [] }, [rose, lily]);
   assert.equal(mixed.tone, 'danger');
   assert.equal(mixed.pillLabel, '含剧毒花材');

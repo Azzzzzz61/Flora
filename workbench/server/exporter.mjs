@@ -1,3 +1,6 @@
+import { currentPetRevision } from '../shared/pet-revision.mjs';
+import { PET_SAFETY_DB, computePetSafety, findPetRecord, petIssues, processingConflict } from '../shared/pet-safety.mjs';
+import { walk } from '../shared/compliance.mjs';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -15,7 +18,7 @@ import {
   validateBouquet,
   validateFlowerSpecies,
 } from '../shared/schema.mjs';
-import { ASSETS_MOCK_DIR, getCatalogSpeciesById, resolveMockAsset } from './catalog.mjs';
+import { ASSETS_MOCK_DIR, CATALOG_SPECIES, getCatalogSpeciesById, resolveMockAsset } from './catalog.mjs';
 
 const SAFE_ID_REGEX = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -226,9 +229,22 @@ function scrubConfigSecrets(value, config) {
   return JSON.parse(text);
 }
 
+function assertSpeciesPet(sp) {
+  const r = findPetRecord(sp.id, sp.name, sp.latin);
+  if (!r || processingConflict(sp, r) || sp.petSafe !== r.petSafe || sp.petLabel !== r.petLabel) {
+    throw exporterError('单花养宠判定已过期或身份冲突：' + sp.id);
+  }
+}
+
+function assertContent(data, kind) {
+  const issues = walk(data, [], { kind });
+  if (issues.length) throw exporterError('导出内容未通过合规复检：' + issues[0].field + ' ' + issues[0].label);
+}
+
 export function buildExportNewSpecies(newSpeciesList = []) {
   return newSpeciesList.map((sp) => {
     const id = safeBouquetId(sp.id);
+    assertSpeciesPet(sp);
     const item = {
       id,
       category: sp.category,
@@ -260,6 +276,7 @@ export function buildExportNewSpecies(newSpeciesList = []) {
     if (typeof sp.birthMonth === 'string' && sp.birthMonth.trim()) item.birthMonth = sp.birthMonth.trim();
     if (typeof sp.longLasting === 'boolean') item.longLasting = sp.longLasting;
     if (typeof sp.shortMeta === 'string' && sp.shortMeta.trim()) item.shortMeta = sp.shortMeta.trim();
+    assertContent(item, 'species');
     return item;
   });
 }
@@ -274,6 +291,14 @@ function assertMaterialExport(job, newSpeciesIds) {
 export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
   assertMaterialExport(job, newSpeciesIds);
   const bouquet = job.bouquet || {};
+  const material = resolveMaterialType(job);
+  const normalized = { ...job, bouquet: { ...bouquet, stems: (bouquet.stems || []).map(stem => ({
+    ...stem, name: stripQuantitySuffix(stem.name),
+  })) } };
+  const assessment = computePetSafety(job.ingredients, PET_SAFETY_DB, job.newSpecies, material);
+  const errors = petIssues(normalized, PET_SAFETY_DB, CATALOG_SPECIES, assessment);
+  if (material !== 'artificial' && !assessment.records.length) errors.push('缺少花材明细');
+  if (errors.length) throw exporterError('拒绝导出：' + errors.join('；'));
   const newIdSet = new Set(newSpeciesIds);
   const stems = (Array.isArray(bouquet.stems) ? bouquet.stems : [])
     .filter((stem) => stem && stem.role !== 'wrapping')
@@ -350,6 +375,7 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
     exported.materialType = resolveMaterialType(job);
   }
   // 二次自检：导出前必须仍符合 BouquetItem Schema
+  assertContent(exported, 'job');
   const validation = validateBouquet(exported);
   if (!validation.valid) {
     throw exporterError(`导出花束 Schema 校验失败：${validation.errors.join('；')}`, 400);
@@ -500,6 +526,7 @@ export function exportBouquet(job, options = {}) {
       copyFileChecked(thumbSrc, path.join(imagesDir, 'cover-600.jpg'), '主图缩略图');
     }
 
+    if (!currentPetRevision(job, qaReport)) throw exporterError('养宠库或花束配方已变更，请重新预审');
     // 新单花标本图
     const exportedNewSpecies = buildExportNewSpecies(newSpeciesList);
     for (let i = 0; i < newSpeciesList.length; i += 1) {
@@ -678,6 +705,7 @@ export function getNextSpeciesExportVersion(distDir, speciesId) {
 
 export function buildExportSpeciesRecord(species) {
   const id = safeSpeciesId(species?.id);
+  assertSpeciesPet(species);
   const exported = {
     id,
     category: species.category,
@@ -716,6 +744,7 @@ export function buildExportSpeciesRecord(species) {
   if (typeof species.shortMeta === 'string' && species.shortMeta.trim()) {
     exported.shortMeta = species.shortMeta.trim();
   }
+  assertContent(exported, 'species');
   const validation = validateFlowerSpecies(exported, { requireImageKey: true });
   if (!validation.valid) {
     throw exporterError(`单花 Schema 校验失败：${validation.errors.join('；')}`, 400);
@@ -777,6 +806,7 @@ export function exportSpeciesPackage(species, options = {}) {
   if (!species || typeof species !== 'object') throw exporterError('缺少可导出的单花对象', 400);
   const qaReport = options.qaReport || species.qaReport;
   assertQaApprovable(qaReport);
+  if (!currentPetRevision(species, qaReport)) throw exporterError('养宠库或单花信息已变更，请重新预审');
   if (!options.distDir) throw exporterError('缺少 distDir 导出目录', 400);
   if (!options.speciesDir) throw exporterError('缺少 speciesDir 花材工作目录', 400);
   const speciesDir = path.resolve(options.speciesDir);

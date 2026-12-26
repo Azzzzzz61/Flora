@@ -148,9 +148,11 @@ export function getBouquetPetNote(
       name: stem.name, label, rank: petRiskRank(label, false),
     });
   }
-  const risky = [...risks.values()].sort((a, b) => compareRisk(b.label, a.label));
+  // 统一风险标签后同级花材可能有多种。紧凑提示优先用较短的花名，保留完整警示。
+  const risky = [...risks.values()].sort((a, b) =>
+    compareRisk(b.label, a.label) || (a.label === b.label ? a.name.length - b.name.length : 0));
   if (!risky.length) {
-    if (bouquet.petSafe !== true || !verified) return PET_UNVERIFIED;
+    if (bouquet.materialType === 'dried-preserved' || bouquet.petSafe !== true || !verified) return PET_UNVERIFIED;
     return {
       tone: 'success',
       pillLabel: '养宠友好',

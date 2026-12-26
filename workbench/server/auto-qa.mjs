@@ -1,3 +1,9 @@
+import { petRevision } from '../shared/pet-revision.mjs';
+import { walk } from '../shared/compliance.mjs';
+import {
+  PET_SAFETY_DB, computePetSafety, reconcilePetRecord, recordIsSafe, processingConflict, materialConflict, petIssues,
+} from '../shared/pet-safety.mjs';
+export { PET_SAFETY_DB, computePetSafety, reconcilePetRecord, findPetRecord } from '../shared/pet-safety.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,228 +31,6 @@ const PET_DB_PATH = path.resolve(THIS_DIR, '..', 'shared', 'pet-safety-db.json')
 
 export function loadPetSafetyDb() {
   return JSON.parse(fs.readFileSync(PET_DB_PATH, 'utf8'));
-}
-
-export const PET_SAFETY_DB = loadPetSafetyDb();
-
-function petDbList(db) {
-  if (Array.isArray(db)) return db;
-  if (Array.isArray(db?.species)) return db.species;
-  return [];
-}
-
-function normalizeLatinKey(value) {
-  if (typeof value !== 'string') return '';
-  return value
-    .split('·')[0]
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
-
-function recordLatinKeys(record) {
-  const keys = [];
-  if (record && typeof record.latin === 'string') {
-    const k = normalizeLatinKey(record.latin);
-    if (k) keys.push(k);
-  }
-  if (record && Array.isArray(record.latinAliases)) {
-    for (const alias of record.latinAliases) {
-      const k = normalizeLatinKey(alias);
-      if (k && !keys.includes(k)) keys.push(k);
-    }
-  }
-  return keys;
-}
-
-function safetyTupleEqual(a, b) {
-  const validA =
-    a && typeof a.catSafe === 'boolean' && typeof a.dogSafe === 'boolean' && typeof a.petSafe === 'boolean';
-  const validB =
-    b && typeof b.catSafe === 'boolean' && typeof b.dogSafe === 'boolean' && typeof b.petSafe === 'boolean';
-  if (!validA || !validB) return false;
-  return a.catSafe === b.catSafe && a.dogSafe === b.dogSafe && a.petSafe === b.petSafe;
-}
-
-function recordIsSafe(record) {
-  return Boolean(
-    record && record.catSafe === true && record.dogSafe === true && record.petSafe === true,
-  );
-}
-
-/**
- * 精确对齐 speciesId / name / latin 三个字段：
- * - 只接受精确物种 ID、登记中文别名或完整学名（去除 · 后缀后全等，含显式 latinAliases）；
- * - 允许同一植物种下的不同花色栽培款共享标准种名（如 Hydrangea macrophylla），前提是 speciesId / name
- *   命中的精确记录就在该学名的同种集合内且安全属性一致；
- * - 任一字段指向不同物种记录、安全结论存在分歧、或传入了非空/畸形/非字符串未登记学名即判定冲突，绝不回退到属名前缀模糊匹配。
- */
-export function reconcilePetRecord(speciesId, name, latin, db = PET_SAFETY_DB) {
-  const list = petDbList(db);
-  const id = typeof speciesId === 'string' ? speciesId.trim() : '';
-  const nm = typeof name === 'string' ? name.trim() : '';
-  const latinIsNonString = latin !== undefined && latin !== null && typeof latin !== 'string';
-  const lt = typeof latin === 'string' ? latin.trim() : '';
-  const hasProvidedLatin = latinIsNonString || lt.length > 0;
-
-  const idRecord = id ? list.find((item) => item && item.id === id) || null : null;
-  const nameRecord = nm
-    ? list.find(
-        (item) =>
-          item &&
-          Array.isArray(item.names) &&
-          item.names.some((alias) => typeof alias === 'string' && alias === nm),
-      ) || null
-    : null;
-  const latinKey = !latinIsNonString && lt ? normalizeLatinKey(lt) : '';
-  const latinRecords = latinKey
-    ? list.filter((item) => item && recordLatinKeys(item).includes(latinKey))
-    : [];
-
-  const exactRecords = [];
-  if (idRecord) exactRecords.push(idRecord);
-  if (nameRecord && !exactRecords.includes(nameRecord)) exactRecords.push(nameRecord);
-
-  let latinResolvedRecord = null;
-  let latinSafetyConflict = false;
-  let unverifiedLatinConflict = false;
-  if (latinRecords.length > 0) {
-    // 红线：同规范学名集合内必须先验证全组安全三元组完全一致，绝不允许同种记录存在安全分歧
-    const first = latinRecords[0];
-    const groupSafetyConsistent = latinRecords.every((rec) => safetyTupleEqual(rec, first));
-    if (!groupSafetyConsistent) {
-      latinSafetyConflict = true;
-    } else if (exactRecords.length === 1 && latinRecords.includes(exactRecords[0])) {
-      latinResolvedRecord = exactRecords[0];
-    } else if (exactRecords.length === 0) {
-      latinResolvedRecord = first;
-    } else {
-      // speciesId/name 精确命中与 latin 命中的集合不相交 → 保留首个 latin 记录以触发冲突明细
-      latinResolvedRecord = first;
-    }
-  } else if (hasProvidedLatin && (exactRecords.length > 0 || latinIsNonString)) {
-    // 红线 P0/P1：显式传入了非空、前导点号畸形（如 "· Lilium longiflorum"）或非字符串学名且未收录于 ASPCA 毒理库，
-    // 绝不允许仅凭 speciesId / name 放行，必须拦截阻断！
-    unverifiedLatinConflict = true;
-  }
-
-  const latinDisplayValue = latinIsNonString ? JSON.stringify(latin) : lt;
-  const fieldMatches = [];
-  if (id) fieldMatches.push({ field: 'speciesId', value: id, record: idRecord });
-  if (nm) fieldMatches.push({ field: 'name', value: nm, record: nameRecord });
-  if (hasProvidedLatin) fieldMatches.push({ field: 'latin', value: latinDisplayValue, record: latinResolvedRecord });
-
-  const records = [];
-  for (const match of fieldMatches) {
-    if (match.record && !records.includes(match.record)) records.push(match.record);
-  }
-  if (latinSafetyConflict) {
-    for (const rec of latinRecords) {
-      if (!records.includes(rec)) records.push(rec);
-    }
-  }
-
-  const conflict = records.length > 1 || latinSafetyConflict || unverifiedLatinConflict;
-  const matchedFields = fieldMatches
-    .filter((match) => match.record)
-    .map((match) => ({ field: match.field, value: match.value, recordId: match.record.id }));
-  if (latinSafetyConflict && hasProvidedLatin) {
-    for (const rec of latinRecords) {
-      matchedFields.push({ field: 'latin', value: latinDisplayValue, recordId: rec.id });
-    }
-  }
-  if (unverifiedLatinConflict && hasProvidedLatin) {
-    matchedFields.push({ field: 'latin', value: latinDisplayValue, recordId: 'UNKNOWN_UNVERIFIED_LATIN' });
-  }
-
-  return {
-    record: conflict ? null : records[0] || null,
-    records,
-    conflict,
-    unverifiedLatin: unverifiedLatinConflict,
-    matchedFields,
-    unmatchedFields: fieldMatches
-      .filter((match) => match.value && !match.record && !(match.field === 'latin' && latinSafetyConflict))
-      .map((match) => ({ field: match.field, value: match.value })),
-  };
-}
-
-export function findPetRecord(speciesId, name, latin, db = PET_SAFETY_DB) {
-  const result = reconcilePetRecord(speciesId, name, latin, db);
-  return result.conflict ? null : result.record;
-}
-
-/**
- * 逐一核对非包装植物在 ASPCA 毒理库中的记录，并给出系统建议 computedPetSafe。
- * 所有非包装植物均有记录且 catSafe && dogSafe 时 computedPetSafe 才为 true。
- */
-export function computePetSafety(ingredients = [], db = PET_SAFETY_DB, newSpecies = []) {
-  const list = Array.isArray(ingredients) ? ingredients : [];
-  const speciesList = Array.isArray(newSpecies) ? newSpecies : [];
-  const records = [];
-  const riskySpecies = [];
-  const unknownSpecies = [];
-  const conflicts = [];
-  for (const ingredient of list) {
-    if (!ingredient || ingredient.role === 'wrapping') continue;
-    const speciesId = ingredient.speciesId || '';
-    const newSpeciesEntry = speciesList.find(
-      (sp) => sp && (sp.id === speciesId || (ingredient.name && sp.name === ingredient.name)),
-    );
-    const latin = ingredient.latin || newSpeciesEntry?.latin || '';
-    const identity = reconcilePetRecord(speciesId, ingredient.name, latin, db);
-    const record = identity.record;
-    const entry = {
-      speciesId: speciesId || null,
-      name: ingredient.name || record?.names?.[0] || speciesId || '未知花材',
-      latin: latin || record?.latin || '',
-      isNewSpecies: Boolean(ingredient.isNewSpecies),
-      recordFound: Boolean(record),
-      conflict: identity.conflict,
-      conflictFields: identity.conflict ? identity.matchedFields : [],
-      catSafe: record ? Boolean(record.catSafe) : null,
-      dogSafe: record ? Boolean(record.dogSafe) : null,
-      petSafe: record ? Boolean(record.petSafe) : null,
-      petLabel: record?.petLabel || '',
-      riskNote: record?.riskNote || '',
-      source: record?.source || '',
-      declaredSpeciesPetSafe: newSpeciesEntry ? newSpeciesEntry.petSafe : undefined,
-      declaredIngredientPetSafe: ingredient.petSafe,
-    };
-    records.push(entry);
-    if (identity.conflict) {
-      const conflictEntry = {
-        ...entry,
-        reason: `speciesId / name / latin 指向不同物种记录：${identity.matchedFields
-          .map((item) => `${item.field}「${item.value}」→ ${item.recordId}`)
-          .join('、')}`,
-      };
-      conflicts.push(conflictEntry);
-      riskySpecies.push({ ...conflictEntry, riskLevel: 'conflict' });
-    } else if (!record) {
-      const unknown = {
-        speciesId: speciesId || null,
-        name: entry.name,
-        latin: entry.latin,
-        reason: 'ASPCA 毒理库中未找到精确对应记录（未知物种一律按不安全处理）',
-      };
-      unknownSpecies.push(unknown);
-      riskySpecies.push({ ...entry, riskLevel: 'unknown' });
-    } else if (!recordIsSafe(record)) {
-      riskySpecies.push({ ...entry, riskLevel: 'toxic' });
-    }
-  }
-  const computedPetSafe =
-    records.length > 0 &&
-    records.every(
-      (item) =>
-        item.recordFound &&
-        item.conflict !== true &&
-        item.catSafe === true &&
-        item.dogSafe === true &&
-        item.petSafe === true,
-    );
-  return { computedPetSafe, records, riskySpecies, unknownSpecies, conflicts };
 }
 
 function safeResolve(baseDir, relativePath) {
@@ -568,124 +352,6 @@ function collectMediaChecks(job, options, checks) {
   return { auditItems, resultById };
 }
 
-function scanComplianceTexts(job) {
-  const entries = [];
-  const seen = new Set();
-  const skipKeys = new Set([
-    'id',
-    'speciesId',
-    'imageKey',
-    'imagePath',
-    'coverImageKey',
-    'orb',
-    'hex',
-    'sha256',
-    'manifestPath',
-    'path',
-    'fileName',
-    'miniPath',
-    'miniFileName',
-    'apiKey',
-    'visionApiKey',
-    'imageApiKey',
-  ]);
-  const walk = (value, pathParts, depth) => {
-    if (depth > 8 || value === null || value === undefined) return;
-    if (typeof value === 'string') {
-      const field = pathParts.join('.');
-      if (seen.has(field) || value.length === 0) return;
-      seen.add(field);
-      entries.push({ field, text: value });
-      return;
-    }
-    if (typeof value === 'number' || typeof value === 'boolean') return;
-    if (Array.isArray(value)) {
-      value.forEach((item, index) => walk(item, [...pathParts, index], depth + 1));
-      return;
-    }
-    if (typeof value === 'object') {
-      for (const [key, child] of Object.entries(value)) {
-        if (skipKeys.has(key)) continue;
-        if (key === 'qa' || key === 'exports' || key === 'rejections' || key === 'approvals') continue;
-        walk(child, [...pathParts, key], depth + 1);
-      }
-    }
-  };
-  const bouquet = job.bouquet || {};
-  walk(
-    {
-      shortName: bouquet.shortName,
-      name: bouquet.name,
-      stemsSummary: bouquet.stemsSummary,
-      toneLabel: bouquet.toneLabel,
-      badgeText: bouquet.badgeText,
-      sizeSpec: bouquet.sizeSpec,
-      vaseLife: bouquet.vaseLife,
-      recipeSummary: bouquet.recipeSummary,
-      defaultGreeting: bouquet.defaultGreeting,
-      aiReason: bouquet.aiReason,
-      stems: bouquet.stems,
-    },
-    ['bouquet'],
-    0,
-  );
-  walk(job.card || {}, ['card'], 0);
-  walk(job.sourceNote || '', ['sourceNote'], 0);
-  walk(job.copyrightNote || '', ['copyrightNote'], 0);
-  walk(job.provenance?.sourceNote || '', ['provenance', 'sourceNote'], 0);
-  walk(job.newSpecies || [], ['newSpecies'], 0);
-  walk(
-    (job.ingredients || []).map((item) => ({
-      name: item?.name,
-      latin: item?.latin,
-      vibe: item?.vibe,
-      quantity: item?.quantity,
-      countText: item?.countText,
-    })),
-    ['ingredients'],
-    0,
-  );
-  return entries;
-}
-
-function findSecretIssues(job, config) {
-  const issues = [];
-  let serialized = '';
-  try {
-    serialized = JSON.stringify(job);
-  } catch {
-    serialized = '';
-  }
-  for (const [label, secret] of [
-    ['VISION_API_KEY', config?.visionApiKey],
-    ['IMAGE_API_KEY', config?.imageApiKey],
-  ]) {
-    if (typeof secret === 'string' && secret.length > 0 && serialized.includes(secret)) {
-      issues.push({ type: 'secret-leak', label, message: `任务数据中发现 ${label} 原文泄露` });
-    }
-  }
-  if (/sk-[A-Za-z0-9_-]{12,}/.test(serialized)) {
-    issues.push({ type: 'secret-leak', label: 'sk-pattern', message: '任务数据中发现疑似 API Key 原文' });
-  }
-  const keyFields = ['apiKey', 'api_key', 'visionApiKey', 'imageApiKey', 'secret', 'authorization'];
-  const walk = (value, depth) => {
-    if (depth > 8 || !value || typeof value !== 'object') return;
-    if (Array.isArray(value)) {
-      value.forEach((item) => walk(item, depth + 1));
-      return;
-    }
-    for (const [key, child] of Object.entries(value)) {
-      if (keyFields.includes(key)) {
-        issues.push({ type: 'secret-leak', label: key, message: `任务数据存在敏感字段 ${key}` });
-      }
-      walk(child, depth + 1);
-    }
-  };
-  walk(job.provenance || {}, 0);
-  walk(job.qa || {}, 0);
-  return issues;
-}
-
 /**
  * 机器预审 Auto-QA
  * 返回 { summary: { passed, warned, blocked, canApprove }, checks: [...], computedPetSafe }
@@ -881,16 +547,18 @@ export function runAutoQA(job, options = {}) {
     });
   }
 
-  // ── 4. ASPCA 养宠安全硬门禁 ─────────────────────────────────
-  const petAssess = artificial ? computePetSafety([]) : computePetSafety(ingredients, db, newSpecies);
+  // ── 4. Flora 养宠安全硬门禁 ─────────────────────────────────
+  const petAssess = artificial ? computePetSafety([]) : computePetSafety(ingredients, db, newSpecies,
+    materialConflict(safeJob) ? 'unknown' : resolveMaterialType(safeJob));
+  const petErrors = petIssues(safeJob, db, catalog, petAssess);
   if (artificial) {
-    const issues = [];
+    const issues = [...petErrors];
     if (bouquet.petSafe !== false) issues.push('仿真花束可能含铁丝、胶水或织物小件，禁止标记植物无毒，petSafe 必须为 false');
     if (newSpecies.length) issues.push('仿真工艺花束不得携带 newSpecies');
     checks.push({
       id: 'pet-safety.aspca',
       category: 'pet-safety',
-      group: 'ASPCA 养宠安全硬门禁',
+      group: 'Flora 养宠安全硬门禁',
       title: '仿真工艺材质安全标记',
       level: issues.length ? 'block' : 'pass',
       message: issues.length ? issues.join('；') : '非植物工艺材质 · 不适用 ASPCA 植物毒理评估（已拦截伪造安全标）',
@@ -899,7 +567,7 @@ export function runAutoQA(job, options = {}) {
       issues,
     });
   } else {
-    const issues = [];
+    const issues = [...petErrors];
     const declaredPetSafe = bouquet.petSafe;
     for (const conflict of petAssess.conflicts) {
       issues.push(
@@ -910,7 +578,7 @@ export function runAutoQA(job, options = {}) {
       issues.push(
         `花材「${unknown.name || unknown.speciesId || '未命名'}」${
           unknown.latin ? `（${unknown.latin}）` : ''
-        }未收录于 ASPCA 毒理库，按不安全/拦截处理`,
+        }未收录于 Flora 养宠库，按不安全/拦截处理`,
       );
     }
     const dangerousOrUnknown = petAssess.riskySpecies;
@@ -942,7 +610,7 @@ export function runAutoQA(job, options = {}) {
       }
       const record = identity.record;
       if (!record) {
-        issues.push(`新花材「${sp.name || sp.id}」未收录于 ASPCA 毒理库，按不安全/拦截处理`);
+        issues.push(`新花材「${sp.name || sp.id}」未收录于 Flora 养宠库，按不安全/拦截处理`);
         continue;
       }
       if (sp.petSafe === true && !recordIsSafe(record)) {
@@ -964,7 +632,7 @@ export function runAutoQA(job, options = {}) {
     }
     const uniqueIssues = Array.from(new Set(issues));
     let level = 'pass';
-    let message = `逐一核对 ${petAssess.records.length} 种非包装植物，均与 ASPCA 毒理库精确匹配，系统建议 computedPetSafe=${petAssess.computedPetSafe}`;
+    let message = `逐一核对 ${petAssess.records.length} 种非包装植物，均与 Flora 养宠库精确匹配，系统建议 computedPetSafe=${petAssess.computedPetSafe}`;
     if (uniqueIssues.length > 0) {
       level = 'block';
       message = `养宠安全红灯拦截：${uniqueIssues.join('｜')}；系统建议 computedPetSafe=${petAssess.computedPetSafe}`;
@@ -972,8 +640,8 @@ export function runAutoQA(job, options = {}) {
     checks.push({
       id: 'pet-safety.aspca',
       category: 'pet-safety',
-      group: 'ASPCA 养宠安全硬门禁',
-      title: 'ASPCA 养宠安全硬门禁',
+      group: 'Flora 养宠安全硬门禁',
+      title: 'Flora 养宠安全硬门禁',
       level,
       message,
       declaredPetSafe,
@@ -983,13 +651,14 @@ export function runAutoQA(job, options = {}) {
         name: item.name,
         latin: item.latin,
         riskLevel: item.riskLevel,
+        reasonCode: item.reasonCode,
         catSafe: item.catSafe,
         dogSafe: item.dogSafe,
         petSafe: item.petSafe,
         petLabel: item.petLabel,
         riskNote: item.riskNote || item.reason || '',
         reason: item.reason || '',
-        source: item.source || 'ASPCA',
+        source: item.source || 'Flora',
       })),
       conflicts: petAssess.conflicts,
       unknownSpecies: petAssess.unknownSpecies,
@@ -1000,48 +669,15 @@ export function runAutoQA(job, options = {}) {
 
   // ── 5. 内容合规基础扫描 ─────────────────────────────────────
   {
-    const patterns = [
-      {
-        type: 'ad-law',
-        label: '广告法极限词',
-        regex: /全网最低|最便宜|最低价|第一品牌|销量第一|国家级|世界级|顶级|极品|最佳|最好|最强|包治|根治|药到病除/g,
-      },
-      {
-        type: 'exaggeration',
-        label: '夸大承诺/危险表述',
-        regex: /绝对安全|绝对|100%|百分百|可食用|无毒无害|完全无毒|包治百病/g,
-      },
-      {
-        type: 'contact',
-        label: '联系方式/站外导流',
-        regex: /(?<!\d)1[3-9]\d{9}(?!\d)|(?<!\d)0\d{2,3}-?\d{7,8}(?!\d)|[\w.+-]+@[\w-]+\.[\w.-]+|微信|加V|vx|WeChat|QQ号|公众号|二维码|https?:\/\/|www\./gi,
-      },
-    ];
-    const entries = scanComplianceTexts(safeJob);
-    const issues = [];
-    for (const entry of entries) {
-      for (const pattern of patterns) {
-        pattern.regex.lastIndex = 0;
-        let match = pattern.regex.exec(entry.text);
-        while (match) {
-          issues.push({
-            type: pattern.type,
-            label: pattern.label,
-            term: match[0],
-            field: entry.field,
-            excerpt: entry.text.slice(Math.max(0, match.index - 12), match.index + match[0].length + 18),
-          });
-          match = pattern.regex.exec(entry.text);
-        }
-      }
-    }
+    const issues = walk(safeJob, [], {
+      kind: 'job', config: options.config, registry: options.sourcePostCodes,
+    });
     if (typeof safeJob.sourceNote !== 'string' || !safeJob.sourceNote.trim()) {
       issues.push({ type: 'provenance', label: '来源备注缺失', field: 'sourceNote', message: '缺少图片来源/授权备注' });
     }
     if (typeof safeJob.copyrightNote !== 'string' || !safeJob.copyrightNote.trim()) {
       issues.push({ type: 'provenance', label: '版权备注缺失', field: 'copyrightNote', message: '缺少版权/使用范围备注' });
     }
-    issues.push(...findSecretIssues(safeJob, options.config));
     checks.push({
       id: 'compliance.content',
       category: 'compliance',
@@ -1073,112 +709,10 @@ export function runAutoQA(job, options = {}) {
       canApprove: blocked === 0 && warned === 0,
     },
     checks,
+    petRevision: petRevision(safeJob, db),
     computedPetSafe: petAssess.computedPetSafe,
     generatedAt: new Date().toISOString(),
   };
-}
-
-const SPECIES_QA_SKIP_KEYS = new Set([
-  'id',
-  'imageKey',
-  'imagePath',
-  'sourceImageKey',
-  'media',
-  'referenceImages',
-  'provenance',
-  'qaReport',
-  'rejections',
-  'approvals',
-  'exports',
-  'latestExport',
-  'history',
-  'fileHashes',
-  'files',
-  'orb',
-  'hex',
-  'sha256',
-  'path',
-  'mimeType',
-  'createdAt',
-  'updatedAt',
-  'approvedAt',
-  'approvedBy',
-  'approvalNote',
-  'userPrompt',
-  'lastRejection',
-  'origin',
-  'status',
-  'category',
-  'tags',
-  'peakMonths',
-  'petSafe',
-  'longLasting',
-]);
-
-function scanSpeciesComplianceTexts(species) {
-  const entries = [];
-  const seen = new Set();
-  const walk = (value, pathParts, depth) => {
-    if (depth > 7 || value === null || value === undefined) return;
-    if (typeof value === 'string') {
-      const field = pathParts.join('.');
-      if (seen.has(field) || value.length === 0) return;
-      seen.add(field);
-      entries.push({ field, text: value });
-      return;
-    }
-    if (typeof value === 'number' || typeof value === 'boolean') return;
-    if (Array.isArray(value)) {
-      value.forEach((item, index) => walk(item, [...pathParts, index], depth + 1));
-      return;
-    }
-    if (typeof value === 'object') {
-      for (const [key, child] of Object.entries(value)) {
-        if (SPECIES_QA_SKIP_KEYS.has(key)) continue;
-        walk(child, [...pathParts, key], depth + 1);
-      }
-    }
-  };
-  walk(species, ['species'], 0);
-  return entries;
-}
-
-function findSpeciesSecretIssues(species, config) {
-  const issues = [];
-  let serialized = '';
-  try {
-    serialized = JSON.stringify(species);
-  } catch {
-    serialized = '';
-  }
-  for (const [label, secret] of [
-    ['VISION_API_KEY', config?.visionApiKey],
-    ['IMAGE_API_KEY', config?.imageApiKey],
-  ]) {
-    if (typeof secret === 'string' && secret.length > 0 && serialized.includes(secret)) {
-      issues.push({ type: 'secret-leak', label, message: `花材数据中发现 ${label} 原文泄露` });
-    }
-  }
-  if (/sk-[A-Za-z0-9_-]{12,}/.test(serialized)) {
-    issues.push({ type: 'secret-leak', label: 'sk-pattern', message: '花材数据中发现疑似 API Key 原文' });
-  }
-  const keyFields = ['apiKey', 'api_key', 'visionApiKey', 'imageApiKey', 'secret', 'authorization'];
-  const walk = (value, depth) => {
-    if (depth > 8 || !value || typeof value !== 'object') return;
-    if (Array.isArray(value)) {
-      value.forEach((item) => walk(item, depth + 1));
-      return;
-    }
-    for (const [key, child] of Object.entries(value)) {
-      if (keyFields.includes(key)) {
-        issues.push({ type: 'secret-leak', label: key, message: `花材数据存在敏感字段 ${key}` });
-      }
-      walk(child, depth + 1);
-    }
-  };
-  walk(species?.provenance || {}, 0);
-  walk(species?.qaReport || {}, 0);
-  return issues;
 }
 
 /**
@@ -1263,10 +797,11 @@ export function runSpeciesAutoQa(species, options = {}) {
     });
   }
 
-  // ── 3. ASPCA 养宠安全硬门禁（精确物种匹配） ─────────────────
+  // ── 3. Flora 养宠安全硬门禁（精确物种匹配） ─────────────────
   const identity = reconcilePetRecord(safeSpecies.id, safeSpecies.name, safeSpecies.latin, db);
   const record = identity.record;
-  const computedPetSafe = Boolean(record && !identity.conflict && recordIsSafe(record));
+  const processingMismatch = processingConflict(safeSpecies, record);
+  const computedPetSafe = Boolean(safeSpecies.id && safeSpecies.name && safeSpecies.latin && !processingMismatch && recordIsSafe(record));
   {
     const issues = [];
     if (identity.conflict) {
@@ -1279,10 +814,13 @@ export function runSpeciesAutoQa(species, options = {}) {
       issues.push(
         `花材「${safeSpecies.name || safeSpecies.id || '未命名'}」${
           safeSpecies.latin ? `（${safeSpecies.latin}）` : ''
-        }未收录于 ASPCA 毒理库，按未知物种拦截处理`,
+        }未收录于 Flora 养宠库，按未知物种拦截处理`,
       );
     } else {
-      if (!recordIsSafe(record) && safeSpecies.petSafe === true) {
+      if (processingMismatch) issues.push('加工信息与登记品种冲突，须复核工艺与材质');
+      if (safeSpecies.petSafe !== computedPetSafe) issues.push('petSafe 与当前 Flora 养宠库不一致');
+      if (safeSpecies.petLabel !== record.petLabel) issues.push('petLabel 与当前 Flora 养宠库不一致');
+      if (!computedPetSafe && safeSpecies.petSafe === true) {
         issues.push(
           `花材「${safeSpecies.name || safeSpecies.id}」petSafe 标为 true，但未通过猫狗双安全核验，按不安全处理（${record.riskNote}）`,
         );
@@ -1301,12 +839,12 @@ export function runSpeciesAutoQa(species, options = {}) {
     checks.push({
       id: 'pet-safety.aspca',
       category: 'pet-safety',
-      group: 'ASPCA 养宠安全硬门禁',
-      title: 'ASPCA 养宠安全硬门禁',
+      group: 'Flora 养宠安全硬门禁',
+      title: 'Flora 养宠安全硬门禁',
       level: uniqueIssues.length === 0 ? 'pass' : 'block',
       message:
         uniqueIssues.length === 0
-          ? `精确匹配 ASPCA 记录 ${record?.id || ''}（catSafe=${record?.catSafe}, dogSafe=${record?.dogSafe}, petSafe=${record?.petSafe}），物种声明 petSafe=${Boolean(safeSpecies.petSafe)}`
+          ? `精确匹配 Flora 记录 ${record?.id || ''}（catSafe=${record?.catSafe}, dogSafe=${record?.dogSafe}, petSafe=${record?.petSafe}），物种声明 petSafe=${Boolean(safeSpecies.petSafe)}`
           : `养宠安全红灯拦截：${uniqueIssues.join('｜')}`,
       declaredPetSafe: safeSpecies.petSafe,
       computedPetSafe,
@@ -1324,7 +862,8 @@ export function runSpeciesAutoQa(species, options = {}) {
             petSafe: record.petSafe,
             petLabel: record.petLabel,
             riskNote: record.riskNote,
-            source: record.source || 'ASPCA',
+            reasonCode: record.reasonCode,
+            source: record.source || 'Flora',
           }
         : null,
       issues: uniqueIssues,
@@ -1333,42 +872,9 @@ export function runSpeciesAutoQa(species, options = {}) {
 
   // ── 4. 内容合规基础扫描 ────────────────────────────────────
   {
-    const patterns = [
-      {
-        type: 'ad-law',
-        label: '广告法极限词',
-        regex: /全网最低|最便宜|最低价|第一品牌|销量第一|国家级|世界级|顶级|极品|最佳|最好|最强|包治|根治|药到病除/g,
-      },
-      {
-        type: 'exaggeration',
-        label: '夸大承诺/危险表述',
-        regex: /绝对安全|绝对|100%|百分百|可食用|无毒无害|完全无毒|包治百病/g,
-      },
-      {
-        type: 'contact',
-        label: '联系方式/站外导流',
-        regex: /(?<!\d)1[3-9]\d{9}(?!\d)|(?<!\d)0\d{2,3}-?\d{7,8}(?!\d)|[\w.+-]+@[\w-]+\.[\w.-]+|微信|加V|vx|WeChat|QQ号|公众号|二维码|https?:\/\/|www\./gi,
-      },
-    ];
-    const entries = scanSpeciesComplianceTexts(safeSpecies);
-    const issues = [];
-    for (const entry of entries) {
-      for (const pattern of patterns) {
-        pattern.regex.lastIndex = 0;
-        let match = pattern.regex.exec(entry.text);
-        while (match) {
-          issues.push({
-            type: pattern.type,
-            label: pattern.label,
-            term: match[0],
-            field: entry.field,
-            excerpt: entry.text.slice(Math.max(0, match.index - 12), match.index + match[0].length + 18),
-          });
-          match = pattern.regex.exec(entry.text);
-        }
-      }
-    }
-    issues.push(...findSpeciesSecretIssues(safeSpecies, options.config));
+    const issues = walk(safeSpecies, ['species'], {
+      kind: 'species', config: options.config, registry: options.sourcePostCodes,
+    });
     checks.push({
       id: 'compliance.content',
       category: 'compliance',
@@ -1398,6 +904,7 @@ export function runSpeciesAutoQa(species, options = {}) {
       canApprove: blocked === 0 && warned === 0,
     },
     checks,
+    petRevision: petRevision(safeSpecies, db),
     computedPetSafe,
     generatedAt: new Date().toISOString(),
   };

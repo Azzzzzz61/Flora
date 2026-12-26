@@ -15,13 +15,11 @@ import {
   normalizeIngredient,
 } from '../../shared/schema.mjs';
 import { CATALOG_SPECIES, findCatalogSpecies } from '../catalog.mjs';
-import { findPetRecord, reconcilePetRecord } from '../auto-qa.mjs';
+import { findPetRecord, reconcilePetRecord, PET_SAFETY_DB } from '../../shared/pet-safety.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MEDIA_TOOLS = path.resolve(THIS_DIR, '..', 'media-tools.py');
-const PET_DB_PATH = path.resolve(THIS_DIR, '..', '..', 'shared', 'pet-safety-db.json');
-
-export const PET_SAFETY_DB = JSON.parse(fs.readFileSync(PET_DB_PATH, 'utf8'));
+export { PET_SAFETY_DB };
 
 export const DELPHINIUM_DRAFT = Object.freeze({
   id: 'delphinium',
@@ -41,7 +39,7 @@ export const DELPHINIUM_DRAFT = Object.freeze({
   careDifficulty: '需多留意',
   scent: '极淡青草香',
   petSafe: false,
-  petLabel: '对猫狗有毒，请高处摆放',
+  petLabel: findPetRecord('delphinium').petLabel,
   tags: ['romantic', 'minimal'],
   meaning: '蓝紫花穗像轻盈掠过窗边的燕群，给花束带来清透的纵向线条与自由气息。',
   meaningShort: '自由轻盈',
@@ -323,13 +321,10 @@ function fillNewSpeciesDefaults(raw = {}, ingredient = {}, paletteFallback = ['#
     : slugifyId(raw.id || ingredient.speciesId || ingredient.name || ingredient.latin);
   const name = String(raw.name || ingredient.name || id).trim();
   const latin = String(raw.latin || ingredient.latin || name).trim();
-  const record = petRecordFor(id, name, latin) || petRecordFor('', name, latin);
+  const record = petRecordFor(id, name, latin);
   const orb = isHexOrb(raw.orb) ? raw.orb.map((c) => c.toUpperCase()) : paletteFallback;
-  const petSafe = record ? Boolean(record.petSafe) : typeof raw.petSafe === 'boolean' ? raw.petSafe : false;
-  const petLabel =
-    record?.petLabel ||
-    (typeof raw.petLabel === 'string' && raw.petLabel.trim()) ||
-    (petSafe ? '对猫狗友好' : '养宠建议高处摆放');
+  const petSafe = record?.petSafe === true;
+  const petLabel = record?.petLabel || '养宠慎用 · 请远离猫狗';
   const meaningShortRaw = typeof raw.meaningShort === 'string' ? raw.meaningShort.trim() : '';
   let meaningShort = meaningShortRaw;
   if (textLength(meaningShort) < 4) meaningShort = '清雅温柔';
@@ -413,7 +408,6 @@ function fillNewSpeciesDefaults(raw = {}, ingredient = {}, paletteFallback = ['#
     reviewStatus: raw.reviewStatus === 'pending' ? 'pending' : 'confirmed',
     needsReview: raw.reviewStatus === 'pending' || raw.needsReview === true,
   };
-  if (!record && typeof raw.petSafe === 'boolean') species.petSafe = raw.petSafe;
   return species;
 }
 
