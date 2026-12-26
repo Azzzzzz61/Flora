@@ -49,8 +49,17 @@ import {
   storeRefInCache,
   validateRefsManifestForImg2Img,
 } from '../cli/fetch-refs.mjs';
-import { computeIdempotencyKey, readStudioLock, runImportWorkbench } from '../cli/import-workbench.mjs';
+import {
+  computeIdempotencyKey,
+  computeItemIdempotencyKey,
+  readStudioLock,
+  readStudioToken,
+  runImportWorkbench,
+} from '../cli/import-workbench.mjs';
 import { applyMigrationPlan, buildMigrationPlan, rollbackMigration } from '../cli/migrate-shop.mjs';
+import { startServer as startStudioServer } from '../../../workbench/server/index.mjs';
+import { PET_SAFETY_DB, computePetSafety } from '../../../workbench/shared/pet-safety.mjs';
+import { petRevision } from '../../../workbench/shared/pet-revision.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const CLI_DIR = path.resolve(THIS_DIR, '..', 'cli');
@@ -666,15 +675,16 @@ await runTest('11. fetch-refs.mjs licenseTier blocks commercial-ref-only from im
   }
 });
 
-await runTest('12. import-workbench.mjs inspects .studio.lock, offline verifies & posts Idempotency-Key', async () => {
+await runTest('12. import-workbench.mjs aligns with Phase 1 POST /api/imports/batch (.studio.lock, .studio.token, idempotency & replay)', async () => {
   const tmp = makeTempDir('import');
   try {
     const dataDir = path.join(tmp, 'wb-data');
     fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(path.join(dataDir, '.studio.lock'), JSON.stringify({ pid: process.pid, port: 4321 }));
+    fs.writeFileSync(path.join(dataDir, '.studio.lock'), JSON.stringify({ pid: process.pid, port: 49999 }));
     const lock = readStudioLock(dataDir);
     assert.equal(lock.present, true);
     assert.equal(lock.pidAlive, true);
+    assert.equal(lock.port, 49999);
 
     const shopDir = path.join(tmp, 'shops', 'imp-shop');
     createShopWorkspace({ slug: 'imp-shop', igHandle: '@imp.shop', draftPrefix: 'imp', shopDir, registryPath: path.join(tmp, 'reg.json') });
@@ -694,21 +704,31 @@ await runTest('12. import-workbench.mjs inspects .studio.lock, offline verifies 
         wrappingStyle: 'korean-matte',
         shelfTier: 'primary',
         petSafe: true,
-        ingredients: [{ role: 'main', speciesId: 'rose-lychee', name: '荔枝玫瑰' }],
-        speciesIds: ['rose-lychee'],
+        ingredients: [{ role: 'main', speciesId: 'rose', name: '荔枝玫瑰', latin: 'Rosa hybrida', isNewSpecies: false }],
+        speciesIds: ['rose'],
         missingSpecies: [],
         stemsSummary: '荔枝玫瑰',
         recipeSummary: { main: '荔枝玫瑰', secondary: '无', foliage: '无' },
-        clusterKey: 'bouquet:fresh:rose-lychee',
+        clusterKey: 'bouquet:fresh:rose',
         genSlides: [{ postIndex: 1, postCode: 'IMP1', slide: 1 }],
         refSlides: [1],
       }),
     );
-    makeTestPng(path.join(shopDir, 'generated-2k', 'imp-001a.png'), { width: 256, height: 256 });
+    makeTestPng(path.join(shopDir, 'generated-2k', 'imp-001a.png'), { width: 1200, height: 1200 });
 
     const offlineRes = await runImportWorkbench({ shopDir, dataDir, offline: true });
     assert.equal(offlineRes.ok, true);
     assert.equal(offlineRes.bouquetCount, 1);
+    assert.equal(offlineRes.previewPayload.shopId, 'imp-shop');
+    assert.equal(offlineRes.previewPayload.items.length, 1);
+    assert.equal(
+      offlineRes.itemIdempotencyKeys[0],
+      computeItemIdempotencyKey({
+        shopId: 'imp-shop',
+        draftId: 'imp-001a',
+        sourceRevision: offlineRes.previewPayload.items[0].sourceRevision,
+      }),
+    );
 
     const key2 = computeIdempotencyKey({
       shopSlug: 'imp-shop',
@@ -716,21 +736,61 @@ await runTest('12. import-workbench.mjs inspects .studio.lock, offline verifies 
     });
     assert.equal(offlineRes.idempotencyKey, key2);
 
-    // Test mocked HTTP POST /api/imports/batch
+    // Live call without .studio.token MUST fail cleanly before sending HTTP
+    const noTokenRes = await runImportWorkbench({ shopDir, dataDir, offline: false });
+    assert.equal(noTokenRes.ok, false);
+    assert.equal(noTokenRes.tokenPresent, false);
+
+    // Write .studio.token and test mocked HTTP POST /api/imports/batch
+    fs.writeFileSync(path.join(dataDir, '.studio.token'), JSON.stringify({ token: 'tok-mock-123', pid: process.pid, port: 49999 }));
+    const tokInfo = readStudioToken(dataDir);
+    assert.equal(tokInfo.present, true);
+    assert.equal(tokInfo.token, 'tok-mock-123');
+
     let captured = null;
     const httpRes = await runImportWorkbench({
       shopDir,
       dataDir,
-      studioUrl: 'http://127.0.0.1:49999',
       offline: false,
       fetchImpl: async (url, init) => {
         captured = { url, headers: init.headers, body: JSON.parse(init.body) };
-        return { ok: true, status: 200, text: async () => JSON.stringify({ imported: 1 }) };
+        return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, importedCount: 1, replayedCount: 0 }) };
       },
     });
     assert.equal(httpRes.ok, true);
     assert.equal(captured.url, 'http://127.0.0.1:49999/api/imports/batch');
+    assert.equal(captured.headers['X-Flora-Studio-Token'], 'tok-mock-123');
+    assert.equal(captured.headers.Origin, 'http://127.0.0.1:49999');
     assert.equal(captured.headers['Idempotency-Key'], offlineRes.idempotencyKey);
+    assert.equal(captured.body.shopId, 'imp-shop');
+    assert.equal(captured.body.items.length, 1);
+    assert.equal(captured.body.items[0].draftId, 'imp-001a');
+    assert.ok(typeof captured.body.items[0].coverImage.dataBase64 === 'string' && captured.body.items[0].coverImage.dataBase64.length > 100);
+
+    // Real end-to-end integration against Phase 1 Flora Studio on an ephemeral port (0)
+    const liveDataDir = path.join(tmp, 'live-studio-data');
+    const liveDistDir = path.join(tmp, 'live-studio-dist');
+    const app = await startStudioServer({
+      port: 0,
+      dataDir: liveDataDir,
+      distDir: liveDistDir,
+      seed: false,
+      env: { ...process.env, FLORA_SKIP_SEED_JOBS: '1', FLORA_SKIP_FLORA_BASE: '1' },
+    });
+    try {
+      const liveFirst = await runImportWorkbench({ shopDir, dataDir: liveDataDir, offline: false });
+      assert.equal(liveFirst.ok, true, `Live import failed: ${JSON.stringify(liveFirst)}`);
+      assert.equal(liveFirst.importedCount, 1);
+      assert.equal(liveFirst.replayedCount, 0);
+
+      const liveReplay = await runImportWorkbench({ shopDir, dataDir: liveDataDir, offline: false });
+      assert.equal(liveReplay.ok, true);
+      assert.equal(liveReplay.importedCount, 0);
+      assert.equal(liveReplay.replayedCount, 1);
+      assert.equal(liveReplay.response.results[0].jobId, liveFirst.response.results[0].jobId);
+    } finally {
+      await app.close();
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -887,6 +947,144 @@ await runTest('14. CLI subprocess end-to-end: migrate-shop + fetch-refs --assert
       failedCode = err.status;
     }
     assert.equal(failedCode, 1, 'commercial-ref-only manifest must exit 1');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('15. pet-db-audit.mjs --snapshot merges split qa-cache.json, catches generation drift & preserves legacy inline qa', () => {
+  const tmp = makeTempDir('pet-qa-cache');
+  try {
+    const auditCli = path.join(CLI_DIR, 'pet-db-audit.mjs');
+    const roseRec = PET_SAFETY_DB.find((r) => r.id === 'rose-avalanche');
+    assert.ok(roseRec, 'rose-avalanche must exist in PET_SAFETY_DB');
+
+    const speciesRow = {
+      id: roseRec.id,
+      name: roseRec.names[0],
+      latin: roseRec.latin,
+      petSafe: roseRec.petSafe,
+      catSafe: roseRec.catSafe,
+      dogSafe: roseRec.dogSafe,
+      petLabel: roseRec.petLabel,
+      petRiskNote: roseRec.riskNote,
+      petSafetySource: roseRec.source,
+      petSafetyRecordId: roseRec.id,
+    };
+    const ingredients = [{ role: 'main', speciesId: roseRec.id, name: roseRec.names[0], latin: roseRec.latin }];
+    const computed = computePetSafety(ingredients, PET_SAFETY_DB, [], 'fresh');
+    const jobBase = {
+      id: 'job-split-001',
+      status: 'ready_for_review',
+      updatedAt: '2026-12-26T12:00:00.000Z',
+      sourceMeta: { draftId: 'split-001' },
+      ingredients,
+      newSpecies: [],
+      suggestedPetSafe: computed.computedPetSafe,
+      bouquet: {
+        id: 'job-split-001',
+        petSafe: computed.computedPetSafe,
+        speciesIds: [roseRec.id],
+        stems: [
+          {
+            role: 'main',
+            speciesId: roseRec.id,
+            name: roseRec.names[0],
+            latin: roseRec.latin,
+            petSafe: roseRec.petSafe,
+            catSafe: roseRec.catSafe,
+            dogSafe: roseRec.dogSafe,
+            petLabel: roseRec.petLabel,
+            petRiskNote: roseRec.riskNote,
+            petSafetySource: roseRec.source,
+            petSafetyRecordId: roseRec.id,
+          },
+        ],
+      },
+    };
+    const qaObj = {
+      petRevision: petRevision(jobBase, PET_SAFETY_DB),
+      computedPetSafe: computed.computedPetSafe,
+      checks: [
+        {
+          id: 'pet-safety.aspca',
+          level: 'pass',
+          computedPetSafe: computed.computedPetSafe,
+          records: computed.records,
+        },
+      ],
+      summary: { total: 1, passed: 1, warned: 0, blocked: 0, canApprove: true },
+    };
+
+    // 15a. Valid split jobs.json + qa-cache.json must pass with exit 0
+    const splitDir = path.join(tmp, 'split-ok');
+    fs.mkdirSync(path.join(splitDir, 'species'), { recursive: true });
+    fs.writeFileSync(path.join(splitDir, 'species', 'species.json'), JSON.stringify({ version: 1, species: [speciesRow] }));
+    fs.writeFileSync(
+      path.join(splitDir, 'jobs.json'),
+      JSON.stringify({ version: 2, generation: 'gen-split-1', jobs: [jobBase] }),
+    );
+    fs.writeFileSync(
+      path.join(splitDir, 'qa-cache.json'),
+      JSON.stringify({
+        version: 1,
+        generation: 'gen-split-1',
+        entries: {
+          [jobBase.id]: {
+            jobUpdatedAt: jobBase.updatedAt,
+            petRevision: qaObj.petRevision,
+            qa: qaObj,
+          },
+        },
+      }),
+    );
+
+    const okOut = JSON.parse(
+      execFileSync(process.execPath, [auditCli, '--snapshot', splitDir, '--require-complete', '--json'], { encoding: 'utf8' }),
+    );
+    assert.equal(okOut.findings.length, 0, `Expected 0 findings, got: ${JSON.stringify(okOut.findings)}`);
+    assert.equal(okOut.legacyQa, 0);
+
+    // 15b. Mismatched qa-cache.json generation MUST fail with exit 1 & QA_CACHE finding
+    fs.writeFileSync(
+      path.join(splitDir, 'qa-cache.json'),
+      JSON.stringify({
+        version: 1,
+        generation: 'gen-stale-999',
+        entries: {
+          [jobBase.id]: {
+            jobUpdatedAt: jobBase.updatedAt,
+            petRevision: qaObj.petRevision,
+            qa: qaObj,
+          },
+        },
+      }),
+    );
+    let staleCode = 0;
+    let staleOut = '';
+    try {
+      execFileSync(process.execPath, [auditCli, '--snapshot', splitDir, '--require-complete', '--json'], { encoding: 'utf8', stdio: 'pipe' });
+    } catch (err) {
+      staleCode = err.status;
+      staleOut = err.stdout;
+    }
+    assert.equal(staleCode, 1, 'Stale qa-cache generation must exit 1');
+    const staleParsed = JSON.parse(staleOut);
+    assert.ok(staleParsed.findings.some((f) => f.code === 'QA_CACHE'));
+
+    // 15c. Legacy inline qa without qa-cache.json remains backward compatible (exit 0)
+    const legacyDir = path.join(tmp, 'legacy-inline');
+    fs.mkdirSync(path.join(legacyDir, 'species'), { recursive: true });
+    fs.writeFileSync(path.join(legacyDir, 'species', 'species.json'), JSON.stringify({ version: 1, species: [speciesRow] }));
+    fs.writeFileSync(
+      path.join(legacyDir, 'jobs.json'),
+      JSON.stringify({ version: 2, jobs: [{ ...jobBase, qa: qaObj }] }),
+    );
+    const legacyOut = JSON.parse(
+      execFileSync(process.execPath, [auditCli, '--snapshot', legacyDir, '--require-complete', '--json'], { encoding: 'utf8' }),
+    );
+    assert.equal(legacyOut.findings.length, 0);
+    assert.equal(legacyOut.legacyQa, 0);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

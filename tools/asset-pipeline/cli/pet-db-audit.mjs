@@ -47,7 +47,17 @@ function readSnapshot(directory, required) {
     if (fs.realpathSync(file) !== file) throw new Error('快照不允许符号链接 ' + rel);
     return file;
   };
-  const jobs = rows(read(safe('jobs.json')), 'jobs', 2, required);
+  const jobsDoc = read(safe('jobs.json'));
+  const jobs = rows(jobsDoc, 'jobs', 2, required);
+  const jobsGeneration = typeof jobsDoc.generation === 'string' && jobsDoc.generation.trim() ? jobsDoc.generation.trim() : null;
+  let qaCache = null;
+  if (fs.existsSync(path.join(dir, 'qa-cache.json'))) {
+    qaCache = read(safe('qa-cache.json'));
+    if (!qaCache || typeof qaCache !== 'object' || Array.isArray(qaCache) ||
+        !qaCache.entries || typeof qaCache.entries !== 'object' || Array.isArray(qaCache.entries)) {
+      throw new Error('qa-cache.json 格式不支持');
+    }
+  }
   const species = rows(read(safe('species/species.json')), 'species', 1, required);
   const batches = [], exports = [];
   function load(rel, type) {
@@ -80,7 +90,7 @@ function readSnapshot(directory, required) {
     }
   }
   if (required && (!jobs.length || !species.length)) throw new Error('全量快照不可为空');
-  return { jobs, species, batches, exports };
+  return { jobs, jobsGeneration, qaCache, species, batches, exports };
 }
 
 async function main() {

@@ -151,13 +151,17 @@ export function auditCatalog(rows, db, issue, prefix) {
   }
 }
 
-export function auditSnapshot({ jobs, species, batches = [] }, db, issue) {
+export function auditSnapshot({ jobs, species, batches = [], qaCache = null, jobsGeneration = null }, db, issue) {
   const masters = new Map(), seen = new Set(), repairs = [];
   const avalanche = { natural: 0, sprayed: 0, conflicts: 0 };
   let stemCount = 0;
   let embeddedDrift = 0;
   const masterDrift = [], computedDrift = [], labelDrift = new Set();
   let legacyQa = 0;
+  const hasSplitCache = Boolean(qaCache && typeof qaCache === 'object');
+  if (hasSplitCache && jobsGeneration && qaCache.generation !== jobsGeneration) {
+    issue('QA_CACHE', 'qa-cache.json', 'generation', qaCache.generation, jobsGeneration);
+  }
   // 旧版 QA 没有签批摘要，单列待重审，绝不作为新导出的批准依据。
   function checkRevision(target, value, qa) {
     if (!qa?.petRevision) legacyQa++;
@@ -227,10 +231,20 @@ export function auditSnapshot({ jobs, species, batches = [] }, db, issue) {
     if (result.conflicts.length || result.unknownSpecies.length) issue('RESOLUTION', draft, 'ingredients',
       [...result.conflicts, ...result.unknownSpecies].map(row => row.speciesId), 'registered identity');
     if (typeof b.petSafe !== 'boolean' || b.petSafe && !result.computedPetSafe) issue('BOUQUET', draft, 'bouquet.petSafe', b.petSafe, false);
-    checkRevision(draft, j, j.qa);
+    let qa = j.qa ?? null;
+    if (!qa && hasSplitCache && qaCache.entries && Object.hasOwn(qaCache.entries, j.id)) {
+      const entry = qaCache.entries[j.id];
+      if (entry && typeof entry === 'object' && entry.qa && typeof entry.qa === 'object') {
+        if (entry.jobUpdatedAt !== undefined && entry.jobUpdatedAt !== (j.updatedAt || '')) {
+          issue('QA_CACHE', draft, 'qa-cache.jobUpdatedAt', entry.jobUpdatedAt, j.updatedAt || '');
+        }
+        qa = entry.qa;
+      }
+    }
+    checkRevision(draft, j, qa);
     if (j.suggestedPetSafe !== result.computedPetSafe) computedDrift.push(draft);
-    const gate = array(j.qa?.checks).find(c => c?.id === 'pet-safety.aspca');
-    for (const [key, v] of [['suggestedPetSafe', j.suggestedPetSafe], ['qa.computedPetSafe', j.qa?.computedPetSafe],
+    const gate = array(qa?.checks).find(c => c?.id === 'pet-safety.aspca');
+    for (const [key, v] of [['suggestedPetSafe', j.suggestedPetSafe], ['qa.computedPetSafe', qa?.computedPetSafe],
       ['qa.pet-safety.computedPetSafe', gate?.computedPetSafe]]) {
       if (v !== result.computedPetSafe) issue('COMPUTED', draft, key, v, result.computedPetSafe);
     }

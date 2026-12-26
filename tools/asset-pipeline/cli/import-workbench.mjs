@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
  * Unified Flora Studio Workbench Import Client.
- * - Inspects workbench/data/.studio.lock before submitting or verifying
- * - Submits via controlled HTTP batch import API (POST /api/imports/batch) with
- *   deterministic Idempotency-Key header and payload hash
+ * - Inspects workbench/data/.studio.lock and workbench/data/.studio.token
+ * - Submits via Phase 1 controlled HTTP batch import API (POST /api/imports/batch)
+ *   with X-Flora-Studio-Token local auth, Origin verification, per-item
+ *   (shopId::draftId::sourceRevision) idempotency keys, and base64 media payloads
+ * - Automatically chunks batches to <= 200 items per request
  * - Supports --offline / --verify-only mode for full offline validation without
  *   touching port 4321 or writing workbench/data/
  */
@@ -16,24 +18,55 @@ import { resolveShopDir, resolveWorkbenchDataDir } from '../lib/paths.mjs';
 import { sha256File } from '../lib/img-check.mjs';
 import { NUMERIC_QTY_REGEX, findForbiddenQuantityKeys, validateAgainstSchema } from '../lib/schema-validator.mjs';
 
+export const MAX_BATCH_ITEMS = 200;
+export const STUDIO_LOCK_FILE = '.studio.lock';
+export const STUDIO_TOKEN_FILE = '.studio.token';
+
 const USAGE = `Usage: node tools/asset-pipeline/cli/import-workbench.mjs --shop <slug> [options]
 
 Options:
-  --shop <slug>          Shop slug under FLORA_ASSETS_ROOT/shops/<slug>
-  --shop-dir <dir>       Override shop directory directly
-  --studio-url <url>     Flora Studio base URL (default: env FLORA_STUDIO_URL or http://127.0.0.1:4321)
-  --data-dir <dir>       Override workbench/data directory (for .studio.lock inspection)
-  --species-batch <dir>  Optional species batch directory containing species-*.json & final-960/
-  --offline              Offline verification mode (alias for --verify-only; zero HTTP calls)
-  --verify-only          Validate complete batch payload & media without sending HTTP requests
-  --idempotency-key <k>  Override deterministic idempotency key
-  --help                 Show this help message
+  --shop <slug>             Shop slug under FLORA_ASSETS_ROOT/shops/<slug>
+  --shop-dir <dir>          Override shop directory directly
+  --studio-url <url>        Flora Studio base URL (default: env FLORA_STUDIO_URL, lock port, or http://127.0.0.1:4321)
+  --studio-token <token>    Local Flora Studio session token (default: env FLORA_STUDIO_TOKEN or <dataDir>/.studio.token)
+  --data-dir <dir>          Override workbench/data directory (for .studio.lock & .studio.token inspection)
+  --species-batch <dir>     Optional species batch directory containing species-*.json & final-960/
+  --source-revision <rev>   Override deterministic per-item sourceRevision
+  --offline                 Offline verification mode (alias for --verify-only; zero HTTP calls)
+  --verify-only             Validate complete batch payload & media without sending HTTP requests
+  --idempotency-key <k>     Override batch-level idempotency key metadata
+  --help                    Show this help message
 `;
 
+function isPidAlive(pid) {
+  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function mimeFromPath(filePath) {
+  const ext = path.extname(String(filePath || '')).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  return 'image/jpeg';
+}
+
+function stripUndefined(obj) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
 export function readStudioLock(dataDir = resolveWorkbenchDataDir()) {
-  const lockPath = path.join(dataDir, '.studio.lock');
+  const lockPath = path.join(dataDir, STUDIO_LOCK_FILE);
   if (!fs.existsSync(lockPath)) {
-    return { present: false, lockPath, info: null };
+    return { present: false, lockPath, info: null, pidAlive: false, port: null };
   }
   const raw = fs.readFileSync(lockPath, 'utf8').trim();
   let info = null;
@@ -42,16 +75,41 @@ export function readStudioLock(dataDir = resolveWorkbenchDataDir()) {
   } catch {
     info = { raw };
   }
-  let pidAlive = false;
-  if (info && typeof info.pid === 'number' && info.pid > 0) {
-    try {
-      process.kill(info.pid, 0);
-      pidAlive = true;
-    } catch {
-      pidAlive = false;
-    }
+  const pidAlive = isPidAlive(info?.pid);
+  const port = Number.isInteger(info?.port) ? info.port : null;
+  return { present: true, lockPath, info, pidAlive, port };
+}
+
+export function readStudioToken(dataDir = resolveWorkbenchDataDir()) {
+  const tokenPath = path.join(dataDir, STUDIO_TOKEN_FILE);
+  if (!fs.existsSync(tokenPath)) {
+    return { present: false, tokenPath, token: '', info: null, pidAlive: false };
   }
-  return { present: true, lockPath, info, pidAlive };
+  const raw = fs.readFileSync(tokenPath, 'utf8').trim();
+  let info = null;
+  try {
+    info = JSON.parse(raw);
+  } catch {
+    info = { raw };
+  }
+  const token = typeof info?.token === 'string' ? info.token.trim() : '';
+  const pidAlive = isPidAlive(info?.pid);
+  return { present: true, tokenPath, token, info, pidAlive };
+}
+
+export function computeItemIdempotencyKey({ shopId, draftId, sourceRevision }) {
+  return `${String(shopId).trim()}::${String(draftId).trim()}::${String(sourceRevision).trim()}`;
+}
+
+export function computeItemSourceRevision({ draft, generatedSha256, referenceSha256s = [], specimenSha256s = {} }) {
+  const material = JSON.stringify({
+    draft,
+    generatedSha256: generatedSha256 || '',
+    referenceSha256s,
+    specimenSha256s,
+  });
+  const digest = crypto.createHash('sha256').update(material).digest('hex').slice(0, 16);
+  return `r-${digest}`;
 }
 
 export function computeIdempotencyKey({ shopSlug, items }) {
@@ -63,7 +121,98 @@ export function computeIdempotencyKey({ shopSlug, items }) {
   return `flora-import-${shopSlug}-${digest}`;
 }
 
-export function prepareImportBatch({ shopDir, speciesBatchDir = null }) {
+function buildImportItemPayload(entry, { includeMediaBase64 = false } = {}) {
+  const { draft, shopConfig, sourceRevision, generatedImagePath, referenceImagePaths, matchedSpecies } = entry;
+  const shopId = shopConfig.slug;
+  const draftId = entry.draftId;
+
+  const bouquet = stripUndefined({
+    shortName: draft.shortName,
+    name: draft.name,
+    form: draft.form,
+    materialType: draft.materialType,
+    plushiePlacement: draft.plushiePlacement,
+    wrappingPalette: draft.wrappingPalette,
+    wrappingStyle: draft.wrappingStyle,
+    shelfTier: draft.shelfTier,
+    petSafe: draft.petSafe,
+    dailyLight: draft.dailyLight,
+    stemsSummary: draft.stemsSummary,
+    recipeSummary: draft.recipeSummary,
+    defaultGreeting: draft.defaultGreeting,
+    aiReason: draft.aiReason,
+    toneLabel: draft.toneLabel,
+    sizeSpec: draft.sizeSpec,
+    vaseLife: draft.vaseLife,
+    subFilters: draft.subFilters,
+    orb: draft.orb,
+    badgeText: draft.badgeText,
+    badgeTone: draft.badgeTone,
+  });
+
+  const sourceMeta = stripUndefined({
+    shopId,
+    handle: shopConfig.igHandle || shopId,
+    blogger: shopConfig.blogger || shopId,
+    draftId,
+    sourceRevision,
+    postIndex: draft.postIndex,
+    postCode: draft.postCode,
+    sourcePostCodes: draft.sourcePostCodes,
+    wrappingPalette: draft.wrappingPalette,
+    wrappingStyle: draft.wrappingStyle,
+    shelfTier: draft.shelfTier,
+    plushiePlacement: draft.plushiePlacement,
+    materialType: draft.materialType,
+  });
+
+  const item = stripUndefined({
+    shopId,
+    draftId,
+    sourceRevision,
+    sourceNote: typeof draft.sourceNote === 'string' && draft.sourceNote.trim() ? draft.sourceNote.trim() : undefined,
+    copyrightNote: typeof draft.copyrightNote === 'string' && draft.copyrightNote.trim() ? draft.copyrightNote.trim() : undefined,
+    userPrompt: typeof draft.studioPrompt === 'string' ? draft.studioPrompt : typeof draft.userPrompt === 'string' ? draft.userPrompt : '',
+    authorCaption: typeof draft.authorCaption === 'string' ? draft.authorCaption : '',
+    sourceMeta,
+    bouquet,
+    ingredients: Array.isArray(draft.ingredients) ? draft.ingredients : [],
+  });
+
+  if (matchedSpecies.length > 0) {
+    item.newSpecies = matchedSpecies.map((sp) => sp.record);
+  }
+
+  if (includeMediaBase64) {
+    item.coverImage = {
+      filename: path.basename(generatedImagePath),
+      mimeType: mimeFromPath(generatedImagePath),
+      dataBase64: fs.readFileSync(generatedImagePath).toString('base64'),
+    };
+    if (referenceImagePaths.length > 0) {
+      item.referenceImages = referenceImagePaths.slice(0, 12).map((refPath) => ({
+        filename: path.basename(refPath),
+        mimeType: mimeFromPath(refPath),
+        dataBase64: fs.readFileSync(refPath).toString('base64'),
+      }));
+    }
+    if (matchedSpecies.length > 0) {
+      const specimenImages = {};
+      for (const sp of matchedSpecies) {
+        specimenImages[sp.id] = {
+          filename: path.basename(sp.specimenImagePath),
+          mimeType: mimeFromPath(sp.specimenImagePath),
+          dataBase64: fs.readFileSync(sp.specimenImagePath).toString('base64'),
+        };
+      }
+      item.specimenImages = specimenImages;
+    }
+  }
+
+  return item;
+}
+
+export function prepareImportBatch({ shopDir, speciesBatchDir = null, sourceRevisionOverride = null }) {
   const shopJsonPath = path.join(shopDir, 'shop.json');
   const shopConfig = fs.existsSync(shopJsonPath)
     ? JSON.parse(fs.readFileSync(shopJsonPath, 'utf8'))
@@ -81,6 +230,34 @@ export function prepareImportBatch({ shopDir, speciesBatchDir = null }) {
   const stageById = new Map((stageManifest.items || []).map((x) => [x.draftId, x]));
 
   const errors = [];
+  const species = [];
+  const speciesById = new Map();
+
+  if (speciesBatchDir && fs.existsSync(speciesBatchDir)) {
+    const spJson = fs
+      .readdirSync(speciesBatchDir)
+      .find((n) => /^species-.*\.json$/.test(n));
+    if (spJson) {
+      const raw = JSON.parse(fs.readFileSync(path.join(speciesBatchDir, spJson), 'utf8'));
+      const list = Array.isArray(raw) ? raw : raw.species || [];
+      for (const sp of list) {
+        const img = path.join(speciesBatchDir, 'final-960', `${sp.id}.jpg`);
+        if (!fs.existsSync(img)) {
+          errors.push(`species ${sp.id}: missing specimen image ${img}`);
+        } else {
+          const entry = {
+            id: sp.id,
+            record: sp,
+            specimenImagePath: img,
+            specimenSha256: sha256File(img),
+          };
+          species.push(entry);
+          speciesById.set(sp.id, entry);
+        }
+      }
+    }
+  }
+
   const bouquets = [];
 
   if (!fs.existsSync(draftsDir)) {
@@ -117,81 +294,91 @@ export function prepareImportBatch({ shopDir, speciesBatchDir = null }) {
         const refPaths = (mItem?.stagedFiles || [])
           .map((n) => path.join(stageDir, n))
           .filter((p) => fs.existsSync(p));
+        const refSha256s = refPaths.slice(0, 12).map((p) => sha256File(p));
+
+        const referencedSpeciesIds = new Set([
+          ...(Array.isArray(draft.ingredients) ? draft.ingredients.map((i) => i?.speciesId).filter(Boolean) : []),
+          ...(Array.isArray(draft.missingSpecies) ? draft.missingSpecies.map((m) => (typeof m === 'string' ? m : m?.id)).filter(Boolean) : []),
+        ]);
+        const matchedSpecies = Array.from(referencedSpeciesIds)
+          .map((spId) => speciesById.get(spId))
+          .filter(Boolean);
+        const specimenSha256s = Object.fromEntries(matchedSpecies.map((sp) => [sp.id, sp.specimenSha256]));
+
+        const sourceRevision =
+          typeof sourceRevisionOverride === 'string' && sourceRevisionOverride.trim()
+            ? sourceRevisionOverride.trim()
+            : computeItemSourceRevision({
+                draft,
+                generatedSha256: hash,
+                referenceSha256s: refSha256s,
+                specimenSha256s,
+              });
+        const itemIdempotencyKey = computeItemIdempotencyKey({
+          shopId: shopConfig.slug,
+          draftId: id,
+          sourceRevision,
+        });
+
         bouquets.push({
           draftId: id,
+          shopConfig,
           materialType: draft.materialType,
+          sourceRevision,
+          idempotencyKey: itemIdempotencyKey,
           draft,
           generatedImagePath: genPath,
           generatedSha256: hash,
           referenceImagePaths: refPaths,
+          matchedSpecies,
         });
       }
     }
   }
 
-  const species = [];
-  if (speciesBatchDir && fs.existsSync(speciesBatchDir)) {
-    const spJson = fs
-      .readdirSync(speciesBatchDir)
-      .find((n) => /^species-.*\.json$/.test(n));
-    if (spJson) {
-      const raw = JSON.parse(fs.readFileSync(path.join(speciesBatchDir, spJson), 'utf8'));
-      const list = Array.isArray(raw) ? raw : raw.species || [];
-      for (const sp of list) {
-        const img = path.join(speciesBatchDir, 'final-960', `${sp.id}.jpg`);
-        if (!fs.existsSync(img)) {
-          errors.push(`species ${sp.id}: missing specimen image ${img}`);
-        } else {
-          species.push({
-            id: sp.id,
-            record: sp,
-            specimenImagePath: img,
-            specimenSha256: sha256File(img),
-          });
-        }
-      }
-    }
-  }
-
   const idempotencyKey = computeIdempotencyKey({ shopSlug: shopConfig.slug, items: bouquets });
+  const itemIdempotencyKeys = bouquets.map((b) => b.idempotencyKey);
 
   return {
     ok: errors.length === 0,
     shop: shopConfig.slug,
     idempotencyKey,
+    itemIdempotencyKeys,
     bouquetCount: bouquets.length,
     speciesCount: species.length,
     errors,
-    payload: {
-      version: 1,
-      shop: shopConfig.slug,
-      idempotencyKey,
-      species,
-      bouquets,
-    },
+    entries: bouquets,
+    buildHttpPayload: ({ includeMediaBase64 = true, entries = bouquets } = {}) => ({
+      shopId: shopConfig.slug,
+      items: entries.map((entry) => buildImportItemPayload(entry, { includeMediaBase64 })),
+    }),
   };
 }
 
 export async function runImportWorkbench({
   shopDir,
   speciesBatchDir = null,
-  studioUrl = process.env.FLORA_STUDIO_URL || 'http://127.0.0.1:4321',
+  studioUrl = null,
+  studioToken = null,
   dataDir = resolveWorkbenchDataDir(),
+  sourceRevision = null,
   offline = false,
   idempotencyKeyOverride = null,
   fetchImpl = globalThis.fetch,
 }) {
   const lock = readStudioLock(dataDir);
-  const prepared = prepareImportBatch({ shopDir, speciesBatchDir });
+  const tokenInfo = readStudioToken(dataDir);
+  const prepared = prepareImportBatch({ shopDir, speciesBatchDir, sourceRevisionOverride: sourceRevision });
   const key = idempotencyKeyOverride || prepared.idempotencyKey;
-  prepared.payload.idempotencyKey = key;
 
   if (!prepared.ok) {
     return {
       ok: false,
       offline,
       lock,
+      tokenPresent: Boolean(studioToken || process.env.FLORA_STUDIO_TOKEN || tokenInfo.token),
       idempotencyKey: key,
+      itemIdempotencyKeys: prepared.itemIdempotencyKeys,
       bouquetCount: prepared.bouquetCount,
       speciesCount: prepared.speciesCount,
       errors: prepared.errors,
@@ -203,52 +390,106 @@ export async function runImportWorkbench({
       ok: true,
       offline: true,
       lock,
+      tokenPresent: Boolean(studioToken || process.env.FLORA_STUDIO_TOKEN || tokenInfo.token),
       idempotencyKey: key,
+      itemIdempotencyKeys: prepared.itemIdempotencyKeys,
       bouquetCount: prepared.bouquetCount,
       speciesCount: prepared.speciesCount,
+      previewPayload: prepared.buildHttpPayload({ includeMediaBase64: false }),
       errors: [],
     };
   }
 
-  const endpoint = `${studioUrl.replace(/\/$/, '')}/api/imports/batch`;
-  const resp = await fetchImpl(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Idempotency-Key': key,
-    },
-    body: JSON.stringify(prepared.payload),
-  });
-  const bodyText = await resp.text();
-  let parsed = null;
-  try {
-    parsed = JSON.parse(bodyText);
-  } catch {
-    parsed = { raw: bodyText };
-  }
-
-  if (!resp.ok) {
+  const resolvedToken = String(studioToken || process.env.FLORA_STUDIO_TOKEN || tokenInfo.token || '').trim();
+  if (!resolvedToken) {
     return {
       ok: false,
       offline: false,
-      status: resp.status,
-      endpoint,
       lock,
+      tokenPresent: false,
       idempotencyKey: key,
-      response: parsed,
+      itemIdempotencyKeys: prepared.itemIdempotencyKeys,
+      error: `Missing Flora Studio local session token (${tokenInfo.tokenPath}, --studio-token, or FLORA_STUDIO_TOKEN). Start Flora Studio first.`,
     };
+  }
+
+  const resolvedBaseUrl = (
+    studioUrl ||
+    process.env.FLORA_STUDIO_URL ||
+    (lock.present && lock.pidAlive && lock.port ? `http://127.0.0.1:${lock.port}` : 'http://127.0.0.1:4321')
+  ).replace(/\/$/, '');
+  const endpoint = `${resolvedBaseUrl}/api/imports/batch`;
+  let studioOrigin = resolvedBaseUrl;
+  try {
+    studioOrigin = new URL(resolvedBaseUrl).origin;
+  } catch {
+    // keep resolvedBaseUrl as fallback
+  }
+
+  const chunks = [];
+  for (let i = 0; i < prepared.entries.length; i += MAX_BATCH_ITEMS) {
+    chunks.push(prepared.entries.slice(i, i + MAX_BATCH_ITEMS));
+  }
+
+  const batchResponses = [];
+  let totalImported = 0;
+  let totalReplayed = 0;
+
+  for (let chunkIdx = 0; chunkIdx < chunks.length; chunkIdx += 1) {
+    const chunkEntries = chunks[chunkIdx];
+    const bodyPayload = prepared.buildHttpPayload({ includeMediaBase64: true, entries: chunkEntries });
+    const resp = await fetchImpl(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Flora-Studio-Token': resolvedToken,
+        Origin: studioOrigin,
+        'Idempotency-Key': chunks.length === 1 ? key : `${key}-part-${chunkIdx + 1}`,
+      },
+      body: JSON.stringify(bodyPayload),
+    });
+    const bodyText = await resp.text();
+    let parsed = null;
+    try {
+      parsed = JSON.parse(bodyText);
+    } catch {
+      parsed = { raw: bodyText };
+    }
+
+    if (!resp.ok) {
+      return {
+        ok: false,
+        offline: false,
+        status: resp.status,
+        endpoint,
+        lock,
+        tokenPresent: true,
+        idempotencyKey: key,
+        itemIdempotencyKeys: prepared.itemIdempotencyKeys,
+        chunkIndex: chunkIdx,
+        response: parsed,
+      };
+    }
+
+    batchResponses.push(parsed);
+    totalImported += Number(parsed?.importedCount || 0);
+    totalReplayed += Number(parsed?.replayedCount || 0);
   }
 
   return {
     ok: true,
     offline: false,
-    status: resp.status,
+    status: 200,
     endpoint,
     lock,
+    tokenPresent: true,
     idempotencyKey: key,
+    itemIdempotencyKeys: prepared.itemIdempotencyKeys,
     bouquetCount: prepared.bouquetCount,
     speciesCount: prepared.speciesCount,
-    response: parsed,
+    importedCount: totalImported,
+    replayedCount: totalReplayed,
+    response: batchResponses.length === 1 ? batchResponses[0] : { ok: true, batches: batchResponses },
   };
 }
 
@@ -258,8 +499,10 @@ async function main() {
       shop: { type: 'string' },
       'shop-dir': { type: 'string' },
       'studio-url': { type: 'string' },
+      'studio-token': { type: 'string' },
       'data-dir': { type: 'string' },
       'species-batch': { type: 'string' },
+      'source-revision': { type: 'string' },
       offline: { type: 'boolean', default: false },
       'verify-only': { type: 'boolean', default: false },
       'idempotency-key': { type: 'string' },
@@ -279,8 +522,10 @@ async function main() {
   const res = await runImportWorkbench({
     shopDir,
     speciesBatchDir: values['species-batch'] ? path.resolve(values['species-batch']) : null,
-    studioUrl: values['studio-url'] || undefined,
+    studioUrl: values['studio-url'] || null,
+    studioToken: values['studio-token'] || null,
     dataDir: values['data-dir'] ? path.resolve(values['data-dir']) : undefined,
+    sourceRevision: values['source-revision'] || null,
     offline: Boolean(values.offline || values['verify-only']),
     idempotencyKeyOverride: values['idempotency-key'] || null,
   });
