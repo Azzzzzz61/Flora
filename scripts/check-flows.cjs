@@ -483,12 +483,47 @@ async function huajian() {
   const bouquets = await catalog.listBouquets();
   assert.ok(bouquets.every(b => !('priceMax' in b) && !('spinAsset' in b)),
     '全量 bouquets 零 priceMax 与零 spinAsset');
+  const assertValidJpeg = (absPath, label) => {
+    assert.ok(fs.existsSync(absPath), label + ' 必须物理存在');
+    const buf = fs.readFileSync(absPath);
+    assert.ok(buf.length >= 4, label + ' 不得为空文件');
+    assert.equal(buf[0], 0xff, label + ' 必须具备 JPEG SOI 魔数');
+    assert.equal(buf[1], 0xd8, label + ' 必须具备 JPEG SOI 魔数');
+  };
   assert.equal(new Set(bouquets.map(b => b.coverImageKey)).size, bouquets.length,
     '24 款花束封面 coverImageKey 必须互不重复（严禁张冠李戴复用旧图）');
   for (const b of bouquets) {
-    assert.ok(fs.existsSync(require.resolve('../miniprogram/assets/mock/' + b.coverImageKey)),
-      b.id + ' 花束封面图必须物理存在');
+    assert.match(b.coverImageKey, /^tiaohua\/bouquet-[a-z0-9-]+\.jpg$/, b.id + ' 花束封面必须指向微信白名单兼容的 JPG 资源');
+    assertValidJpeg(require.resolve('../miniprogram/assets/mock/' + b.coverImageKey), b.id + ' 花束封面图');
   }
+  const nodePath = require('node:path');
+  const tiaohuaDir = nodePath.resolve(__dirname, '../miniprogram/assets/mock/tiaohua');
+  const tiaohuaFiles = fs.readdirSync(tiaohuaDir).filter(name => name !== '.DS_Store').sort();
+  assert.equal(tiaohuaFiles.filter(name => /\.webp$/i.test(name)).length, 0,
+    'miniprogram/assets/mock/tiaohua/ 不得存在 .webp（微信本地代码包白名单静默丢弃 .webp）');
+  const expectedMockFiles = [
+    ...bouquets.map(b => b.coverImageKey.replace(/^tiaohua\//, '')),
+    ...all.map(sp => 'species-' + sp.id + '.jpg'),
+  ].sort();
+  assert.equal(expectedMockFiles.length, 87, '24 款花束 + 63 款单花共 87 张图鉴资产');
+  assert.deepEqual(tiaohuaFiles, expectedMockFiles, 'tiaohua/ 目录下 87 张 JPG 必须与 24 花束 + 63 单花 1:1 完整闭合，零断链零孤儿');
+  // 永久防回归断言：微信代码包硬编码后缀白名单不含 .webp，严禁 miniprogram/ 本地静态资产出现任何 .webp（WebP 仅限远端 HTTPS/COS）
+  const localWebpFiles = [];
+  const walkForWebp = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === '.DS_Store' || entry.name === 'node_modules') continue;
+      const full = nodePath.join(dir, entry.name);
+      if (entry.isDirectory()) walkForWebp(full);
+      else if (/\.webp$/i.test(entry.name)) localWebpFiles.push(nodePath.relative(nodePath.resolve(__dirname, '..'), full));
+    }
+  };
+  walkForWebp(nodePath.resolve(__dirname, '../miniprogram'));
+  assert.deepEqual(localWebpFiles, [],
+    '严禁 miniprogram/ 本地静态资产出现 .webp（微信 wxapkg 后缀白名单不支持本地 .webp，真机预览与发版会被静默丢弃；WebP 仅限远端 CloudBase/COS HTTPS 图）');
+  // 校验未注册逛花死代码已迁出主包至 pkg-guanghua/
+  assert.ok(!fs.existsSync(nodePath.resolve(__dirname, '../miniprogram/pages/guanghua')), '未注册 pages/guanghua 须已迁出主包');
+  assert.ok(!fs.existsSync(nodePath.resolve(__dirname, '../miniprogram/mock/posts.ts')), 'mock/posts.ts 须已迁出主包');
+  assert.ok(!fs.existsSync(nodePath.resolve(__dirname, '../miniprogram/services/post.ts')), 'services/post.ts 须已迁出主包');
   assert.equal(new Set(all.map(sp => sp.id)).size, 63);
   const requiredTextFields = [
     'category', 'name', 'latin', 'imageKey', 'vibe', 'season', 'vaseLife',
@@ -514,7 +549,7 @@ async function huajian() {
       assert.ok(typeof sp[key] === 'string' && sp[key].trim().length > 0, sp.id + ' ' + key + ' 不能为空');
     }
     assert.equal(sp.imageKey, 'tiaohua/species-' + sp.id + '.jpg', sp.id + ' imageKey 应指向 63 款小程序实拍图');
-    assert.ok(fs.existsSync(require.resolve('../miniprogram/assets/mock/' + sp.imageKey)), sp.id + ' 图片必须物理存在');
+    assertValidJpeg(require.resolve('../miniprogram/assets/mock/' + sp.imageKey), sp.id + ' 单花标本图');
     assert.ok(Array.isArray(sp.orb) && sp.orb.length === 3 && sp.orb.every(hex => /^#[0-9A-Fa-f]{6}$/.test(hex)), sp.id + ' orb');
     assert.ok(Array.isArray(sp.tags) && sp.tags.length > 0 && sp.tags.every(tag => ['romantic', 'elder', 'minimal'].includes(tag)), sp.id + ' tags');
     assert.ok(Array.isArray(sp.alternatives) && sp.alternatives.length > 0
@@ -2402,20 +2437,23 @@ async function splash() {
     return load('utils/splash');
   };
 
-  // 1) 4 朵透明 WebP 主花资产物理存在、非空且合计 <= 65536 字节
+  // 1) 4 朵透明 PNG8 主花资产物理存在、合法 PNG、8-bit 索引透明、合计 <= 204800 字节（200 KiB）
   const media = load('config/media');
   const seasons = ['spring', 'summer', 'autumn', 'winter'];
   assert.deepEqual(Object.keys(media.SPLASH_BLOOM_ASSETS).sort(), [...seasons].sort());
-  let totalWebpBytes = 0;
+  let totalSplashBytes = 0;
   for (const s of seasons) {
     const assetPath = media.SPLASH_BLOOM_ASSETS[s];
-    assert.ok(assetPath.startsWith('/assets/brand/splash/') && assetPath.endsWith('.webp'), s + ' WebP 路径规范');
+    assert.ok(assetPath.startsWith('/assets/brand/splash/') && assetPath.endsWith('.png'), s + ' PNG8 路径规范');
     const absPath = require.resolve('../miniprogram' + assetPath);
     const stat = fs.statSync(absPath);
     assert.ok(stat.isFile() && stat.size > 0, assetPath + ' 必须存在且非空');
-    totalWebpBytes += stat.size;
+    const buf = fs.readFileSync(absPath);
+    assert.deepEqual([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], assetPath + ' 必须具备合法 PNG 魔数');
+    assert.equal(buf[25], 3, assetPath + ' 必须为 8-bit 索引 PNG（colorType=3）以控体积');
+    totalSplashBytes += stat.size;
   }
-  assert.ok(totalWebpBytes <= 65536, `4 张开屏 WebP 合计须 <= 65536 B，实际=${totalWebpBytes} B`);
+  assert.ok(totalSplashBytes <= 204800, `4 张开屏 PNG8 合计须 <= 204800 B (200 KiB)，实际=${totalSplashBytes} B`);
 
   // 2) resolveSplashMode 全分支 + getLocalDateKey 本地时区格式 + 四季色值对齐
   const splashUtil = reloadSplash();
@@ -2676,7 +2714,7 @@ async function splash() {
   splashComp.observers['visible, mode, season, replayKey'].call(ctx, true, 'full', 'winter', 1);
   assert.equal(ctx.data.activeMode, 'full');
   assert.equal(ctx.data.seasonClass, 'season-winter');
-  assert.equal(ctx.data.bloomSrc, '/assets/brand/splash/winter-anemone.webp');
+  assert.equal(ctx.data.bloomSrc, '/assets/brand/splash/winter-anemone.png');
   assert.equal(ctx.data.wordmarkSrc, '/assets/brand/flora-wordmark-en.png');
   assert.ok(ctx.exitTimer !== undefined && ctx.revealTimer !== undefined && ctx.handoffTimer !== undefined && ctx.finishTimer !== undefined, '四类定时器存于组件实例字段');
   assert.ok(!('exitTimer' in ctx.data) && !('revealTimer' in ctx.data) && !('handoffTimer' in ctx.data) && !('finishTimer' in ctx.data), '定时器绝不塞进 data');

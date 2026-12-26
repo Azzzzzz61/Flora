@@ -1,8 +1,8 @@
-import { FEATURES } from '../config/features';
-import { GUANGHUA_CHANNELS, MOCK_POSTS, type GuanghuaChannelOption } from '../mock/posts';
-import type { FeedPost, PostDraft, PostListQuery } from '../types/post';
-import { readStorage, STORAGE_KEYS, writeStorage } from '../utils/storage';
-import { apiRequest, FloraApiError, mockDelay } from './request';
+import { FEATURES } from '../../config/features';
+import { GUANGHUA_CHANNELS, MOCK_POSTS, type GuanghuaChannelOption } from '../data/posts';
+import type { FeedPost, PostDraft, PostListQuery } from '../../types/post';
+import { readStorage, STORAGE_KEYS, writeStorage } from '../../utils/storage';
+import { apiRequest, FloraApiError, mockDelay } from '../../services/request';
 
 export function getGuanghuaChannels(): readonly GuanghuaChannelOption[] {
   return GUANGHUA_CHANNELS;
