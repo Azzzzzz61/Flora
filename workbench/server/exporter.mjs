@@ -320,13 +320,14 @@ function assertMaterialExport(job, newSpeciesIds) {
 
 export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
   assertMaterialExport(job, newSpeciesIds);
+  const catalog = Array.isArray(options.catalog) ? options.catalog : CATALOG_SPECIES;
   const bouquet = job.bouquet || {};
   const material = resolveMaterialType(job);
   const normalized = { ...job, bouquet: { ...bouquet, stems: (bouquet.stems || []).map(stem => ({
     ...stem, name: stripQuantitySuffix(stem.name),
   })) } };
   const assessment = computePetSafety(job.ingredients, PET_SAFETY_DB, job.newSpecies, material);
-  const errors = petIssues(normalized, PET_SAFETY_DB, CATALOG_SPECIES, assessment);
+  const errors = petIssues(normalized, PET_SAFETY_DB, catalog, assessment);
   if (material !== 'artificial' && !assessment.records.length) errors.push('缺少花材明细');
   if (errors.length) throw exporterError('拒绝导出：' + errors.join('；'));
   const newIdSet = new Set(newSpeciesIds);
@@ -359,8 +360,12 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
     if (stem.speciesId && newIdSet.has(stem.speciesId)) {
       item.imageKey = `images/species/${safeBouquetId(stem.speciesId)}.jpg`;
     } else {
-      const catalogSpecies = stem.speciesId ? getCatalogSpeciesById(stem.speciesId) : null;
-      if (catalogSpecies?.imageKey) item.imageKey = catalogSpecies.imageKey;
+      const catalogSpecies = stem.speciesId
+        ? (catalog === CATALOG_SPECIES
+            ? getCatalogSpeciesById(stem.speciesId)
+            : catalog.find((sp) => sp && sp.id === stem.speciesId) || getCatalogSpeciesById(stem.speciesId))
+        : null;
+      if (catalogSpecies?.imageKey && isSafeRelativeMediaKey(catalogSpecies.imageKey)) item.imageKey = catalogSpecies.imageKey;
       else if (isSafeRelativeMediaKey(stem.imageKey)) item.imageKey = stem.imageKey;
       else throw exporterError(`花材条目「${stem.name || stem.id}」imageKey 不安全`);
     }
@@ -581,7 +586,7 @@ export function exportBouquet(job, options = {}) {
 
     // bouquet.json
     const exportedBouquet = scrubConfigSecrets(
-      buildExportBouquet(job, newSpeciesIds),
+      buildExportBouquet(job, newSpeciesIds, { catalog: options.catalog }),
       config,
     );
     fs.writeFileSync(

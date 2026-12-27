@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { auditDatabase, auditSnapshot } from '../../tools/asset-pipeline/lib/pet-audit.mjs';
 import { checkAvalanche } from '../../tools/asset-pipeline/lib/avalanche.mjs';
+import { recomputeCanonicalQaDigest } from '../../tools/asset-pipeline/lib/cloudbase-pack.mjs';
 import { contact, walk } from '../shared/compliance.mjs';
 import { PET_LABELS, decision } from '../shared/pet-safety.mjs';
 import * as schemaModule from '../shared/schema.mjs';
@@ -32,7 +33,7 @@ import {
 import { buildPreviewModel, renderPhoneHTML } from '../web/preview.js';
 import { PET_DB_DIGEST, computePetSafety, findPetRecord, reconcilePetRecord, runAutoQA, runSpeciesAutoQa } from '../server/auto-qa.mjs';
 import { buildExportBouquet, exportBouquet, validateQaForExport } from '../server/exporter.mjs';
-import { depositJobNewSpeciesToLibrary } from '../server/pipeline.mjs';
+import { depositJobNewSpeciesToLibrary, resolvePublishedCatalog } from '../server/pipeline.mjs';
 import * as imageProviderModule from '../server/providers/image.mjs';
 import { acquireStudioLock, readStudioLock } from '../server/studio-lock.mjs';
 import { startServer } from '../server/index.mjs';
@@ -3149,6 +3150,13 @@ async function main() {
     assertNoSecrets(approveSecondRes.text, '基准花束 flora-pink-rose-basket approve');
 
     step('待补单花延迟模式：deferNewSpeciesSpecimens 不阻塞花束建档且保留 ASPCA 门禁');
+    // 前序步骤已将 freesia 正式发布入母库；撤回为未发布状态以验证未入库新花材进入待补单花池（同时验证未发布单花不进入运行时词表）
+    const unpubFreesiaForDefer = await requestJson(app.url, '/api/species/freesia/unpublish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    checkEqual(unpubFreesiaForDefer.status, 200, '测试前将 freesia 撤回待审应返回 200');
     const deferForm = new FormData();
     deferForm.append('deferNewSpeciesSpecimens', 'true');
     deferForm.append('authorCaption', 'Deferred specimen test bouquet');
@@ -4535,6 +4543,248 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         'create-mac-launcher.mjs 应与 start.mjs 统一解析外部数据目录',
       );
       info('外部运行数据目录 3 级优先级、startServer/.studio.lock 协同与启动器静态契约全部通过');
+    }
+
+    step('运行时实时已发布词表对齐回归（第 140–381 号已发布单花单条/批量签核 + 未发布/不存在单花拒签）');
+    {
+      const vocabBefore = assertionCount;
+      // 1) 在 speciesStore 中发布不在旧 139 静态列表中的第 140 号单花 anthurium-pink，并写入一条 draft 单花 nerine-pink
+      const anthuriumPet = findPetRecord('anthurium-pink', '粉色安祖花（粉掌）', 'Anthurium andraeanum');
+      const nerinePet = findPetRecord('nerine-pink', '粉色尼润百合（钻石百合）', 'Nerine bowdenii');
+      const anthuriumDir = app.speciesStore.ensureSpeciesDir('anthurium-pink');
+      const anthuriumSpecimenAbs = app.speciesStore.resolveSpeciesPath('anthurium-pink', 'images/specimen.jpg');
+      fs.mkdirSync(path.dirname(anthuriumSpecimenAbs), { recursive: true });
+      spawnSync('python3', [MEDIA_TOOLS, 'normalize-specimen', '--input', MOCK_SPECIES_IMAGE, '--out', anthuriumSpecimenAbs], {
+        encoding: 'utf8',
+      });
+      const anthuriumRecord = {
+        id: 'anthurium-pink',
+        category: 'cut-flower',
+        name: '粉色安祖花（粉掌）',
+        latin: 'Anthurium andraeanum',
+        imageKey: 'tiaohua/species-anthurium-pink.jpg',
+        orb: ['#F2B5C4', '#FCEAF0', '#5E8A58'],
+        vibe: '陶瓷粉掌',
+        season: '四季稳定供应',
+        peakMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+        vaseLife: '瓶插 14–21 天',
+        careDifficulty: '省心好养',
+        scent: '无明显香味',
+        petSafe: anthuriumPet.petSafe,
+        petLabel: anthuriumPet.petLabel,
+        tags: ['minimal'],
+        buyingTips: ['选佛焰苞饱满有光泽、边缘无褐斑的切花。'],
+        rescueTips: ['花梗底端斜剪 2cm 换清水并轻拭叶面。'],
+        vaseStyling: '单枝高低错落插入素色直筒瓷瓶，留出干净画廊感。',
+        meaning: '粉润如瓷的心形佛焰苞挺括亮泽，线条简洁而充满现代张力。',
+        meaningShort: '温柔笃定',
+        story: '粉色安祖花自带温润瓷感与干净的雕塑轮廓，哪怕只配几枝白花，也能把整束花的画廊感稳稳托起。',
+        giftFor: ['乔迁新居', '极简审美', '职场祝贺'],
+        careSteps: ['拆束后 45° 斜剪花梗 2cm 放入中低水位清水。', '每 3–4 天换水并冲洗花梗。'],
+        alternatives: [{ name: '白掌安祖花', hex: '#F4F3EF' }],
+        relatedBouquetIds: [],
+        longLasting: true,
+        origin: 'workbench',
+        status: 'published',
+        media: { specimen: 'images/specimen.jpg' },
+      };
+      anthuriumRecord.qaReport = runSpeciesAutoQa(anthuriumRecord, { speciesDir: anthuriumDir });
+      app.speciesStore.saveSpecies(anthuriumRecord);
+
+      const nerineRecord = {
+        ...anthuriumRecord,
+        id: 'nerine-pink',
+        name: '粉色尼润百合（钻石百合）',
+        latin: 'Nerine bowdenii',
+        imageKey: 'tiaohua/species-nerine-pink.jpg',
+        petSafe: nerinePet.petSafe,
+        petLabel: nerinePet.petLabel,
+        status: 'draft',
+      };
+      app.speciesStore.saveSpecies(nerineRecord);
+
+      const runtimeCatalog = resolvePublishedCatalog(app.speciesStore);
+      check(runtimeCatalog.some((sp) => sp.id === 'anthurium-pink'), '运行时已发布词表必须包含第 140 号已发布单花 anthurium-pink');
+      check(!runtimeCatalog.some((sp) => sp.id === 'nerine-pink'), '运行时已发布词表严禁包含 draft 状态单花 nerine-pink');
+      checkEqual(resolvePublishedCatalog(null).length, 139, '未传 speciesStore 时必须安全回退静态 139 词表');
+
+      // 2) 创建两束引用第 140 号已发布单花 anthurium-pink 的花束（分别测单条 approveJob 与批量 batchApproveJobs）
+      const makePubVocabItem = (draftId, shortName) => ({
+        shopId: 'vocab-regress-shop',
+        draftId,
+        sourceRevision: 'rev-1',
+        sourceNote: '运行时词表回归测试素材（本地授权）',
+        copyrightNote: '仅用于 Flora 工作台词表一致性回归测试',
+        coverImage: `data:image/jpeg;base64,${imageBuffer.toString('base64')}`,
+        bouquet: {
+          shortName,
+          name: `${shortName} · 画廊手捧`,
+          form: 'bouquet',
+          subFilters: ['minimal', 'gift'],
+          orb: ['#F2B5C4', '#FCEAF0', '#5E8A58'],
+          toneLabel: '柔粉极简',
+          badgeText: '画廊精选',
+          badgeTone: 'blush',
+          sizeSpec: '中号 · 约 30×38cm',
+          vaseLife: '瓶插花期 7–10 天',
+          dailyLight: false,
+          petSafe: false,
+          defaultGreeting: '把一束干净舒展的温柔粉掌送给认真生活的你。',
+          aiReason: '粉色安祖花与白玫瑰构成克制柔粉层次。',
+        },
+        ingredients: [
+          { role: 'main', speciesId: 'anthurium-pink', name: '粉色安祖花（粉掌）', latin: 'Anthurium andraeanum', isNewSpecies: false },
+          { role: 'secondary', speciesId: 'rose', name: '荔枝玫瑰', latin: "Rosa 'Pink O'Hara'", isNewSpecies: false },
+        ],
+        newSpecies: [],
+      });
+
+      const importVocabRes = await requestJson(app.url, '/api/imports/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
+        body: JSON.stringify({
+          items: [
+            makePubVocabItem('vocab-single-1', '粉掌白玫单审束'),
+            makePubVocabItem('vocab-batch-1', '粉掌白玫批审束'),
+          ],
+        }),
+      });
+      checkEqual(importVocabRes.status, 200, '引用已发布新单花批量导入应返回 200');
+      const [singleImported, batchImported] = importVocabRes.body.results;
+      checkEqual(singleImported.canApprove, true, '使用第 140 号已发布单花导入后 QA 应绿灯可签核');
+      checkEqual(batchImported.canApprove, true, '批审测试束导入后 QA 应绿灯可签核');
+
+      // 单条 approveJob
+      const singleApprove = await requestJson(app.url, `/api/jobs/${singleImported.jobId}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approver: '词表回归审校员', note: '单条签核第 140 号单花花束' }),
+      });
+      checkEqual(singleApprove.status, 200, '单条 approveJob 签核含第 140 号已发布单花的花束必须返回 200');
+      checkEqual(singleApprove.body.status, 'published', '单条签核后应变为 published');
+
+      // 批量 batchApproveJobs
+      const batchJobBefore = app.store.getJob(batchImported.jobId);
+      const batchApprove = await requestJson(app.url, '/api/jobs/batch-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
+        body: JSON.stringify({
+          reviewer: '词表回归审校员',
+          note: '批量签核第 140 号单花花束',
+          items: [{ id: batchImported.jobId, expectedUpdatedAt: batchJobBefore.updatedAt }],
+        }),
+      });
+      checkEqual(batchApprove.status, 200, '批量 batchApproveJobs 应返回 200');
+      checkEqual(batchApprove.body.approvedCount, 1, '批量签核应成功放行含第 140 号已发布单花的花束');
+      checkEqual(batchApprove.body.rejectedCount, 0, '批量签核不应出现误拒');
+
+      // 校验单条与批量签核后的 qa-cache 7 字段规范摘要与 cloudbase-pack 复跑 100% 一致
+      const qaCacheDisk = JSON.parse(fs.readFileSync(app.store.qaCacheFile, 'utf8'));
+      for (const targetJobId of [singleImported.jobId, batchImported.jobId]) {
+        const savedJob = app.store.getJob(targetJobId);
+        const cacheEntry = qaCacheDisk.entries[targetJobId];
+        const recomputed = recomputeCanonicalQaDigest(cacheEntry?.qa);
+        const lastApproval = savedJob.approvals[savedJob.approvals.length - 1];
+        check(Boolean(recomputed), `${targetJobId} 应能重算 7 字段规范 qaDigest`);
+        checkEqual(recomputed, cacheEntry.qaDigest, `${targetJobId} qa-cache 摘要应与 7 字段重算值一致`);
+        checkEqual(recomputed, cacheEntry.qa.qaDigest, `${targetJobId} qa.qaDigest 应与 7 字段重算值一致`);
+        checkEqual(lastApproval.qaDigest, recomputed, `${targetJobId} approval.qaDigest 应与 cloudbase-pack 7 字段摘要 100% 一致`);
+        const cloudpackQa = runAutoQA(savedJob, {
+          jobDir: app.store.jobDir(targetJobId),
+          catalog: runtimeCatalog,
+        });
+        checkEqual(cloudpackQa.summary.blocked, 0, `${targetJobId} 按 cloudbase-pack 口径复跑应 0 红灯`);
+        checkEqual(cloudpackQa.summary.warned, 0, `${targetJobId} 按 cloudbase-pack 口径复跑应 0 黄灯`);
+        checkEqual(recomputeCanonicalQaDigest(cloudpackQa), cloudpackQa.qaDigest, `${targetJobId} 复跑摘要应自洽`);
+      }
+
+      // 3) 安全红线绝不放宽：引用 draft 未发布单花、根本不存在的 slug、以及已发布单花仍残留 isNewSpecies=true 均须坚决拒签
+      const draftJob = structuredClone(app.store.getJob(singleImported.jobId));
+      draftJob.id = 'vocab-draft-reject-job';
+      draftJob.status = 'ready_for_review';
+      draftJob.approvals = [];
+      draftJob.exports = [];
+      draftJob.ingredients = [
+        { role: 'main', speciesId: 'nerine-pink', name: '粉色尼润百合（钻石百合）', latin: 'Nerine bowdenii', isNewSpecies: false },
+        { role: 'secondary', speciesId: 'rose', name: '荔枝玫瑰', latin: "Rosa 'Pink O'Hara'", isNewSpecies: false },
+      ];
+      draftJob.bouquet = { ...draftJob.bouquet, id: draftJob.id, speciesIds: ['nerine-pink', 'rose'] };
+      fs.cpSync(app.store.jobDir(singleImported.jobId), app.store.jobDir(draftJob.id), { recursive: true });
+      app.store.createJob(draftJob);
+
+      const draftSingleReject = await requestJson(app.url, `/api/jobs/${draftJob.id}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approver: '词表回归审校员' }),
+      });
+      checkEqual(draftSingleReject.status, 400, '引用 draft 未发布单花时单条 approveJob 必须 400 拒签');
+      const draftRefCheck = draftSingleReject.body.qa?.checks?.find((c) => c.id === 'catalog.references');
+      checkEqual(draftRefCheck?.level, 'block', 'draft 未发布单花必须触发 catalog.references 红灯');
+      const draftFresh = app.store.getJob(draftJob.id);
+      const draftBatchReject = await requestJson(app.url, '/api/jobs/batch-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
+        body: JSON.stringify({
+          reviewer: '词表回归审校员',
+          items: [{ id: draftJob.id, expectedUpdatedAt: draftFresh.updatedAt }],
+        }),
+      });
+      checkEqual(draftBatchReject.body.approvedCount, 0, '引用 draft 未发布单花时批量签核必须 0 放行');
+      checkEqual(draftBatchReject.body.rejected[0]?.code, 'QA_FAILED', '引用 draft 未发布单花时批量签核必须返回 QA_FAILED');
+
+      const unknownJob = structuredClone(draftJob);
+      unknownJob.id = 'vocab-unknown-reject-job';
+      unknownJob.ingredients = [
+        { role: 'main', speciesId: 'nonexistent-alien-flower', name: '外星不存在花', latin: 'Alienus none', isNewSpecies: false },
+      ];
+      unknownJob.bouquet = { ...unknownJob.bouquet, id: unknownJob.id, speciesIds: ['nonexistent-alien-flower'] };
+      fs.cpSync(app.store.jobDir(singleImported.jobId), app.store.jobDir(unknownJob.id), { recursive: true });
+      app.store.createJob(unknownJob);
+
+      const unknownSingleReject = await requestJson(app.url, `/api/jobs/${unknownJob.id}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approver: '词表回归审校员' }),
+      });
+      checkEqual(unknownSingleReject.status, 400, '引用不存在单花 slug 时单条 approveJob 必须 400 拒签');
+      const unknownFresh = app.store.getJob(unknownJob.id);
+      const unknownBatchReject = await requestJson(app.url, '/api/jobs/batch-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
+        body: JSON.stringify({
+          reviewer: '词表回归审校员',
+          items: [{ id: unknownJob.id, expectedUpdatedAt: unknownFresh.updatedAt }],
+        }),
+      });
+      checkEqual(unknownBatchReject.body.approvedCount, 0, '引用不存在单花 slug 时批量签核必须 0 放行');
+      checkEqual(unknownBatchReject.body.rejected[0]?.code, 'QA_FAILED', '引用不存在单花 slug 时批量签核必须返回 QA_FAILED');
+
+      const staleFlagJob = structuredClone(app.store.getJob(singleImported.jobId));
+      staleFlagJob.id = 'vocab-stale-flag-reject-job';
+      staleFlagJob.status = 'ready_for_review';
+      staleFlagJob.approvals = [];
+      staleFlagJob.exports = [];
+      staleFlagJob.ingredients = staleFlagJob.ingredients.map((item) =>
+        item.speciesId === 'anthurium-pink' ? { ...item, isNewSpecies: true } : item,
+      );
+      staleFlagJob.newSpecies = [{ ...anthuriumRecord }];
+      staleFlagJob.bouquet = { ...staleFlagJob.bouquet, id: staleFlagJob.id };
+      fs.cpSync(app.store.jobDir(singleImported.jobId), app.store.jobDir(staleFlagJob.id), { recursive: true });
+      app.store.createJob(staleFlagJob);
+
+      const staleSingleReject = await requestJson(app.url, `/api/jobs/${staleFlagJob.id}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approver: '词表回归审校员' }),
+      });
+      checkEqual(staleSingleReject.status, 400, '已发布单花仍残留 isNewSpecies=true 时必须维持 L523 严格 400 拒签');
+      const staleRefCheck = staleSingleReject.body.qa?.checks?.find((c) => c.id === 'catalog.references');
+      check(
+        staleRefCheck?.level === 'block' && String(staleRefCheck?.message || '').includes('不应标记 isNewSpecies=true'),
+        '已发布单花残留 isNewSpecies=true 必须精准命中 auto-qa L523 阻断',
+      );
+
+      info(`运行时词表对齐与安全红线回归通过（新增 ${assertionCount - vocabBefore} 项断言）`);
     }
 
     step('收尾校验：mock 原图与品牌图标未被修改');

@@ -177,10 +177,75 @@ function writeJobFile(jobDir, relativePath, buffer) {
   return abs;
 }
 
-function catalogAssetCopy(job, jobDir, speciesId) {
+/**
+ * 运行时已发布单花词表解析（与 cloudbase-pack.mjs 100% 同源）：
+ * - 当传入 speciesStore 时，仅取 status === 'published' 的实时母库记录；
+ * - 未传入 speciesStore（如旧离线单测）时安全回退静态 CATALOG_SPECIES。
+ */
+export function resolvePublishedCatalog(speciesStore = null) {
+  if (speciesStore && typeof speciesStore.listSpecies === 'function') {
+    return speciesStore.listSpecies().filter((sp) => sp && sp.status === 'published');
+  }
+  return CATALOG_SPECIES;
+}
+
+function findPublishedSpeciesById(id, catalog = CATALOG_SPECIES) {
+  if (!id || typeof id !== 'string') return null;
+  if (catalog === CATALOG_SPECIES) return getCatalogSpeciesById(id);
+  return catalog.find((sp) => sp && sp.id === id) || null;
+}
+
+function findPublishedSpecies(identifier, catalog = CATALOG_SPECIES) {
+  if (!identifier) return null;
+  if (catalog === CATALOG_SPECIES) return findCatalogSpecies(identifier);
+  const key = String(identifier).trim();
+  const byId = catalog.find((sp) => sp && sp.id === key);
+  if (byId) return byId;
+  const lower = key.toLowerCase();
+  const byNameOrLatin = catalog.find(
+    (sp) =>
+      sp &&
+      ((Array.isArray(sp.names) && sp.names.includes(key)) ||
+        sp.name === key ||
+        String(sp.latin || '').toLowerCase() === lower),
+  );
+  if (byNameOrLatin) return byNameOrLatin;
+  const staticMatch = findCatalogSpecies(key);
+  if (staticMatch) {
+    return catalog.find((sp) => sp && sp.id === staticMatch.id) || null;
+  }
+  return null;
+}
+
+function verifyDepositedPublishedSpecies(job, speciesStore, config) {
+  if (!speciesStore || resolveMaterialType(job) === 'artificial') return;
+  const depositedIds = Array.isArray(job?.depositedSpeciesIds) ? job.depositedSpeciesIds : [];
+  if (depositedIds.length === 0) return;
+  const referencedIds = new Set(
+    (Array.isArray(job?.ingredients) ? job.ingredients : [])
+      .filter((item) => item && item.role !== 'wrapping' && item.speciesId)
+      .map((item) => item.speciesId),
+  );
+  for (const id of depositedIds) {
+    if (!id || !referencedIds.has(id)) continue;
+    const existing = speciesStore.getSpecies(id);
+    if (existing && (existing.status === 'published' || existing.status === 'approved')) {
+      if (!speciesStore.findApprovedSpecimenPath(id, config)) {
+        throw httpError('已发布单花 ' + id + ' 未通过母库标本与单花 QA 复验，禁止发布', 400);
+      }
+    }
+  }
+}
+
+function catalogAssetCopy(job, jobDir, speciesId, speciesStore = null) {
   const species = getCatalogSpeciesById(speciesId);
-  if (!species) return null;
-  const sourcePath = species.imageExists ? species.imagePath : resolveMockAsset(species.imageKey);
+  let sourcePath = species ? (species.imageExists ? species.imagePath : resolveMockAsset(species.imageKey)) : null;
+  if ((!sourcePath || !fs.existsSync(sourcePath)) && speciesStore && typeof speciesStore.getSpecies === 'function') {
+    const record = speciesStore.getSpecies(speciesId);
+    if (record && record.status === 'published' && typeof speciesStore.getSpecimenPathIfExists === 'function') {
+      sourcePath = speciesStore.getSpecimenPathIfExists(speciesId);
+    }
+  }
   if (!sourcePath || !fs.existsSync(sourcePath)) return null;
   const rel = `media/catalog/${speciesId}.jpg`;
   const abs = jobPath(jobDir, rel);
@@ -225,7 +290,7 @@ function fallbackSpeciesFromIngredient(ingredient) {
   return base;
 }
 
-function normalizeNewSpeciesList(job, rawList, ingredients, paletteFallback) {
+function normalizeNewSpeciesList(job, rawList, ingredients, paletteFallback, catalog = CATALOG_SPECIES) {
   if (resolveMaterialType(job) === 'artificial') return [];
   const list = [];
   const byId = new Map();
@@ -261,13 +326,13 @@ function normalizeNewSpeciesList(job, rawList, ingredients, paletteFallback) {
   // 确保 ingredients 中所有新花材都有完整词条
   for (const ingredient of ingredients) {
     if (!ingredient || ingredient.role === 'wrapping') continue;
-    const isCatalog = Boolean(getCatalogSpeciesById(ingredient.speciesId));
+    const isCatalog = Boolean(findPublishedSpeciesById(ingredient.speciesId, catalog));
     if (isCatalog) {
       ingredient.isNewSpecies = false;
       continue;
     }
     if (!ingredient.speciesId) {
-      const match = findCatalogSpecies(ingredient.name) || findCatalogSpecies(ingredient.latin);
+      const match = findPublishedSpecies(ingredient.name, catalog) || findPublishedSpecies(ingredient.latin, catalog);
       if (match) {
         ingredient.speciesId = match.id;
         ingredient.isNewSpecies = false;
@@ -380,8 +445,9 @@ function applyDerivedBouquetFields(job, options = {}) {
     job.suggestedPetSafe = false;
     return derived;
   }
+  const catalog = Array.isArray(options.catalog) ? options.catalog : resolvePublishedCatalog(options.speciesStore);
   const context = {
-    catalog: CATALOG_SPECIES,
+    catalog,
     newSpecies: job.newSpecies || [],
     petSafetyDb: PET_SAFETY_DB,
     relatedBouquetIds: [job.id],
@@ -422,6 +488,7 @@ async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawN
     const items = Array.isArray(draft.ingredients) ? draft.ingredients : [];
     return { ingredients: items.filter(Boolean).map(normalizeIngredient), newSpecies: [] };
   }
+  const catalog = Array.isArray(options.catalog) ? options.catalog : resolvePublishedCatalog(options.speciesStore);
   let ingredients = (draft.ingredients || [])
     .filter((item) => item && item.role !== 'wrapping')
     .map((item) => normalizeIngredient(item));
@@ -429,18 +496,24 @@ async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawN
   for (const ingredient of ingredients) {
     if (!ingredient) continue;
     const match =
-      (ingredient.speciesId && getCatalogSpeciesById(ingredient.speciesId)) ||
+      (ingredient.speciesId && findPublishedSpeciesById(ingredient.speciesId, catalog)) ||
       (!ingredient.speciesId && !ingredient.isNewSpecies
-        ? findCatalogSpecies(ingredient.name) || findCatalogSpecies(ingredient.latin)
+        ? findPublishedSpecies(ingredient.name, catalog) || findPublishedSpecies(ingredient.latin, catalog)
         : null);
     if (match) {
       ingredient.speciesId = match.id;
       ingredient.isNewSpecies = false;
-      const copied = catalogAssetCopy(job, jobDir, match.id);
+      const copied = catalogAssetCopy(job, jobDir, match.id, options.speciesStore);
       if (copied) ingredient.imagePath = copied;
     }
   }
-  const newSpecies = normalizeNewSpeciesList(job, rawNewSpecies, ingredients, isHexOrb(draft.orb) ? draft.orb : ['#E7B8A8', '#F6E6E0', '#7FA883']);
+  const newSpecies = normalizeNewSpeciesList(
+    job,
+    rawNewSpecies,
+    ingredients,
+    isHexOrb(draft.orb) ? draft.orb : ['#E7B8A8', '#F6E6E0', '#7FA883'],
+    catalog,
+  );
   const roots = controlledResourceRoots(jobDir);
   for (const sp of newSpecies) {
     if (!sp || sp.imagePath === undefined || sp.imagePath === null || sp.imagePath === '') continue;
@@ -489,14 +562,14 @@ async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawN
       const sp = newSpecies.find((item) => item.id === ingredient.speciesId);
       if (sp) ingredient.imagePath = job.media.species[sp.id] || sp.imageKey || ingredient.imagePath;
     } else if (!ingredient.imagePath && ingredient.speciesId) {
-      const copied = catalogAssetCopy(job, jobDir, ingredient.speciesId);
+      const copied = catalogAssetCopy(job, jobDir, ingredient.speciesId, options.speciesStore);
       if (copied) ingredient.imagePath = copied;
     }
   }
   return { ingredients, newSpecies };
 }
 
-function buildBouquetFromDraft(job, draft, ingredients, newSpecies) {
+function buildBouquetFromDraft(job, draft, ingredients, newSpecies, options = {}) {
   const palette = isHexOrb(draft.orb) ? draft.orb.map((c) => String(c).toUpperCase()) : ['#F298B8', '#F2E3CA', '#77B678'];
   const form = BOUQUET_FORMS.includes(draft.form) ? draft.form : 'bouquet';
   const subFilters = Array.isArray(draft.subFilters)
@@ -525,7 +598,7 @@ function buildBouquetFromDraft(job, draft, ingredients, newSpecies) {
     aiReason: String(draft.aiReason || 'AI 根据参考图花材与配色生成的法式花束方案。').trim(),
     coverImageKey: job.media.cover,
   };
-  applyDerivedBouquetFields(job);
+  applyDerivedBouquetFields(job, options);
   job.card = { ...(job.card || {}), greeting: job.bouquet.defaultGreeting };
 }
 
@@ -638,6 +711,7 @@ function updateProvenance(job, patch) {
 
 async function runNewJobPipeline(job, { store, config, jobDir, options = {}, seed = null, speciesStore = null, directCoverAbs = '', prefilled = null }) {
   ensureJobDirs(jobDir);
+  const catalog = resolvePublishedCatalog(speciesStore);
   const referenceAbs = (job.referenceImages || []).map((rel) => jobReadPath(jobDir, rel));
   const analysisImages = directCoverAbs && fs.existsSync(directCoverAbs)
     ? [directCoverAbs, ...referenceAbs]
@@ -647,7 +721,7 @@ async function runNewJobPipeline(job, { store, config, jobDir, options = {}, see
     visionResult = await visionAnalyze({
       imagePaths: analysisImages,
       config,
-      catalog: CATALOG_SPECIES,
+      catalog,
       userPrompt: job.userPrompt || '',
       authorCaption: job.authorCaption || '',
     });
@@ -700,7 +774,7 @@ async function runNewJobPipeline(job, { store, config, jobDir, options = {}, see
     config,
     draft,
     rawNewSpecies,
-    { deferNewSpeciesSpecimens: Boolean(options.deferNewSpeciesSpecimens) },
+    { deferNewSpeciesSpecimens: Boolean(options.deferNewSpeciesSpecimens), catalog, speciesStore },
   );
   job.ingredients = ingredients;
   job.newSpecies = newSpecies;
@@ -732,10 +806,10 @@ async function runNewJobPipeline(job, { store, config, jobDir, options = {}, see
   }
 
   // 2) 派生字段与草稿元数据（已移除爆炸拆解图）
-  buildBouquetFromDraft(job, draft, ingredients, newSpecies);
+  buildBouquetFromDraft(job, draft, ingredients, newSpecies, { catalog, speciesStore });
   job.card = { ...(job.card || {}), greeting: job.bouquet.defaultGreeting };
   updateProvenance(job, {});
-  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  const qa = runAutoQA(job, { jobDir, config, catalog, petSafetyDb: PET_SAFETY_DB });
   job.qa = qa;
   job.suggestedPetSafe = qa.computedPetSafe;
   job.status = qa.summary.canApprove ? 'ready_for_review' : 'needs_attention';
@@ -889,7 +963,7 @@ function syncMediaLinks(job) {
   job.bouquet.coverImageKey = job.media.cover;
 }
 
-function syncExistingIngredientAssets(job, jobDir, ingredients) {
+function syncExistingIngredientAssets(job, jobDir, ingredients, { catalog = CATALOG_SPECIES, speciesStore = null } = {}) {
   for (const ingredient of ingredients) {
     if (!ingredient || ingredient.role === 'wrapping') {
       if (ingredient && ingredient.role === 'wrapping' && !ingredient.imagePath) ingredient.imagePath = '';
@@ -907,20 +981,20 @@ function syncExistingIngredientAssets(job, jobDir, ingredients) {
       continue;
     }
     if (!ingredient.speciesId && !ingredient.isNewSpecies) {
-      const match = findCatalogSpecies(ingredient.name) || findCatalogSpecies(ingredient.latin);
+      const match = findPublishedSpecies(ingredient.name, catalog) || findPublishedSpecies(ingredient.latin, catalog);
       if (match) {
         ingredient.speciesId = match.id;
         ingredient.isNewSpecies = false;
       }
     }
-    if (ingredient.speciesId && getCatalogSpeciesById(ingredient.speciesId)) {
+    if (ingredient.speciesId && findPublishedSpeciesById(ingredient.speciesId, catalog)) {
       if (!ingredient.imagePath || !isSafeRelativeMediaKey(ingredient.imagePath)) {
-        const copied = catalogAssetCopy(job, jobDir, ingredient.speciesId);
+        const copied = catalogAssetCopy(job, jobDir, ingredient.speciesId, speciesStore);
         if (copied) ingredient.imagePath = copied;
       } else {
         const abs = jobReadPath(jobDir, ingredient.imagePath);
         if (!fs.existsSync(abs)) {
-          const copied = catalogAssetCopy(job, jobDir, ingredient.speciesId);
+          const copied = catalogAssetCopy(job, jobDir, ingredient.speciesId, speciesStore);
           if (copied) ingredient.imagePath = copied;
         }
       }
@@ -932,7 +1006,7 @@ function syncExistingIngredientAssets(job, jobDir, ingredients) {
 /**
  * 人工行内编辑：即时重算派生字段、建议猫狗安全，并重跑 Auto-QA
  */
-export function patchJob({ store, config, jobId, patch = {} }) {
+export function patchJob({ store, config, jobId, patch = {}, speciesStore = null }) {
   // 校验失败时不得把已修改的配料、新物种或来源留在内存中的任务上。
   const job = getJobForMutation(store, jobId);
   const wasArtificial = resolveMaterialType(job) === 'artificial';
@@ -1095,14 +1169,15 @@ export function patchJob({ store, config, jobId, patch = {} }) {
       if (mediaRel) sp.imageKey = mediaRel;
     }
   }
+  const catalog = resolvePublishedCatalog(speciesStore);
   if (!job.media.catalogSpecies) job.media.catalogSpecies = {};
-  if (!artificial) syncExistingIngredientAssets(job, jobDir, job.ingredients || []);
+  if (!artificial) syncExistingIngredientAssets(job, jobDir, job.ingredients || [], { catalog, speciesStore });
   // 新加入的新花材如果缺少图片，给出清晰 QA 阻断（不静默伪造）
   syncMediaLinks(job);
-  applyDerivedBouquetFields(job);
+  applyDerivedBouquetFields(job, { catalog, speciesStore });
   if (!job.card) job.card = { greeting: job.bouquet.defaultGreeting };
   updateProvenance(job, {});
-  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  const qa = runAutoQA(job, { jobDir, config, catalog, petSafetyDb: PET_SAFETY_DB });
   job.qa = qa;
   job.suggestedPetSafe = qa.computedPetSafe;
   const wasPublished = job.status === 'published' || job.status === 'exported';
@@ -1149,7 +1224,7 @@ export async function regenerateAsset({ store, config, jobId, target, speciesId,
     if (!id) throw httpError('specimen 重抽需要 speciesId', 400);
     const newSp = newSpeciesList.find((sp) => sp.id === id) || null;
     const ingredient = (job.ingredients || []).find((item) => item && item.speciesId === id) || null;
-    const catalogSp = getCatalogSpeciesById(id);
+    const catalogSp = findPublishedSpeciesById(id, resolvePublishedCatalog(speciesStore));
     if (!newSp && !ingredient && !catalogSp) throw httpError(`未找到花材：${id}`, 404);
     const species =
       newSp ||
@@ -1194,10 +1269,11 @@ export async function regenerateAsset({ store, config, jobId, target, speciesId,
     job.provenance.image = { provider: artifact.provider, model: artifact.model };
     appendHistory(job, 'regenerate', `specimen:${id}`);
   }
+  const catalog = resolvePublishedCatalog(speciesStore);
   syncMediaLinks(job);
-  applyDerivedBouquetFields(job);
+  applyDerivedBouquetFields(job, { catalog, speciesStore });
   updateProvenance(job, {});
-  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  const qa = runAutoQA(job, { jobDir, config, catalog, petSafetyDb: PET_SAFETY_DB });
   job.qa = qa;
   job.suggestedPetSafe = qa.computedPetSafe;
   const wasPublished = job.status === 'published' || job.status === 'exported';
@@ -1207,9 +1283,10 @@ export async function regenerateAsset({ store, config, jobId, target, speciesId,
   return { job, artifact };
 }
 
-export async function replaceJobImage({ store, config, jobId, target, speciesId, file } = {}) {
+export async function replaceJobImage({ store, config, jobId, target, speciesId, file, speciesStore = null } = {}) {
   const job = getJobForMutation(store, jobId);
   const jobDir = store.jobDir(jobId);
+  const catalog = resolvePublishedCatalog(speciesStore);
   const validTargets = ['cover', 'specimen'];
   if (!validTargets.includes(target)) {
     throw httpError(`target 仅支持 ${validTargets.join(' / ')}`, 400);
@@ -1240,7 +1317,7 @@ export async function replaceJobImage({ store, config, jobId, target, speciesId,
       if (!speciesId) throw httpError('specimen 替换需要 speciesId', 400);
       const newSp = (job.newSpecies || []).find((sp) => sp.id === speciesId);
       const ingredient = (job.ingredients || []).find((item) => item && item.speciesId === speciesId);
-      const catalogSp = getCatalogSpeciesById(speciesId);
+      const catalogSp = findPublishedSpeciesById(speciesId, catalog);
       if (!newSp && !ingredient && !catalogSp) throw httpError(`未找到花材：${speciesId}`, 404);
       const outRel = newSp ? `media/species/${speciesId}.jpg` : `media/catalog/${speciesId}.jpg`;
       toolResult = runMediaTool(
@@ -1265,9 +1342,9 @@ export async function replaceJobImage({ store, config, jobId, target, speciesId,
     fs.rmSync(tempAbs, { force: true });
   }
   syncMediaLinks(job);
-  applyDerivedBouquetFields(job);
+  applyDerivedBouquetFields(job, { catalog, speciesStore });
   updateProvenance(job, {});
-  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  const qa = runAutoQA(job, { jobDir, config, catalog, petSafetyDb: PET_SAFETY_DB });
   job.qa = qa;
   job.suggestedPetSafe = qa.computedPetSafe;
   const wasPublished = job.status === 'published' || job.status === 'exported';
@@ -1277,10 +1354,11 @@ export async function replaceJobImage({ store, config, jobId, target, speciesId,
   return { job, artifact: toolResult };
 }
 
-export function rerunQA({ store, config, jobId } = {}) {
+export function rerunQA({ store, config, jobId, speciesStore = null } = {}) {
   const job = getJobForMutation(store, jobId);
   const jobDir = store.jobDir(jobId);
-  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  const catalog = resolvePublishedCatalog(speciesStore);
+  const qa = runAutoQA(job, { jobDir, config, catalog, petSafetyDb: PET_SAFETY_DB });
   job.qa = qa;
   job.suggestedPetSafe = qa.computedPetSafe;
   if (!qa.summary.canApprove) job.status = 'needs_attention';
@@ -1511,7 +1589,9 @@ export function depositJobNewSpeciesToLibrary({ job, jobDir, speciesStore, confi
 export async function approveJob({ store, config, jobId, approver, approvedBy, note, approvalNote, approvedAt, speciesStore = null } = {}) {
   const job = getJobForMutation(store, jobId);
   const jobDir = store.jobDir(jobId);
-  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  verifyDepositedPublishedSpecies(job, speciesStore, config);
+  const catalog = resolvePublishedCatalog(speciesStore);
+  const qa = runAutoQA(job, { jobDir, config, catalog, petSafetyDb: PET_SAFETY_DB });
   job.qa = qa;
   job.suggestedPetSafe = qa.computedPetSafe;
   const qaCheck = validateQaForExport(qa);
@@ -1529,7 +1609,7 @@ export async function approveJob({ store, config, jobId, approver, approvedBy, n
 
   return withFileTransaction((transaction) => {
     const { exportResult } = publishBouquet({
-      job, jobDir, qa, store, speciesStore, config, approverName, approvalNoteText, timestamp, transaction,
+      job, jobDir, qa, store, speciesStore, config, approverName, approvalNoteText, timestamp, transaction, catalog,
     });
     store.saveJob(job);
     return { job, export: exportResult };
@@ -1538,11 +1618,12 @@ export async function approveJob({ store, config, jobId, approver, approvedBy, n
 
 // 单条与批量共用同一提交路径。先复验并沉淀单花，再切换导出包，最后由调用方提交主库。
 function publishBouquet({
-  job, jobDir, qa, store, speciesStore, config, approverName, approvalNoteText, timestamp, transaction, batch = false,
+  job, jobDir, qa, store, speciesStore, config, approverName, approvalNoteText, timestamp, transaction, batch = false, catalog = null,
 }) {
   let phase = 'SPECIES_DEPOSIT_FAILED';
   let depositedSpecies;
   let exportResult;
+  const activeCatalog = Array.isArray(catalog) ? catalog : resolvePublishedCatalog(speciesStore);
   try {
     const prepared = prepareSpeciesDeposits({
       job, jobDir, speciesStore, config, approver: approverName, approvedAt: timestamp,
@@ -1558,6 +1639,7 @@ function publishBouquet({
       approvedAt: timestamp,
       config,
       qaReport: qa,
+      catalog: activeCatalog,
       transaction,
     });
   } catch (error) {
@@ -1565,7 +1647,25 @@ function publishBouquet({
     throw error;
   }
 
-  const qaDigest = qa.qaDigest || computeQaDigest(qa);
+  let effectiveQa = qa;
+  if (depositedSpecies.length > 0 && speciesStore) {
+    const depositedSet = new Set(depositedSpecies);
+    for (const ingredient of Array.isArray(job.ingredients) ? job.ingredients : []) {
+      if (ingredient && ingredient.isNewSpecies === true && depositedSet.has(ingredient.speciesId)) {
+        ingredient.isNewSpecies = false;
+      }
+    }
+    if (Array.isArray(job.newSpecies)) {
+      job.newSpecies = job.newSpecies.filter((sp) => !(sp && depositedSet.has(sp.id)));
+    }
+    const postDepositCatalog = resolvePublishedCatalog(speciesStore);
+    const postQa = runAutoQA(job, { jobDir, config, catalog: postDepositCatalog, petSafetyDb: PET_SAFETY_DB });
+    if (validateQaForExport(postQa).ok) {
+      effectiveQa = postQa;
+    }
+  }
+
+  const qaDigest = effectiveQa.qaDigest || computeQaDigest(effectiveQa);
   const approvalRecord = {
     approvedBy: approverName,
     reviewer: approverName,
@@ -1600,7 +1700,7 @@ function publishBouquet({
     job.depositedSpeciesIds = Array.from(new Set([...(job.depositedSpeciesIds || []), ...depositedSpecies]));
   }
   job.qa = {
-    ...qa,
+    ...effectiveQa,
     approvedBy: approverName,
     approvedAt: timestamp,
     approvalNote: approvalNoteText,
@@ -1608,7 +1708,7 @@ function publishBouquet({
     export: { version: exportResult.version, packageDir: exportResult.packageDir, exportedAt: timestamp },
   };
   job.updatedAt = nextRevision(job.updatedAt);
-  job.suggestedPetSafe = qa.computedPetSafe;
+  job.suggestedPetSafe = effectiveQa.computedPetSafe;
   appendHistory(job, batch ? 'batch-approve-export' : 'approve-export', `v${exportResult.version}`);
   return { id: job.id, job, exportResult, qaDigest, approvalRecord };
 }
@@ -1980,10 +2080,11 @@ export async function importJobsBatch({ store, config, speciesStore = null, payl
             if (ing && ing.speciesId === spId) ing.imagePath = outRel;
           }
         }
+        const batchCatalog = resolvePublishedCatalog(speciesStore);
         syncMediaLinks(job);
-        applyDerivedBouquetFields(job);
+        applyDerivedBouquetFields(job, { catalog: batchCatalog, speciesStore });
         updateProvenance(job, {});
-        const qa = runAutoQA(job, { jobDir: stageDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+        const qa = runAutoQA(job, { jobDir: stageDir, config, catalog: batchCatalog, petSafetyDb: PET_SAFETY_DB });
         job.qa = qa;
         job.suggestedPetSafe = qa.computedPetSafe;
         job.status = qa.summary.canApprove ? 'ready_for_review' : 'needs_attention';
@@ -2174,7 +2275,14 @@ function approveSelected({ items, store, config, speciesStore, reviewerName, not
 
     const jobCopy = JSON.parse(JSON.stringify(current));
     const jobDir = store.jobDir(id);
-    const qa = runAutoQA(jobCopy, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+    try {
+      verifyDepositedPublishedSpecies(jobCopy, speciesStore, config);
+    } catch (error) {
+      rejected.push({ id, code: 'SPECIES_DEPOSIT_FAILED', reason: error.message });
+      continue;
+    }
+    const catalog = resolvePublishedCatalog(speciesStore);
+    const qa = runAutoQA(jobCopy, { jobDir, config, catalog, petSafetyDb: PET_SAFETY_DB });
     const qaCheck = validateQaForExport(qa);
     if (!qaCheck.ok) {
       rejected.push({
@@ -2199,7 +2307,7 @@ function approveSelected({ items, store, config, speciesStore, reviewerName, not
     try {
       approvedWork.push(publishBouquet({
         job: jobCopy, jobDir, qa, store, speciesStore, config, approverName: reviewerName,
-        approvalNoteText: noteText, timestamp, transaction, batch: true,
+        approvalNoteText: noteText, timestamp, transaction, batch: true, catalog,
       }));
     } catch (error) {
       transaction.rollback(error, checkpoint);
@@ -2565,7 +2673,7 @@ export async function createWorkbenchSpecies({ speciesStore, config, input = {} 
         nameHint,
         category,
         userPrompt,
-        catalog: CATALOG_SPECIES,
+        catalog: resolvePublishedCatalog(speciesStore),
       });
     } catch (error) {
       throw httpError(redactSecrets(error.message || String(error), config), 502);
@@ -2937,12 +3045,13 @@ export function ensureSpeciesQaReport({ speciesStore, config, id } = {}) {
 }
 
 /** 将已发布花束撤回待终审，并重跑机器预审（保留历史导出与图片） */
-export function unpublishJob({ store, config, jobId } = {}) {
+export function unpublishJob({ store, config, jobId, speciesStore = null } = {}) {
   const job = getJobForMutation(store, jobId);
   const jobDir = store.jobDir(jobId);
   const wasPublished = job.status === 'published' || job.status === 'exported';
   if (wasPublished) store.unpublishJob(jobId);
-  const qa = runAutoQA(job, { jobDir, config, catalog: CATALOG_SPECIES, petSafetyDb: PET_SAFETY_DB });
+  const catalog = resolvePublishedCatalog(speciesStore);
+  const qa = runAutoQA(job, { jobDir, config, catalog, petSafetyDb: PET_SAFETY_DB });
   job.qa = qa;
   job.suggestedPetSafe = qa.computedPetSafe;
   if (wasPublished) {

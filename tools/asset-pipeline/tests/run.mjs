@@ -63,8 +63,17 @@ import {
   runImportWorkbench,
 } from '../cli/import-workbench.mjs';
 import { applyMigrationPlan, buildMigrationPlan, rollbackMigration } from '../cli/migrate-shop.mjs';
+import {
+  assertNoActiveStudioLock,
+  reconcileJobSpeciesFlags,
+  reconcileSpeciesFlags,
+} from '../cli/reconcile-species-flags.mjs';
+import { recomputeCanonicalQaDigest } from '../lib/cloudbase-pack.mjs';
 import { startServer as startStudioServer } from '../../../workbench/server/index.mjs';
-import { PET_SAFETY_DB, computePetSafety } from '../../../workbench/shared/pet-safety.mjs';
+import { acquireStudioLock } from '../../../workbench/server/studio-lock.mjs';
+import { PET_DB_DIGEST, QA_CACHE_VERSION, QA_RULES_DIGEST, runAutoQA } from '../../../workbench/server/auto-qa.mjs';
+import { deriveBouquetFields } from '../../../workbench/shared/schema.mjs';
+import { PET_SAFETY_DB, computePetSafety, findPetRecord } from '../../../workbench/shared/pet-safety.mjs';
 import { petRevision } from '../../../workbench/shared/pet-revision.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -145,10 +154,11 @@ const ALL_NEW_CLIS = [
   'fetch-refs.mjs',
   'import-workbench.mjs',
   'migrate-shop.mjs',
+  'reconcile-species-flags.mjs',
   'sync-cloudbase.mjs',
 ];
 
-await runTest('1. All 14 new CLIs support --help with exit code 0', () => {
+await runTest('1. All 15 new CLIs support --help with exit code 0', () => {
   for (const cli of ALL_NEW_CLIS) {
     const abs = path.join(CLI_DIR, cli);
     assert.ok(fs.existsSync(abs), `Missing CLI: ${cli}`);
@@ -1434,6 +1444,320 @@ await runTest('CloudBase V2 transport pins both hosts, rejects redirects, skips 
   }
   for (const secret of [envVars.CLOUDBASE_APIKEY, envVars.FLORA_PUBLISH_ADMIN_SECRET]) {
     assert.ok(!JSON.stringify(client.config).includes(secret));
+  }
+});
+
+await runTest('reconcile-species-flags: dry-run, live lock guard, SHA-256 backup, apply & safety isolation', () => {
+  const dir = makeTempDir('reconcile-vocab');
+  try {
+    const anthuriumPet = findPetRecord('anthurium-pink', '粉色安祖花（粉掌）', 'Anthurium andraeanum', PET_SAFETY_DB);
+    const rosePet = findPetRecord('rose', '', '', PET_SAFETY_DB);
+    const nerinePet = findPetRecord('nerine-pink', '粉色尼润百合（钻石百合）', 'Nerine bowdenii', PET_SAFETY_DB);
+    assert.ok(anthuriumPet && rosePet && nerinePet);
+
+    const publishedAnthurium = {
+      id: 'anthurium-pink',
+      category: 'cut-flower',
+      name: '粉色安祖花（粉掌）',
+      latin: 'Anthurium andraeanum',
+      imageKey: 'tiaohua/species-anthurium-pink.jpg',
+      orb: ['#F2B5C4', '#FCEAF0', '#5E8A58'],
+      vibe: '陶瓷粉掌',
+      season: '四季稳定供应',
+      peakMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      vaseLife: '瓶插 14–21 天',
+      careDifficulty: '省心好养',
+      scent: '无明显香味',
+      petSafe: anthuriumPet.petSafe,
+      petLabel: anthuriumPet.petLabel,
+      tags: ['minimal'],
+      buyingTips: ['选佛焰苞饱满有光泽的切花。'],
+      rescueTips: ['底部斜剪 2cm 换清水。'],
+      vaseStyling: '插素色瓷瓶即可。',
+      meaning: '粉润如瓷的心形佛焰苞挺括亮泽。',
+      meaningShort: '温柔笃定',
+      story: '粉色安祖花自带温润瓷感与干净轮廓，为花束托起画廊感。',
+      giftFor: ['乔迁新居', '极简审美'],
+      careSteps: [
+        '拆束后 45° 斜剪花梗 2cm 放入中低水位清水。',
+        '每 2–3 天换水并复剪 1cm 保持切口新鲜。',
+        '放置明亮散射光处，避开空调直吹与宠物接触。',
+      ],
+      alternatives: [{ name: '白掌安祖花', hex: '#F4F3EF' }],
+      relatedBouquetIds: [],
+      status: 'published',
+      media: { specimen: 'images/specimen.jpg' },
+    };
+    const publishedRose = {
+      ...publishedAnthurium,
+      id: 'rose',
+      name: '荔枝玫瑰',
+      latin: "Rosa 'Pink O'Hara'",
+      imageKey: 'tiaohua/species-rose.jpg',
+      petSafe: rosePet.petSafe,
+      petLabel: rosePet.petLabel,
+      status: 'published',
+    };
+    const draftNerine = {
+      ...publishedAnthurium,
+      id: 'nerine-pink',
+      name: '粉色尼润百合（钻石百合）',
+      latin: 'Nerine bowdenii',
+      imageKey: 'tiaohua/species-nerine-pink.jpg',
+      petSafe: nerinePet.petSafe,
+      petLabel: nerinePet.petLabel,
+      status: 'draft',
+    };
+
+    fs.mkdirSync(path.join(dir, 'species'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'species', 'species.json'),
+      JSON.stringify({ version: 1, updatedAt: '2026-12-27T00:00:00.000Z', species: [publishedRose, publishedAnthurium, draftNerine] }, null, 2) + '\n',
+      'utf8',
+    );
+
+    const makeStudioSubjectJpg = (filePath, width, height, bg, center = [210, 90, 130]) => {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      execFileSync(
+        'python3',
+        [
+          '-c',
+          `
+import json, sys
+from PIL import Image, ImageDraw
+cfg = json.loads(sys.argv[1])
+im = Image.new("RGB", (cfg["w"], cfg["h"]), tuple(cfg["bg"]))
+d = ImageDraw.Draw(im)
+w, h = cfg["w"], cfg["h"]
+d.ellipse([w*0.25, h*0.25, w*0.75, h*0.75], fill=tuple(cfg["center"]))
+im.save(cfg["path"], "JPEG", quality=92)
+`,
+          JSON.stringify({ path: filePath, w: width, h: height, bg, center }),
+        ],
+        { encoding: 'utf8' },
+      );
+    };
+
+    const makeStudioCover = (jobId) => {
+      const jobDir = path.join(dir, 'jobs', jobId);
+      makeStudioSubjectJpg(path.join(jobDir, 'media', 'cover', 'cover.jpg'), 1200, 1200, [246, 246, 248]);
+      makeStudioSubjectJpg(path.join(jobDir, 'media', 'cover', 'cover-600.jpg'), 600, 600, [246, 246, 248]);
+      return jobDir;
+    };
+
+    // Job 1: 命中待清洗（anthurium-pink 已发布但残留 isNewSpecies: true 与 job.newSpecies）
+    const job1Id = 'job-stale-hit';
+    const job1Dir = makeStudioCover(job1Id);
+    const job1Ingredients = [
+      { role: 'main', speciesId: 'anthurium-pink', name: '粉色安祖花（粉掌）', latin: 'Anthurium andraeanum', isNewSpecies: true, imagePath: 'media/species/anthurium-pink.jpg' },
+      { role: 'secondary', speciesId: 'rose', name: '荔枝玫瑰', latin: "Rosa 'Pink O'Hara'", isNewSpecies: false, imagePath: 'media/catalog/rose.jpg' },
+    ];
+    const job1Derived = deriveBouquetFields(job1Ingredients, {
+      catalog: [publishedRose, publishedAnthurium],
+      newSpecies: [publishedAnthurium],
+      petSafetyDb: PET_SAFETY_DB,
+      relatedBouquetIds: [job1Id],
+    });
+    const job1 = {
+      id: job1Id,
+      status: 'ready_for_review',
+      createdAt: '2026-12-20T00:00:00.000Z',
+      updatedAt: '2026-12-20T01:00:00.000Z',
+      sourceNote: '测试来源备注（本地隔离测试）',
+      copyrightNote: '仅用于离线测试',
+      sourceMeta: { shopId: 'shefloral_sg' },
+      materialType: 'fresh',
+      media: { cover: 'media/cover/cover.jpg', coverThumb: 'media/cover/cover-600.jpg', species: {}, catalogSpecies: {} },
+      ingredients: job1Ingredients,
+      newSpecies: [{ ...publishedAnthurium, status: undefined, media: undefined }],
+      approvals: [{ approvedBy: 'audit-preserve', approvedAt: '2026-12-20T01:00:00.000Z' }],
+      bouquet: {
+        id: job1Id,
+        shortName: '粉掌玫瑰清洗束',
+        name: '粉掌玫瑰清洗束 · 隔离测试',
+        form: 'bouquet',
+        subFilters: ['gentle'],
+        orb: ['#F2B5C4', '#FCEAF0', '#5E8A58'],
+        toneLabel: '柔粉极简',
+        badgeText: '精选',
+        badgeTone: 'blush',
+        sizeSpec: '中号 · 约 30×38cm',
+        vaseLife: '瓶插花期 7–10 天',
+        dailyLight: false,
+        petSafe: false,
+        defaultGreeting: '愿温柔的粉掌陪你度过好天气。',
+        aiReason: '粉色安祖花配荔枝玫瑰层次柔和。',
+        coverImageKey: 'media/cover/cover.jpg',
+        materialType: 'fresh',
+        ...job1Derived,
+      },
+    };
+
+    // Job 2: 引用 draft 未发布单花 nerine-pink（严禁被误清）
+    const job2Id = 'job-draft-untouched';
+    const job2Dir = makeStudioCover(job2Id);
+    makeStudioSubjectJpg(path.join(job2Dir, 'media', 'species', 'nerine-pink.jpg'), 960, 960, [255, 255, 255]);
+    const job2Ingredients = [
+      { role: 'main', speciesId: 'nerine-pink', name: '粉色尼润百合（钻石百合）', latin: 'Nerine bowdenii', isNewSpecies: true, imagePath: 'media/species/nerine-pink.jpg' },
+    ];
+    const job2NewSp = {
+      ...draftNerine,
+      imageKey: 'media/species/nerine-pink.jpg',
+      reviewStatus: 'confirmed',
+      needsReview: false,
+    };
+    const job2Derived = deriveBouquetFields(job2Ingredients, {
+      catalog: [publishedRose, publishedAnthurium],
+      newSpecies: [job2NewSp],
+      petSafetyDb: PET_SAFETY_DB,
+      relatedBouquetIds: [job2Id],
+    });
+    const job2 = {
+      ...structuredClone(job1),
+      id: job2Id,
+      sourceMeta: { shopId: 'draft_shop' },
+      media: { cover: 'media/cover/cover.jpg', coverThumb: 'media/cover/cover-600.jpg', species: { 'nerine-pink': 'media/species/nerine-pink.jpg' }, catalogSpecies: {} },
+      ingredients: job2Ingredients,
+      newSpecies: [job2NewSp],
+      bouquet: { ...structuredClone(job1.bouquet), id: job2Id, shortName: '未发布单花束', ...job2Derived },
+    };
+
+    // Job 3: artificial 仿真花束（严禁被触碰）
+    const job3Id = 'job-artificial-untouched';
+    makeStudioCover(job3Id);
+    const job3 = {
+      id: job3Id,
+      status: 'ready_for_review',
+      createdAt: '2026-12-20T00:00:00.000Z',
+      updatedAt: '2026-12-20T01:00:00.000Z',
+      sourceNote: '测试仿真来源备注',
+      copyrightNote: '仅用于离线测试',
+      materialType: 'artificial',
+      media: { cover: 'media/cover/cover.jpg', coverThumb: 'media/cover/cover-600.jpg', species: {}, catalogSpecies: {} },
+      ingredients: [{ role: 'main', name: '仿真粉掌', isNewSpecies: true, speciesId: 'anthurium-pink' }],
+      newSpecies: [{ id: 'anthurium-pink', name: '仿真粉掌' }],
+      bouquet: {
+        id: job3Id,
+        shortName: '仿真工艺测试束',
+        name: '仿真工艺测试束',
+        form: 'bouquet',
+        materialType: 'artificial',
+        speciesIds: [],
+        stems: [],
+        petSafe: false,
+      },
+    };
+
+    const initialGen = 'g-initial-test-1';
+    const jobsPath = path.join(dir, 'jobs.json');
+    const qaCachePath = path.join(dir, 'qa-cache.json');
+    fs.writeFileSync(
+      jobsPath,
+      JSON.stringify({ version: 2, generation: initialGen, updatedAt: '2026-12-20T01:00:00.000Z', jobs: [job1, job2, job3] }) + '\n',
+      'utf8',
+    );
+    const oldQa1 = runAutoQA(job1, { jobDir: job1Dir, catalog: [publishedRose], petSafetyDb: PET_SAFETY_DB });
+    const oldQa2 = runAutoQA(job2, { jobDir: job2Dir, catalog: [publishedRose, publishedAnthurium], petSafetyDb: PET_SAFETY_DB });
+    fs.writeFileSync(
+      qaCachePath,
+      JSON.stringify({
+        version: QA_CACHE_VERSION,
+        generation: initialGen,
+        rulesDigest: QA_RULES_DIGEST,
+        petDbDigest: PET_DB_DIGEST,
+        updatedAt: '2026-12-20T01:00:00.000Z',
+        entries: {
+          [job1Id]: { jobUpdatedAt: job1.updatedAt, petRevision: oldQa1.petRevision, rulesDigest: QA_RULES_DIGEST, petDbDigest: PET_DB_DIGEST, qaDigest: oldQa1.qaDigest, qa: oldQa1 },
+          [job2Id]: { jobUpdatedAt: job2.updatedAt, petRevision: oldQa2.petRevision, rulesDigest: QA_RULES_DIGEST, petDbDigest: PET_DB_DIGEST, qaDigest: oldQa2.qaDigest, qa: oldQa2 },
+        },
+      }) + '\n',
+      'utf8',
+    );
+
+    const jobsShaBefore = sha256File(jobsPath);
+    const qaShaBefore = sha256File(qaCachePath);
+
+    // 1. --dry-run 严格零写盘
+    const dryReport = reconcileSpeciesFlags({ dataDir: dir, apply: false });
+    assert.equal(dryReport.ok, true);
+    assert.equal(dryReport.written, false);
+    assert.equal(dryReport.stats.affectedJobsCount, 1);
+    assert.deepEqual(dryReport.affectedJobIds, [job1Id]);
+    assert.equal(dryReport.stats.clearedIngredientFlags, 1);
+    assert.equal(dryReport.stats.removedNewSpeciesEntries, 1);
+    assert.equal(dryReport.stats.skippedArtificialJobs, 1);
+    assert.equal(dryReport.stats.blockedCount, 0);
+    assert.equal(dryReport.stats.warnedCount, 0);
+    assert.equal(sha256File(jobsPath), jobsShaBefore, '--dry-run 不得修改 jobs.json');
+    assert.equal(sha256File(qaCachePath), qaShaBefore, '--dry-run 不得修改 qa-cache.json');
+    assert.equal(fs.existsSync(path.join(dir, '_backups')), false, '--dry-run 不得创建备份目录');
+
+    // 2. 存活 .studio.lock 必须立即拒写
+    const liveLock = acquireStudioLock(dir, { owner: 'mock-studio-4321', port: 4321 });
+    try {
+      assert.throws(
+        () => assertNoActiveStudioLock(dir),
+        (err) => err && err.code === 'STUDIO_LOCK_ACTIVE',
+        '存活 .studio.lock 必须抛出 STUDIO_LOCK_ACTIVE',
+      );
+      assert.throws(
+        () => reconcileSpeciesFlags({ dataDir: dir, apply: true }),
+        (err) => err && err.code === 'STUDIO_LOCK_ACTIVE',
+        '存在存活 .studio.lock 时 --apply 必须立即拒绝',
+      );
+      assert.equal(sha256File(jobsPath), jobsShaBefore, '锁阻断后 jobs.json 零改动');
+      assert.equal(sha256File(qaCachePath), qaShaBefore, '锁阻断后 qa-cache.json 零改动');
+    } finally {
+      liveLock.release();
+    }
+
+    // 3. 无锁时执行 --apply：SHA-256 备份 + 精确清洗 + 原子更新 qa-cache
+    const applyReport = reconcileSpeciesFlags({ dataDir: dir, apply: true });
+    assert.equal(applyReport.ok, true);
+    assert.equal(applyReport.written, true);
+    assert.ok(applyReport.backup && fs.existsSync(applyReport.backup.backupDir), '必须生成 SHA-256 备份目录');
+    assert.match(path.basename(applyReport.backup.backupDir), /^\d{8}-pre-vocab-reconcile$/);
+    assert.equal(sha256File(path.join(applyReport.backup.backupDir, 'jobs.json')), jobsShaBefore);
+    assert.equal(sha256File(path.join(applyReport.backup.backupDir, 'qa-cache.json')), qaShaBefore);
+    assert.equal(applyReport.backup.files['jobs.json'].sha256, jobsShaBefore);
+    assert.equal(applyReport.backup.files['qa-cache.json'].sha256, qaShaBefore);
+    assert.equal(fs.existsSync(path.join(dir, '.studio.lock')), false, '--apply 结束后必须释放自有锁');
+
+    // 4. 校验回写结果：仅清洗 job1，绝不触碰其他字段、draft 单花或 artificial 花束
+    const afterJobsDoc = JSON.parse(fs.readFileSync(jobsPath, 'utf8'));
+    const afterQaDoc = JSON.parse(fs.readFileSync(qaCachePath, 'utf8'));
+    assert.equal(afterJobsDoc.generation, afterQaDoc.generation, 'jobs.json 与 qa-cache.json generation 必须同代同步');
+    const afterJob1 = afterJobsDoc.jobs.find((j) => j.id === job1Id);
+    const afterJob2 = afterJobsDoc.jobs.find((j) => j.id === job2Id);
+    const afterJob3 = afterJobsDoc.jobs.find((j) => j.id === job3Id);
+
+    assert.equal(afterJob1.ingredients[0].isNewSpecies, false, '已发布单花 isNewSpecies 必须清为 false');
+    assert.deepEqual(afterJob1.newSpecies, [], '已发布单花必须从 job.newSpecies 移除');
+    assert.equal(afterJob1.status, job1.status, '不得修改 status');
+    assert.deepEqual(afterJob1.approvals, job1.approvals, '不得修改 approvals');
+    assert.deepEqual(afterJob1.media, job1.media, '不得修改 media');
+    assert.equal(afterJob1.bouquet.petSafe, job1.bouquet.petSafe, '不得修改 petSafe');
+    assert.equal(afterJob1.updatedAt, job1.updatedAt, '不得擅改 updatedAt');
+
+    assert.deepEqual(afterJob2, job2, '未发布 draft 单花任务严禁被误清');
+    assert.deepEqual(afterJob3, job3, 'artificial 仿真花束严禁被任何字段触碰');
+    assert.equal(reconcileJobSpeciesFlags(job3, new Set(['anthurium-pink'])).changed, false);
+
+    const qaEntry1 = afterQaDoc.entries[job1Id];
+    assert.ok(qaEntry1 && qaEntry1.qa, '受影响任务的 qa-cache 条目必须存在');
+    assert.equal(qaEntry1.qa.summary.blocked, 0);
+    assert.equal(qaEntry1.qa.summary.warned, 0);
+    assert.equal(recomputeCanonicalQaDigest(qaEntry1.qa), qaEntry1.qaDigest, '7 字段规范 qaDigest 必须一致');
+    assert.equal(qaEntry1.qa.qaDigest, qaEntry1.qaDigest);
+
+    // 5. 幂等二次 --dry-run 命中为 0
+    const secondDry = reconcileSpeciesFlags({ dataDir: dir, apply: false });
+    assert.equal(secondDry.ok, true);
+    assert.equal(secondDry.stats.affectedJobsCount, 0);
+    assert.equal(secondDry.stats.blockedCount, 0);
+    assert.equal(secondDry.stats.warnedCount, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

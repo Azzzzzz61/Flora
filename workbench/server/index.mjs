@@ -1519,7 +1519,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       const buffer = await readBody(req);
       const patch = parseJsonBuffer(buffer);
       validateMaterialInput(patch, patch.bouquet, patch.sourceMeta ?? patch.source_meta);
-      const job = await store.enqueueWrite(() => patchJob({ store, config, jobId, patch }));
+      const job = await store.enqueueWrite(() => patchJob({ store, config, jobId, patch, speciesStore }));
       sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
       return;
     }
@@ -1580,6 +1580,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
           target: parsed.target || url.searchParams.get('target') || undefined,
           speciesId: parsed.speciesId || url.searchParams.get('speciesId') || url.searchParams.get('species') || undefined,
           file: parsed.file,
+          speciesStore,
         }),
       );
       sendJson(
@@ -1594,7 +1595,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     }
     if (action === 'qa') {
       parseJsonBuffer(await readBody(req));
-      const job = await store.enqueueWrite(() => rerunQA({ store, config, jobId }));
+      const job = await store.enqueueWrite(() => rerunQA({ store, config, jobId, speciesStore }));
       sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
       return;
     }
@@ -1646,7 +1647,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     }
     if (action === 'unpublish') {
       parseJsonBuffer(await readBody(req));
-      const job = await store.enqueueWrite(() => unpublishJob({ store, config, jobId }));
+      const job = await store.enqueueWrite(() => unpublishJob({ store, config, jobId, speciesStore }));
       sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
       return;
     }
