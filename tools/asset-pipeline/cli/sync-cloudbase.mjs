@@ -10,6 +10,7 @@
  * - 所有本机路径经 lib/paths.mjs 动态解析（优先 --data-dir，其次 resolveDefaultStudioDataDir）。
  */
 import fs from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { batchLength, PLAN_PART_SIZE } from '../../../cloudfunctions/_shared/publish-batches.mjs';
 import { freezePlan } from '../../../cloudfunctions/_shared/release-integrity.mjs';
 import { canonicalJson, sha256Hex } from '../../../cloudfunctions/_shared/validation-core.mjs';
@@ -18,6 +19,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveWorkbenchDataDir } from '../lib/paths.mjs';
 import { buildCloudbaseReleaseBundle, diffBundleAgainstPrevious } from '../lib/cloudbase-pack.mjs';
+
+const BATCH_BACKOFF_MS = [2000, 5000, 10000];
 
 const FORBIDDEN_FLAGS = new Set([
   '--all',
@@ -258,8 +261,9 @@ export async function publishBundle(packResult, options) {
   }));
 
   const initialRetries = client.retryCount ?? 0;
+  let batchRetries = 0;
   const progress = () => ({
-    uploaded: networkStats.uploads, retries: (client.retryCount ?? 0) - initialRetries,
+    uploaded: networkStats.uploads, retries: (client.retryCount ?? 0) - initialRetries + batchRetries,
   });
   const failed = (stage, code) => ({
     ok: false, mode, stage, code, message: '发布请求失败', ...progress(),
@@ -268,10 +272,10 @@ export async function publishBundle(packResult, options) {
 
   const log = stage => options.onProgress?.({ ...progress(), stage });
   const transport = {
-    async callAdmin(op, input) {
+    async callAdmin(op, input, waitForRetry) {
       try {
         networkStats.requests++;
-        const { code, data } = await client.callAdmin(op, input);
+        const { code, data } = await client.callAdmin(op, input, waitForRetry);
         if (!Number.isInteger(code)) throw new Error();
         if (code !== 0) return { code, message: '发布请求失败' };
         const head = op.endsWith('.status') ? data.head : data;
@@ -328,10 +332,26 @@ export async function publishBundle(packResult, options) {
   async function runBatches(action, start, expectedEpoch, consume) {
     const batches = ranges(start);
     for (const [i, { offset, limit }] of batches.entries()) {
-      log(action + ' batch ' + (i + 1) + '/' + batches.length);
-      const { code, data } = await transport.callAdmin('catalog.admin.' + action, {
-        ...common, planDigest, expectedEpoch, offset, limit,
-      });
+      const label = action + ' batch ' + (i + 1) + '/' + batches.length;
+      log(label);
+      const input = { ...common, planDigest, expectedEpoch, offset, limit };
+      // 传输层瞬态失败和云函数明确返回的 50301 共用本批额度，客户端超时不进入重试。
+      let retries = 0;
+      async function waitForRetry(minMs = 0) {
+        if (retries >= BATCH_BACKOFF_MS.length) throw new Error('[ADMIN_CALL_FAILED]');
+        const delay = Math.max(minMs, BATCH_BACKOFF_MS[retries]) + Math.floor(Math.random() * 500);
+        retries++;
+        batchRetries++;
+        log(label + ' 重试 ' + retries + '/' + BATCH_BACKOFF_MS.length);
+        await (options.sleep ?? sleep)(delay);
+      }
+      const send = () => transport.callAdmin('catalog.admin.' + action, input, waitForRetry);
+      let result = await send();
+      while (result.code === 50301 && retries < BATCH_BACKOFF_MS.length) {
+        await waitForRetry();
+        result = await send();
+      }
+      const { code, data } = result;
       if (code !== 0) return failed(action, code);
       if (data.totalObjects !== total || data.offset !== offset || data.processed !== limit) throw new Error('[ADMIN_CALL_FAILED]');
       if (action !== 'probe' && (!Number.isSafeInteger(data.nextOffset) || data.nextOffset < offset + limit ||
@@ -470,8 +490,10 @@ async function main() {
     opts.adminTransport = createCloudbaseAdminTransport({ env: opts.env, envFilePath: opts.envFilePath });
   }
   let uploaded = 0;
+  let retries = 0;
   opts.onProgress = p => {
     uploaded = p.uploaded;
+    retries = p.retries;
     if (!opts.json && p.stage) {
       console.error('[' + p.stage + '] 已上传 ' + uploaded + '，重试 ' + p.retries);
     }
@@ -479,7 +501,7 @@ async function main() {
   let result;
   try { result = await runSyncCloudbase(opts); }
   catch (error) {
-    if (opts.apply) console.error(`已上传 ${uploaded}，重试 ${opts.adminTransport.retryCount}`);
+    if (opts.apply) console.error(`已上传 ${uploaded}，重试 ${Math.max(retries, opts.adminTransport.retryCount)}`);
     throw error;
   }
   // Findings may contain arbitrary local parser diagnostics. Only emit counters and codes.

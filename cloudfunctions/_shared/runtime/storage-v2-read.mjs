@@ -2,7 +2,7 @@ import { retryHttp, transientConnection } from './http-retry.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import { SAFE_LOGICAL_BUCKET_REGEX } from '../validation-core.mjs';
 
-const MAX_BYTES = 5_000_000;
+export const MAX_BYTES = 5_000_000;
 export function storageFailure() {
   throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '存储请求失败');
 }

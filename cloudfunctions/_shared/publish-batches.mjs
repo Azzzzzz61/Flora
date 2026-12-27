@@ -4,7 +4,7 @@ import { canonicalJson, sha256Hex } from './validation-core.mjs';
 import { mapWithConcurrency } from './concurrency.mjs';
 import { inspectObject, objectDigest, verifyClosure } from './release-integrity.mjs';
 
-export const BATCH_LIMIT = 60;
+export const BATCH_LIMIT = 30;
 export const BYTE_LIMIT = 5_000_000; // V2 单对象硬上限。新对象含一次暂存读、一次写、一次目标回读。
 export const PLAN_PART_SIZE = 2000;
 const PAGE = 1024;

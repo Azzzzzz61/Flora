@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
 import {
@@ -1199,24 +1199,24 @@ for (const cfg of DRIVER_FACTORIES) {
     for (const o of b.objects) await store.putStaging(o.key, o.buffer, o);
     const first = await handler(event, makeIamContext());
     assert.equal(first.code, 0);
-    assert.deepEqual(first.data, { version: b.version, offset: 0, processed: 60, promoted: 60,
-      reused: 0, nextOffset: 60, totalObjects: sorted.length, done: false });
-    assert.equal((await svc.promote(args)).reused, 60);
+    assert.deepEqual(first.data, { version: b.version, offset: 0, processed: 30, promoted: 30,
+      reused: 0, nextOffset: 30, totalObjects: sorted.length, done: false });
+    assert.equal((await svc.promote(args)).reused, 30);
     assert.equal((await svc.promote({ ...args, limit: 0 })).processed, 1);
-    assert.equal((await svc.plan({ ...plan, objects: [...plan.objects].reverse() })).promoteOffset, 60);
-    const tail = await svc.promote({ ...args, offset: 120 });
-    await svc.promote({ ...args, offset: 180 });
+    assert.equal((await svc.plan({ ...plan, objects: [...plan.objects].reverse() })).promoteOffset, 30);
+    const tail = await svc.promote({ ...args, offset: 60 });
+    for (let offset = 90; offset < sorted.length; offset += 30) await svc.promote({ ...args, offset });
     assert.equal(tail.done, false);
-    assert.equal(tail.nextOffset, 60);
+    assert.equal(tail.nextOffset, 30);
     const withStore = overrides => createPublishService({ ...dal, envId: ENV_ID, objectStore: { ...store, ...overrides } });
     const gap = withStore({ verifyStaging: async (key, ...rest) =>
-      key === sorted[65].key ? { ok: false } : store.verifyStaging(key, ...rest) });
+      key === sorted[35].key ? { ok: false } : store.verifyStaging(key, ...rest) });
     await assert.rejects(gap.seal(seal));
     assert.equal((await dal.catalogRepo.head()).epoch, 0);
-    const complete = await svc.promote({ ...args, offset: 60, limit: 60 });
+    const complete = await svc.promote({ ...args, offset: 30, limit: 30 });
     assert.equal(complete.nextOffset, sorted.length);
     assert.equal(complete.done, true);
-    assert.equal((await svc.promote({ ...args, limit: 999 })).processed, 60);
+    assert.equal((await svc.promote({ ...args, limit: 999 })).processed, 30);
     const corrupt = withStore({ async getPublic(key) {
       const entry = await store.getPublic(key);
       if (key === sorted[0].key) entry.bytes[0] ^= 1;
@@ -1262,7 +1262,7 @@ for (const cfg of DRIVER_FACTORIES) {
     await assert.rejects(svc.plan({ ...plan, objects: plan.objects.filter(o => o.key !== b.firstKey) }));
     await svc.plan(plan);
     await assert.rejects(svc.seal({ ...seal, objects: seal.objects.slice(1) }));
-    const first = b.objects[0];
+    const first = [...b.objects].sort((a,b) => a.key < b.key ? -1 : 1)[0];
     const upload = o => store.putStaging(o.key, o.buffer, o);
     for (const o of b.objects) await upload(o);
     const instrument = overrides => createPublishService({ ...dal, envId: ENV_ID, objectStore: { ...store, ...overrides } });
@@ -2259,15 +2259,17 @@ await runTest('8. G2/G4/G7: CloudBase 4-bucket ObjectStore SHA-256 verification,
     },
   };
   const pubSvc = createPublishService({ catalogRepo: dal.catalogRepo, objectStore: instrumentedStore, envId: ENV_ID });
-  const promotion = await pubSvc.promote({ env: ENV_ID, version, expectedEpoch: 0, offset: 0 });
+  const firstBatch = await pubSvc.promote({ env: ENV_ID, version, expectedEpoch: 0, offset: 0 });
+  assert.equal(firstBatch.nextOffset, 30);
+  const lastBatch = await pubSvc.promote({ env: ENV_ID, version, expectedEpoch: 0, offset: firstBatch.nextOffset });
   const sealRes = await pubSvc.seal({
     env: ENV_ID,
     version,
     objects: objs.map(({ key: k, sha256: s, bytes, contentType }) => ({ key: k, sha256: s, bytes, contentType })),
   });
   assert.equal(sealRes.state, 'ready');
-  assert.equal(promotion.reused, 10, '已存在的 10 个 public 对象必须幂等跳过');
-  assert.equal(promotion.promoted, 30, '仅需校验并晋升剩余 30 个对象');
+  assert.equal(firstBatch.reused + lastBatch.reused, 10, '已存在的 10 个 public 对象必须幂等跳过');
+  assert.equal(firstBatch.promoted + lastBatch.promoted, 30, '仅需校验并晋升剩余 30 个对象');
   assert.equal(verifiedKeys.some((k) => preExistingKeys.has(k)), false, '已存在对象严禁重复 verifyStaging');
   assert.ok(maxInFlight > 1 && maxInFlight <= 3, `promote() 必须在 2..3 有界并发内运行，实测 ${maxInFlight}`);
 
@@ -3258,6 +3260,151 @@ await runTest('V2 runtime rechecks public bytes after create or conflict and kee
   }
 });
 
+await runTest('旧版十批共六百个已验对象按三十个一批续发，瞬时错误只重试当前分片', async () => {
+  const b = buildSyntheticCatalogBundle(655, 'resume');
+  const dal = DRIVER_FACTORIES[1].build(Date.now);
+  const { catalogRepo, objectStore } = dal;
+  const temp = makeTempDir('previous-batch');
+  try {
+    // 在隔离目录复现旧批宽，真实晋升、落证并写位图，不手造完成标志。
+    for (const name of ['publish-service','publish-batches','release-integrity','concurrency','errors','validation-core']) {
+      const file = name + '.mjs';
+      const source = fs.readFileSync(path.join(THIS_DIR, '../_shared', file), 'utf8');
+      fs.writeFileSync(path.join(temp, file), name === 'publish-batches'
+        ? source.replace('export const BATCH_LIMIT = 30;', 'export const BATCH_LIMIT = 60;') : source);
+    }
+    const legacy = await import(pathToFileURL(path.join(temp, 'publish-service.mjs')).href);
+    const old = legacy.createPublishService({ ...dal, envId: ENV_ID });
+    const { version, planDigest } = await old.plan(planFor(b));
+    for (const obj of b.objects) await objectStore.putStaging(obj.key, obj.buffer, obj);
+    for (let offset = 0; offset < 600; offset += 60) {
+      const res = await old.promote({ env: ENV_ID, version, expectedEpoch: 0, planDigest, offset });
+      assert.equal(res.promoted, 60);
+      assert.equal(res.nextOffset, offset + 60);
+    }
+    const oldProgress = (await catalogRepo.release(version)).promotion;
+    assert.equal(oldProgress.bits, '1'.repeat(600) + '0'.repeat(65));
+    const handler = createPublishHandler({ ...dal, envId: ENV_ID, verifyAdminCaller });
+    const calls = { probe: [], promote: [], cleanup: [] };
+    const waits = [];
+    const adminTransport = {
+      async uploadStaging() { assert.fail('已暂存的对象不得重传'); },
+      async callAdmin(op, input) {
+        const action = op.split('.').at(-1);
+        const offsets = calls[action];
+        if (offsets) {
+          offsets.push(input.offset);
+          assert.ok(input.limit <= 30);
+          const failedOffset = action === 'cleanup' ? 30 : 630;
+          if (input.offset === failedOffset && offsets.length <= (action === 'probe' ? 2 : 3)) return { code: 50301 };
+        }
+        const res = await handler({ apiVersion: 1, op, input }, makeIamContext());
+        if (action === 'plan') {
+          assert.equal(res.data.promoteOffset, 600);
+          assert.equal(res.data.planDigest, planDigest);
+          assert.deepEqual((await catalogRepo.release(version)).promotion, oldProgress);
+        }
+        if (action === 'promote') assert.equal(res.data.reused, 0);
+        if (action === 'seal') assert.equal(res.data.verifiedObjects, 665);
+        return res;
+      },
+    };
+    const bundle = { ...b, objectList: b.objects, objects: new Map(b.objects.map(o => [o.key, o])) };
+    const result = await publishBundle({ ok: true, bundle }, { apply: true, env: ENV_ID, expectedEpoch: 0,
+      allowedEnvs: [ENV_ID], adminTransport, sleep: async ms => waits.push(ms) });
+    assert.equal(result.ok, true);
+    assert.equal(result.epoch, 1);
+    assert.equal(result.retries, 5);
+    assert.deepEqual(calls.probe, [600,630,630,660]);
+    assert.deepEqual(calls.promote, [600,630,630,630,660]);
+    assert.deepEqual(calls.cleanup, [0,30,30,30,...Array.from({ length: 21 }, (_,i) => 60 + 30*i)]);
+    assert.deepEqual(waits.map(ms => Math.floor(ms / 1000)), [2,2,5,2,5]);
+    assert.equal(objectStore.stats.promoteCalls, 665);
+    assert.equal((await catalogRepo.release(version)).promotion.bits, '1'.repeat(665));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+await runTest('单批连续四次不可用即停止，冲突、鉴权、参数错误、客户端超时和封存不重试', async () => {
+  const b = buildSyntheticCatalogBundle(55, 'retry');
+  const bundle = { ...b, objectList: b.objects, objects: new Map(b.objects.map(o => [o.key, o])) };
+  for (const action of ['probe','promote','cleanup','seal','plan']) {
+    for (const failure of [50301,40901,40001,40101,40301,'TimeoutError','AbortError']) {
+      const dal = DRIVER_FACTORIES[0].build(Date.now);
+      const handler = createPublishHandler({ ...dal, envId: ENV_ID, verifyAdminCaller });
+      const calls = [];
+      const waits = [];
+      const sliced = ['probe','promote','cleanup'].includes(action);
+      const adminTransport = {
+        uploadStaging: dal.objectStore.putStaging,
+        async callAdmin(op, input) {
+          if (op.endsWith('.' + action)) {
+            calls.push(input.offset);
+            if (!sliced || input.offset === 30) {
+              if (typeof failure === 'string') throw new DOMException('断开', failure);
+              return { code: failure };
+            }
+          }
+          return handler({ apiVersion: 1, op, input }, makeIamContext());
+        },
+      };
+      const run = publishBundle({ ok: true, bundle }, { apply: true, env: ENV_ID, expectedEpoch: 0,
+        allowedEnvs: [ENV_ID], adminTransport, sleep: async ms => waits.push(ms) });
+      if (typeof failure === 'string' && !['seal','cleanup'].includes(action)) {
+        await assert.rejects(run, /ADMIN_CALL_FAILED/);
+      } else {
+        const result = await run;
+        assert.equal(result.ok, false);
+        assert.equal(result.stage, action);
+        if (typeof failure === 'number') assert.equal(result.code, failure);
+      }
+      const retry = sliced && failure === 50301;
+      assert.deepEqual(calls, !sliced ? [undefined] : retry ? [0,30,30,30,30] : [0,30]);
+      assert.deepEqual(waits.map(ms => Math.floor(ms / 1000)), retry ? [2,5,10] : []);
+      assert.equal((await dal.catalogRepo.head()).epoch, action === 'cleanup' ? 1 : 0);
+    }
+  }
+});
+
+await runTest('六次存储重试可覆盖大图重读与重写，分片信号和截止时间共用一百秒', async () => {
+  const data = Buffer.alloc(5_000_000);
+  const path = 'public/objects/test.jpg';
+  const signals = new Set();
+  const waits = [];
+  let calls = 0;
+  const client = writableStorageV2({ envId: ENV_ID, apiKey: crypto.randomUUID(), sleep: async ms => waits.push(ms),
+    fetchImpl: async (_, init) => {
+      signals.add(init.signal);
+      calls++;
+      if ([4,8].includes(calls)) return new Response(init.method === 'GET' ? data : null);
+      return new Response(null, { status: 429, headers: { 'retry-after': '2' } });
+    } });
+  const now = Date.now;
+  const timeout = AbortSignal.timeout;
+  try {
+    let duration;
+    AbortSignal.timeout = ms => { duration = ms; return timeout(ms); };
+    const batch = client.forBatch();
+    assert.equal(duration, 100_000);
+    const start = now();
+    Date.now = () => start + 90_000;
+    assert.equal((await batch.getObject(path, data.length)).bytes.length, data.length);
+    assert.equal((await batch.putObjectIfAbsent(path, data, {})).created, true);
+    await assert.rejects(batch.headObject(path), { code: 50301 });
+    assert.equal(signals.size, 1);
+    assert.equal(calls, 9);
+    assert.deepEqual(waits, Array(6).fill(2000));
+    const next = client.forBatch();
+    Date.now = () => start + 189_000;
+    await assert.rejects(next.headObject(path), { code: 50301 });
+    assert.equal(calls, 10);
+  } finally {
+    Date.now = now;
+    AbortSignal.timeout = timeout;
+  }
+});
+
 await runTest('大批次 5500+ 对象：逐请求存储上限、等长篡改、缺位、四阶段断点和无损重跑', async () => {
   const original = buildSyntheticCatalogBundle(440, 'stress');
   const inventory = original.objects.slice(0, -1);
@@ -3330,7 +3477,7 @@ await runTest('大批次 5500+ 对象：逐请求存储上限、等长篡改、�
   } });
   const objectStore = createCloudBaseObjectStore({ storageClient, storageConcurrency: 3 });
   const handler = createPublishHandler({ catalogRepo, objectStore, envId: ENV_ID, verifyAdminCaller });
-  const budget = { plan: [0,0], probe: [120,5_000_000], promote: [240,15_000_000], seal: [0,0], cleanup: [60,0] };
+  const budget = { plan: [0,0], probe: [60,5_000_000], promote: [120,15_000_000], seal: [0,0], cleanup: [30,0] };
   let crash;
   let seen;
   const transport = {
@@ -3346,7 +3493,7 @@ await runTest('大批次 5500+ 对象：逐请求存储上限、等长篡改、�
       peak.ms = Math.max(peak.ms, ms);
       assert.ok(current.calls <= budget[action][0] && current.bytes <= budget[action][1] && ms < 25_000);
       if (input.offset !== undefined) {
-        assert.ok(input.limit <= 60);
+        assert.ok(input.limit <= 30);
         assert.ok(sorted.slice(input.offset, input.offset + input.limit).reduce((n,o) => n + o.bytes, 0) <= 5_000_000);
       }
       if (action === crash && ++seen === 3) throw new Error('模拟批次回包丢失');
@@ -3388,7 +3535,7 @@ await runTest('大批次 5500+ 对象：逐请求存储上限、等长篡改、�
   while (offset < total - 1) {
     let limit = 0;
     let bytes = 0;
-    while (limit < 60 && offset + limit < total - 1 && (bytes += sorted[offset + limit].bytes) <= 5_000_000) limit++;
+    while (limit < 30 && offset + limit < total - 1 && (bytes += sorted[offset + limit].bytes) <= 5_000_000) limit++;
     const res = await call('promote', { offset, limit });
     assert.equal(res.code, 0);
     offset += res.data.processed;

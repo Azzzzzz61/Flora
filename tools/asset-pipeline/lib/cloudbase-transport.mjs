@@ -311,7 +311,7 @@ export function createCloudbaseAdminTransport(options = {}) {
   const storage = cfg.apiKey && writableStorageV2({
     envId: cfg.envId, apiKey: cfg.apiKey, fetchImpl: options.fetchImpl, ...retry,
   });
-  async function fetchFn(url, init, op, consume = response => response) {
+  async function fetchFn(url, init, op, consume = response => response, waitForRetry) {
     const send = () => (options.fetchImpl || globalThis.fetch)(url, {
       ...init, redirect: 'manual', signal: AbortSignal.timeout(op ? 125000 : 30000),
     });
@@ -323,6 +323,10 @@ export function createCloudbaseAdminTransport(options = {}) {
       return consume(resp);
     }
     try {
+      // 同步客户端对分片统一计数和退避，避免网络重试与业务重试相乘。
+      if (waitForRetry && ['catalog.admin.probe', 'catalog.admin.promote', 'catalog.admin.cleanup'].includes(op)) {
+        return await retryHttp(send, { ...retry, sleep: waitForRetry, onRetry: undefined }, accept);
+      }
       // Never blindly replay an ambiguous head mutation. The CLI reconciles it via status.
       return ['catalog.admin.planPart', 'catalog.admin.plan', 'catalog.admin.probe', 'catalog.admin.promote', 'catalog.admin.cleanup', 'catalog.admin.status'].includes(op)
         ? await retryHttp(send, retry, accept) : await accept(await send());
@@ -345,7 +349,7 @@ export function createCloudbaseAdminTransport(options = {}) {
       publishFunctionName: cfg.publishFunctionName,
     }),
 
-    async callAdmin(op, input) {
+    async callAdmin(op, input, waitForRetry) {
       assertEnvAuthorizedBeforeRequest();
       const envelope = {
         apiVersion: 1,
@@ -364,7 +368,7 @@ export function createCloudbaseAdminTransport(options = {}) {
               'Content-Type': 'application/json',
             },
             body: JSON.stringify(envelope),
-          }, op, resp => resp.json());
+          }, op, resp => resp.json(), waitForRetry);
           return safeResponse(result?.result ?? result);
         } catch { throw new Error('[ADMIN_CALL_FAILED]'); }
       }
@@ -435,7 +439,7 @@ export function createCloudbaseAdminTransport(options = {}) {
         method: 'POST',
         headers: signed.headers,
         body: signed.body,
-      }, op);
+      }, op, undefined, waitForRetry);
       try {
         const { Response } = await resp.json();
         if (Response?.Error || Response?.Result?.FunctionError) throw new Error();

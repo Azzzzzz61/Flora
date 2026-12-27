@@ -1,5 +1,8 @@
 import { ERROR_CODES, FloraError } from '../errors.mjs';
-import { boundedBytes, readStorageV2, storageFailure, storageRequest } from './storage-v2-read.mjs';
+import { MAX_BYTES, boundedBytes, readStorageV2, storageFailure, storageRequest } from './storage-v2-read.mjs';
+
+const BATCH_TIMEOUT_MS = 100_000;
+const BATCH_RETRIES = 6;
 
 async function creationResult(response) {
   if (response.status === 409) {
@@ -21,7 +24,11 @@ export function writableStorageV2(options) {
   return {
     ...read,
     forBatch() {
-      const budget = { retries: 6, bytes: 5_000_000, deadline: Date.now() + 30_000, signal: AbortSignal.timeout(30_000) };
+      // beforeRetry 只扣额外重传的字节。每次最多重读或重写一个完整对象。
+      const budget = {
+        retries: BATCH_RETRIES, bytes: BATCH_RETRIES * MAX_BYTES,
+        deadline: Date.now() + BATCH_TIMEOUT_MS, signal: AbortSignal.timeout(BATCH_TIMEOUT_MS),
+      };
       return writableStorageV2({ ...options, budget });
     },
     getBoundedObject: read.getObject,

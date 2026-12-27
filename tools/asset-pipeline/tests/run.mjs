@@ -25,7 +25,8 @@ import {
   safeRealpath,
 } from '../lib/paths.mjs';
 import { createCloudbaseAdminTransport, loadRepoDotEnv } from '../lib/cloudbase-transport.mjs';
-import { parseSyncCliArgs } from '../cli/sync-cloudbase.mjs';
+import { parseSyncCliArgs, publishBundle } from '../cli/sync-cloudbase.mjs';
+import { freezePlan } from '../../../cloudfunctions/_shared/release-integrity.mjs';
 import { createOrcaClient, isTransientOrcaError } from '../lib/orca.mjs';
 import {
   EXIT_CODES,
@@ -1398,6 +1399,46 @@ await runTest('CloudBase sync bounds upload concurrency and retries only replaya
   await assert.rejects(client.uploadStaging(key, bytes), err => err.message === '[STAGING_UPLOAD_FAILED]');
   assert.equal(client.retryCount, 10);
   assert.equal(replies.length, 0);
+});
+
+await runTest('同一分片的网络错误、网关错误与云函数不可用共用三次退避额度', async () => {
+  const env = 'flora-offline';
+  const envVars = {
+    FLORA_ENV_ID: env, FLORA_ALLOWED_ENVS: env, FLORA_STAGING_BUCKET: 'staging',
+    FLORA_PUBLISH_FUNCTION: 'flora-catalog-publish', CLOUDBASE_APIKEY: crypto.randomUUID(),
+    FLORA_PUBLISH_ADMIN_SECRET: crypto.randomUUID(),
+  };
+  const objectList = ['{}', '[]'].map(text => {
+    const sha256 = crypto.createHash('sha256').update(text).digest('hex');
+    return { key: 'objects/' + sha256 + '.json', bytes: 2, sha256, contentType: 'application/json' };
+  });
+  const version = objectList[0].sha256;
+  const members = { species: [], bouquets: [] };
+  const meta = { version, manifestKey: objectList[0].key, firstKey: objectList[1].key,
+    minSchema: 1, petDigest: version, approvalDigest: version, speciesN: 0, bouquetN: 0 };
+  const { planDigest } = freezePlan(meta, objectList, members);
+  const bundle = { ...meta, members, objectList };
+  for (const timeout of [false, true]) {
+    const bodies = [];
+    const waits = [];
+    const adminTransport = createCloudbaseAdminTransport({ envVars, fetchImpl: async (_, init) => {
+      const { op } = JSON.parse(init.body);
+      if (op === 'catalog.admin.plan') return Response.json({ code: 0, data: {
+        version, planDigest, totalObjects: 2, epoch: 0, noOp: false, promoteOffset: 0,
+      } });
+      bodies.push(init.body);
+      if (timeout) throw new DOMException('超时', 'TimeoutError');
+      if (bodies.length === 1) throw Object.assign(new Error(), { code: 'ECONNRESET' });
+      if (bodies.length === 2) return Response.json({ code: 50301 });
+      return new Response(null, { status: 502 });
+    } });
+    await assert.rejects(publishBundle({ ok: true, bundle }, {
+      apply: true, env, expectedEpoch: 0, adminTransport, allowedEnvs: [env], sleep: async ms => waits.push(ms),
+    }), /ADMIN_CALL_FAILED/);
+    assert.equal(bodies.length, timeout ? 1 : 4);
+    assert.equal(new Set(bodies).size, 1);
+    assert.deepEqual(waits.map(ms => Math.floor(ms / 1000)), timeout ? [] : [2,5,10]);
+  }
 });
 
 await runTest('CloudBase V2 transport pins both hosts, rejects redirects, skips only storage duplicates and redacts failures', async () => {
