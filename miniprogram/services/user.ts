@@ -167,6 +167,9 @@ export async function uploadUserAvatar(tempFilePath: string): Promise<string> {
     throw new FloraApiError(ERROR_CODES.SERVICE_UNAVAILABLE, '云端头像上传通道不可用');
   }
   const cloudPath = prep.uploadTarget.replace(/^cloud:\/\/[^/]+\//, '');
+  if (!/^private-staging\/avatars-staging\/[a-f0-9]{32}\/[0-9a-f-]{36}\.(?:jpg|png)$/.test(cloudPath)) {
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '头像上传目标路径不合法');
+  }
   await new Promise<void>((resolve, reject) => {
     cloud.uploadFile({
       cloudPath,

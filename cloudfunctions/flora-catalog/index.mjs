@@ -1,26 +1,33 @@
-import { createFloraDal } from '../_shared/dal/factory.mjs';
+import { bootstrapCatalogRuntime } from '../_shared/runtime/bootstrap.mjs';
 import { createCatalogHandler } from './handler.mjs';
 
 let cachedHandler = null;
 
+function hasInjectedDeps(context) {
+  return Boolean(context && (context.pgPool || context.dbClient || context.objectStore || context.storageClient || context.cosClient));
+}
+
 /**
- * CloudBase 云函数默认入口（仅在运行时环境配置核验通过后初始化，未验证返回 CONFIG_UNVERIFIED）
+ * CloudBase 公开只读目录云函数默认入口（未核验配置 fail-closed 返回 50301）
  */
 export async function main(event, context = {}) {
-  if (!cachedHandler) {
-    const dal = createFloraDal({
-      driver: process.env.DB_DRIVER,
-      docKind: process.env.DOC_KIND,
-      dbClient: context.dbClient,
-      pgPool: context.pgPool,
-      objectStore: context.objectStore,
-      publicOrigin: process.env.FLORA_PUBLIC_ORIGIN,
-      envId: process.env.FLORA_ENV_ID,
+  if (hasInjectedDeps(context)) {
+    const runtime = await bootstrapCatalogRuntime(context, process.env);
+    const handler = createCatalogHandler({
+      catalogRepo: runtime.catalogRepo,
+      objectStore: runtime.objectStore,
+      cursorSecret: runtime.cursorSecret,
+      clock: runtime.clock,
     });
+    return handler(event, context);
+  }
+  if (!cachedHandler) {
+    const runtime = await bootstrapCatalogRuntime(context, process.env);
     cachedHandler = createCatalogHandler({
-      catalogRepo: dal.catalogRepo,
-      objectStore: dal.objectStore,
-      cursorSecret: process.env.FLORA_CURSOR_SECRET,
+      catalogRepo: runtime.catalogRepo,
+      objectStore: runtime.objectStore,
+      cursorSecret: runtime.cursorSecret,
+      clock: runtime.clock,
     });
   }
   return cachedHandler(event, context);

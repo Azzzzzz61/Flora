@@ -50,7 +50,7 @@ const LOCAL_BRAND_PREFIXES = ['/assets/brand/', '/assets/dock/', '/assets/tiaohu
 const CLOUD_OBJECT_MEDIA_REGEX = /^objects\/[0-9a-f]{64}\.(?:webp|jpg)$/;
 const CLOUD_OBJECT_JSON_REGEX = /^objects\/[0-9a-f]{64}\.json$/;
 const CLOUD_FILE_ID_REGEX = /^cloud:\/\/([a-z0-9-]+)\.([a-z0-9-]+)\/(.+)$/;
-const ALLOWED_CLOUD_PATH_REGEX = /^(?:objects\/[0-9a-f]{64}\.(?:webp|jpg|json)|private\/avatars\/[0-9a-f]{32}\/[0-9a-f]{32}\.jpg)$/;
+const ALLOWED_CLOUD_PATH_REGEX = /^(?:(?:public\/)?objects\/[0-9a-f]{64}\.(?:webp|jpg|json)|private\/avatars\/[0-9a-f]{32}\/[0-9a-f]{32}\.jpg)$/;
 const WXFILE_SAFE_REGEX = /^wxfile:\/\/[a-zA-Z0-9._/-]+$/;
 
 function decodeMediaKeyForCheck(raw: string): string | null {

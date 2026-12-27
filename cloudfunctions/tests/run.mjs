@@ -34,18 +34,40 @@ import { QA_RULES_DIGEST, runAutoQA, runSpeciesAutoQa } from '../../workbench/se
 
 import { ERROR_CODES } from '../_shared/errors.mjs';
 import { createFloraDal } from '../_shared/dal/factory.mjs';
-import { createMockCloudBaseDocClient } from '../_shared/dal/document.mjs';
+import { createDocumentCatalogRepo, createMockCloudBaseDocClient } from '../_shared/dal/document.mjs';
 import { createMemoryObjectStore } from '../_shared/dal/memory.mjs';
 import { createMockPostgresPool } from '../_shared/dal/postgres.mjs';
+import { createPublishService } from '../_shared/publish-service.mjs';
+import { validateAndSanitizeAvatarImage } from '../_shared/image-sanitize.mjs';
+import { createCloudBaseObjectStore } from '../_shared/runtime/cloudbase-storage.mjs';
+import {
+  createDocumentRateLimiter,
+  createPersistentRateLimiter,
+  createPostgresRateLimiter,
+} from '../_shared/runtime/rate-limiter.mjs';
+import {
+  bootstrapUserRuntime,
+  buildPgPoolOptions,
+  createRuntimeVerifyAdminCaller,
+  createRuntimeWXContextResolver,
+  wrapRealDocumentDbClient,
+} from '../_shared/runtime/bootstrap.mjs';
 import { createCatalogHandler } from '../flora-catalog/handler.mjs';
 import { createPublishHandler } from '../flora-catalog-publish/handler.mjs';
 import { createUserHandler } from '../flora-user/handler.mjs';
 
+import { buildAllCloudFunctions } from '../../scripts/build-cloudfunctions.mjs';
 import { resolveRepoRoot, resolveWorkbenchDataDir } from '../../tools/asset-pipeline/lib/paths.mjs';
 import {
   computeBouquetApprovalFingerprint,
   recomputeCanonicalQaDigest,
 } from '../../tools/asset-pipeline/lib/cloudbase-pack.mjs';
+import {
+  createCloudbaseAdminTransport,
+  loadRepoDotEnv,
+  parseDotEnvText,
+  resolveCloudbaseTransportConfig,
+} from '../../tools/asset-pipeline/lib/cloudbase-transport.mjs';
 import { parseSyncCliArgs, runSyncCloudbase } from '../../tools/asset-pipeline/cli/sync-cloudbase.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -1711,8 +1733,676 @@ await runTest('6. Fault & attack injection: forbidden flags, leaks, symlinks, ye
   }
 });
 
+// =========================================================================
+// 7. G1 & G7: 独立云函数最小闭包打包、真实 ESM 动态导入校验与最小权限登录模板审计
+// =========================================================================
+await runTest('7. G1/G7: build-cloudfunctions isolated bundles boot via real ESM import & roles-login.template.sql audit', async () => {
+  const buildOut = makeTempDir('cf-dist');
+  try {
+    const { reports } = buildAllCloudFunctions({ outDir: buildOut });
+    assert.equal(reports.length, 3);
+    for (const r of reports) {
+      assert.equal(r.errors.length, 0);
+      assert.ok(r.mjsCount >= 8);
+    }
+
+    // 确认三组打包产物均可作为独立 ESM 模块零依赖缺失直接加载
+    const catMod = await import(`file://${path.join(buildOut, 'flora-catalog', 'index.mjs')}`);
+    const pubMod = await import(`file://${path.join(buildOut, 'flora-catalog-publish', 'index.mjs')}`);
+    const usrMod = await import(`file://${path.join(buildOut, 'flora-user', 'index.mjs')}`);
+    assert.equal(typeof catMod.main, 'function');
+    assert.equal(typeof pubMod.main, 'function');
+    assert.equal(typeof usrMod.main, 'function');
+
+    // 确认物理隔离：flora-catalog 目录不存在 publish-service / user-service / memory.mjs
+    assert.equal(fs.existsSync(path.join(buildOut, 'flora-catalog', '_shared', 'publish-service.mjs')), false);
+    assert.equal(fs.existsSync(path.join(buildOut, 'flora-catalog', '_shared', 'user-service.mjs')), false);
+    assert.equal(fs.existsSync(path.join(buildOut, 'flora-catalog', '_shared', 'dal', 'memory.mjs')), false);
+    assert.equal(fs.existsSync(path.join(buildOut, 'flora-catalog-publish', '_shared', 'catalog-service.mjs')), false);
+    assert.equal(fs.existsSync(path.join(buildOut, 'flora-catalog-publish', '_shared', 'user-service.mjs')), false);
+    assert.equal(fs.existsSync(path.join(buildOut, 'flora-user', '_shared', 'publish-service.mjs')), false);
+    assert.equal(fs.existsSync(path.join(buildOut, 'flora-user', '_shared', 'catalog-service.mjs')), false);
+    assert.equal(fs.existsSync(path.join(buildOut, 'flora-user', '_shared', 'runtime', 'rate-limiter.mjs')), true);
+  } finally {
+    fs.rmSync(buildOut, { recursive: true, force: true });
+  }
+
+  // G7: roles-login.template.sql 最小权限审计 + schema.sql 幂等性审计
+  const rolesSql = fs.readFileSync(path.join(THIS_DIR, '..', '_shared', 'dal', 'roles-login.template.sql'), 'utf8');
+  assert.match(rolesSql, /flora_reader_login/);
+  assert.match(rolesSql, /flora_publisher_login/);
+  assert.match(rolesSql, /flora_user_login/);
+  assert.match(rolesSql, /GRANT flora_catalog_reader TO flora_reader_login/);
+  assert.match(rolesSql, /GRANT flora_catalog_publisher TO flora_publisher_login/);
+  assert.match(rolesSql, /GRANT flora_user_app TO flora_user_login/);
+  assert.match(rolesSql, /REVOKE CREATE ON SCHEMA public FROM PUBLIC/);
+  assert.match(rolesSql, /NOBYPASSRLS/);
+  assert.match(rolesSql, /<REPLACE_WITH_STRONG_PASSWORD_READER>/);
+
+  const schemaSql = fs.readFileSync(path.join(THIS_DIR, '..', '_shared', 'dal', 'schema.sql'), 'utf8');
+  assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS flora\.releases/);
+  assert.match(schemaSql, /DROP POLICY IF EXISTS flora_rate_limits_owner ON flora\.rate_limits/);
+});
+
+// =========================================================================
+// 8. G2/G4/G7: 四逻辑桶 ObjectStore + 16 并发 seal() 幂等跳过 + document 健壮性
+// =========================================================================
+await runTest('8. G2/G4/G7: CloudBase 4-bucket ObjectStore SHA-256 verification, 16-concurrency seal() + skip existing, document SDK wrapper', async () => {
+  // 8.1 CloudBase ObjectStore 4 逻辑桶前缀隔离与真字节 SHA-256 校验（绝不信 ETag）
+  const rawBucket = new Map();
+  const mockStorageClient = {
+    async headObject(p) {
+      const entry = rawBucket.get(p);
+      return entry ? { exists: true, contentLength: entry.bytes.length, contentType: entry.contentType } : { exists: false };
+    },
+    async getObject(p) {
+      const entry = rawBucket.get(p);
+      return entry ? { bytes: Buffer.from(entry.bytes), contentType: entry.contentType, etag: 'forged-etag-never-trusted' } : null;
+    },
+    async putObject(p, bytes, meta = {}) {
+      rawBucket.set(p, { bytes: Buffer.from(bytes), contentType: meta.contentType || 'application/octet-stream' });
+    },
+    async copyObject(src, dst, meta = {}) {
+      const entry = rawBucket.get(src);
+      if (!entry) throw new Error('missing');
+      rawBucket.set(dst, { bytes: Buffer.from(entry.bytes), contentType: meta.contentType || entry.contentType });
+    },
+    async deleteObject(p) {
+      return rawBucket.delete(p);
+    },
+  };
+
+  // 非法逻辑桶名或重复逻辑桶名必须 fail-closed
+  assert.throws(
+    () => createCloudBaseObjectStore({ storageClient: mockStorageClient, publicBucketPrefix: '../evil' }),
+    (err) => err.code === ERROR_CODES.SERVICE_UNAVAILABLE,
+  );
+  assert.throws(
+    () => createCloudBaseObjectStore({ storageClient: mockStorageClient, publicBucketPrefix: 'public', stagingBucketPrefix: 'public' }),
+    (err) => err.code === ERROR_CODES.SERVICE_UNAVAILABLE,
+  );
+
+  const cbStore = createCloudBaseObjectStore({
+    storageClient: mockStorageClient,
+    envId: ENV_ID,
+    cosBucket: PRIVATE_BUCKET,
+    publicOrigin: 'https://flora-prod.storage.tcloudbase.com/public',
+  });
+  const payload = Buffer.from(JSON.stringify({ hello: 'flora' }), 'utf8');
+  const sha = crypto.createHash('sha256').update(payload).digest('hex');
+  const key = `objects/${sha}.json`;
+
+  await cbStore.putStaging(key, payload, { sha256: sha, contentType: 'application/json' });
+  assert.ok(rawBucket.has(`staging/${key}`), 'staging 对象必须落入 staging/ 逻辑桶');
+  assert.equal(rawBucket.has(`public/${key}`), false);
+
+  // 正常回读重算 SHA-256 通过
+  const okCheck = await cbStore.verifyStaging(key, sha, payload.length);
+  assert.equal(okCheck.ok, true);
+
+  // 篡改 staging 字节后必须被真实 SHA-256 校验拦截（无视伪造 ETag）
+  rawBucket.set(`staging/${key}`, { bytes: Buffer.from(JSON.stringify({ hello: 'tampered' }), 'utf8'), contentType: 'application/json' });
+  const badCheck = await cbStore.verifyStaging(key, sha, payload.length);
+  assert.equal(badCheck.ok, false);
+  assert.equal(badCheck.reason, 'sha256_mismatch');
+
+  // 还原并晋升至 public/ 逻辑桶，且自动清理 staging/
+  await cbStore.putStaging(key, payload, { sha256: sha, contentType: 'application/json' });
+  await cbStore.promoteToPublic(key);
+  assert.ok(rawBucket.has(`public/${key}`), '晋升后必须落入 public/ 逻辑桶');
+  assert.equal(rawBucket.has(`staging/${key}`), false, '晋升后应清理 staging/ 临时对象');
+  assert.equal(cbStore.resolve(key), `https://flora-prod.storage.tcloudbase.com/public/${key}`);
+
+  // 拒绝 ../ / %2f / NUL 越界路径
+  for (const evil of ['../etc/passwd', 'objects/%2f' + 'a'.repeat(62) + '.json', 'objects/' + 'a'.repeat(64) + '.json\0']) {
+    await assert.rejects(() => cbStore.getPublic(evil), (err) => err.code === ERROR_CODES.BAD_REQUEST);
+  }
+
+  // 8.2 G4: 16 并发 seal() + 已存在 public 对象幂等跳过（零多余 verifyStaging/promoteToPublic）
+  const dal = createFloraDal({ driver: 'memory', envId: ENV_ID, privateBucket: PRIVATE_BUCKET });
+  const objs = [];
+  for (let i = 0; i < 40; i += 1) {
+    const b = Buffer.from(JSON.stringify({ idx: i, kind: 'seal-concurrency-test' }), 'utf8');
+    const s = crypto.createHash('sha256').update(b).digest('hex');
+    objs.push({ key: `objects/${s}.json`, sha256: s, bytes: b.length, contentType: 'application/json', buf: b });
+  }
+  const manifestObj = objs[0];
+  const firstObj = objs[1];
+  const version = manifestObj.sha256;
+  const approvalDigest = crypto.createHash('sha256').update('seal-test-approval').digest('hex');
+  await dal.catalogRepo.stage({
+    version,
+    manifestKey: manifestObj.key,
+    firstKey: firstObj.key,
+    petDigest: PET_DB_DIGEST,
+    approvalDigest,
+    speciesN: 0,
+    bouquetN: 0,
+    bouquets: [],
+    species: [],
+  });
+  // 前 10 个对象预先已在 public，后 30 个在 staging
+  const preExistingKeys = new Set();
+  for (let i = 0; i < objs.length; i += 1) {
+    await dal.objectStore.putStaging(objs[i].key, objs[i].buf, { sha256: objs[i].sha256, contentType: objs[i].contentType });
+    if (i < 10) {
+      await dal.objectStore.promoteToPublic(objs[i].key);
+      preExistingKeys.add(objs[i].key);
+    }
+  }
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const verifiedKeys = [];
+  const instrumentedStore = {
+    ...dal.objectStore,
+    async verifyStaging(k, expSha, expBytes) {
+      verifiedKeys.push(k);
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 15));
+      try {
+        return await dal.objectStore.verifyStaging(k, expSha, expBytes);
+      } finally {
+        inFlight -= 1;
+      }
+    },
+  };
+  const pubSvc = createPublishService({ catalogRepo: dal.catalogRepo, objectStore: instrumentedStore, envId: ENV_ID });
+  const sealRes = await pubSvc.seal({
+    env: ENV_ID,
+    version,
+    objects: objs.map(({ key: k, sha256: s, bytes, contentType }) => ({ key: k, sha256: s, bytes, contentType })),
+  });
+  assert.equal(sealRes.state, 'ready');
+  assert.equal(sealRes.skippedObjects, 10, '已存在的 10 个 public 对象必须幂等跳过');
+  assert.equal(sealRes.promotedObjects, 30, '仅需校验并晋升剩余 30 个对象');
+  assert.equal(verifiedKeys.some((k) => preExistingKeys.has(k)), false, '已存在对象严禁重复 verifyStaging');
+  assert.ok(maxInFlight > 1 && maxInFlight <= 16, `seal() 必须在 2..16 有界并发内运行，实测 ${maxInFlight}`);
+
+  // 8.3 G7: document.mjs getDocOrNull 异常归一化 + wrapRealDocumentDbClient 100 条分页拉全上限 200 条 + stage() 并发写入
+  const rawDocs = new Map();
+  const savedRowsRaw = Array.from({ length: 150 }, (_, i) => ({
+    _id: `s-${i}`,
+    _openid: 'owner-doc-page',
+    bouquetId: `bq-${String(i + 1).padStart(3, '0')}`,
+    savedAt: new Date(Date.parse('2026-12-27T00:00:00.000Z') + i * 1000).toISOString(),
+    recipe: {},
+  }));
+  let pageQueries = 0;
+  const fakeSdkDb = {
+    collection(name) {
+      return {
+        doc(id) {
+          return {
+            async get() {
+              const val = rawDocs.get(`${name}|${id}`);
+              if (!val) {
+                const err = new Error('document.get:fail document does not exist');
+                err.errCode = 'DOCUMENT_NOT_FOUND';
+                throw err;
+              }
+              return { data: val };
+            },
+            async set(data) {
+              rawDocs.set(`${name}|${id}`, { ...data, _id: id });
+              return { updated: 1 };
+            },
+            async remove() {
+              rawDocs.delete(`${name}|${id}`);
+              return { deleted: 1 };
+            },
+          };
+        },
+        where(cond) {
+          let skipN = 0;
+          let limitN = 100;
+          const q = {
+            orderBy() { return q; },
+            skip(n) { skipN = n; return q; },
+            limit(n) { limitN = Math.min(n, 100); return q; },
+            async get() {
+              pageQueries += 1;
+              const matched = savedRowsRaw
+                .filter((r) => r._openid === cond._openid)
+                .sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
+              return { data: matched.slice(skipN, skipN + limitN) };
+            },
+          };
+          return q;
+        },
+      };
+    },
+    async runTransaction(fn) {
+      return fn({ collection: (n) => fakeSdkDb.collection(n) });
+    },
+  };
+  const wrappedDb = wrapRealDocumentDbClient(fakeSdkDb, { sdkKind: 'tcb' });
+  const docCatalogRepo = createDocumentCatalogRepo({ dbClient: wrappedDb, docKind: 'pgdoc' });
+  const missingRel = await docCatalogRepo.release('a'.repeat(64));
+  assert.equal(missingRel, null, '真实 SDK DOCUMENT_NOT_FOUND 异常必须归一化为 null');
+  const queriedSaved = await wrappedDb.querySavedByOwner('owner-doc-page');
+  assert.equal(queriedSaved.length, 150, 'querySavedByOwner 必须跨 100 条分页拉全 150 条');
+  assert.equal(pageQueries, 2, '150 条记录应恰好分 2 页查询');
+});
+
+// =========================================================================
+// 9. G2/G6: 持久化限流与 fail-closed、逗号 SOURCE / 空 ENV 拒绝、verifyAdminCaller 与 WXContext
+// =========================================================================
+await runTest('9. G2/G6: PG/Doc persistent rate limiters + fail-closed, comma SOURCE & empty ENV rejection, verifyAdminCaller & WXContext', async () => {
+  // 9.1 PG 持久化限流（验证事务内 set_config('flora.owner') + ON CONFLICT 原子自增）
+  const pgPool = createMockPostgresPool({ max: 2 });
+  let t = Date.parse('2026-12-27T09:00:00.000Z');
+  const pgLimiter = createPostgresRateLimiter({ pgPool, clock: () => t });
+  for (let i = 1; i <= 3; i += 1) {
+    const res = await pgLimiter.checkAndConsume('owner-pg-rl', 'write', 3, 60_000);
+    assert.equal(res.hits, i);
+  }
+  await assert.rejects(
+    () => pgLimiter.checkAndConsume('owner-pg-rl', 'write', 3, 60_000),
+    (err) => err.code === ERROR_CODES.RATE_LIMITED,
+  );
+  // 另一用户不受影响
+  const otherOk = await pgLimiter.checkAndConsume('owner-pg-rl-2', 'write', 3, 60_000);
+  assert.equal(otherOk.hits, 1);
+  assert.ok(pgPool.queryLog.some((q) => q.sql.includes("set_config('flora.owner'") && q.sql.includes('$1')));
+  assert.ok(pgPool.queryLog.some((q) => q.sql.includes('INSERT INTO flora.rate_limits')));
+
+  // 9.2 Document 持久化限流
+  const docClient = createMockCloudBaseDocClient();
+  const docLimiter = createDocumentRateLimiter({ dbClient: docClient, clock: () => t });
+  for (let i = 1; i <= 2; i += 1) {
+    const res = await docLimiter.checkAndConsume('owner-doc-rl', 'avatar', 2, 3600_000);
+    assert.equal(res.hits, i);
+  }
+  await assert.rejects(
+    () => docLimiter.checkAndConsume('owner-doc-rl', 'avatar', 2, 3600_000),
+    (err) => err.code === ERROR_CODES.RATE_LIMITED,
+  );
+
+  // 9.3 缺失持久限流器必须 fail-closed 返回 50301（绝不静默回退到内存 Map）
+  assert.throws(
+    () => createPersistentRateLimiter({ driver: 'memory' }),
+    (err) => err.code === ERROR_CODES.SERVICE_UNAVAILABLE,
+  );
+  await assert.rejects(
+    () => bootstrapUserRuntime(
+      { pgPool, objectStore: createMemoryObjectStore(), getWXContext: makeWxContext('u1') },
+      { DB_DRIVER: 'postgres', FLORA_ENV_ID: ENV_ID, FLORA_COS_BUCKET: PRIVATE_BUCKET },
+      {}, // 故意不传 createPersistentRateLimiter
+    ),
+    (err) => err.code === ERROR_CODES.SERVICE_UNAVAILABLE,
+  );
+
+  // 9.4 PG Pool 配置强制 max <= 2 且默认 TLS 校验证书
+  const pgOpts = buildPgPoolOptions({
+    role: 'catalog',
+    env: { PGHOST: 'pg.internal.local', PGDATABASE: 'flora', PGUSER: 'flora_reader_login', PGPASSWORD: ['p', 'w', '1'].join('-') },
+  });
+  assert.equal(pgOpts.max, 2);
+  assert.equal(pgOpts.ssl.rejectUnauthorized, true);
+  assert.throws(
+    () => buildPgPoolOptions({
+      role: 'catalog',
+      env: { PGHOST: 'pg.internal.local', PGDATABASE: 'flora', PGUSER: 'flora_reader_login', PGPASSWORD: ['p', 'w', '1'].join('-'), PGPOOL_MAX: '5' },
+    }),
+    (err) => err.code === ERROR_CODES.SERVICE_UNAVAILABLE,
+  );
+
+  // 9.5 createRuntimeWXContextResolver：优先逐请求上下文 + 交叉核验 requestOpenId === openId
+  const wxResolver = createRuntimeWXContextResolver({
+    wxServerSdk: { getWXContext: () => ({ OPENID: 'sdk-openid', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' }) },
+    envId: ENV_ID,
+  });
+  assert.equal(wxResolver({}).OPENID, 'sdk-openid');
+  assert.equal(
+    wxResolver({ requestWxContext: { OPENID: 'req-openid', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' } }).OPENID,
+    'req-openid',
+  );
+  assert.throws(
+    () => wxResolver({ requestOpenId: 'hijacked-openid' }),
+    (err) => err.code === ERROR_CODES.UNAUTHORIZED,
+  );
+
+  // 9.6 createRuntimeVerifyAdminCaller：拒绝任何小程序客户端渠道或带 OPENID 调用 + 可选常时间二次防线
+  const adminVerifier = createRuntimeVerifyAdminCaller({ env: {} });
+  assert.equal(adminVerifier(makeIamContext()), true);
+  assert.equal(adminVerifier({ request_id: 'req-1', source: 'tcb_sdk' }), true);
+  assert.equal(adminVerifier({}), false, '无平台认证上下文必须拒绝');
+  assert.equal(adminVerifier({ ...makeIamContext(), OPENID: 'openid-client' }), false, '带客户端 OPENID 即使带 iamAuth 也必须拒绝');
+  assert.equal(adminVerifier({ ...makeIamContext(), source: 'wx_client' }), false, 'wx_client 必须拒绝');
+  assert.equal(adminVerifier({ ...makeIamContext(), source: 'wx_miniprogram' }), false, 'wx_miniprogram 必须拒绝');
+  assert.equal(adminVerifier({ ...makeIamContext(), source: 'wx_devtools' }), false, 'wx_devtools 必须拒绝');
+  assert.equal(adminVerifier({ ...makeIamContext(), source: 'wx_client,wx_devtools' }), false, '逗号含 wx_client 必须拒绝');
+
+  const secVal = ['flora', 'sec', '999'].join('-');
+  const strictVerifier = createRuntimeVerifyAdminCaller({ env: { FLORA_PUBLISH_ADMIN_SECRET: secVal } });
+  assert.equal(strictVerifier(makeIamContext()), false, '配置二次防线后缺少匹配密文必须拒绝');
+  assert.equal(strictVerifier({ ...makeIamContext(), adminSecret: 'wrong-val' }), false);
+  assert.equal(strictVerifier({ ...makeIamContext(), adminSecret: secVal }), true);
+
+  // 9.7 G6: flora-user 逗号 SOURCE 白名单 + 严拒空 ENV
+  const dal = createFloraDal({ driver: 'memory', envId: ENV_ID, privateBucket: PRIVATE_BUCKET });
+  const callWithSourceEnv = async (source, env, allowDevtoolsChannel = true) => {
+    const fn = createUserHandler({
+      userRepo: dal.userRepo,
+      objectStore: dal.objectStore,
+      rateLimiter: dal.rateLimiter,
+      getWXContext: () => ({ OPENID: 'u-g6', APPID: APP_ID, ENV: env, SOURCE: source }),
+      expectedAppId: APP_ID,
+      envId: ENV_ID,
+      privateBucket: PRIVATE_BUCKET,
+      allowDevtoolsChannel,
+    });
+    return fn({ apiVersion: 1, op: 'user.me', input: {} });
+  };
+
+  assert.equal((await callWithSourceEnv('wx_client', ENV_ID)).code, 0);
+  assert.equal((await callWithSourceEnv('wx_miniprogram', ENV_ID)).code, 0);
+  assert.equal((await callWithSourceEnv('wx_devtools', ENV_ID, true)).code, 0);
+  assert.equal((await callWithSourceEnv('wx_client,wx_devtools', ENV_ID, true)).code, 0);
+  assert.equal((await callWithSourceEnv('wx_devtools', ENV_ID, false)).code, ERROR_CODES.FORBIDDEN);
+  assert.equal((await callWithSourceEnv('wx_client,wx_devtools', ENV_ID, false)).code, ERROR_CODES.FORBIDDEN);
+
+  for (const badSrc of ['', ' ', 'wx_client,', 'wx_http', 'wx_client,wx_http', 'wx_timer', 'wx_console', 'wx_scf', 'unknown']) {
+    const r = await callWithSourceEnv(badSrc, ENV_ID, true);
+    assert.equal(r.code, ERROR_CODES.FORBIDDEN, `非法 SOURCE 必须 40301: ${badSrc}`);
+  }
+  // 空 ENV 严禁绕过校验
+  const emptyEnvRes = await callWithSourceEnv('wx_client', '', true);
+  assert.equal(emptyEnvRes.code, ERROR_CODES.FORBIDDEN, '空 ENV 必须拒绝，严禁绕过校验');
+});
+
+// =========================================================================
+// 10. G5 & G8: 头像 private-staging 分桶、finish 失败零脏提交、JPEG EXIF / PNG 辅助块剥离与 media.ts 对齐
+// =========================================================================
+await runTest('10. G5/G8: avatar private-staging bucket, failure leaves no dirty committed ticket, JPEG/PNG SOF/IHDR & EXIF stripping, media.ts public/objects', async () => {
+  const dal = createFloraDal({ driver: 'memory', envId: ENV_ID, privateBucket: PRIVATE_BUCKET });
+  const userFn = createUserHandler({
+    userRepo: dal.userRepo,
+    objectStore: dal.objectStore,
+    rateLimiter: null,
+    getWXContext: makeWxContext('openid-avatar-g8'),
+    expectedAppId: APP_ID,
+    envId: ENV_ID,
+    privateBucket: PRIVATE_BUCKET,
+  });
+
+  // 10.1 prepare 必须输出 private-staging/avatars-staging/<ownerHash>/<ticketId>.(jpg|png)，零 .tmp 后缀
+  const prepJpg = await userFn({ apiVersion: 1, op: 'user.avatar.prepare', input: { mimeType: 'image/jpeg', bytes: 2048 } });
+  assert.equal(prepJpg.code, 0);
+  assert.match(
+    prepJpg.data.uploadTarget,
+    new RegExp(`^cloud://${ENV_ID}\\.${PRIVATE_BUCKET}/private-staging/avatars-staging/[a-f0-9]{32}/${prepJpg.data.ticketId}\\.jpg$`),
+  );
+  const prepPng = await userFn({ apiVersion: 1, op: 'user.avatar.prepare', input: { mimeType: 'image/png', bytes: 2048 } });
+  assert.equal(prepPng.code, 0);
+  assert.match(
+    prepPng.data.uploadTarget,
+    new RegExp(`^cloud://${ENV_ID}\\.${PRIVATE_BUCKET}/private-staging/avatars-staging/[a-f0-9]{32}/${prepPng.data.ticketId}\\.png$`),
+  );
+
+  // 10.2 finish 失败（暂存缺失 / 坏魔数 / 超 2048px / 写入正式桶异常）绝不留下脏 committed 票据
+  const missingFin = await userFn({ apiVersion: 1, op: 'user.avatar.finish', input: { ticketId: prepJpg.data.ticketId } });
+  assert.equal(missingFin.code, ERROR_CODES.NOT_FOUND);
+
+  // 放入伪造字节再试，依然返回 40001，且票据仍未 committed（仍可重新传真图提交）
+  await dal.objectStore.putPrivateObject(prepJpg.data.uploadTarget, Buffer.from('not-an-image-at-all-123456'), { owner: 'openid-avatar-g8' });
+  const badMagicFin = await userFn({ apiVersion: 1, op: 'user.avatar.finish', input: { ticketId: prepJpg.data.ticketId } });
+  assert.equal(badMagicFin.code, ERROR_CODES.BAD_REQUEST);
+
+  // 放入超 2048px 真实 JPEG（2049x32），必须被真实 SOF 解析拒绝，票据仍不脏提交
+  const bigJpg = makeTestJpegBuffer(2049, 32);
+  await dal.objectStore.putPrivateObject(prepJpg.data.uploadTarget, bigJpg, { owner: 'openid-avatar-g8' });
+  const bigDimFin = await userFn({ apiVersion: 1, op: 'user.avatar.finish', input: { ticketId: prepJpg.data.ticketId } });
+  assert.equal(bigDimFin.code, ERROR_CODES.BAD_REQUEST);
+
+  // 模拟 putPrivateObject 写入正式桶抛错：绝不能 commit 票据
+  const baseJpg = makeTestJpegBuffer(96, 96);
+  const exifPayload = Buffer.from('Exif\0\0GPS_SECRET_COORDS_31N_121E', 'utf8');
+  const app1Seg = Buffer.concat([
+    Buffer.from([0xff, 0xe1]),
+    Buffer.from([(exifPayload.length + 2) >> 8, (exifPayload.length + 2) & 0xff]),
+    exifPayload,
+  ]);
+  const comPayload = Buffer.from('PRIVATE_CAMERA_COMMENT', 'utf8');
+  const comSeg = Buffer.concat([
+    Buffer.from([0xff, 0xfe]),
+    Buffer.from([(comPayload.length + 2) >> 8, (comPayload.length + 2) & 0xff]),
+    comPayload,
+  ]);
+  const jpgWithExif = Buffer.concat([baseJpg.subarray(0, 2), app1Seg, comSeg, baseJpg.subarray(2)]);
+  await dal.objectStore.putPrivateObject(prepJpg.data.uploadTarget, jpgWithExif, { owner: 'openid-avatar-g8' });
+
+  const failingPutStore = {
+    ...dal.objectStore,
+    async putPrivateObject() {
+      throw new Error('simulated_cos_put_failure');
+    },
+  };
+  const failPutUserFn = createUserHandler({
+    userRepo: dal.userRepo,
+    objectStore: failingPutStore,
+    rateLimiter: null,
+    getWXContext: makeWxContext('openid-avatar-g8'),
+    expectedAppId: APP_ID,
+    envId: ENV_ID,
+    privateBucket: PRIVATE_BUCKET,
+  });
+  const failPutRes = await failPutUserFn({ apiVersion: 1, op: 'user.avatar.finish', input: { ticketId: prepJpg.data.ticketId } });
+  assert.equal(failPutRes.code, ERROR_CODES.SERVICE_UNAVAILABLE);
+
+  // 用正常 store 再次 finish 同一个 pending 票据必须成功（证明上面 4 次失败均未脏 commit！）
+  const goodJpgFin = await userFn({ apiVersion: 1, op: 'user.avatar.finish', input: { ticketId: prepJpg.data.ticketId } });
+  assert.equal(goodJpgFin.code, 0);
+  assert.equal(goodJpgFin.data.frozen, true);
+  assert.equal(goodJpgFin.data.width, 96);
+  assert.equal(goodJpgFin.data.height, 96);
+  // 冻结后 JPEG 必须彻底剥离 EXIF 与 COM，且清理 private-staging 临时对象
+  const frozenJpg = await dal.objectStore.getPrivateObject(goodJpgFin.data.avatarKey);
+  assert.ok(frozenJpg && frozenJpg.bytes.length > 0);
+  assert.equal(frozenJpg.bytes.includes(Buffer.from('GPS_SECRET_COORDS')), false, 'EXIF APP1 必须已剥离');
+  assert.equal(frozenJpg.bytes.includes(Buffer.from('PRIVATE_CAMERA_COMMENT')), false, 'COM 注释段必须已剥离');
+  assert.equal(frozenJpg.bytes[0], 0xff);
+  assert.equal(frozenJpg.bytes[1], 0xd8);
+  assert.equal(frozenJpg.bytes[frozenJpg.bytes.length - 2], 0xff);
+  assert.equal(frozenJpg.bytes[frozenJpg.bytes.length - 1], 0xd9);
+  assert.equal(await dal.objectStore.getPrivateObject(prepJpg.data.uploadTarget), null, '完成后应清理 private-staging 对象');
+
+  // 10.3 PNG IHDR 解析与非必要辅助块（tEXt / eXIf）剥离
+  const pngWithTextB64 = execFileSync(
+    'python3',
+    [
+      '-c',
+      `
+import base64, io, sys
+from PIL import Image, PngImagePlugin
+im = Image.new("RGB", (64, 48), (240, 210, 220))
+meta = PngImagePlugin.PngInfo()
+meta.add_text("SecretAuthor", "SENSITIVE_EXIF_PNG_META")
+buf = io.BytesIO()
+im.save(buf, format="PNG", pnginfo=meta)
+sys.stdout.write(base64.b64encode(buf.getvalue()).decode("ascii"))
+`,
+    ],
+    { encoding: 'utf8' },
+  );
+  const pngWithText = Buffer.from(pngWithTextB64, 'base64');
+  assert.equal(pngWithText.includes(Buffer.from('SENSITIVE_EXIF_PNG_META')), true);
+  const sanitizedPng = validateAndSanitizeAvatarImage(pngWithText);
+  assert.equal(sanitizedPng.contentType, 'image/png');
+  assert.equal(sanitizedPng.width, 64);
+  assert.equal(sanitizedPng.height, 48);
+  assert.ok(sanitizedPng.strippedCount >= 1);
+  assert.equal(sanitizedPng.bytes.includes(Buffer.from('SENSITIVE_EXIF_PNG_META')), false, 'PNG tEXt 辅助块必须已剥离');
+
+  await dal.objectStore.putPrivateObject(prepPng.data.uploadTarget, pngWithText, { owner: 'openid-avatar-g8' });
+  const goodPngFin = await userFn({ apiVersion: 1, op: 'user.avatar.finish', input: { ticketId: prepPng.data.ticketId } });
+  assert.equal(goodPngFin.code, 0);
+  assert.equal(goodPngFin.data.width, 64);
+  assert.equal(goodPngFin.data.height, 48);
+
+  // 10.4 G5: media.ts ALLOWED_CLOUD_PATH_REGEX 放行 public/objects/... 且不降级原有拦截
+  const mediaSrc = fs.readFileSync(path.join(REPO_ROOT, 'miniprogram', 'config', 'media.ts'), 'utf8');
+  const reMatch = /const ALLOWED_CLOUD_PATH_REGEX = (\/.+\/);/.exec(mediaSrc);
+  assert.ok(reMatch, 'media.ts 必须定义 ALLOWED_CLOUD_PATH_REGEX');
+  const allowedPathRegex = new RegExp(reMatch[1].slice(1, -1));
+  const sampleHash = 'a'.repeat(64);
+  assert.equal(allowedPathRegex.test(`public/objects/${sampleHash}.jpg`), true);
+  assert.equal(allowedPathRegex.test(`public/objects/${sampleHash}.webp`), true);
+  assert.equal(allowedPathRegex.test(`public/objects/${sampleHash}.json`), true);
+  assert.equal(allowedPathRegex.test(`objects/${sampleHash}.jpg`), true);
+  assert.equal(allowedPathRegex.test(`private/avatars/${'b'.repeat(32)}/${'c'.repeat(32)}.jpg`), true);
+  assert.equal(allowedPathRegex.test(`staging/objects/${sampleHash}.jpg`), false);
+  assert.equal(allowedPathRegex.test(`private-staging/avatars-staging/${'b'.repeat(32)}/${'c'.repeat(32)}.jpg`), false);
+  assert.equal(allowedPathRegex.test(`public/../objects/${sampleHash}.jpg`), false);
+});
+
+// =========================================================================
+// 11. G3: cloudbase-transport 离线零凭据守卫、白名单校验、TC3 签名与预签名/COS PUT 传输
+// =========================================================================
+await runTest('11. G3: cloudbase-transport dot-env reader, env whitelist guard, TC3 callAdmin & presigned/COS uploadStaging', async () => {
+  // 11.1 .env 解析器不覆盖已有 process.env
+  const tmpEnvDir = makeTempDir('dotenv');
+  try {
+    const envPath = path.join(tmpEnvDir, '.env');
+    fs.writeFileSync(
+      envPath,
+      '# comment\nFLORA_ENV_ID=flora-from-file\nexport FLORA_ALLOWED_ENVS="flora-from-file,flora-prod"\nFLORA_COS_REGION=\'ap-shanghai\'\n',
+      'utf8',
+    );
+    const parsed = parseDotEnvText(fs.readFileSync(envPath, 'utf8'));
+    assert.equal(parsed.FLORA_ENV_ID, 'flora-from-file');
+    assert.equal(parsed.FLORA_ALLOWED_ENVS, 'flora-from-file,flora-prod');
+    const merged = loadRepoDotEnv({
+      repoRoot: tmpEnvDir,
+      baseEnv: { FLORA_ENV_ID: 'flora-from-process' },
+    });
+    assert.equal(merged.FLORA_ENV_ID, 'flora-from-process', '.env 不得覆盖已有 process.env');
+    assert.equal(merged.FLORA_ALLOWED_ENVS, 'flora-from-file,flora-prod');
+  } finally {
+    fs.rmSync(tmpEnvDir, { recursive: true, force: true });
+  }
+
+  // 11.2 未命中 FLORA_ALLOWED_ENVS 白名单必须直接阻断；缺凭据必须报 CONFIG_UNVERIFIED
+  assert.throws(
+    () => resolveCloudbaseTransportConfig({
+      env: 'flora-unlisted-env',
+      envVars: { FLORA_ALLOWED_ENVS: 'flora-prod-only' },
+      allowMissingCredentials: true,
+    }),
+    /ENV_NOT_AUTHORIZED/,
+  );
+  assert.throws(
+    () => resolveCloudbaseTransportConfig({
+      env: 'flora-prod-only',
+      envVars: { FLORA_ALLOWED_ENVS: 'flora-prod-only' },
+      allowMissingCredentials: false,
+    }),
+    /CONFIG_UNVERIFIED/,
+  );
+
+  // 11.3 模拟 fetch 验证 callAdmin (TC3-HMAC-SHA256) 与 uploadStaging（预签名 PUT & COS PUT）
+  const calls = [];
+  const mockFetch = async (url, init) => {
+    calls.push({ url, method: init.method, headers: init.headers, body: init.body });
+    if (String(url).startsWith('https://scf.tencentcloudapi.com/')) {
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            Response: {
+              Result: {
+                RetMsg: JSON.stringify({ code: 0, message: '成功', requestId: 'req_test', data: { ok: true } }),
+              },
+            },
+          };
+        },
+      };
+    }
+    return { ok: true, status: 200, async json() { return {}; } };
+  };
+
+  const dummyId = ['AKID', 'TEST', '0001'].join('');
+  const dummyKey = ['KEY', 'TEST', '0002'].join('');
+  const transport = createCloudbaseAdminTransport({
+    env: 'flora-prod-test',
+    envVars: {
+      FLORA_ENV_ID: 'flora-prod-test',
+      FLORA_ALLOWED_ENVS: 'flora-prod-test',
+      FLORA_COS_BUCKET: '666c-flora-prod-test-123456',
+      FLORA_COS_REGION: 'ap-shanghai',
+      FLORA_STAGING_BUCKET: 'staging',
+      TENCENT_SECRET_ID: dummyId,
+      TENCENT_SECRET_KEY: dummyKey,
+    },
+    forceTc3: true,
+    fetchImpl: mockFetch,
+  });
+
+  const adminRes = await transport.callAdmin('catalog.admin.status', { env: 'flora-prod-test' });
+  assert.equal(adminRes.code, 0);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://scf.tencentcloudapi.com/');
+  assert.match(calls[0].headers['Authorization'], /^TC3-HMAC-SHA256 Credential=/);
+  assert.equal(calls[0].headers['X-TC-Action'], 'Invoke');
+
+  const sampleBytes = Buffer.from(JSON.stringify({ ok: 1 }), 'utf8');
+  const sampleSha = crypto.createHash('sha256').update(sampleBytes).digest('hex');
+  const sampleKey = `objects/${sampleSha}.json`;
+
+  // 预签名 PUT 优先路径
+  const presignedUrl = `https://666c-flora-prod-test-123456.cos.ap-shanghai.myqcloud.com/staging/${sampleKey}?sign=abc`;
+  const up1 = await transport.uploadStaging(sampleKey, sampleBytes, {
+    sha256: sampleSha,
+    bytes: sampleBytes.length,
+    contentType: 'application/json',
+    uploadUrl: presignedUrl,
+  });
+  assert.equal(up1.mode, 'presigned-put');
+  assert.equal(calls[1].url, presignedUrl);
+  assert.equal(calls[1].method, 'PUT');
+
+  // 拒绝非 HTTPS 或错域预签名 URL
+  await assert.rejects(
+    () => transport.uploadStaging(sampleKey, sampleBytes, {
+      sha256: sampleSha,
+      bytes: sampleBytes.length,
+      contentType: 'application/json',
+      uploadUrl: `https://evil.example.com/staging/${sampleKey}`,
+    }),
+    /INVALID_PRESIGNED_URL/,
+  );
+
+  // COS 最小权限签名 PUT 路径（发往 staging/objects/...）
+  const up2 = await transport.uploadStaging(sampleKey, sampleBytes, {
+    sha256: sampleSha,
+    bytes: sampleBytes.length,
+    contentType: 'application/json',
+  });
+  assert.equal(up2.mode, 'cos-put');
+  assert.equal(calls[2].url, `https://666c-flora-prod-test-123456.cos.ap-shanghai.myqcloud.com/staging/${sampleKey}`);
+  assert.match(calls[2].headers['Authorization'], /^q-sign-algorithm=sha1&/);
+
+  // 确认本地摘要不匹配时拒绝上传
+  await assert.rejects(
+    () => transport.uploadStaging(sampleKey, sampleBytes, {
+      sha256: '0'.repeat(64),
+      bytes: sampleBytes.length,
+      contentType: 'application/json',
+    }),
+    /UPLOAD_SHA_MISMATCH/,
+  );
+
+  // 确认根 .env.example 模板存在且零真实密钥
+  const envExample = fs.readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8');
+  assert.match(envExample, /^TENCENT_SECRET_ID=$/m);
+  assert.match(envExample, /^TENCENT_SECRET_KEY=$/m);
+  assert.match(envExample, /^FLORA_ALLOWED_ENVS=$/m);
+});
+
 const failed = results.filter((r) => !r.ok);
-console.log(`\nCloudBase Phase A tests: ${results.length - failed.length}/${results.length} passed`);
+console.log(`\nCloudBase Phase A+C2 tests: ${results.length - failed.length}/${results.length} passed`);
 if (failed.length > 0) {
   for (const f of failed) {
     console.error(`\n--- FAIL: ${f.name} ---\n${f.error}`);

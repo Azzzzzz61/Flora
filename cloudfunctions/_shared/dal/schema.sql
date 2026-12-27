@@ -22,7 +22,7 @@ BEGIN
   END IF;
 END $$;
 
-CREATE TABLE flora.releases (
+CREATE TABLE IF NOT EXISTS flora.releases (
   version text PRIMARY KEY CHECK (version ~ '^[0-9a-f]{64}$'),
   state text NOT NULL CHECK (state IN ('staging', 'ready', 'committed', 'revoked')),
   manifest_key text NOT NULL CHECK (manifest_key ~ '^objects/[0-9a-f]{64}\.json$'),
@@ -35,9 +35,9 @@ CREATE TABLE flora.releases (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX release_gc ON flora.releases (state, created_at);
+CREATE INDEX IF NOT EXISTS release_gc ON flora.releases (state, created_at);
 
-CREATE TABLE flora.catalog_head (
+CREATE TABLE IF NOT EXISTS flora.catalog_head (
   slot text PRIMARY KEY CHECK (slot = 'live'),
   epoch bigint NOT NULL DEFAULT 0 CHECK (epoch >= 0),
   version text REFERENCES flora.releases (version),
@@ -46,7 +46,7 @@ CREATE TABLE flora.catalog_head (
 );
 INSERT INTO flora.catalog_head (slot) VALUES ('live') ON CONFLICT (slot) DO NOTHING;
 
-CREATE TABLE flora.bouquets (
+CREATE TABLE IF NOT EXISTS flora.bouquets (
   version text NOT NULL REFERENCES flora.releases (version),
   id text NOT NULL CHECK (id ~ '^[a-z0-9][a-z0-9-]{0,63}$'),
   detail_key text NOT NULL CHECK (detail_key ~ '^objects/[0-9a-f]{64}\.json$'),
@@ -55,7 +55,7 @@ CREATE TABLE flora.bouquets (
   PRIMARY KEY (version, id)
 );
 
-CREATE TABLE flora.species (
+CREATE TABLE IF NOT EXISTS flora.species (
   version text NOT NULL REFERENCES flora.releases (version),
   id text NOT NULL CHECK (id ~ '^[a-z0-9][a-z0-9-]{0,63}$'),
   detail_key text NOT NULL CHECK (detail_key ~ '^objects/[0-9a-f]{64}\.json$'),
@@ -63,7 +63,7 @@ CREATE TABLE flora.species (
   PRIMARY KEY (version, id)
 );
 
-CREATE TABLE flora.user_profiles (
+CREATE TABLE IF NOT EXISTS flora.user_profiles (
   _openid text PRIMARY KEY,
   profile_id text NOT NULL UNIQUE,
   profile jsonb,
@@ -74,16 +74,16 @@ CREATE TABLE flora.user_profiles (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE flora.saved_bouquets (
+CREATE TABLE IF NOT EXISTS flora.saved_bouquets (
   _openid text NOT NULL REFERENCES flora.user_profiles (_openid) ON DELETE CASCADE,
   bouquet_id text NOT NULL CHECK (bouquet_id ~ '^[a-z0-9][a-z0-9-]{0,63}$'),
   saved_at timestamptz NOT NULL DEFAULT now(),
   recipe jsonb NOT NULL DEFAULT '{}'::jsonb,
   PRIMARY KEY (_openid, bouquet_id)
 );
-CREATE INDEX saved_page ON flora.saved_bouquets (_openid, saved_at DESC, bouquet_id ASC);
+CREATE INDEX IF NOT EXISTS saved_page ON flora.saved_bouquets (_openid, saved_at DESC, bouquet_id ASC);
 
-CREATE TABLE flora.user_ops (
+CREATE TABLE IF NOT EXISTS flora.user_ops (
   _openid text NOT NULL REFERENCES flora.user_profiles (_openid) ON DELETE CASCADE,
   mutation_id uuid NOT NULL,
   request_hash text NOT NULL,
@@ -91,9 +91,9 @@ CREATE TABLE flora.user_ops (
   expires_at timestamptz NOT NULL,
   PRIMARY KEY (_openid, mutation_id)
 );
-CREATE INDEX ops_gc ON flora.user_ops (expires_at);
+CREATE INDEX IF NOT EXISTS ops_gc ON flora.user_ops (expires_at);
 
-CREATE TABLE flora.user_undos (
+CREATE TABLE IF NOT EXISTS flora.user_undos (
   _openid text NOT NULL REFERENCES flora.user_profiles (_openid) ON DELETE CASCADE,
   undo_id uuid NOT NULL,
   bouquet_id text NOT NULL CHECK (bouquet_id ~ '^[a-z0-9][a-z0-9-]{0,63}$'),
@@ -102,9 +102,9 @@ CREATE TABLE flora.user_undos (
   expires_at timestamptz NOT NULL,
   PRIMARY KEY (_openid, undo_id)
 );
-CREATE INDEX undos_gc ON flora.user_undos (expires_at);
+CREATE INDEX IF NOT EXISTS undos_gc ON flora.user_undos (expires_at);
 
-CREATE TABLE flora.user_avatar_tickets (
+CREATE TABLE IF NOT EXISTS flora.user_avatar_tickets (
   _openid text NOT NULL REFERENCES flora.user_profiles (_openid) ON DELETE CASCADE,
   ticket_id uuid NOT NULL,
   file_id text NOT NULL,
@@ -114,7 +114,7 @@ CREATE TABLE flora.user_avatar_tickets (
   PRIMARY KEY (_openid, ticket_id)
 );
 
-CREATE TABLE flora.rate_limits (
+CREATE TABLE IF NOT EXISTS flora.rate_limits (
   _openid text NOT NULL,
   bucket text NOT NULL CHECK (bucket IN ('read', 'write', 'avatar')),
   window_start timestamptz NOT NULL,
@@ -185,6 +185,7 @@ TO flora_user_app;
 -- 强制行级安全（ENABLE + FORCE ROW LEVEL SECURITY）
 ALTER TABLE flora.user_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE flora.user_profiles FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS flora_user_profiles_owner ON flora.user_profiles;
 CREATE POLICY flora_user_profiles_owner ON flora.user_profiles
   FOR ALL TO flora_user_app
   USING (_openid = nullif(current_setting('flora.owner', true), ''))
@@ -192,6 +193,7 @@ CREATE POLICY flora_user_profiles_owner ON flora.user_profiles
 
 ALTER TABLE flora.saved_bouquets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE flora.saved_bouquets FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS flora_saved_bouquets_owner ON flora.saved_bouquets;
 CREATE POLICY flora_saved_bouquets_owner ON flora.saved_bouquets
   FOR ALL TO flora_user_app
   USING (_openid = nullif(current_setting('flora.owner', true), ''))
@@ -199,6 +201,7 @@ CREATE POLICY flora_saved_bouquets_owner ON flora.saved_bouquets
 
 ALTER TABLE flora.user_ops ENABLE ROW LEVEL SECURITY;
 ALTER TABLE flora.user_ops FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS flora_user_ops_owner ON flora.user_ops;
 CREATE POLICY flora_user_ops_owner ON flora.user_ops
   FOR ALL TO flora_user_app
   USING (_openid = nullif(current_setting('flora.owner', true), ''))
@@ -206,6 +209,7 @@ CREATE POLICY flora_user_ops_owner ON flora.user_ops
 
 ALTER TABLE flora.user_undos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE flora.user_undos FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS flora_user_undos_owner ON flora.user_undos;
 CREATE POLICY flora_user_undos_owner ON flora.user_undos
   FOR ALL TO flora_user_app
   USING (_openid = nullif(current_setting('flora.owner', true), ''))
@@ -213,6 +217,7 @@ CREATE POLICY flora_user_undos_owner ON flora.user_undos
 
 ALTER TABLE flora.user_avatar_tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE flora.user_avatar_tickets FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS flora_user_avatar_tickets_owner ON flora.user_avatar_tickets;
 CREATE POLICY flora_user_avatar_tickets_owner ON flora.user_avatar_tickets
   FOR ALL TO flora_user_app
   USING (_openid = nullif(current_setting('flora.owner', true), ''))
@@ -220,6 +225,7 @@ CREATE POLICY flora_user_avatar_tickets_owner ON flora.user_avatar_tickets
 
 ALTER TABLE flora.rate_limits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE flora.rate_limits FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS flora_rate_limits_owner ON flora.rate_limits;
 CREATE POLICY flora_rate_limits_owner ON flora.rate_limits
   FOR ALL TO flora_user_app
   USING (_openid = nullif(current_setting('flora.owner', true), ''))

@@ -7,5 +7,10 @@
   "description": "芙洛拉 Flora 公开只读目录云函数（绝不打包发布写逻辑与用户私表逻辑）",
   "engines": {
     "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@cloudbase/node-sdk": "^4.0.0",
+    "cos-nodejs-sdk-v5": "^2.14.0",
+    "pg": "^8.13.0"
   }
 }

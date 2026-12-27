@@ -7,5 +7,10 @@
   "description": "芙洛拉 Flora 受控发布管理云函数（独立私有入口，仅运维 IAM 签名通道可达）",
   "engines": {
     "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@cloudbase/node-sdk": "^4.0.0",
+    "cos-nodejs-sdk-v5": "^2.14.0",
+    "pg": "^8.13.0"
   }
 }

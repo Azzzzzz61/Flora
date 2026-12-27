@@ -692,6 +692,23 @@ export function createMemoryUserRepo({ catalogRepo, clock = () => Date.now() } =
             expiresAtMs,
           });
           result = { ticketId, fileId, stagingFileId, expiresAt: new Date(expiresAtMs).toISOString() };
+        } else if (mutation.type === 'avatar.ticket.read') {
+          const { ticketId } = mutation.payload;
+          const ticket = ticketsMap.get(ticketId);
+          if (!ticket) {
+            throw new FloraError(ERROR_CODES.NOT_FOUND, '头像上传票据不存在', 'avatar_ticket_missing');
+          }
+          if (ticket.owner !== owner) {
+            throw new FloraError(ERROR_CODES.FORBIDDEN, '无权访问该头像票据', 'avatar_ticket_wrong_owner');
+          }
+          if (ticket.status !== 'pending') {
+            throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '头像上传票据已失效', 'avatar_ticket_used');
+          }
+          if (ticket.expiresAtMs <= nowMs) {
+            ticket.status = 'revoked';
+            throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '头像上传票据已过期', 'avatar_ticket_expired');
+          }
+          result = { ticketId, fileId: ticket.fileId, stagingFileId: ticket.stagingFileId };
         } else if (mutation.type === 'avatar.ticket.commit') {
           const { ticketId } = mutation.payload;
           const ticket = ticketsMap.get(ticketId);

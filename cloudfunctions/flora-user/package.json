@@ -7,5 +7,11 @@
   "description": "芙洛拉 Flora 私有用户资料、收藏与头像云函数（仅本小程序可信 WXContext 可达）",
   "engines": {
     "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@cloudbase/node-sdk": "^4.0.0",
+    "cos-nodejs-sdk-v5": "^2.14.0",
+    "pg": "^8.13.0",
+    "wx-server-sdk": "^2.6.3"
   }
 }

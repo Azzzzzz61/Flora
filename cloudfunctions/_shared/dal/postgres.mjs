@@ -663,6 +663,20 @@ export function createPostgresUserRepo({ pgPool, clock = () => Date.now() }) {
             [owner, ticketId, fileId, stagingFileId, new Date(expiresAtMs).toISOString()],
           );
           result = { ticketId, fileId, stagingFileId, expiresAt: new Date(expiresAtMs).toISOString() };
+        } else if (mutation.type === 'avatar.ticket.read') {
+          const { ticketId } = mutation.payload;
+          const tRes = await client.query(
+            'SELECT file_id, staging_file_id, status, expires_at FROM flora.user_avatar_tickets WHERE _openid = $1 AND ticket_id = $2 FOR UPDATE',
+            [owner, ticketId],
+          );
+          const ticket = tRes.rows[0];
+          if (!ticket) throw new FloraError(ERROR_CODES.NOT_FOUND, '头像上传票据不存在', 'avatar_ticket_missing');
+          if (ticket.status !== 'pending') throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '头像上传票据已失效', 'avatar_ticket_used');
+          if (new Date(ticket.expires_at).getTime() <= nowMs) {
+            await client.query("UPDATE flora.user_avatar_tickets SET status = 'revoked' WHERE _openid = $1 AND ticket_id = $2", [owner, ticketId]);
+            throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '头像上传票据已过期', 'avatar_ticket_expired');
+          }
+          result = { ticketId, fileId: ticket.file_id, stagingFileId: ticket.staging_file_id };
         } else if (mutation.type === 'avatar.ticket.commit') {
           const { ticketId } = mutation.payload;
           const tRes = await client.query(
@@ -725,6 +739,7 @@ export function createMockPostgresPool({ max = 2 } = {}) {
     user_ops: new Map(),
     user_undos: new Map(),
     user_avatar_tickets: new Map(),
+    rate_limits: new Map(),
   };
   const queryLog = [];
   let txChain = Promise.resolve();
@@ -740,6 +755,7 @@ export function createMockPostgresPool({ max = 2 } = {}) {
       user_ops: new Map([...src.user_ops.entries()].map(([k, v]) => [k, JSON.parse(JSON.stringify(v))])),
       user_undos: new Map([...src.user_undos.entries()].map(([k, v]) => [k, JSON.parse(JSON.stringify(v))])),
       user_avatar_tickets: new Map([...src.user_avatar_tickets.entries()].map(([k, v]) => [k, JSON.parse(JSON.stringify(v))])),
+      rate_limits: new Map([...src.rate_limits.entries()].map(([k, v]) => [k, JSON.parse(JSON.stringify(v))])),
     };
   }
 
@@ -1012,6 +1028,15 @@ export function createMockPostgresPool({ max = 2 } = {}) {
       const t = state.user_avatar_tickets.get(`${owner}|${ticket_id}`);
       if (t) t.status = 'revoked';
       return { rows: [], rowCount: t ? 1 : 0 };
+    }
+    if (norm.startsWith('INSERT INTO flora.rate_limits')) {
+      const [owner, bucket, window_start] = params;
+      if (!checkRls(owner)) throw new Error('RLS policy violation on flora.rate_limits');
+      const k = `${owner}|${bucket}|${window_start}`;
+      const existing = state.rate_limits.get(k);
+      const nextHits = (existing ? existing.hits : 0) + 1;
+      state.rate_limits.set(k, { _openid: owner, bucket, window_start, hits: nextHits });
+      return { rows: [{ hits: nextHits }], rowCount: 1 };
     }
 
     throw new Error(`Unsupported mock PG SQL: ${norm}`);

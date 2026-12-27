@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { mapWithConcurrency } from '../concurrency.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import {
   IDEMPOTENCY_TTL_MS,
@@ -40,8 +41,32 @@ function assertKeyMatch(doc, expectedParts) {
   }
 }
 
+const STAGE_WRITE_CONCURRENCY = 16;
+
+function isDocNotFoundError(err) {
+  if (!err || typeof err !== 'object') return false;
+  const code = String(err.errCode ?? err.code ?? '').toUpperCase();
+  const msg = String(err.errMsg ?? err.message ?? '').toLowerCase();
+  if (code === 'DOCUMENT_NOT_FOUND' || code === 'DATABASE_DOCUMENT_NOT_FOUND' || code === '-502005') {
+    return true;
+  }
+  if (msg.includes('document.get:fail') && (msg.includes('does not exist') || msg.includes('not exist') || msg.includes('not found'))) {
+    return true;
+  }
+  if (msg.includes('cannot find document') || msg.includes('document does not exist') || msg.includes('doc not found')) {
+    return true;
+  }
+  return false;
+}
+
 async function getDocOrNull(collection, id, expectedParts = null) {
-  const res = await collection.doc(id).get();
+  let res;
+  try {
+    res = await collection.doc(id).get();
+  } catch (err) {
+    if (isDocNotFoundError(err)) return null;
+    throw err;
+  }
   const data = Array.isArray(res?.data) ? res.data[0] : res?.data;
   if (!data) return null;
   if (expectedParts) assertKeyMatch(data, expectedParts);
@@ -131,8 +156,7 @@ export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock
       if (releaseRecord.state === 'committed' || releaseRecord.state === 'revoked') {
         return releaseRecord;
       }
-      if (Array.isArray(batch.bouquets)) {
-        const bCol = dbClient.collection(COLLECTIONS.bouquets);
+      if (Array.isArray(batch.bouquets) && batch.bouquets.length > 0) {
         for (const b of batch.bouquets) {
           if (b.materialType === 'artificial') {
             throw new FloraError(ERROR_CODES.BAD_REQUEST, '仿真花束禁止进入目录库', 'artificial_forbidden');
@@ -140,6 +164,9 @@ export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock
           if (b.petSafe && b.materialType !== 'fresh') {
             throw new FloraError(ERROR_CODES.BAD_REQUEST, '非鲜切花束禁止标记养宠友好', 'non_fresh_petsafe');
           }
+        }
+        const bCol = dbClient.collection(COLLECTIONS.bouquets);
+        await mapWithConcurrency(batch.bouquets, STAGE_WRITE_CONCURRENCY, async (b) => {
           const docId = deterministicDocKey(batch.version, b.id);
           await bCol.doc(docId).set({
             _id: docId,
@@ -150,11 +177,11 @@ export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock
             materialType: b.materialType,
             petSafe: Boolean(b.petSafe),
           });
-        }
+        });
       }
-      if (Array.isArray(batch.species)) {
+      if (Array.isArray(batch.species) && batch.species.length > 0) {
         const sCol = dbClient.collection(COLLECTIONS.species);
-        for (const s of batch.species) {
+        await mapWithConcurrency(batch.species, STAGE_WRITE_CONCURRENCY, async (s) => {
           const docId = deterministicDocKey(batch.version, s.id);
           await sCol.doc(docId).set({
             _id: docId,
@@ -164,7 +191,7 @@ export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock
             detailKey: s.detailKey,
             petSafe: Boolean(s.petSafe),
           });
-        }
+        });
       }
       return releaseRecord;
     },
@@ -633,6 +660,18 @@ export function createDocumentUserRepo({ dbClient, appId = 'wx4b648e2f9b410591',
             expiresAtMs,
           });
           result = { ticketId, fileId, stagingFileId, expiresAt: new Date(expiresAtMs).toISOString() };
+        } else if (mutation.type === 'avatar.ticket.read') {
+          const { ticketId } = mutation.payload;
+          const tk = ticketKey(owner, ticketId);
+          const ticket = await getDocOrNull(ticketsCol, tk.id, tk.parts);
+          if (!ticket) throw new FloraError(ERROR_CODES.NOT_FOUND, '头像上传票据不存在', 'avatar_ticket_missing');
+          if (ticket._openid !== owner) throw new FloraError(ERROR_CODES.FORBIDDEN, '无权访问该头像票据', 'avatar_ticket_wrong_owner');
+          if (ticket.status !== 'pending') throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '头像上传票据已失效', 'avatar_ticket_used');
+          if (ticket.expiresAtMs <= nowMs) {
+            await ticketsCol.doc(tk.id).set({ ...ticket, status: 'revoked' });
+            throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '头像上传票据已过期', 'avatar_ticket_expired');
+          }
+          result = { ticketId, fileId: ticket.fileId, stagingFileId: ticket.stagingFileId };
         } else if (mutation.type === 'avatar.ticket.commit') {
           const { ticketId } = mutation.payload;
           const tk = ticketKey(owner, ticketId);

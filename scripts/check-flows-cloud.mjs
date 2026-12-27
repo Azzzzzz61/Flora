@@ -107,7 +107,11 @@ const userHandler = createUserHandler({
   clock,
 });
 
-const VALID_JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0xff, 0xd9]);
+// 真实 16x16 JPEG（含完整 SOI / APP0 / DQT / SOF0 / DHT / SOS / EOI，用于真字节校验与 Canvas 加载）
+const VALID_JPEG_BYTES = Buffer.from(
+  '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3aiiimB//2Q==',
+  'base64',
+);
 const FAKE_WEBP_BYTES = Buffer.from('RIFF\x12\x00\x00\x00WEBPVP8 ', 'latin1');
 
 let staticBootstrapJson = '';
@@ -1154,6 +1158,12 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
   const webpUrl = mediaMod.resolveMediaUrl(sampleBq.thumbImageKey);
   assert.ok(jpgUrl.startsWith(`${MEDIA_ORIGIN}/objects/`) && jpgUrl.endsWith('.jpg'));
   assert.ok(webpUrl.startsWith(`${MEDIA_ORIGIN}/objects/`) && webpUrl.endsWith('.webp'));
+  // CloudBase 2.0 逻辑桶前缀对齐：放行 public/objects/... 与无前缀 objects/...
+  const publicPrefixedFileId = `cloud://${ENV_ID}.${PUB_BUCKET}/public/${sampleBq.coverImageKey}`;
+  assert.equal(mediaMod.resolveMediaUrl(publicPrefixedFileId), publicPrefixedFileId, '必须放行 public/objects/... 逻辑桶 fileID');
+  assert.equal(mediaMod.isAllowedCloudFileId(publicPrefixedFileId), true);
+  assert.equal(mediaMod.isAllowedCloudFileId(`cloud://${ENV_ID}.${PUB_BUCKET}/staging/${sampleBq.coverImageKey}`), false, '严禁放行 staging 桶 fileID');
+  assert.equal(mediaMod.isAllowedCloudFileId(`cloud://${ENV_ID}.${PUB_BUCKET}/public/../private/avatars/${'a'.repeat(32)}/${'b'.repeat(32)}.jpg`), false, '严禁路径穿越');
 
   // 1) 严格拒绝 HTTP / 任意外域 / userinfo / query / fragment / 错桶 / 路径穿越
   for (const bad of [

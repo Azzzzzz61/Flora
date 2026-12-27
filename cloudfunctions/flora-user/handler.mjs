@@ -25,9 +25,32 @@ const ALLOWED_OPS = new Set([
   'user.profile.clear',
 ]);
 
-const ALLOWED_CHANNELS = new Set(['wx_client', 'wx_miniprogram']);
+const BASE_ALLOWED_CHANNELS = new Set(['wx_client', 'wx_miniprogram']);
+const DEVTOOLS_CHANNEL = 'wx_devtools';
 
-function extractTrustedWxIdentity(getWXContext, runtimeContext, { expectedAppId, expectedEnvId }) {
+function parseAndValidateSourceChannel(rawSource, allowDevtoolsChannel) {
+  if (typeof rawSource !== 'string' || !rawSource.trim()) {
+    throw new FloraError(ERROR_CODES.FORBIDDEN, '仅允许小程序官方通道访问用户数据', 'bad_channel:empty');
+  }
+  const parts = rawSource.split(',');
+  if (parts.some((p) => !p.trim())) {
+    throw new FloraError(ERROR_CODES.FORBIDDEN, '仅允许小程序官方通道访问用户数据', `bad_channel:${rawSource}`);
+  }
+  const tokens = parts.map((p) => p.trim());
+  const allowed = allowDevtoolsChannel !== false
+    ? new Set([...BASE_ALLOWED_CHANNELS, DEVTOOLS_CHANNEL])
+    : BASE_ALLOWED_CHANNELS;
+  if (!tokens.every((t) => allowed.has(t))) {
+    throw new FloraError(ERROR_CODES.FORBIDDEN, '仅允许小程序官方通道访问用户数据', `bad_channel:${rawSource}`);
+  }
+  return tokens;
+}
+
+function extractTrustedWxIdentity(
+  getWXContext,
+  runtimeContext,
+  { expectedAppId, expectedEnvId, allowDevtoolsChannel = true },
+) {
   if (typeof getWXContext !== 'function') {
     throw new FloraError(ERROR_CODES.UNAUTHORIZED, '平台身份上下文不可用', 'missing_wx_context_fn');
   }
@@ -46,12 +69,10 @@ function extractTrustedWxIdentity(getWXContext, runtimeContext, { expectedAppId,
   if (expectedAppId && appId !== expectedAppId) {
     throw new FloraError(ERROR_CODES.FORBIDDEN, '小程序来源身份不匹配', 'appid_mismatch');
   }
-  if (expectedEnvId && env && env !== expectedEnvId) {
+  if (expectedEnvId && env !== expectedEnvId) {
     throw new FloraError(ERROR_CODES.FORBIDDEN, '运行环境不匹配', 'env_mismatch');
   }
-  if (!ALLOWED_CHANNELS.has(source)) {
-    throw new FloraError(ERROR_CODES.FORBIDDEN, '仅允许小程序官方通道访问用户数据', `bad_channel:${source}`);
-  }
+  parseAndValidateSourceChannel(source, allowDevtoolsChannel);
   // V2 多并发交叉核验：若运行时同时携带逐请求绑定身份，必须 100% 一致
   if (runtimeContext?.requestOpenId && runtimeContext.requestOpenId !== openId) {
     throw new FloraError(ERROR_CODES.UNAUTHORIZED, '请求身份隔离校验失败', 'cross_request_identity_mismatch');
@@ -63,10 +84,13 @@ export function createUserHandler({
   userRepo,
   objectStore,
   rateLimiter,
+  requireRateLimiter = false,
   getWXContext,
   expectedAppId = 'wx4b648e2f9b410591',
   envId = 'flora-test',
   privateBucket = 'flora-private',
+  privateStagingPrefix = 'private-staging',
+  allowDevtoolsChannel = true,
   clock = () => Date.now(),
   logger,
 } = {}) {
@@ -74,8 +98,10 @@ export function createUserHandler({
     userRepo,
     objectStore,
     rateLimiter,
+    requireRateLimiter,
     envId,
     privateBucket,
+    privateStagingPrefix,
     clock,
   });
 
@@ -89,6 +115,7 @@ export function createUserHandler({
       const { owner } = extractTrustedWxIdentity(getWXContext, runtimeContext, {
         expectedAppId,
         expectedEnvId: envId,
+        allowDevtoolsChannel,
       });
 
       // 2. 严格信封、大小、深度、原型污染与禁用身份字段校验

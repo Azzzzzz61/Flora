@@ -19,7 +19,13 @@ export const SAFE_ID_REGEX = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
 export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const OBJECT_KEY_REGEX = /^objects\/[0-9a-f]{64}\.(?:json|webp|jpg)$/;
+export const SAFE_LOGICAL_BUCKET_REGEX = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
+
+export const AVATAR_STAGING_EXT_BY_MIME = Object.freeze({
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+});
 
 export const PRESET_AVATAR_KEYS = Object.freeze([
   '',
@@ -319,6 +325,27 @@ export function isValidCloudAvatarFileId(fileId, { envId, privateBucket } = {}) 
   const match = /^cloud:\/\/([a-z0-9-]+)\.([a-z0-9-]+)\/private\/avatars\/([a-f0-9]{32})\/([a-f0-9]{32})\.jpg$/.exec(fileId);
   if (!match) return false;
   const [, fidEnv, fidBucket] = match;
+  if (envId && fidEnv !== envId) return false;
+  if (privateBucket && fidBucket !== privateBucket) return false;
+  return true;
+}
+
+/**
+ * 验证云端头像暂存 fileID（独立逻辑桶 private-staging/avatars-staging/<ownerHash>/<ticketId>.(jpg|png)）
+ */
+export function isValidCloudAvatarStagingFileId(
+  fileId,
+  { envId, privateBucket, stagingBucketPrefix = 'private-staging' } = {},
+) {
+  if (typeof fileId !== 'string' || !fileId.startsWith('cloud://')) return false;
+  if (fileId.includes('..') || fileId.includes('\\') || fileId.includes('\0') || fileId.includes('%')) {
+    return false;
+  }
+  if (!SAFE_LOGICAL_BUCKET_REGEX.test(stagingBucketPrefix)) return false;
+  const match = /^cloud:\/\/([a-z0-9-]+)\.([a-z0-9-]+)\/([a-z0-9-]+)\/avatars-staging\/([a-f0-9]{32})\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(jpg|png)$/.exec(fileId);
+  if (!match) return false;
+  const [, fidEnv, fidBucket, logicalPrefix] = match;
+  if (logicalPrefix !== stagingBucketPrefix) return false;
   if (envId && fidEnv !== envId) return false;
   if (privateBucket && fidBucket !== privateBucket) return false;
   return true;

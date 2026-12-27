@@ -1,10 +1,12 @@
 import crypto from 'node:crypto';
 import { ERROR_CODES, FloraError } from './errors.mjs';
+import { validateAndSanitizeAvatarImage } from './image-sanitize.mjs';
 import {
+  AVATAR_STAGING_EXT_BY_MIME,
   AVATAR_TICKET_TTL_MS,
   MAX_AVATAR_BYTES,
-  MAX_AVATAR_DIM,
   PRESET_AVATAR_KEYS,
+  SAFE_LOGICAL_BUCKET_REGEX,
   assertAllowedKeys,
   assertNonNegativeInt,
   assertSafeId,
@@ -12,6 +14,7 @@ import {
   canonicalJson,
   isPlainObject,
   isValidCloudAvatarFileId,
+  sha256Hex,
   validateAvatarKeyForProfile,
   validateCity,
   validateRecipePrefs,
@@ -77,34 +80,45 @@ function decodeSavedCursor(rawCursor) {
   return { rev, savedAt, bouquetId };
 }
 
-function detectImageType(buf) {
-  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
-  return null;
-}
-
 export function createUserService({
   userRepo,
   objectStore,
   rateLimiter,
+  requireRateLimiter = false,
   envId = 'flora-test',
   privateBucket = 'flora-private',
+  privateStagingPrefix = 'private-staging',
   clock = () => Date.now(),
 }) {
+  if (!SAFE_LOGICAL_BUCKET_REGEX.test(privateStagingPrefix)) {
+    throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '服务配置未就绪', 'CONFIG_UNVERIFIED:private_staging_prefix');
+  }
+  if (requireRateLimiter && (!rateLimiter || typeof rateLimiter.checkAndConsume !== 'function')) {
+    throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '限流服务配置未就绪', 'CONFIG_UNVERIFIED:rate_limiter');
+  }
+
   async function consumeRead(owner) {
+    if (requireRateLimiter && (!rateLimiter || typeof rateLimiter.checkAndConsume !== 'function')) {
+      throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '限流服务配置未就绪', 'CONFIG_UNVERIFIED:rate_limiter');
+    }
     if (rateLimiter) {
       await rateLimiter.checkAndConsume(owner, 'read', READ_LIMIT_PER_MIN, 60 * 1000);
     }
   }
 
   async function consumeWrite(owner) {
+    if (requireRateLimiter && (!rateLimiter || typeof rateLimiter.checkAndConsume !== 'function')) {
+      throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '限流服务配置未就绪', 'CONFIG_UNVERIFIED:rate_limiter');
+    }
     if (rateLimiter) {
       await rateLimiter.checkAndConsume(owner, 'write', WRITE_LIMIT_PER_MIN, 60 * 1000);
     }
   }
 
   async function consumeAvatar(owner) {
+    if (requireRateLimiter && (!rateLimiter || typeof rateLimiter.checkAndConsume !== 'function')) {
+      throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '限流服务配置未就绪', 'CONFIG_UNVERIFIED:rate_limiter');
+    }
     if (rateLimiter) {
       await rateLimiter.checkAndConsume(owner, 'avatar', AVATAR_LIMIT_PER_HOUR, 60 * 60 * 1000);
     }
@@ -279,7 +293,8 @@ export function createUserService({
     async avatarPrepare(owner, { input = {} }) {
       assertAllowedKeys(input, ['mimeType', 'bytes'], 'user.avatar.prepare.input');
       await consumeAvatar(owner);
-      if (input.mimeType !== 'image/jpeg' && input.mimeType !== 'image/png') {
+      const ext = AVATAR_STAGING_EXT_BY_MIME[input.mimeType];
+      if (!ext) {
         throw new FloraError(ERROR_CODES.BAD_REQUEST, '头像仅支持 JPEG 或 PNG 格式', 'bad_avatar_mime');
       }
       const bytes = assertNonNegativeInt(input.bytes, 'bytes', MAX_AVATAR_BYTES);
@@ -287,10 +302,10 @@ export function createUserService({
         throw new FloraError(ERROR_CODES.BAD_REQUEST, '头像文件大小不合法', 'avatar_too_small');
       }
       const ticketId = crypto.randomUUID();
-      const ownerRand = crypto.randomBytes(16).toString('hex');
-      const objRand = crypto.randomBytes(16).toString('hex');
-      const stagingFileId = `cloud://${envId}.${privateBucket}/private/avatars-staging/${ownerRand}/${objRand}.tmp`;
-      const fileId = `cloud://${envId}.${privateBucket}/private/avatars/${ownerRand}/${objRand}.jpg`;
+      const ownerHash = sha256Hex(`flora-avatar:${envId}:${owner}`).slice(0, 32);
+      const avatarId = crypto.randomBytes(16).toString('hex');
+      const stagingFileId = `cloud://${envId}.${privateBucket}/${privateStagingPrefix}/avatars-staging/${ownerHash}/${ticketId}.${ext}`;
+      const fileId = `cloud://${envId}.${privateBucket}/private/avatars/${ownerHash}/${avatarId}.jpg`;
       const expiresAtMs = clock() + AVATAR_TICKET_TTL_MS;
 
       const created = await userRepo.mutate(owner, {
@@ -312,47 +327,60 @@ export function createUserService({
       await consumeAvatar(owner);
       const ticketId = assertUuid(input.ticketId, 'ticketId');
 
-      const committed = await userRepo.mutate(owner, {
-        type: 'avatar.ticket.commit',
+      if (!objectStore?.getPrivateObject || !objectStore?.putPrivateObject) {
+        throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '头像存储服务暂不可用', 'avatar_store_unavailable');
+      }
+
+      // 1. 先以只读方式核验待提交票据（绝不在校验与写正式桶前提前 commit！）
+      const pending = await userRepo.mutate(owner, {
+        type: 'avatar.ticket.read',
         payload: { ticketId },
       });
 
-      if (!objectStore?.getPrivateObject) {
-        throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '头像存储服务暂不可用', 'avatar_store_unavailable');
-      }
-      const staged = await objectStore.getPrivateObject(committed.stagingFileId);
+      // 2. 读取 private-staging 对象并校验所有权、字节上限、真实魔数、真实 JPEG SOF / PNG IHDR 宽高并剥离 EXIF/辅助块
+      const staged = await objectStore.getPrivateObject(pending.stagingFileId);
       if (!staged) {
         throw new FloraError(ERROR_CODES.NOT_FOUND, '未找到已上传的头像临时文件', 'avatar_staging_missing');
       }
       if (staged.owner && staged.owner !== owner) {
         throw new FloraError(ERROR_CODES.FORBIDDEN, '无权使用他人上传的头像对象', 'avatar_owner_mismatch');
       }
-      if (staged.bytes.length > MAX_AVATAR_BYTES || staged.bytes.length < 16) {
-        throw new FloraError(ERROR_CODES.BAD_REQUEST, '头像文件大小超出限制', 'avatar_bytes_invalid');
-      }
-      const realMime = detectImageType(staged.bytes);
-      if (!realMime) {
-        throw new FloraError(ERROR_CODES.BAD_REQUEST, '头像文件不是有效的 JPEG 或 PNG 图片', 'avatar_magic_invalid');
-      }
-      if (staged.width > MAX_AVATAR_DIM || staged.height > MAX_AVATAR_DIM) {
-        throw new FloraError(ERROR_CODES.BAD_REQUEST, '头像图片尺寸超出 2048px 上限', 'avatar_dim_exceeded');
-      }
+      const sanitized = validateAndSanitizeAvatarImage(staged.bytes);
 
-      // 冻结至最终私有头像桶，并清理临时上传文件
-      await objectStore.putPrivateObject(committed.fileId, staged.bytes, {
+      // 3. 写入冻结后的正式私有头像对象（失败绝不留下脏 committed 票据）
+      await objectStore.putPrivateObject(pending.fileId, sanitized.bytes, {
         owner,
-        contentType: 'image/jpeg',
-        width: Math.min(staged.width || 512, 512),
-        height: Math.min(staged.height || 512, 512),
+        contentType: sanitized.contentType,
+        width: sanitized.width,
+        height: sanitized.height,
         frozen: true,
       });
+
+      // 4. 冻结写入成功后再原子 commit 票据；若 commit 异常则尽力回滚已写入对象
+      let committed;
+      try {
+        committed = await userRepo.mutate(owner, {
+          type: 'avatar.ticket.commit',
+          payload: { ticketId },
+        });
+      } catch (err) {
+        if (objectStore.deletePrivateObject) {
+          await objectStore.deletePrivateObject(pending.fileId).catch(() => {});
+        }
+        throw err;
+      }
+
+      // 5. 尽力清理 private-staging 临时对象
       if (objectStore.deletePrivateObject) {
-        await objectStore.deletePrivateObject(committed.stagingFileId).catch(() => {});
+        await objectStore.deletePrivateObject(pending.stagingFileId).catch(() => {});
       }
 
       return {
         avatarKey: committed.fileId,
         frozen: true,
+        width: sanitized.width,
+        height: sanitized.height,
+        contentType: sanitized.contentType,
       };
     },
   };

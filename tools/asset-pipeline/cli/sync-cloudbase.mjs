@@ -124,6 +124,30 @@ function extractPrevObjectKeys(manifestInObj) {
   return null;
 }
 
+const UPLOAD_STAGING_CONCURRENCY = 8;
+
+async function uploadWithConcurrency(items, concurrency, worker) {
+  if (!Array.isArray(items) || items.length === 0) return;
+  const maxWorkers = Math.max(1, Math.min(concurrency, items.length));
+  let cursor = 0;
+  let firstError = null;
+  async function runWorker() {
+    while (!firstError) {
+      const idx = cursor;
+      cursor += 1;
+      if (idx >= items.length) return;
+      try {
+        await worker(items[idx], idx);
+      } catch (err) {
+        if (!firstError) firstError = err;
+        return;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: maxWorkers }, () => runWorker()));
+  if (firstError) throw firstError;
+}
+
 /**
  * 核心发布编排入口（支持离线 dry-run 与注入式 adminTransport 执行受控状态机）。
  */
@@ -270,12 +294,15 @@ export async function runSyncCloudbase(options = {}) {
     };
   }
 
-  // Step B: 逐对象上传至私有 staging 区（仅上传 plan 返回的差集）
+  // Step B: 8 并发有界上传至私有 staging 区（仅上传 plan 返回的差集）
   const missingList = planRes.data.missingObjects || [];
   let uploadMediaCount = 0;
   let uploadJsonCount = 0;
   let uploadBytes = 0;
-  for (const target of missingList) {
+  const uploadConcurrency = Number.isInteger(options.uploadConcurrency) && options.uploadConcurrency > 0
+    ? options.uploadConcurrency
+    : UPLOAD_STAGING_CONCURRENCY;
+  await uploadWithConcurrency(missingList, uploadConcurrency, async (target) => {
     const localObj = bundle.objects.get(target.key);
     if (!localObj) {
       throw new Error(`[LOCAL_OBJECT_MISSING] 缺少本地待上传对象: ${target.key}`);
@@ -286,11 +313,12 @@ export async function runSyncCloudbase(options = {}) {
       sha256: localObj.sha256,
       bytes: localObj.bytes,
       contentType: localObj.contentType,
+      ...(target.uploadUrl ? { uploadUrl: target.uploadUrl } : {}),
     });
     if (target.key.endsWith('.json')) uploadJsonCount += 1;
     else uploadMediaCount += 1;
     uploadBytes += localObj.bytes;
-  }
+  });
 
   // Step C: catalog.admin.seal（远端逐件验算真实 SHA-256 与闭包后晋升公开区并保存 ready）
   networkStats.requests += 1;
@@ -399,6 +427,11 @@ async function main() {
   if (opts.help) {
     printHelp();
     return;
+  }
+  // 仅在 --apply 模式下懒加载真实传输层与根 .env；--dry-run 保持 100% 离线零读凭据
+  if (opts.apply) {
+    const { createCloudbaseAdminTransport } = await import('../lib/cloudbase-transport.mjs');
+    opts.adminTransport = createCloudbaseAdminTransport({ env: opts.env });
   }
   const result = await runSyncCloudbase(opts);
   if (opts.json) {

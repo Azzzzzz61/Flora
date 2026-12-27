@@ -1,3 +1,4 @@
+import { mapWithConcurrency } from './concurrency.mjs';
 import { ERROR_CODES, FloraError } from './errors.mjs';
 import {
   OBJECT_KEY_REGEX,
@@ -17,6 +18,7 @@ import {
  */
 
 const ALLOWED_CONTENT_TYPES = new Set(['application/json', 'image/webp', 'image/jpeg']);
+const SEAL_CONCURRENCY = 16;
 
 export function createPublishService({ catalogRepo, objectStore, envId, onHeadCommitted }) {
   function assertTargetEnv(inputEnv) {
@@ -147,17 +149,31 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
         throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '已撤销版本不可封存', 'release_revoked');
       }
 
-      // 逐件回读验算真实 SHA-256 与字节数（绝不信任 ETag），全部通过后再晋升公共不可变区
+      // 先校验全部对象结构合法性，避免并发中途出现非法键
       for (const obj of input.objects) {
         assertAllowedKeys(obj, ['key', 'sha256', 'bytes', 'contentType'], 'seal.object');
+        if (!OBJECT_KEY_REGEX.test(obj.key || '')) {
+          throw new FloraError(ERROR_CODES.BAD_REQUEST, '对象键不合法', 'bad_object_key');
+        }
+        assertSha256(obj.sha256, 'seal.object.sha256');
+        assertNonNegativeInt(obj.bytes, 'seal.object.bytes', 20 * 1024 * 1024);
+      }
+
+      // 16 并发有界池：已存在 public 的幂等跳过，剩余逐件回读重算真实 SHA-256 与字节数后晋升 public
+      let skippedObjects = 0;
+      let promotedObjects = 0;
+      await mapWithConcurrency(input.objects, SEAL_CONCURRENCY, async (obj) => {
+        if (await objectStore.hasPublic(obj.key)) {
+          skippedObjects += 1;
+          return;
+        }
         const check = await objectStore.verifyStaging(obj.key, obj.sha256, obj.bytes);
         if (!check.ok) {
           throw new FloraError(ERROR_CODES.BAD_REQUEST, '远端对象完整性校验失败', `seal_verify_failed:${check.reason}`);
         }
-      }
-      for (const obj of input.objects) {
         await objectStore.promoteToPublic(obj.key);
-      }
+        promotedObjects += 1;
+      });
 
       const manifestReadable = await objectStore.hasPublic(rel.manifestKey);
       const firstReadable = await objectStore.hasPublic(rel.firstKey);
@@ -170,6 +186,8 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
         version: sealed.version,
         state: sealed.state,
         verifiedObjects: input.objects.length,
+        promotedObjects,
+        skippedObjects,
       };
     },
 

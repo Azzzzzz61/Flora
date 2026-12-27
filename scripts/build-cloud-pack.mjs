@@ -176,6 +176,23 @@ function fmtKB(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
+function writeCleanProjectConfig(targetBase) {
+  const srcConfigPath = path.join(ROOT, 'project.config.json');
+  const raw = JSON.parse(fs.readFileSync(srcConfigPath, 'utf8'));
+  const clean = {
+    ...raw,
+    miniprogramRoot: 'miniprogram/',
+    setting: {
+      ...(raw.setting || {}),
+      urlCheck: true,
+    },
+  };
+  delete clean.cloudfunctionRoot;
+  const outConfigPath = path.join(targetBase, 'project.config.json');
+  fs.writeFileSync(outConfigPath, `${JSON.stringify(clean, null, 2)}\n`, 'utf8');
+  return outConfigPath;
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const useTemp = !opts.out;
@@ -189,6 +206,11 @@ function main() {
     copyFilteredMiniprogram(SRC_MP, builtMp);
     fs.writeFileSync(path.join(builtMp, 'services', 'mock-data.ts'), PROD_MOCK_STUB, 'utf8');
     patchFeaturesForCloud(path.join(builtMp, 'config', 'features.ts'), opts);
+    const outProjectConfigPath = writeCleanProjectConfig(targetBase);
+    const writtenProjectConfig = JSON.parse(fs.readFileSync(outProjectConfigPath, 'utf8'));
+    if ('cloudfunctionRoot' in writtenProjectConfig || writtenProjectConfig.setting?.urlCheck !== true || !writtenProjectConfig.appid) {
+      throw new Error('Cloud 裁剪包 project.config.json 校验失败');
+    }
 
     // 校验 1：mock/ 与 assets/mock/ 已彻底移出
     if (fs.existsSync(path.join(builtMp, 'mock')) || fs.existsSync(path.join(builtMp, 'assets', 'mock'))) {

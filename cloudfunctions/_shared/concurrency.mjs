@@ -1,0 +1,29 @@
+/**
+ * 有界并发执行器（零外部依赖，用于批量存储校验与文档写入）
+ */
+export async function mapWithConcurrency(items, concurrency, worker) {
+  const list = Array.isArray(items) ? items : [];
+  if (list.length === 0) return [];
+  const limit = Math.max(1, Math.min(Number.isInteger(concurrency) ? concurrency : 1, list.length));
+  const results = new Array(list.length);
+  let nextIndex = 0;
+  let firstError = null;
+
+  async function runWorker() {
+    while (!firstError) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      if (idx >= list.length) return;
+      try {
+        results[idx] = await worker(list[idx], idx);
+      } catch (err) {
+        if (!firstError) firstError = err;
+        return;
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: limit }, () => runWorker()));
+  if (firstError) throw firstError;
+  return results;
+}
