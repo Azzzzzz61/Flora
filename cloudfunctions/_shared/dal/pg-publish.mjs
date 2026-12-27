@@ -1,3 +1,4 @@
+import { createPageStore } from '../publish-batches.mjs';
 import { checkPlan, memberDigest } from '../release-integrity.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import { normalizeIsoNow } from './time.mjs';
@@ -48,6 +49,24 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
     return { noOp: false, epoch: nextEpoch, version, previous: headRow.version };
   }
 
+  async function readPart(key) {
+    const result = await pgPool.query('SELECT payload FROM flora.publish_pages WHERE page_key = $1', [key]);
+    return result.rows[0]?.payload;
+  }
+  // 沿用既有键约束与最小权限。清理只释放私有载荷，发布角色没有 DELETE 权限。
+  const clearPart = key => pgPool.query("UPDATE flora.publish_pages SET payload = '{}'::jsonb WHERE page_key = $1", [key]);
+  async function readMembers(version, kind) {
+    const fields = kind === 'bouquets' ? 'id, detail_key, material_type, pet_safe' : 'id, detail_key, pet_safe';
+    const result = [];
+    for (;;) {
+      const { rows } = await pgPool.query(
+        `SELECT ${fields} FROM flora.${kind} WHERE version = $1 ORDER BY id LIMIT 500 OFFSET $2`, [version, result.length]);
+      for (const r of rows) result.push({ id: r.id, detailKey: r.detail_key, petSafe: r.pet_safe,
+        ...(r.material_type ? { materialType: r.material_type } : {}) });
+      if (rows.length < 500) return result;
+    }
+  }
+
   return {
     driver: 'postgres',
     ...createPgReader({ pgPool, clock }),
@@ -73,24 +92,39 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
         updatedAt: row.updated_at,
       };
     },
-    async putPage(hash, rows) {
-      await pgPool.query('INSERT INTO flora.publish_pages (page_key, payload) VALUES ($1, $2::jsonb) ON CONFLICT DO NOTHING',
-        ['p' + hash, JSON.stringify(rows)]);
-    },
-    async getPage(hash) {
-      const result = await pgPool.query('SELECT payload FROM flora.publish_pages WHERE page_key = $1', ['p' + hash]);
-      return result.rows[0]?.payload;
-    },
-    async mergeEvidence(plan, page, entries) {
+    ...createPageStore(
+      hash => readPart('p' + hash),
+      (hash, data) => pgPool.query(`INSERT INTO flora.publish_pages (page_key, payload) VALUES ($1, $2::jsonb)
+        ON CONFLICT (page_key) DO UPDATE SET payload = EXCLUDED.payload`, ['p' + hash, JSON.stringify(data)]),
+    ),
+    readLegacyEvidence: (plan, page) => readPart('j' + plan + ':' + page),
+    removeLegacyEvidence: (plan, page) => clearPart('j' + plan + ':' + page),
+    readEvidence: key => readPart('p' + key),
+    removeEvidence: key => clearPart('p' + key),
+    async putEvidence(key, entries) {
       await pgPool.query(`INSERT INTO flora.publish_pages (page_key, payload) VALUES ($1, $2::jsonb)
         ON CONFLICT (page_key) DO UPDATE SET payload = flora.publish_pages.payload || EXCLUDED.payload`,
-        ['j' + plan + ':' + page, JSON.stringify(entries)]);
+        ['p' + key, JSON.stringify(entries)]);
     },
-    async readEvidence(plan, page) {
-      const result = await pgPool.query('SELECT payload FROM flora.publish_pages WHERE page_key = $1', ['j' + plan + ':' + page]);
-      return result.rows[0]?.payload;
+    async stageMembers(version, entries, state) {
+      if (state !== 'staging') return;
+      for (const kind of ['bouquets', 'species']) {
+        const rows = entries.filter(e => e.kind === kind).map(e => e.row);
+        if (!rows.length) continue;
+        const bouquet = kind === 'bouquets';
+        await pgPool.query(
+          `INSERT INTO flora.${kind} (version, id, detail_key, ${bouquet ? 'material_type,' : ''} pet_safe)
+           SELECT $1, id, "detailKey", ${bouquet ? '"materialType",' : ''} "petSafe"
+           FROM jsonb_to_recordset($2::jsonb) AS m(id text, "detailKey" text, "materialType" text, "petSafe" boolean)
+           ON CONFLICT (version, id) DO NOTHING`, [version, JSON.stringify(rows)]);
+      }
     },
     async stage(batch) {
+      for (const b of batch.bouquets || []) {
+        if (!['fresh','dried-preserved'].includes(b.materialType) || (b.petSafe && b.materialType !== 'fresh')) {
+          throw new FloraError(ERROR_CODES.BAD_REQUEST, '非法材质或养宠标记');
+        }
+      }
       return withPgTransaction(pgPool, null, async (client) => {
         const existingRes = await client.query(
           'SELECT version, state, manifest_key, first_key, pet_digest, approval_digest, species_n, bouquet_n, min_schema, created_at, updated_at, plan_digest, object_digest, member_digest FROM flora.releases WHERE version = $1 FOR UPDATE',
@@ -122,22 +156,6 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
             batch.bouquetN, batch.minSchema ?? 1, now, batch.planDigest, batch.objectDigest, batch.memberDigest],
         );
         if (inserted.rowCount !== 1) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '发布计划并发冲突');
-        // 两次参数化集合写入。表约束和事务内封存复核仍独立于应用层执行。
-        for (const b of batch.bouquets || []) {
-          if (!['fresh','dried-preserved'].includes(b.materialType) || (b.petSafe && b.materialType !== 'fresh')) {
-            throw new FloraError(ERROR_CODES.BAD_REQUEST, '非法材质或养宠标记');
-          }
-        }
-        await client.query(
-          `INSERT INTO flora.bouquets (version, id, detail_key, material_type, pet_safe)
-           SELECT $1, id, "detailKey", "materialType", "petSafe"
-           FROM jsonb_to_recordset($2::jsonb) AS m(id text, "detailKey" text, "materialType" text, "petSafe" boolean)`,
-          [batch.version, JSON.stringify(batch.bouquets || [])]);
-        await client.query(
-          `INSERT INTO flora.species (version, id, detail_key, pet_safe)
-           SELECT $1, id, "detailKey", "petSafe"
-           FROM jsonb_to_recordset($2::jsonb) AS m(id text, "detailKey" text, "petSafe" boolean)`,
-          [batch.version, JSON.stringify(batch.species || [])]);
         return {
           version: batch.version,
           state: 'staging',
@@ -169,6 +187,12 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
       });
     },
     async seal(version, planDigest, members, activation, proof) {
+      // 成员表仅允许追加。事务外分页重算摘要，事务内锁住发行版后再次核对行数，
+      // require_staging 同样锁住该行，杜绝分页读取期间或核验后并发追加。
+      const bouquets = await readMembers(version, 'bouquets');
+      const species = await readMembers(version, 'species');
+      const actual = memberDigest({ bouquets, species });
+      if (actual !== memberDigest(members)) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
       return withPgTransaction(pgPool, null, async (client) => {
         if (activation) await client.query("SELECT epoch FROM flora.catalog_head WHERE slot = 'live' FOR UPDATE", []);
         const res = await client.query(
@@ -179,11 +203,11 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
         if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '待封存版本不存在', 'release_not_found');
         checkPlan({ state: rel.state, planDigest: rel.plan_digest }, planDigest);
         if (!proof || proof !== rel.promotion?.digest || rel.promotion.bits.includes('0')) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
-        const bouquets = await client.query('SELECT id, detail_key, material_type, pet_safe FROM flora.bouquets WHERE version = $1', [version]);
-        const species = await client.query('SELECT id, detail_key, pet_safe FROM flora.species WHERE version = $1', [version]);
-        const convert = r => ({ id: r.id, detailKey: r.detail_key, petSafe: r.pet_safe, ...(r.material_type ? { materialType: r.material_type } : {}) });
-        const actual = memberDigest({ bouquets: bouquets.rows.map(convert), species: species.rows.map(convert) });
-        if (actual !== rel.member_digest || actual !== memberDigest(members)) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '成员索引未就绪');
+        if (actual !== rel.member_digest) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '成员索引未就绪');
+        for (const kind of ['bouquets', 'species']) {
+          const count = await client.query(`SELECT count(*) AS n FROM flora.${kind} WHERE version = $1`, [version]);
+          if (Number(count.rows[0].n) !== members[kind].length) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+        }
         if (rel.state === 'revoked') {
           throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '已撤销版本不可重新封存', 'release_revoked');
         }

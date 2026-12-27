@@ -43,6 +43,8 @@ import { getOrCreatePgPool, config as runtimeConfig } from '../_shared/runtime/b
 import { withPgTransaction } from '../_shared/dal/transaction.mjs';
 import { mapWithConcurrency, storageConcurrency } from '../_shared/concurrency.mjs';
 import { withBuildOutput } from '../../scripts/build-output.mjs';
+import { encodeEvidence, markBatch } from '../_shared/publish-batches.mjs';
+import { deterministicDocKey, sha256Hex } from '../_shared/validation-core.mjs';
 import { createPublishService } from '../_shared/publish-service.mjs';
 import { validateAndSanitizeAvatarImage } from '../_shared/image-sanitize.mjs';
 import { createCloudBaseObjectStore } from '../_shared/runtime/cloudbase-storage.mjs';
@@ -194,7 +196,7 @@ function parseMockGoldenFixtures() {
 /**
  * 构建一份小型合法静态目录对象包用于双引擎 DAL / 云函数测试（含 210 束以满足 199+2 并发上限测试）
  */
-function buildSyntheticCatalogBundle(bouquetCount = 205, tag = 'v1') {
+function buildSyntheticCatalogBundle(bouquetCount = 205, tag = 'v1', extraDetail = () => ({})) {
   const objectStoreSeed = [];
   const makeObj = (payload) => {
     const buf = Buffer.from(JSON.stringify(payload), 'utf8');
@@ -294,6 +296,7 @@ function buildSyntheticCatalogBundle(bouquetCount = 205, tag = 'v1') {
     const petSafe = !isDried && i % 2 === 1;
     const form = i % 2 === 0 ? 'basket' : 'bouquet';
     const detail = {
+      ...extraDetail(i),
       id,
       shortName: `柔粉花束${i}`,
       name: `柔粉玫瑰花束 ${i} (${tag})`,
@@ -3405,8 +3408,166 @@ await runTest('六次存储重试可覆盖大图重读与重写，分片信号�
   }
 });
 
+// 预算统计包含主键、读回值及事务内所有写入，不计网络协议封装。
+function meteredPgdoc() {
+  const raw = createMockCloudBaseDocClient();
+  const stats = { maxDoc: 0, maxTx: 0, proofWrites: 0, legacyReads: 0 };
+  const proofs = new Set();
+  function wrap(client, tx) {
+    return { collection(name) {
+      const col = client.collection(name);
+      return { doc(id) {
+        const ref = col.doc(id);
+        function charge(doc, write) {
+          const bytes = Buffer.byteLength(JSON.stringify(doc));
+          if (write) {
+            stats.maxDoc = Math.max(stats.maxDoc, bytes);
+            assert.ok(bytes <= 256 * 1024, '单文档写超限');
+          }
+          if (tx) {
+            tx.bytes += bytes;
+            stats.maxTx = Math.max(stats.maxTx, tx.bytes);
+            assert.ok(tx.bytes <= 512 * 1024, '事务读写超限');
+          }
+        }
+        return {
+          async get() {
+            if (id.startsWith('j')) stats.legacyReads++;
+            const res = await ref.get();
+            charge(res.data, false);
+            return res;
+          },
+          async set(doc) {
+            charge({ ...doc, _id: id }, true);
+            assert.ok(!id.startsWith('j'), '续跑不得重写旧页');
+            if (id.startsWith('s')) {
+              stats.proofWrites++;
+              proofs.add(id);
+            }
+            return ref.set(doc);
+          },
+          async remove() {
+            charge({ _id: id }, true);
+            proofs.delete(id);
+            return ref.remove();
+          },
+        };
+      } };
+    } };
+  }
+  const dbClient = { ...wrap(raw), runTransaction: fn => raw.runTransaction(tx => fn(wrap(tx, { bytes: 0 }))) };
+  return { raw, dbClient, stats, proofs };
+}
+
+await runTest('五千一百一十五对象大目录，旧三片证据从七百二十续跑，缺失与单字节篡改拒签，清理可重试', async () => {
+  const b = buildSyntheticCatalogBundle(1286, 'proof', i => ({
+    notes: crypto.createHash('shake256', { outputLength: 7000 }).update(String(i)).digest('base64'),
+    description: '花材与护理'.repeat(400),
+  }));
+  const manifest = JSON.parse(b.objects.pop().buffer);
+  function add(buffer, ext, contentType) {
+    const sha256 = sha256Hex(buffer);
+    const key = 'objects/' + sha256 + '.' + ext;
+    b.objects.push({ key, sha256, contentType, bytes: buffer.length, buffer });
+    return key;
+  }
+  manifest.gallery = Array.from({ length: 5114 - b.objects.length }, (_, i) =>
+    add(Buffer.from([255,216,255,i >> 8,i & 255]), 'jpg', 'image/jpeg'));
+  b.manifestKey = add(Buffer.from(JSON.stringify(manifest)), 'json', 'application/json');
+  b.version = b.manifestKey.slice(8,72);
+  b.objectMeta = b.objects.map(({ buffer, ...meta }) => meta);
+  const sorted = b.objects.sort((a,b) => a.key < b.key ? -1 : 1);
+  const jsonBytes = sorted.reduce((sum, o) => sum + (o.key.endsWith('.json') ? o.bytes : 0), 0);
+  assert.ok(jsonBytes > 3 * 1024 * 1024);
+  const old = {};
+  for (const [i, o] of sorted.slice(0, 720).entries()) {
+    if (o.key.endsWith('.json')) old[i] = o.buffer.toString('base64');
+  }
+  const chunk = 768 * 1024;
+  const encoded = encodeEvidence(old);
+  assert.equal(Math.ceil(encoded.length / chunk), 3, '旧页实际编码字节数 ' + encoded.length);
+  const { raw, dbClient, stats, proofs } = meteredPgdoc();
+  const releases = raw.collection('releases');
+  await raw.collection('catalog_head').doc('live').set({ epoch: 1, version: '1'.repeat(64) });
+  const catalogRepo = createDocumentCatalogRepo({ dbClient, docKind: 'pgdoc' });
+  const objectStore = createMemoryObjectStore();
+  const svc = createPublishService({ catalogRepo, objectStore, envId: ENV_ID });
+  const plan = { ...planFor(b), expectedEpoch: 1 };
+  const { version, planDigest } = await svc.plan(plan);
+  const common = { version, planDigest, env: ENV_ID, expectedEpoch: 1 };
+  for (const obj of sorted) await objectStore.putStaging(obj.key, obj.buffer, obj);
+  // 用旧键和旧压缩格式装载现场快照，前三片是唯一超预算的预存文档。
+  const legacy = n => releases.doc('j' + deterministicDocKey(planDigest, 0, n).slice(0, 63));
+  async function loadOld(data) {
+    for (let i = 0; i < 3; i++) await legacy(i).set({ parts: 3, data: data.slice(i * chunk, (i+1) * chunk) });
+  }
+  await loadOld(encoded);
+  for (const obj of sorted.slice(0,750)) await objectStore.promoteToPublic(obj.key, obj, { deferCleanup: true });
+  await catalogRepo.stageMembers(version, Object.entries(b.members).flatMap(([kind, rows]) =>
+    rows.filter(row => row.detailKey < sorted[720].key).map(row => ({ kind, row }))));
+  await catalogRepo.updatePromotion(version, rel => markBatch(rel, 1, 0, 720, true));
+  assert.equal((await svc.plan(plan)).promoteOffset, 720);
+  assert.equal((await catalogRepo.release(version)).promotion.bits, '1'.repeat(720) + '0'.repeat(4395));
+  for (let offset = 720; offset < 5115; offset += 30) {
+    const input = { ...common, offset };
+    assert.equal((await svc.probe(input)).missingObjects.length, 0);
+    const res = await svc.promote(input);
+    if (offset === 720) assert.equal(res.promoted, 0);
+    assert.equal(res.nextOffset, Math.min(offset + 30, 5115));
+  }
+  const replay = sorted.findIndex((o,i) => i >= 720 && o.key.endsWith('.json'));
+  await svc.promote({ ...common, offset: replay, limit: 1 });
+  const writes = stats.proofWrites;
+  const image = sorted.findIndex((o,i) => i >= 720 && o.key.endsWith('.jpg'));
+  await svc.promote({ ...common, offset: image, limit: 1 });
+  assert.equal(stats.proofWrites, writes);
+  const duplicate = Number(Object.keys(old)[0]);
+  await svc.promote({ ...common, offset: duplicate, limit: 1 });
+  assert.equal(stats.legacyReads, 0);
+  const seal = { ...common, approvalDigest: b.approvalDigest };
+  // 同一索引新证据覆盖旧证据，另一份仅有旧证据的 JSON 缺失必须拒签。
+  const overlap = { ...old, [duplicate]: 'AAAA' };
+  const missing = { ...overlap };
+  delete missing[Object.keys(old)[1]];
+  await loadOld(encodeEvidence(missing));
+  await assert.rejects(svc.seal(seal), { code: 40901 });
+  await loadOld(encodeEvidence(overlap));
+  const ref = releases.doc([...proofs][0]);
+  const original = (await ref.get()).data;
+  const entries = { ...original.entries };
+  const pos = Object.keys(entries)[0];
+  delete entries[pos];
+  await ref.set({ entries });
+  await assert.rejects(svc.seal(seal), { code: 40901 });
+  entries[pos] = original.entries[pos];
+  const bytes = Buffer.from(entries[pos], 'base64');
+  bytes[0] ^= 1;
+  entries[pos] = bytes.toString('base64');
+  await ref.set({ entries });
+  await assert.rejects(svc.seal(seal), { code: 40901 });
+  assert.equal((await catalogRepo.head()).epoch, 1);
+  await ref.set(original);
+  const sealed = await svc.seal(seal);
+  assert.equal(sealed.verifiedObjects, 5115);
+  assert.equal(sealed.epoch, 2);
+  const remove = catalogRepo.removeEvidence;
+  catalogRepo.removeEvidence = async () => { throw new Error('模拟清理中断'); };
+  await assert.rejects(svc.cleanup({ ...common, expectedEpoch: 2, offset: 0 }), /模拟清理中断/);
+  assert.equal((await catalogRepo.release(version)).promotion.cleanupOffset, 0);
+  catalogRepo.removeEvidence = remove;
+  for (let offset = 0; offset < 5115; offset += 30) {
+    const res = await svc.cleanup({ ...common, expectedEpoch: 2, offset });
+    assert.equal(res.nextOffset, Math.min(offset + 30, 5115));
+  }
+  assert.equal(proofs.size, 0);
+  assert.ok(stats.maxTx < 256 * 1024);
+  for (let i = 0; i < 3; i++) assert.equal((await legacy(i).get()).data, null);
+  console.log('  旧页续发', JSON.stringify({ jsonBytes, legacyBytes: encoded.length, ...stats }));
+});
+
 await runTest('大批次 5500+ 对象：逐请求存储上限、等长篡改、缺位、四阶段断点和无损重跑', async () => {
-  const original = buildSyntheticCatalogBundle(440, 'stress');
+  const original = buildSyntheticCatalogBundle(440, 'stress', () => ({ description: '花束护理'.repeat(500) }));
+  assert.ok(original.objectMeta.filter(o => o.key.endsWith('.json')).reduce((n,o) => n + o.bytes, 0) > 3 * 1024 * 1024);
   const inventory = original.objects.slice(0, -1);
   function add(buffer, ext, contentType) {
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
@@ -3428,8 +3589,8 @@ await runTest('大批次 5500+ 对象：逐请求存储上限、等长篡改、�
   const sorted = [...objects.values()].sort((a,b) => a.key < b.key ? -1 : 1);
   const total = sorted.length;
   assert.ok(total >= 5500);
-  const dbClient = createMockCloudBaseDocClient();
-  const catalogRepo = createDocumentCatalogRepo({ dbClient });
+  const { dbClient, stats, proofs } = meteredPgdoc();
+  const catalogRepo = createDocumentCatalogRepo({ dbClient, docKind: 'pgdoc' });
   const pub = new Map();
   const staging = new Map();
   const reads = new Set();
@@ -3564,7 +3725,8 @@ await runTest('大批次 5500+ 对象：逐请求存储上限、等长篡改、�
   assert.equal(noop.epoch, 1);
   assert.equal(noop.noOp, true);
   assert.equal(noop.diff.uploadCount, 0);
-  console.log('  压测', JSON.stringify({ total, reuse, uploads: uploads.size, maxConcurrency, peaks }));
+  assert.equal(proofs.size, 0);
+  console.log('  压测', JSON.stringify({ ...stats, total, reuse, uploads: uploads.size, maxConcurrency, peaks }));
 });
 
 await runTest('五万对象的计划分片传输、尾页探测和元数据限额', async () => {
@@ -3574,20 +3736,8 @@ await runTest('五万对象的计划分片传输、尾页探测和元数据限�
     const sha256 = crypto.createHash('sha256').update('image-' + i).digest('hex');
     objectList.push({ key: 'objects/' + sha256 + '.jpg', sha256, bytes: 1000, contentType: 'image/jpeg' });
   }
-  const dbClient = createMockCloudBaseDocClient();
-  const catalogRepo = createDocumentCatalogRepo({ dbClient });
-  let maxDoc = 0;
-  const raw = dbClient.collection;
-  dbClient.collection = name => {
-    const col = raw(name);
-    return { ...col, doc(id) {
-      const ref = col.doc(id);
-      return { ...ref, set(doc) {
-        maxDoc = Math.max(maxDoc, Buffer.byteLength(JSON.stringify(doc)));
-        return ref.set(doc);
-      } };
-    } };
-  };
+  const { dbClient, stats } = meteredPgdoc();
+  const catalogRepo = createDocumentCatalogRepo({ dbClient, docKind: 'pgdoc' });
   const handler = createPublishHandler({ envId: ENV_ID, verifyAdminCaller, catalogRepo, objectStore: createMemoryObjectStore() });
   const send = (op, input) => handler({ apiVersion: 1, op, input }, makeIamContext());
   let parts = 0;
@@ -3607,7 +3757,16 @@ await runTest('五万对象的计划分片传输、尾页探测和元数据限�
     { apply: true, env: ENV_ID, expectedEpoch: 0, allowedEnvs: [ENV_ID], adminTransport });
   assert.equal(result.stage, 'probe');
   assert.equal(parts, 25);
-  assert.ok(maxRequest < 2 * 1024 * 1024 && maxDoc < 1024 * 1024);
+  // 高熵成员索引与对象清单同传时，单份计划即使压缩也会超过 256 KiB。
+  const rows = objectList.slice(0, 2000).map((o, i) => ({
+    id: sha256Hex('member-' + i), detailKey: o.key.slice(0,72) + '.json', petSafe: false,
+  }));
+  const part = { objects: objectList.slice(0, 2000), members: { bouquets: [], species: rows } };
+  assert.ok(encodeEvidence(part).length > 256 * 1024);
+  const sent = await send('catalog.admin.planPart', { env: ENV_ID, expectedEpoch: 0, version: seed.version, part });
+  assert.equal(sent.code, 0);
+  assert.deepEqual(await catalogRepo.getPage(sent.data.hash), part);
+  assert.ok(maxRequest < 2 * 1024 * 1024 && stats.maxDoc <= 256 * 1024);
   const rel = await catalogRepo.release(seed.version);
   assert.equal(rel.promotion.bits, '0'.repeat(50_000));
   assert.ok(Buffer.byteLength(JSON.stringify(rel)) < 100_000);
@@ -3615,7 +3774,7 @@ await runTest('五万对象的计划分片传输、尾页探测和元数据限�
     planDigest: rel.planDigest, offset: 49999, limit: 1000 });
   assert.equal(tail.data.missingObjects.length, 1);
   assert.notEqual((await send('catalog.admin.plan', { ...plan, parts: plan.parts.slice(1) })).code, 0);
-  console.log('  五万对象建档', JSON.stringify({ parts, maxRequest, maxDoc }));
+  console.log('  五万对象建档', JSON.stringify({ parts, maxRequest, ...stats }));
 });
 
 await runTest('旧版 staging 不继承验真位，缺少 JSON 证据、冻结摘要不符或存在孤立媒体均拒绝翻代', async () => {

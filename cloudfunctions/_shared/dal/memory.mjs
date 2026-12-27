@@ -260,10 +260,11 @@ export function createMemoryCatalogRepo({ clock = () => Date.now() } = {}) {
     },
     async putPage(hash, rows) { pages.set(hash, deepClone(rows)); },
     async getPage(hash) { return deepClone(pages.get(hash)); },
-    async readEvidence(plan, page) { return evidence.get(plan + page); },
-    async mergeEvidence(plan, page, entries) {
-      evidence.set(plan + page, { ...evidence.get(plan + page), ...entries });
-    },
+    async readLegacyEvidence() { return {}; },
+    async removeLegacyEvidence() {},
+    async readEvidence(key) { return evidence.get(key); },
+    async putEvidence(key, data) { evidence.set(key, { ...evidence.get(key), ...data }); },
+    async removeEvidence(key) { evidence.delete(key); },
     async stage(batch) {
       return queue(async () => {
         const now = normalizeIsoNow(clock);

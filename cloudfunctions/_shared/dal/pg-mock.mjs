@@ -98,8 +98,12 @@ export function createMockPostgresPool({ max = 2 } = {}) {
       const [key, value] = params;
       const old = state.publish_pages.get(key);
       if (!old || norm.includes('DO UPDATE')) {
-        state.publish_pages.set(key, old ? { ...old, ...JSON.parse(value) } : JSON.parse(value));
+        state.publish_pages.set(key, old && norm.includes('||') ? { ...old, ...JSON.parse(value) } : JSON.parse(value));
       }
+      return { rows: [], rowCount: 1 };
+    }
+    if (norm.startsWith('UPDATE flora.publish_pages SET payload')) {
+      if (state.publish_pages.has(params[0])) state.publish_pages.set(params[0], {});
       return { rows: [], rowCount: 1 };
     }
     if (norm.startsWith('SELECT payload FROM flora.publish_pages')) {
@@ -137,10 +141,12 @@ export function createMockPostgresPool({ max = 2 } = {}) {
       if (r) { r.state = 'revoked'; r.updated_at = params[1]; }
       return { rows: [], rowCount: r ? 1 : 0 };
     }
-    if (norm.startsWith('SELECT id, detail_key,')) {
+    if (norm.startsWith('SELECT id, detail_key,') || norm.startsWith('SELECT count(*) AS n FROM flora.')) {
       const table = norm.includes('flora.bouquets') ? state.bouquets : state.species;
       const rows = [...table.values()].filter(r => r.version === params[0]);
-      return { rows, rowCount: rows.length };
+      if (norm.startsWith('SELECT count')) return { rows: [{ n: rows.length }], rowCount: 1 };
+      const page = rows.sort((a,b) => a.id.localeCompare(b.id)).slice(params[1], params[1] + 500);
+      return { rows: page, rowCount: page.length };
     }
     if (norm.startsWith('INSERT INTO flora.bouquets') || norm.startsWith('INSERT INTO flora.species')) {
       const table = norm.includes('flora.bouquets') ? state.bouquets : state.species;
@@ -148,6 +154,7 @@ export function createMockPostgresPool({ max = 2 } = {}) {
       const rows = JSON.parse(data);
       for (const { id, detailKey, materialType, petSafe } of rows) {
         const key = version + '|' + id;
+        if (table.has(key) && norm.includes('DO NOTHING')) continue;
         if (table.has(key)) throw new Error('duplicate member');
         table.set(key, { version, id, detail_key: detailKey, material_type: materialType, pet_safe: petSafe });
       }

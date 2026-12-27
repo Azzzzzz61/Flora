@@ -15,7 +15,7 @@ export function createMockCloudBaseDocClient() {
     return v === undefined ? undefined : JSON.parse(JSON.stringify(v));
   }
 
-  function makeCollectionHandle(backingMap, inTx) {
+  function makeCollectionHandle(backingMap, inTx, dirty) {
     return {
       doc(id) {
         return {
@@ -24,10 +24,12 @@ export function createMockCloudBaseDocClient() {
             return { data: val ? clone(val) : null };
           },
           async set(doc) {
+            dirty?.add(id);
             backingMap.set(id, clone({ ...doc, _id: id }));
             return { updated: 1 };
           },
           async remove() {
+            dirty?.add(id);
             const deleted = backingMap.delete(id) ? 1 : 0;
             return { deleted };
           },
@@ -60,22 +62,27 @@ export function createMockCloudBaseDocClient() {
     },
     async runTransaction(fn) {
       const task = txChain.then(async () => {
-        // 快照隔离：仅在 fn 成功时原子交换，异常全回滚
+        // get/set 已深拷贝值。快照只复制索引，提交仅替换事务触及的键，
+        // 避免覆盖同时完成的独立分片写入。
         const snapshot = new Map();
-        for (const [colName, map] of store.entries()) {
-          const copy = new Map();
-          for (const [k, v] of map.entries()) copy.set(k, clone(v));
-          snapshot.set(colName, copy);
-        }
+        const dirty = new Map();
+        for (const [name, map] of store) snapshot.set(name, new Map(map));
         const tx = {
           collection(name) {
             if (!snapshot.has(name)) snapshot.set(name, new Map());
-            return makeCollectionHandle(snapshot.get(name), true);
+            if (!dirty.has(name)) dirty.set(name, new Set());
+            return makeCollectionHandle(snapshot.get(name), true, dirty.get(name));
           },
         };
         const result = await fn(tx);
-        store.clear();
-        for (const [colName, map] of snapshot.entries()) store.set(colName, map);
+        for (const [name, ids] of dirty) {
+          const target = getColMap(name);
+          const values = snapshot.get(name);
+          for (const id of ids) {
+            if (values.has(id)) target.set(id, values.get(id));
+            else target.delete(id);
+          }
+        }
         return result;
       });
       txChain = task.catch(() => {});

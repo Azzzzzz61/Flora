@@ -1,4 +1,4 @@
-import { BATCH_LIMIT, BYTE_LIMIT, PLAN_PART_SIZE, advanceCleanup, closureFromProgress, initialProgress,
+import { BATCH_LIMIT, BYTE_LIMIT, PLAN_PART_SIZE, advanceCleanup, cleanupEvidence, closureFromProgress, initialProgress,
   markBatch, prepareInventory, progressOf, readBatch, storeEvidence } from './publish-batches.mjs';
 import { checkPlan, freezePlan, inspectObject, objectDigest } from './release-integrity.mjs';
 import { mapWithConcurrency, storageConcurrency } from './concurrency.mjs';
@@ -81,10 +81,10 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
     }
     const p = progressOf(rel, cleanup ? rel.promotion?.epoch : expectedEpoch);
     if (cleanup && (offset > p.cleanupOffset || p.bits.includes('0'))) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
-    const { slice, members } = await readBatch(catalogRepo, p, offset, Math.min(BATCH_LIMIT, Math.max(1, limit)));
+    const { slice, shards, members } = await readBatch(catalogRepo, p, offset, Math.min(BATCH_LIMIT, Math.max(1, limit)));
     const totalObjects = p.bits.length;
     const store = objectStore.forBatch?.() ?? objectStore;
-    return { rel, slice, members, store, expectedEpoch, info: { version, totalObjects, offset, processed: slice.length } };
+    return { rel, slice, shards, members, store, expectedEpoch, info: { version, totalObjects, offset, processed: slice.length } };
   }
 
   return {
@@ -214,7 +214,7 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
     },
 
     async promote(input = {}) {
-      const { rel, slice, members, store, expectedEpoch, info } = await batch(input, 'promote');
+      const { rel, slice, shards, members, store, expectedEpoch, info } = await batch(input, 'promote');
       const { version, offset, processed, totalObjects } = info;
       const update = ok => catalogRepo.updatePromotion(version, (row, epoch) => {
         assertPublishing(row, epoch, expectedEpoch, rel.planDigest);
@@ -239,8 +239,8 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
         inspectObject(obj, result.entry ?? await store.getPublic(obj.key, obj.bytes));
         if (result.promoted) promoted++;
       });
-      await catalogRepo.stageMembers?.(version, members);
-      await storeEvidence(catalogRepo, rel, entries);
+      await catalogRepo.stageMembers?.(version, members, rel.state);
+      await storeEvidence(catalogRepo, rel, shards, entries);
       const progress = await update(true);
       const gap = progress.bits.indexOf('0');
       return { ...info, promoted, reused: processed - promoted,
@@ -277,8 +277,9 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
     },
 
     async cleanup(input = {}) {
-      const { slice, rel, store, info, expectedEpoch } = await batch(input, 'cleanup');
+      const { slice, shards, rel, store, info, expectedEpoch } = await batch(input, 'cleanup');
       await mapWithConcurrency(slice, concurrency, obj => store.deleteStaging(obj.key));
+      await cleanupEvidence(catalogRepo, rel, shards, info.offset, info.offset + info.processed);
       const progress = await catalogRepo.updatePromotion(info.version, (row, epoch) => {
         checkPlan(row, rel.planDigest);
         if (epoch !== expectedEpoch) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);

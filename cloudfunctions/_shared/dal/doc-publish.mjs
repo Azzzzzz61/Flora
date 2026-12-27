@@ -1,4 +1,4 @@
-import { decodeEvidence, encodeEvidence } from '../publish-batches.mjs';
+import { createPageStore, decodeEvidence } from '../publish-batches.mjs';
 import { checkPlan, memberDigest } from '../release-integrity.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import { deterministicDocKey } from '../validation-core.mjs';
@@ -13,19 +13,26 @@ const COLLECTIONS = Object.freeze({
   species: 'species',
 });
 const STAGE_WRITE_CONCURRENCY = 8;
-const CHUNK = 768 * 1024;
 
 // 与 64 位十六进制版本键分开命名，沿用仅管理员可写的 releases 集合。
 const partKey = (kind, ...parts) => kind + deterministicDocKey(...parts).slice(0, 63);
-async function readProof(col, plan, page) {
+// 旧 j 页只在封存与清理时按原键读取。删除续片成功后才删首片，便于中断重试。
+async function legacyProof(col, plan, page, remove = false) {
   const key = n => partKey('j', plan, page, n);
   const first = await getDocOrNull(col, key(0));
   if (!first) return {};
   if (!Number.isInteger(first.parts) || first.parts < 1 || first.parts > 128) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
-  const rest = await mapWithConcurrency(Array.from({ length: first.parts - 1 }, (_, i) => i + 1), 4,
-    async n => (await getDocOrNull(col, key(n))).data);
-  return decodeEvidence(first.data + rest.join(''));
+  const rest = await mapWithConcurrency(Array.from({ length: first.parts - 1 }, (_, i) => i + 1), 4, async n => {
+    if (remove) return col.doc(key(n)).remove();
+    const part = await getDocOrNull(col, key(n));
+    if (part?.parts !== first.parts || typeof part.data !== 'string') throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+    return part.data;
+  });
+  if (remove) return col.doc(key(0)).remove();
+  try { return decodeEvidence(first.data + rest.join('')); }
+  catch { throw new FloraError(ERROR_CODES.VERSION_CONFLICT); }
 }
+
 export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock = () => Date.now() }) {
   if (!dbClient || typeof dbClient.runTransaction !== 'function') {
     throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '服务配置未就绪', 'CONFIG_UNVERIFIED:document_tx');
@@ -80,26 +87,34 @@ export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock
     async release(version) {
       return getDocOrNull(dbClient.collection(COLLECTIONS.releases), version);
     },
-    async putPage(hash, rows) {
-      await dbClient.collection(COLLECTIONS.releases).doc(partKey('p', hash)).set({ data: encodeEvidence(rows) });
+    ...createPageStore(
+      hash => getDocOrNull(dbClient.collection(COLLECTIONS.releases), partKey('p', hash)),
+      (hash, doc) => dbClient.collection(COLLECTIONS.releases).doc(partKey('p', hash)).set(doc),
+    ),
+    async readLegacyEvidence(plan, page) {
+      return legacyProof(dbClient.collection(COLLECTIONS.releases), plan, page);
     },
-    async getPage(hash) {
-      const page = await getDocOrNull(dbClient.collection(COLLECTIONS.releases), partKey('p', hash));
-      return page && decodeEvidence(page.data);
+    async removeLegacyEvidence(plan, page) {
+      return legacyProof(dbClient.collection(COLLECTIONS.releases), plan, page, true);
     },
-    async readEvidence(plan, page) {
-      return readProof(dbClient.collection(COLLECTIONS.releases), plan, page);
+    async readEvidence(key) {
+      return (await getDocOrNull(dbClient.collection(COLLECTIONS.releases), partKey('s', key)))?.entries;
     },
-    async mergeEvidence(plan, page, entries) {
-      // 先持久化再置位。并发重放只能合入同一冻结计划里相同位置的已验原字节。
+    async removeEvidence(key) {
+      await dbClient.collection(COLLECTIONS.releases).doc(partKey('s', key)).remove();
+    },
+    async putEvidence(key, entries, partial) {
+      const id = partKey('s', key);
+      const write = (col, data) => {
+        if (Buffer.byteLength(JSON.stringify(data)) > 120 * 1024) throw new FloraError(ERROR_CODES.LIMIT_EXCEEDED);
+        return col.doc(id).set({ entries: data });
+      };
+      if (!partial) return write(dbClient.collection(COLLECTIONS.releases), entries);
+      // 仅批次切在片内时合并同一小片，避免并发覆盖其他位置。读写合计小于 256 KiB。
       return dbClient.runTransaction(async tx => {
         const col = tx.collection(COLLECTIONS.releases);
-        const data = encodeEvidence({ ...await readProof(col, plan, page), ...entries });
-        const parts = Math.ceil(data.length / CHUNK);
-        if (parts > 128) throw new FloraError(ERROR_CODES.LIMIT_EXCEEDED);
-        for (let i = 0; i < parts; i++) {
-          await col.doc(partKey('j', plan, page, i)).set({ parts, data: data.slice(i * CHUNK, (i+1) * CHUNK) });
-        }
+        const old = await getDocOrNull(col, id);
+        await write(col, { ...old?.entries, ...entries });
       });
     },
     async stage(batch) {
