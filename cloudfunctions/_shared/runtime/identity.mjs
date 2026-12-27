@@ -1,6 +1,8 @@
 import { ERROR_CODES, FloraError } from '../errors.mjs';
-function reject() {
-  throw new FloraError(ERROR_CODES.UNAUTHORIZED, '平台请求身份缺失或不一致');
+import { isPlainObject } from '../validation-core.mjs';
+
+function reject(message = '平台请求身份不一致') {
+  throw new FloraError(ERROR_CODES.UNAUTHORIZED, message);
 }
 function normalize(ctx) {
   const result = {};
@@ -16,28 +18,47 @@ function normalize(ctx) {
 // Only platform-owned, per-invocation environments are identity sources in CBF.
 const FIELDS = ['WX_OPENID', 'OPENID', 'WX_APPID', 'APPID', 'TCB_ENV', 'ENV', 'TCB_SOURCE', 'WX_SOURCE', 'SOURCE'];
 
+// @cloudbase/node-sdk 4.2.4 parseContext 对 environment 做 JSON.parse。
+// 仅解码本次请求的环境，不使用会合并进程变量的 getCloudbaseContext。
+function requestEnvironment(value) {
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      reject('平台请求上下文格式错误');
+    }
+  }
+  if (!isPlainObject(value)) reject('平台请求上下文格式错误');
+  return value;
+}
+
 function requestIdentity(ctx, envId, appId, allowDevtools) {
-  const sources = [ctx?.extendedContext?.environment, ctx?.environment].filter(v => v !== undefined);
-  if (!sources.length || sources.some(v => !v || typeof v !== 'object' || Array.isArray(v))) reject();
-  const [first, other] = sources;
+  const [first, other] = [ctx?.extendedContext?.environment, ctx?.environment]
+    .filter(v => v !== undefined).map(requestEnvironment);
+  if (!first) reject('平台请求上下文缺失');
   for (const key of FIELDS) {
     if (other && first[key] !== other[key]) reject();
     const value = first[key];
-    if (value !== undefined && (typeof value !== 'string' || !value || value !== value.trim())) reject();
+    if (value !== undefined && (typeof value !== 'string' || !value || value !== value.trim())) {
+      reject('平台请求身份字段格式错误');
+    }
   }
-  function field(...keys) {
-    const values = keys.map(k => first[k]).filter(v => v !== undefined);
-    if (!values.length || new Set(values).size !== 1) reject();
+  function field(keys, missingMessage = '平台请求身份字段缺失') {
+    const values = keys.filter(k => Object.hasOwn(first, k)).map(k => first[k]).filter(v => v !== undefined);
+    if (!values.length) reject(missingMessage);
+    if (new Set(values).size !== 1) reject();
     return values[0];
   }
-  const OPENID = field('WX_OPENID', 'OPENID');
-  const APPID = field('WX_APPID', 'APPID');
-  const ENV = field('TCB_ENV', 'ENV');
+  const OPENID = field(['WX_OPENID', 'OPENID']);
+  const APPID = field(['WX_APPID', 'APPID']);
+  const ENV = field(['TCB_ENV', 'ENV']);
   if (APPID !== appId || ENV !== envId) reject();
   // tcbgw identifies the gateway, never a WeChat user channel by itself.
-  const SOURCE = first.TCB_SOURCE === 'tcbgw' ? field('WX_SOURCE', 'SOURCE') : field('WX_SOURCE', 'SOURCE', 'TCB_SOURCE');
-  if (!SOURCE.split(',').every(t => ['wx_client', 'wx_miniprogram'].includes(t.trim()) ||
-      (allowDevtools && t.trim() === 'wx_devtools'))) reject();
+  const channels = first.TCB_SOURCE === 'tcbgw' ? ['WX_SOURCE', 'SOURCE'] : ['WX_SOURCE', 'SOURCE', 'TCB_SOURCE'];
+  const SOURCE = field(channels, '平台请求渠道缺失');
+  const tokens = SOURCE.split(',').map(t => t.trim());
+  if (!allowDevtools && tokens.includes('wx_devtools')) reject('开发者工具渠道未开放');
+  if (!tokens.every(t => ['wx_client', 'wx_miniprogram', 'wx_devtools'].includes(t))) reject('平台请求渠道不受支持');
   return Object.freeze({ OPENID, APPID, ENV, SOURCE });
 }
 

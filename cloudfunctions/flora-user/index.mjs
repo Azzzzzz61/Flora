@@ -8,8 +8,8 @@ import { createRuntimeWXContextResolver } from '../_shared/runtime/identity.mjs'
 let pending;
 export async function main(event, context = {}) {
   try {
-    config(process.env, true);
-    const identity = createRuntimeWXContextResolver()(context);
+    const { appId, envId } = config(process.env, true);
+    const identity = createRuntimeWXContextResolver({ appId, envId })(context);
     pending ??= bootstrapUserRuntime({}, process.env, { createPersistentRateLimiter })
       .then(runtime => createUserHandler({ ...runtime, getWXContext: ctx => ctx.identity }))
       .catch(error => { pending = undefined; throw error; });

@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
@@ -35,7 +36,7 @@ import { QA_RULES_DIGEST, runAutoQA, runSpeciesAutoQa } from '../../workbench/se
 import { ERROR_CODES } from '../_shared/errors.mjs';
 import { createFloraDal } from '../_shared/dal/factory.mjs';
 import { createDocumentCatalogRepo, createMockCloudBaseDocClient } from '../_shared/dal/document.mjs';
-import { createMemoryObjectStore } from '../_shared/dal/memory.mjs';
+import { createMemoryObjectStore, createMemoryUserRepo } from '../_shared/dal/memory.mjs';
 import { createMockPostgresPool } from '../_shared/dal/postgres.mjs';
 import { createPostgresUserRepo } from '../_shared/dal/pg-user.mjs';
 import { getOrCreatePgPool, config as runtimeConfig } from '../_shared/runtime/base.mjs';
@@ -2804,6 +2805,72 @@ const v2Env = {
   CLOUDBASE_APIKEY: crypto.randomUUID(), DB_DRIVER: 'document', DOC_KIND: 'pgdoc',
 };
 
+const wxEnvironment = { WX_APPID: APP_ID, WX_OPENID: 'oTestOwner', TCB_ENV: ENV_ID, TCB_SOURCE: 'wx_client' };
+const wxMetadata = Object.freeze({ appId: APP_ID, openId: 'oTestOther' });
+
+async function checkWxEnvelopes({ createCatalogHandler, createUserHandler, createPublishHandler }) {
+  const dal = createFloraDal({ driver: 'memory', envId: ENV_ID });
+  const logs = [];
+  const deps = { ...dal, envId: ENV_ID, logger: entry => logs.push(entry) };
+  const catalog = createCatalogHandler(deps);
+  const userRepo = createMemoryUserRepo();
+  const resolve = createRuntimeWXContextResolver({ env: v2Env });
+  const user = createUserHandler({ ...deps, userRepo, expectedAppId: APP_ID,
+    getWXContext: ctx => ctx.identity });
+  const publish = createPublishHandler({ ...deps, verifyAdminCaller });
+  const ctx = { identity: resolve({ extendedContext: { environment: wxEnvironment }, environment: JSON.stringify(wxEnvironment) }) };
+  const boot = { op: 'user.bootstrap', input: {}, userInfo: wxMetadata };
+  const toggle = { apiVersion: 1, op: 'user.saved.toggle', mutationId: crypto.randomUUID(),
+    expectedRev: 0, input: { bouquetId: 'bq-1', saved: true }, userInfo: wxMetadata };
+  const write = await user(toggle, ctx);
+  assert.equal(write.code, 0);
+  assert.equal(write.data.rev, 1);
+  assert.equal((await user({ ...toggle, op: 'user.saved.set' }, ctx)).data.rev, 1);
+  const [owner, other] = await Promise.all([user(boot, ctx), user(boot, {
+    identity: resolve({ environment: { ...wxEnvironment, WX_OPENID: wxMetadata.openId } }),
+  })]);
+  assert.equal(owner.code, 0);
+  assert.equal(owner.data.savedTotal, 1);
+  assert.equal(other.data.savedTotal, 0);
+  assert.equal((await userRepo.read(wxEnvironment.WX_OPENID)).savedTotal, 1);
+  assert.equal((await userRepo.read(wxMetadata.openId)).savedTotal, 0);
+  assert.equal((await user(boot, {})).code, 40101);
+  assert.equal((await user(boot, { identity: { ...ctx.identity, APPID: 'wrong' } })).code, 40301);
+  assert.equal((await user({ ...toggle, input: { bouquetId: 'bq-1' } }, ctx)).code, 40001);
+  assert.equal((await user({ ...toggle, mutationId: 'bad' }, ctx)).code, 40001);
+  assert.equal((await user({ op: toggle.op, input: toggle.input, mutationId: toggle.mutationId }, ctx)).code, 40001);
+  assert.equal((await user({ ...boot, apiVersion: 1, op: 'user.avatar.prepare' }, ctx)).code, 50301);
+
+  for (const [handler, op] of [[catalog, 'catalog.bootstrap'], [user, 'user.bootstrap']]) {
+    const event = { ...boot, op };
+    assert.equal((await handler(event, ctx)).code, 0);
+    assert.equal((await handler({ ...event, apiVersion: 1 }, ctx)).code, 0);
+    assert.equal((await handler({ ...event, apiVersion: 2 }, ctx)).code, 40001);
+    assert.equal((await handler({ ...event, tcbContext: {} }, ctx)).code, 40001);
+    for (const userInfo of [null, [], 'bad', {}, { appId: APP_ID }, { openId: 'bad' },
+      { ...wxMetadata, openId: 42 }, { ...wxMetadata, appId: { openId: 'bad' } },
+      { ...wxMetadata, role: 'admin' }, { ...wxMetadata, nested: { _openid: 'bad' } },
+      { ...wxMetadata, openId: 'x'.repeat(16384) }, Object.create(wxMetadata)]) {
+      assert.equal((await handler({ ...event, userInfo }, ctx)).code, 40001);
+    }
+    for (const key of ['userInfo', 'openId', 'openid', '_openid', 'appId', 'appid', 'unionId', 'unionid', 'savedAt']) {
+      const field = { [key]: key === 'userInfo' ? wxMetadata : 'bad' };
+      for (const input of [field, { list: [field] }]) {
+        const reply = await handler({ ...event, input }, ctx);
+        assert.equal(reply.code, 40001);
+        assert.equal(reply.message, '请求包含禁止传入的系统字段');
+      }
+    }
+  }
+  const admin = { apiVersion: 1, op: 'catalog.admin.status', input: { env: ENV_ID }, userInfo: wxMetadata };
+  assert.equal((await publish(admin, ctx)).code, 40301);
+  assert.equal((await publish(admin, makeIamContext())).code, 40001);
+  assert.doesNotMatch(JSON.stringify([logs, owner, other, write]), /oTestOwner|oTestOther/);
+}
+
+await runTest('微信顶层附加字段、业务禁用键、用户身份隔离与发布入口', () =>
+  checkWxEnvelopes({ createCatalogHandler, createUserHandler, createPublishHandler }));
+
 await runTest('V2 SDK endpoint, credential rotation, concurrent init and CAM fallback', async () => {
   resetRuntimeCachesForTest();
   const apps = [];
@@ -2907,6 +2974,35 @@ await runTest('V2 admin requires platform headers, principal, environment, serve
     assert.equal((await handler({ ...event, adminSecret: secret }, { ...makeIamContext(), ...invalid })).code, 40301);
   }
   assert.ok(!JSON.stringify(logs).includes(secret));
+});
+
+await runTest('V2 逐请求环境兼容 SDK 的 JSON 表示，拒绝冲突与未认证来源', () => {
+  const resolve = createRuntimeWXContextResolver({ env: { ...v2Env, ...wxEnvironment } });
+  const environment = JSON.stringify(wxEnvironment);
+  const sdk = createRequire(import.meta.url)('@cloudbase/node-sdk');
+  assert.deepEqual(sdk.parseContext({ environment }).environment, wxEnvironment);
+  const trusted = resolve({ environment });
+  assert.deepEqual(trusted, { OPENID: wxEnvironment.WX_OPENID, APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' });
+  assert.ok(Object.isFrozen(trusted));
+  assert.deepEqual(resolve({ extendedContext: { environment } }), trusted);
+  for (const malformed of ['{', 'null', '[]', 'true', JSON.stringify(environment)]) {
+    assert.throws(() => resolve({ environment: malformed, extendedContext: { environment: wxEnvironment } }),
+      { code: 40101, message: '平台请求上下文格式错误' });
+  }
+  assert.throws(() => resolve({ environment, extendedContext: { environment: { ...wxEnvironment, WX_OPENID: 'other' } } }),
+    { code: 40101, message: '平台请求身份不一致' });
+  assert.throws(() => resolve({ tcbContext: wxEnvironment, userInfo: wxMetadata }),
+    { code: 40101, message: '平台请求上下文缺失' });
+  assert.throws(() => resolve({ environment: { ...wxEnvironment, WX_OPENID: undefined } }),
+    { code: 40101, message: '平台请求身份字段缺失' });
+  assert.throws(() => resolve({ environment: { ...wxEnvironment, TCB_SOURCE: 'tcbgw', WX_CLOUDBASE_SOURCE: 'wx_client' } }),
+    { code: 40101, message: '平台请求渠道缺失' });
+  assert.throws(() => resolve({ environment: { ...wxEnvironment, TCB_SOURCE: 'wx_client,scf' } }),
+    { code: 40101, message: '平台请求渠道不受支持' });
+  for (const patch of [{ TCB_SOURCE: 'wx_devtools' }, { TCB_SOURCE: 'tcbgw', WX_SOURCE: 'wx_client,wx_devtools' }]) {
+    assert.throws(() => resolve({ environment: JSON.stringify({ ...wxEnvironment, ...patch }) }),
+      { code: 40101, message: '开发者工具渠道未开放' });
+  }
 });
 
 await runTest('V2 identities stay per invocation even under concurrent requests and forged headers', async () => {
@@ -3132,11 +3228,13 @@ await runTest('V2 promote and seal create immutable public JSON, JPEG and WebP f
   }
 });
 
-await runTest('V2 ZIP artifacts load with no installed dependencies and reject catalog leaks', () => {
+await runTest('V2 ZIP artifacts load with no installed dependencies and reject catalog leaks', async () => {
   const outDir = fs.realpathSync(makeTempDir('cf-v2'));
   try {
     const { reports } = buildAllCloudFunctions({ outDir, bundleV2: true });
     assert.equal(reports.length, 3);
+    const require = createRequire(import.meta.url);
+    const handlers = {};
     for (const report of reports) {
       const zip = path.join(outDir, report.name + '.zip');
       assert.deepEqual(fs.readdirSync(report.dir).sort(), ['index.js', 'package.json']);
@@ -3148,7 +3246,25 @@ await runTest('V2 ZIP artifacts load with no installed dependencies and reject c
       assert.deepEqual(execFileSync('unzip', ['-p', zip, 'index.js'], { maxBuffer: 4_000_000 }), entry);
       const pkg = JSON.parse(fs.readFileSync(path.join(report.dir, 'package.json')));
       assert.equal(pkg.dependencies, undefined);
+      const { main, ...factories } = require(path.join(report.dir, 'index.js'));
+      assert.equal(typeof main, 'function');
+      Object.assign(handlers, factories);
     }
+    await checkWxEnvelopes(handlers);
+    // 使用隔离环境调用打包后的真实用户入口。无数据库配置，任何拒绝均须先于初始化。
+    const denied = execFileSync(process.execPath, ['-e', `
+      const { main } = require('./index.js');
+      const event = { op: 'user.bootstrap', input: {}, userInfo: ${JSON.stringify(wxMetadata)} };
+      const environment = JSON.stringify({ ...${JSON.stringify(wxEnvironment)}, TCB_SOURCE: 'wx_devtools' });
+      const wrongApp = { environment: { ...${JSON.stringify(wxEnvironment)}, WX_APPID: 'wrong' } };
+      Promise.all([main(event, {}), main(event, { environment }), main(event, wrongApp)])
+        .then(results => console.log(JSON.stringify(results)));
+    `], { cwd: path.join(outDir, 'flora-user'), encoding: 'utf8',
+      env: { ...wxEnvironment, FLORA_ENV_ID: ENV_ID, FLORA_APP_ID: APP_ID, FLORA_COS_BUCKET: PRIVATE_BUCKET,
+        TENCENTCLOUD_RUNENV: 'CBF', FLORA_ALLOW_DEVTOOLS_CHANNEL: 'false', FLORA_ALLOW_CUSTOM_AVATAR: 'false' } });
+    assert.deepEqual(JSON.parse(denied).map(r => [r.code, r.message, r.data]),
+      [[40101, '平台请求上下文缺失', null], [40101, '开发者工具渠道未开放', null], [40101, '平台请求身份不一致', null]]);
+    assert.doesNotMatch(denied, /oTestOwner|oTestOther/);
     assert.throws(() => assertV2Bundle('flora-user', '', 1_400_000));
     for (const leak of ['INSERT INTO t', 'UPDATE t SET x=2', 'DELETE FROM t', 'rate_limits',
       'user_profiles', 'catalog.admin.plan', 'putObjectIfAbsent', 'wx-server-sdk']) {

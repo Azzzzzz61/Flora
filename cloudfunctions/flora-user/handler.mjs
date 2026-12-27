@@ -6,10 +6,10 @@ import { MAX_USER_REQUEST_BYTES, parseRequestEnvelope } from '../_shared/validat
  * 私有用户读写云函数 Handler（cloudfunctions/flora-user）
  *
  * 严格遵循 cloudbase-arch-contract.md §4：
- * - 在 handler 开头同步获取 `cloud.getWXContext()`，只认平台注入的 OPENID、APPID、ENV 与调用来源；
+ * - 在 handler 开头同步读取本次请求的身份快照，只认平台注入的 OPENID、APPID、ENV 与调用来源；
  * - 核对目标 AppID、部署环境与平台认证的小程序调用渠道，不符直接拒（不访问 DAL）；
  * - 严禁从 event、headers、实例缓存或客户端 token 恢复身份；
- * - 拒绝所有携带 userId / openId / _openid / owner / role / admin / savedAt 的请求。
+ * - 业务载荷拒绝身份与系统字段，网关注入的顶层 userInfo 仅校验形状后丢弃。
  */
 
 const ALLOWED_OPS = new Set([
@@ -121,11 +121,13 @@ export function createUserHandler({
 
       // 2. 严格信封、大小、深度、原型污染与禁用身份字段校验
       const req = parseRequestEnvelope(event, {
+        miniProgram: true,
         allowedTopKeys: ['apiVersion', 'op', 'input', 'mutationId', 'expectedRev'],
         maxBytes: MAX_USER_REQUEST_BYTES,
         maxDepth: 5,
       });
-      op = req.op;
+      // 启动与收藏别名复用原读写契约。收藏仍须指定目标状态与 mutationId，避免重试时翻转。
+      op = req.op === 'user.bootstrap' ? 'user.me' : req.op === 'user.saved.toggle' ? 'user.saved.set' : req.op;
       if (!ALLOWED_OPS.has(op)) {
         throw new FloraError(ERROR_CODES.FORBIDDEN, '用户入口不支持该操作', `op_not_allowed:${op}`);
       }

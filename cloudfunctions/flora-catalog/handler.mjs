@@ -28,6 +28,7 @@ export function createCatalogHandler({ catalogRepo, objectStore, cursorSecret, c
 
     try {
       const req = parseRequestEnvelope(event, {
+        miniProgram: true,
         allowedTopKeys: ['apiVersion', 'op', 'input'],
         maxBytes: 16 * 1024,
         maxDepth: 5,

@@ -16,6 +16,9 @@ export const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 
 const BANNED_CLIENT_KEYS = new Set([
   'userid',
+  'userinfo',
+  'appid',
+  'unionid',
   'openid',
   '_openid',
   'owner',
@@ -92,6 +95,7 @@ export function assertSafePayload(payload, {
   maxBytes = MAX_USER_REQUEST_BYTES,
   maxDepth = MAX_JSON_DEPTH,
   allowAdminKey = false,
+  allowWxUserInfo = false,
 } = {}) {
   if (!isPlainObject(payload)) {
     throw new FloraError(ERROR_CODES.BAD_REQUEST, '请求体必须是 JSON 对象', 'not_plain_object');
@@ -131,6 +135,15 @@ export function assertSafePayload(payload, {
       throw new FloraError(ERROR_CODES.BAD_REQUEST, '请求包含不支持的对象类型', 'invalid_object_type');
     }
     for (const key of Object.keys(node)) {
+      // 微信网关注入的元数据仍计入总字节数。只在小程序信封根部校验并丢弃，绝不作为身份。
+      if (allowWxUserInfo && depth === 0 && key === 'userInfo') {
+        const info = node[key];
+        if (!isPlainObject(info) || Reflect.ownKeys(info).length !== 2 ||
+            !['appId', 'openId'].every(k => typeof Object.getOwnPropertyDescriptor(info, k)?.value === 'string')) {
+          throw new FloraError(ERROR_CODES.BAD_REQUEST, '微信请求附加字段格式错误', 'bad_wx_user_info');
+        }
+        continue;
+      }
       const lower = key.toLowerCase();
       if (key.startsWith('$') || key.includes('.')) {
         throw new FloraError(ERROR_CODES.BAD_REQUEST, '请求包含非法操作符键名', `banned_operator_${key}`);
@@ -168,11 +181,15 @@ export function parseRequestEnvelope(rawEvent, options = {}) {
     allowedTopKeys = ['apiVersion', 'op', 'input', 'mutationId', 'expectedRev', 'expectedEpoch'],
     maxBytes = MAX_USER_REQUEST_BYTES,
     maxDepth = MAX_JSON_DEPTH,
+    miniProgram = false,
   } = options;
-  assertSafePayload(rawEvent, { maxBytes, maxDepth });
-  assertAllowedKeys(rawEvent, allowedTopKeys, 'request');
+  assertSafePayload(rawEvent, { maxBytes, maxDepth, allowWxUserInfo: miniProgram });
+  assertAllowedKeys(rawEvent, miniProgram ? [...allowedTopKeys, 'userInfo'] : allowedTopKeys, 'request');
 
-  if (rawEvent.apiVersion !== API_VERSION) {
+  // 仅兼容小程序无版本号的只读启动探针，写操作和发布入口仍须显式指定版本。
+  const bootstrap = miniProgram && ['catalog.bootstrap', 'user.bootstrap'].includes(rawEvent.op);
+  const apiVersion = bootstrap && !Object.hasOwn(rawEvent, 'apiVersion') ? API_VERSION : rawEvent.apiVersion;
+  if (apiVersion !== API_VERSION) {
     throw new FloraError(ERROR_CODES.BAD_REQUEST, '不支持的接口协议版本', 'bad_api_version');
   }
   if (typeof rawEvent.op !== 'string' || !rawEvent.op.trim()) {
@@ -183,7 +200,7 @@ export function parseRequestEnvelope(rawEvent, options = {}) {
     throw new FloraError(ERROR_CODES.BAD_REQUEST, '请求参数必须为对象', 'bad_input');
   }
   return {
-    apiVersion: rawEvent.apiVersion,
+    apiVersion,
     op: rawEvent.op.trim(),
     input,
     mutationId: rawEvent.mutationId,
