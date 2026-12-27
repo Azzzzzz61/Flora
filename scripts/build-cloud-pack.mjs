@@ -4,16 +4,18 @@
  *
  * 严格遵循 cloudbase-arch-contract.md §5.2：
  * - 不修改仓库源码（保留离线 Mock + TS 开发态）；
- * - 输出至独立临时目录或显式 --out 目录：
- *   1. 完整移出 `miniprogram/assets/mock/` 与 `miniprogram/mock/`；
- *   2. 替换 `miniprogram/services/mock-data.ts` 为零依赖空桩（消除所有静态 Mock 导入）；
+ * - 以扁平根目录结构输出至独立临时目录或显式 --out 目录（不再嵌套 `miniprogram/` 子目录，
+ *   规避微信开发者工具 RC 2.02 内建 wcc 编译器在独立包下丢失 `miniprogramRoot` 前缀的兼容问题）：
+ *   1. 完整移出 `assets/mock/` 与 `mock/`；
+ *   2. 替换 `services/mock-data.ts` 为零依赖空桩（消除所有静态 Mock 导入）；
  *   3. 切换 `config/features.ts` 为 `USE_MOCK_DATA: false` 并注入环境/域名配置；
  *   4. 使用仓库内 TypeScript + miniprogram-api-typings 执行严格类型检查并预编译为
  *      CommonJS / ES2020 纯 `.js`（无 sourcemap、无 `.d.ts`），移除全部 `.ts` 源码，
- *      产出零 `node_modules` 依赖的自包含纯 JS 小程序包（`useCompilerPlugins: false`）；
- *   5. 校验 0 `.webp`、0 `.ts`、0 `.map`、0 残余 `mock/` 导入、所有页面与组件 `.js` 存在、
+ *      产出零 `node_modules` 依赖的自包含纯 JS 扁平小程序包（`useCompilerPlugins: false`，无 `miniprogramRoot`）；
+ *   5. 校验 0 `.webp`、0 `.ts`、0 `.map`、0 残余 `mock/` 导入、0 密钥/本机路径泄漏、
+ *      所有页面与组件 `.js`/`.wxml`/`.wxss`/`.json` 在扁平根目录真实存在、
  *      全部 `.js` 通过 `node --check` 且相对 `require(...)` 目标完备、
- *      主包 < 1800 KiB、单分包 <= 2 MB、总包 <= 20 MB。
+ *      输出目录权限 0755、主包 < 1800 KiB、单分包 <= 2 MB、总包 <= 20 MB。
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -122,6 +124,7 @@ function scanBuiltDir(rootDir) {
   const mockImportViolations = [];
   const tsFiles = [];
   const jsFiles = [];
+  const wxmlFiles = [];
   const mapFiles = [];
   const jsonFiles = [];
 
@@ -133,9 +136,12 @@ function scanBuiltDir(rootDir) {
       if (entry.isDirectory()) {
         walk(full);
       } else if (entry.isFile()) {
+        // 扁平根目录下 project.config.json 为工具工程配置，不计入小程序代码包体积
+        if (rel === 'project.config.json') continue;
         totalBytes += fs.statSync(full).size;
         if (/\.webp$/i.test(entry.name)) webpFiles.push(rel);
         if (/\.map$/i.test(entry.name)) mapFiles.push(rel);
+        if (entry.name.endsWith('.wxml')) wxmlFiles.push(rel);
         if (entry.name.endsWith('.json')) jsonFiles.push(full);
         if (/\.(ts|js|wxs)$/.test(entry.name)) {
           if (entry.name.endsWith('.ts')) tsFiles.push(full);
@@ -149,7 +155,7 @@ function scanBuiltDir(rootDir) {
     }
   }
   walk(rootDir);
-  return { totalBytes, webpFiles, mockImportViolations, tsFiles, jsFiles, mapFiles, jsonFiles };
+  return { totalBytes, webpFiles, mockImportViolations, tsFiles, jsFiles, wxmlFiles, mapFiles, jsonFiles };
 }
 
 function dirSize(dir) {
@@ -220,7 +226,6 @@ function writeCleanProjectConfig(targetBase) {
     projectname: 'flora-miniprogram',
     compileType: 'miniprogram',
     libVersion: raw.libVersion,
-    miniprogramRoot: 'miniprogram/',
     setting: {
       useCompilerPlugins: false,
       es6: true,
@@ -247,6 +252,12 @@ function writeCleanProjectConfig(targetBase) {
       disableUseStrict: Boolean(rawSetting.disableUseStrict),
       condition: false,
     },
+    packOptions: {
+      ignore: [
+        { type: 'file', value: '.DS_Store' },
+      ],
+      include: [],
+    },
   };
   if (!/^wx[a-f0-9]{16}$/.test(clean.appid) || !/^\d+\.\d+\.\d+$/.test(clean.libVersion)) throw new Error('项目配置不合法');
   const outConfigPath = path.join(targetBase, 'project.config.json');
@@ -261,6 +272,15 @@ function isFileInside(rootDir, candidatePath) {
     return false;
   }
   return fs.existsSync(resolvedCandidate) && fs.statSync(resolvedCandidate).isFile();
+}
+
+function assertQuadruplet(builtMp, relBase, kindLabel) {
+  const basePath = path.join(builtMp, relBase);
+  for (const ext of ['.js', '.wxml', '.wxss', '.json']) {
+    if (!isFileInside(builtMp, `${basePath}${ext}`)) {
+      throw new Error(`Cloud 裁剪包${kindLabel}缺少文件: ${relBase}${ext}`);
+    }
+  }
 }
 
 function resolveRequireTarget(builtMp, fromJsFile, specifier) {
@@ -290,30 +310,40 @@ function collectRelativeRequires(jsFile) {
   return specs;
 }
 
-function verifyCompiledCloudPack(targetBase, builtMp, scan) {
-  const topEntries = fs.readdirSync(targetBase).sort();
-  if (topEntries.length !== 2 || topEntries[0] !== 'miniprogram' || topEntries[1] !== 'project.config.json') {
-    throw new Error(`Cloud 裁剪包顶层文件不符合白名单: ${topEntries.join(', ')}`);
+function verifyCompiledCloudPack(targetBase, scan) {
+  if (fs.existsSync(path.join(targetBase, 'miniprogram'))) {
+    throw new Error('Cloud 裁剪包必须为扁平根目录结构，禁止嵌套 miniprogram/ 子目录');
+  }
+  if (fs.existsSync(path.join(targetBase, 'tsconfig.json'))) {
+    throw new Error('Cloud 裁剪包禁止残留 tsconfig.json');
+  }
+  if ((fs.statSync(targetBase).mode & 0o777) !== 0o755) {
+    throw new Error(`Cloud 裁剪包输出目录权限必须为 0755，当前为 ${(fs.statSync(targetBase).mode & 0o777).toString(8)}`);
   }
 
   const projectConfig = JSON.parse(fs.readFileSync(path.join(targetBase, 'project.config.json'), 'utf8'));
   const setting = projectConfig.setting || {};
+  const topKeys = Object.keys(projectConfig).sort();
   if (
     'cloudfunctionRoot' in projectConfig ||
-    projectConfig.miniprogramRoot !== 'miniprogram/' ||
+    'miniprogramRoot' in projectConfig ||
+    'srcMiniprogramRoot' in projectConfig ||
+    topKeys.join(',') !== 'appid,compileType,libVersion,packOptions,projectname,setting' ||
     projectConfig.compileType !== 'miniprogram' ||
     !projectConfig.appid ||
     setting.urlCheck !== true ||
     setting.useCompilerPlugins !== false ||
     setting.es6 !== true ||
     setting.enhance !== true ||
-    setting.uploadWithSourceMap !== false
+    setting.uploadWithSourceMap !== false ||
+    !Array.isArray(projectConfig.packOptions?.ignore) ||
+    !Array.isArray(projectConfig.packOptions?.include)
   ) {
-    throw new Error('Cloud 裁剪包 project.config.json 编译配置校验失败');
+    throw new Error('Cloud 裁剪包 project.config.json 扁平编译配置校验失败');
   }
 
   if (scan.tsFiles.length > 0) {
-    throw new Error(`Cloud 裁剪包仍残留 .ts 源码: ${scan.tsFiles.map((f) => path.relative(builtMp, f)).join(', ')}`);
+    throw new Error(`Cloud 裁剪包仍残留 .ts 源码: ${scan.tsFiles.map((f) => path.relative(targetBase, f)).join(', ')}`);
   }
   if (scan.mapFiles.length > 0) {
     throw new Error(`Cloud 裁剪包仍残留 .map 文件: ${scan.mapFiles.join(', ')}`);
@@ -322,13 +352,15 @@ function verifyCompiledCloudPack(targetBase, builtMp, scan) {
     throw new Error('Cloud 裁剪包未生成任何 .js 文件');
   }
 
-  // 断言 A：app.js、自定义底栏、app.json 全部页面及全部组件声明对应的 .js 文件真实存在
-  const appJson = JSON.parse(fs.readFileSync(path.join(builtMp, 'app.json'), 'utf8'));
-  if (!isFileInside(builtMp, path.join(builtMp, 'app.js'))) {
-    throw new Error('Cloud 裁剪包缺少 miniprogram/app.js 入口');
+  // 断言 A：扁平根目录 app 入口、自定义底栏、app.json 全部页面及全部组件对应的 .js/.wxml/.wxss/.json 真实存在
+  for (const rootFile of ['app.js', 'app.json', 'app.wxss', 'sitemap.json']) {
+    if (!isFileInside(targetBase, path.join(targetBase, rootFile))) {
+      throw new Error(`Cloud 裁剪包根目录缺少核心文件: ${rootFile}`);
+    }
   }
-  if (appJson.tabBar?.custom === true && !isFileInside(builtMp, path.join(builtMp, 'custom-tab-bar', 'index.js'))) {
-    throw new Error('Cloud 裁剪包缺少 custom-tab-bar/index.js 入口');
+  const appJson = JSON.parse(fs.readFileSync(path.join(targetBase, 'app.json'), 'utf8'));
+  if (appJson.tabBar?.custom === true) {
+    assertQuadruplet(targetBase, 'custom-tab-bar/index', '自定义底栏');
   }
   const pageEntries = [
     ...(appJson.pages || []),
@@ -337,42 +369,41 @@ function verifyCompiledCloudPack(targetBase, builtMp, scan) {
     ),
   ];
   for (const page of pageEntries) {
-    if (!isFileInside(builtMp, path.join(builtMp, `${page}.js`))) {
-      throw new Error(`Cloud 裁剪包页面缺少编译后脚本: ${page}.js`);
-    }
+    assertQuadruplet(targetBase, page, '页面');
   }
   for (const jsonFile of scan.jsonFiles) {
     const parsed = JSON.parse(fs.readFileSync(jsonFile, 'utf8'));
     if (parsed.component === true) {
-      const compJs = jsonFile.replace(/\.json$/, '.js');
-      if (!isFileInside(builtMp, compJs)) {
-        throw new Error(`Cloud 裁剪包组件缺少编译后脚本: ${path.relative(builtMp, compJs)}`);
-      }
+      const relBase = path.relative(targetBase, jsonFile).replace(/\\/g, '/').replace(/\.json$/, '');
+      assertQuadruplet(targetBase, relBase, '组件');
     }
     const using = parsed.usingComponents;
     if (using && typeof using === 'object') {
       for (const [compName, compPath] of Object.entries(using)) {
         if (typeof compPath !== 'string' || /^(?:plugin|ext|weui-miniprogram):\/\//.test(compPath)) continue;
         const base = compPath.startsWith('/')
-          ? path.join(builtMp, compPath.slice(1))
+          ? path.join(targetBase, compPath.slice(1))
           : path.resolve(path.dirname(jsonFile), compPath);
-        if (!isFileInside(builtMp, `${base}.js`) && !isFileInside(builtMp, path.join(base, 'index.js'))) {
-          throw new Error(`Cloud 裁剪包组件引用缺失 (${path.relative(builtMp, jsonFile)} -> ${compName}: ${compPath})`);
+        const targetBasePath = isFileInside(targetBase, `${base}.js`) ? base : path.join(base, 'index');
+        const relBase = path.relative(targetBase, targetBasePath).replace(/\\/g, '/');
+        if (relBase.startsWith('..')) {
+          throw new Error(`Cloud 裁剪包组件引用越界 (${path.relative(targetBase, jsonFile)} -> ${compName}: ${compPath})`);
         }
+        assertQuadruplet(targetBase, relBase, `组件引用(${compName})`);
       }
     }
   }
 
   // 断言 B：全部 .js 通过 node --check 语法校验，且所有相对 require(...) 目标真实存在于输出目录中
   for (const jsFile of scan.jsFiles) {
-    const rel = path.relative(builtMp, jsFile).replace(/\\/g, '/');
+    const rel = path.relative(targetBase, jsFile).replace(/\\/g, '/');
     try {
       execFileSync(process.execPath, ['--check', jsFile], { stdio: 'pipe' });
     } catch (err) {
       throw new Error(`Cloud 裁剪包 JS 语法校验失败 (${rel}): ${err.stderr?.toString() || err.message}`);
     }
     for (const spec of collectRelativeRequires(jsFile)) {
-      if (!resolveRequireTarget(builtMp, jsFile, spec)) {
+      if (!resolveRequireTarget(targetBase, jsFile, spec)) {
         throw new Error(`Cloud 裁剪包相对 require 目标缺失 (${rel} -> ${spec})`);
       }
     }
@@ -409,30 +440,31 @@ function main() {
     }
   }
   withBuildOutput(opts.out, 'mini', targetBase => {
-    const builtMp = path.join(targetBase, 'miniprogram');
-    copyFilteredMiniprogram(SRC_MP, builtMp);
-    fs.writeFileSync(path.join(builtMp, 'services', 'mock-data.ts'), PROD_MOCK_STUB, 'utf8');
-    const userService = path.join(builtMp, 'services', 'user.ts');
+    // 扁平根目录输出：将裁剪后的小程序文件直接铺到输出根目录（不再套 miniprogram/ 子目录）
+    copyFilteredMiniprogram(SRC_MP, targetBase);
+    fs.writeFileSync(path.join(targetBase, 'services', 'mock-data.ts'), PROD_MOCK_STUB, 'utf8');
+    const userService = path.join(targetBase, 'services', 'user.ts');
     // Remove locally fabricated session tokens from the production-only copy.
     fs.writeFileSync(userService, fs.readFileSync(userService, 'utf8').replace(/^ +accessToken: `local-(?:profile|phone)-\${Date\.now\(\)\}`,\n/gm, ''));
-    patchFeaturesForCloud(path.join(builtMp, 'config', 'features.ts'), opts);
+    patchFeaturesForCloud(path.join(targetBase, 'config', 'features.ts'), opts);
     writeCleanProjectConfig(targetBase);
+    fs.chmodSync(targetBase, 0o755);
 
     // 校验 1：mock/ 与 assets/mock/ 已彻底移出
-    if (fs.existsSync(path.join(builtMp, 'mock')) || fs.existsSync(path.join(builtMp, 'assets', 'mock'))) {
+    if (fs.existsSync(path.join(targetBase, 'mock')) || fs.existsSync(path.join(targetBase, 'assets', 'mock'))) {
       throw new Error('Cloud 裁剪包仍残留 mock/ 或 assets/mock/ 目录');
     }
 
     // 预编译：严格 TypeScript 校验并输出纯 CommonJS/ES2020 .js，随后清除全部 .ts 源码
-    const preScan = scanBuiltDir(builtMp);
+    const preScan = scanBuiltDir(targetBase);
     if (preScan.tsFiles.length === 0) {
       throw new Error('Cloud 裁剪包未找到待编译的 .ts 源码');
     }
-    compileAndPruneCloudPack(builtMp, preScan.tsFiles);
+    compileAndPruneCloudPack(targetBase, preScan.tsFiles);
 
     // 校验 2：全量扫描最终产物（0 密钥/本机路径、0 .webp、0 .ts、0 .map、0 残余静态 mock 导入）
     scanOutput(targetBase);
-    const scan = scanBuiltDir(builtMp);
+    const scan = scanBuiltDir(targetBase);
     if (scan.webpFiles.length > 0) {
       throw new Error(`Cloud 裁剪包存在本地 .webp: ${scan.webpFiles.join(', ')}`);
     }
@@ -440,29 +472,29 @@ function main() {
       throw new Error(`Cloud 裁剪包仍存在静态 mock 导入: ${scan.mockImportViolations.join(', ')}`);
     }
 
-    // 校验 3：页面/组件 .js 完整性、node --check 语法校验与相对 require 目标闭环
-    verifyCompiledCloudPack(targetBase, builtMp, scan);
+    // 校验 3：扁平结构、页面/组件四件套完整性、node --check 语法校验与相对 require 目标闭环
+    verifyCompiledCloudPack(targetBase, scan);
 
-    // 校验 4：同口径包体门禁（按最终纯 JS 产物实测）
-    const appJson = JSON.parse(fs.readFileSync(path.join(builtMp, 'app.json'), 'utf8'));
+    // 校验 4：同口径包体门禁（按最终扁平纯 JS 产物实测，排除 project.config.json）
+    const appJson = JSON.parse(fs.readFileSync(path.join(targetBase, 'app.json'), 'utf8'));
     const subRoots = (appJson.subpackages || appJson.subPackages || []).map((s) => s.root.replace(/\/$/, ''));
     let subTotalBytes = 0;
     const subReport = [];
     for (const subRoot of subRoots) {
-      const bytes = dirSize(path.join(builtMp, subRoot));
+      const bytes = dirSize(path.join(targetBase, subRoot));
       subTotalBytes += bytes;
       subReport.push({ root: subRoot, bytes });
     }
     const mainBytes = scan.totalBytes - subTotalBytes;
     const mockMainBytes = dirSize(SRC_MP) - subRoots.reduce((sum, r) => sum + dirSize(path.join(SRC_MP, r)), 0);
 
-    console.log('Flora CloudBase 生产裁剪包检查：');
+    console.log('Flora CloudBase 生产裁剪包检查（扁平根目录纯 JS）：');
     console.log(`  主包合计: ${fmtKB(mainBytes)}（${mainBytes} 字节） / <1800 KiB（相比 Mock 主包 ${fmtKB(mockMainBytes)} 释放 ${fmtKB(mockMainBytes - mainBytes)}）`);
     for (const item of subReport) {
       console.log(`  分包 [${item.root}]: ${fmtKB(item.bytes)} / 2048.0 KB`);
     }
     console.log(`  总包合计: ${fmtKB(scan.totalBytes)} / 20480.0 KB`);
-    console.log(`  预编译 JS: ${scan.jsFiles.length} 个（均过 node --check 与 require 闭环） | 残留 .ts: ${scan.tsFiles.length} | .map: ${scan.mapFiles.length} | .webp: ${scan.webpFiles.length} | 残余 Mock 导入: ${scan.mockImportViolations.length}`);
+    console.log(`  预编译 JS: ${scan.jsFiles.length} 个（均过 node --check 与 require 闭环） | WXML: ${scan.wxmlFiles.length} 个 | 残留 .ts: ${scan.tsFiles.length} | .map: ${scan.mapFiles.length} | .webp: ${scan.webpFiles.length} | 残余 Mock 导入: ${scan.mockImportViolations.length}`);
 
     if (mainBytes >= MAIN_HARD_LIMIT) {
       throw new Error(`Cloud 主包超限（${fmtKB(mainBytes)} >= 1800 KiB）`);

@@ -2593,8 +2593,16 @@ await runTest('11. G3: cloudbase-transport dot-env reader, env whitelist guard, 
     assert.equal(build('flora-release-42').status, 0);
     const config = JSON.parse(fs.readFileSync(path.join(output,'project.config.json'),'utf8'));
     assert.equal(config.setting.urlCheck, true);
-    assert.deepEqual(Object.keys(config).sort(), ['appid','compileType','libVersion','miniprogramRoot','projectname','setting']);
-    assert.deepEqual(fs.readdirSync(output).sort(), ['miniprogram','project.config.json']);
+    assert.equal(config.setting.useCompilerPlugins, false);
+    assert.equal('miniprogramRoot' in config, false);
+    assert.equal('srcMiniprogramRoot' in config, false);
+    assert.equal('cloudfunctionRoot' in config, false);
+    assert.deepEqual(Object.keys(config).sort(), ['appid','compileType','libVersion','packOptions','projectname','setting']);
+    assert.equal(fs.existsSync(path.join(output,'miniprogram')), false);
+    assert.equal(fs.existsSync(path.join(output,'app.js')), true);
+    assert.equal(fs.existsSync(path.join(output,'pages/tiaohua/index.js')), true);
+    assert.equal(fs.existsSync(path.join(output,'pages/huajian/index.wxml')), true);
+    assert.equal(fs.statSync(output).mode & 0o777, 0o755);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
