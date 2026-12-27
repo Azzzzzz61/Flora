@@ -60,7 +60,13 @@
               <h1 class="col-title" id="reviewTitle">审片与配方精修</h1>
               <span class="published-detail-badge" id="publishedDetailBadge" hidden></span>
             </div>
-            <button type="button" class="inline-link published-finder-btn" id="publishedFinderBtn" data-action="open-published-export" hidden>在 Finder 打开</button>
+            <div class="review-head-actions">
+              <div class="view-mode-switch" id="reviewViewSwitch" role="tablist" aria-label="待终审视图切换" hidden>
+                <button type="button" class="view-mode-btn" role="tab" aria-selected="false" data-action="pending-view" data-view="grid">网格总览</button>
+                <button type="button" class="view-mode-btn active" role="tab" aria-selected="true" data-action="pending-view" data-view="detail">单束精修</button>
+              </div>
+              <button type="button" class="inline-link published-finder-btn" id="publishedFinderBtn" data-action="open-published-export" hidden>在 Finder 打开</button>
+            </div>
           </div>
           <div class="underline-tabs stage-tabs" id="stageTabs" role="tablist" aria-label="审片视图切换"></div>
         </div>

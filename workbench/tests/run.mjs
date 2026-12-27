@@ -4787,6 +4787,421 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       info(`运行时词表对齐与安全红线回归通过（新增 ${assertionCount - vocabBefore} 项断言）`);
     }
 
+    step('待终审多列网格总览、勾选同步、禁选未通过项、下钻精修与分页筛选联动（前端 VM 回归）');
+    {
+      const gridBefore = assertionCount;
+      const appJsSource = fs.readFileSync(path.join(WORKBENCH, 'web', 'app.js'), 'utf8');
+      const indexHtmlSource = fs.readFileSync(path.join(WORKBENCH, 'web', 'index.html'), 'utf8');
+      const stylesCssSource = fs.readFileSync(path.join(WORKBENCH, 'web', 'styles.css'), 'utf8');
+
+      // 1) 静态视觉与交互契约检查
+      check(indexHtmlSource.includes('id="reviewViewSwitch"'), 'index.html 应提供单束精修顶部视图切换挂载点');
+      check(appJsSource.includes("pendingView: 'grid'"), '待终审默认视图必须为 grid 网格总览');
+      check(appJsSource.includes('const SUMMARY_PAGE_LIMIT = 48;'), '待终审网格分页大小应为 48（适配 4/3/2 列无尾行空洞）');
+      check(appJsSource.includes('loading="lazy" decoding="async"'), '网格大图卡片必须开启 loading="lazy" 与 decoding="async"');
+      check(appJsSource.includes('← 返回待终审网格'), '单束精修页顶部必须提供「← 返回待终审网格」返回按钮');
+      check(stylesCssSource.includes('.gallery-media-pending') && stylesCssSource.includes('aspect-ratio: 4 / 5'), '待终审大图卡片应锁定 4:5 比例');
+      check(stylesCssSource.includes('content-visibility: auto'), '画廊卡片应开启 content-visibility: auto 优化长列表渲染');
+      check(!/data-action="select-all|全库全选|一键全选/.test(appJsSource), '严禁出现全库一键全选或盲签入口');
+
+      // 2) 导入 3 条待终审花束用于网格回归（2 条可签核不同形态 + 1 条预审未通过项）
+      const makeGridItem = (draftId, shortName, form, petSafe, ingredients) => ({
+        shopId: 'grid-ui-shop',
+        draftId,
+        sourceRevision: 'rev-1',
+        sourceNote: '待终审网格前端回归测试素材（本地授权）',
+        copyrightNote: '仅用于 Flora Studio 网格回归测试',
+        coverImage: `data:image/jpeg;base64,${imageBuffer.toString('base64')}`,
+        bouquet: {
+          shortName,
+          name: `${shortName} · 网格测试束`,
+          form,
+          subFilters: ['minimal', 'gift'],
+          orb: ['#F2B5C4', '#FCEAF0', '#5E8A58'],
+          toneLabel: '柔粉极简',
+          badgeText: '画廊精选',
+          badgeTone: 'blush',
+          sizeSpec: '中号 · 约 30×38cm',
+          vaseLife: '瓶插花期 7–10 天',
+          dailyLight: form === 'bouquet',
+          petSafe,
+          defaultGreeting: '愿这束花带给你温柔好心情。',
+          aiReason: '花材层次干净，适合网格审片回归。',
+        },
+        ingredients,
+        newSpecies: [],
+      });
+
+      const gridImportRes = await requestJson(app.url, '/api/imports/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
+        body: JSON.stringify({
+          items: [
+            makeGridItem('grid-ok-1', '奶白玫瑰抱抱桶', 'bucket', true, [
+              { role: 'main', speciesId: 'rose', name: '荔枝玫瑰', latin: "Rosa 'Pink O'Hara'", isNewSpecies: false },
+            ]),
+            makeGridItem('grid-ok-2', '雪柳粉玫手捧束', 'bouquet', true, [
+              { role: 'main', speciesId: 'rose', name: '荔枝玫瑰', latin: "Rosa 'Pink O'Hara'", isNewSpecies: false },
+              { role: 'secondary', speciesId: 'spiraea', name: '雪柳', latin: 'Spiraea thunbergii', isNewSpecies: false },
+            ]),
+            makeGridItem('grid-blocked-1', '毒理误标拦截束', 'bouquet', true, [
+              { role: 'main', speciesId: 'eucalyptus', name: '银叶尤加利', latin: 'Eucalyptus cinerea', isNewSpecies: false },
+            ]),
+          ],
+        }),
+      });
+      checkEqual(gridImportRes.status, 200, '待终审网格回归测试花束导入应返回 200');
+      const [gridOk1Res, gridOk2Res, gridBlockedRes] = gridImportRes.body.results;
+      checkEqual([gridOk1Res.canApprove, gridOk2Res.canApprove, gridBlockedRes.canApprove], [true, true, false], '前两束应可签核、第三束因尤加利标 petSafe=true 应不可签核');
+
+      // 3) 在 VM 中直接运行真实 app.js 前端函数，验证完整交互链路
+      const extractFn = (name) => {
+        const i = appJsSource.indexOf(`function ${name}(`);
+        check(i >= 0, `app.js 应定义函数 ${name}`);
+        return appJsSource.slice(appJsSource.lastIndexOf('\n', i) + 1, appJsSource.indexOf('\n}', i) + 2);
+      };
+      const makeEl = (id = '') => {
+        const classes = new Set();
+        const attrs = new Map();
+        return {
+          id,
+          hidden: false,
+          innerHTML: '',
+          textContent: '',
+          value: '',
+          scrollTop: 0,
+          dataset: {},
+          classList: {
+            add: (...xs) => xs.forEach((x) => classes.add(x)),
+            remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+            toggle: (x, f) => (f === undefined ? (classes.has(x) ? classes.delete(x) : classes.add(x)) : f ? classes.add(x) : classes.delete(x)),
+            contains: (x) => classes.has(x),
+          },
+          setAttribute: (k, v) => attrs.set(k, String(v)),
+          getAttribute: (k) => attrs.get(k) || '',
+          querySelector: () => null,
+          querySelectorAll: () => [],
+        };
+      };
+      const domMap = new Map([
+        ['#galleryView', makeEl('galleryView')],
+        ['#galleryGrid', makeEl('galleryGrid')],
+        ['#galleryCount', makeEl('galleryCount')],
+        ['#pendingBatchBar', makeEl('pendingBatchBar')],
+        ['#pendingActiveFilters', makeEl('pendingActiveFilters')],
+        ['#galleryClusterBanner', makeEl('galleryClusterBanner')],
+        ['#galleryScroll', makeEl('galleryScroll')],
+        ['#gallerySearchInput', makeEl('gallerySearchInput')],
+        ['#reviewScroll', makeEl('reviewScroll')],
+        ['#publishedBackBtn', makeEl('publishedBackBtn')],
+        ['#publishedDetailBadge', makeEl('publishedDetailBadge')],
+        ['#publishedFinderBtn', makeEl('publishedFinderBtn')],
+        ['#reviewViewSwitch', makeEl('reviewViewSwitch')],
+        ['#reviewTitle', makeEl('reviewTitle')],
+        ['#batchReviewBar', makeEl('batchReviewBar')],
+        ['#queueList', makeEl('queueList')],
+        ['.workspace', makeEl('workspace')],
+      ]);
+      const vmState = {
+        status: { catalog: [] },
+        csrfToken: app.sessionToken,
+        jobs: [],
+        jobDetails: new Map(),
+        jobsSummary: { rows: [], nextCursor: null, total: 0, version: '', counts: null, loading: false },
+        selectedJobs: new Map(),
+        selectedJobMeta: new Map(),
+        species: [],
+        clusters: null,
+        clusterMap: new Map(),
+        activeJobId: null,
+        activeSpeciesId: null,
+        mode: 'bouquet',
+        modeTabs: { bouquet: 'pending', species: 'pending' },
+        leftTab: 'pending',
+        pendingView: 'grid',
+        publishedView: 'grid',
+        pendingGridScrollTop: 0,
+        publishedGridScrollTop: 0,
+        queueCuration: {
+          shop: 'grid-ui-shop',
+          form: '',
+          status: '',
+          materialType: '',
+          petSafe: '',
+          dailyLightOnly: false,
+          multiClusterOnly: false,
+          plushieOnly: false,
+          clusterKey: '',
+          query: '',
+        },
+        bouquetGallery: { filter: 'all', query: '', multiClusterOnly: false, plushieOnly: false, clusterKey: '' },
+        speciesGallery: { filter: 'all', query: '' },
+        assetVersions: new Map(),
+        editRevisions: new Map(),
+        savedRevisions: new Map(),
+        saveState: { id: null, status: 'idle', at: null, message: '' },
+        stageTab: 'cover',
+        previewTab: 'detail',
+        previewDetailTab: 'cover',
+        previewSpeciesTab: 'story',
+        previewSaved: true,
+        qaExpanded: false,
+        qaSpeciesExpanded: false,
+        compareRefIndex: 0,
+        busy: {},
+        modal: null,
+      };
+      const vmRequests = [];
+      const escapeSimple = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const vmDoc = {
+        querySelector: (sel) => domMap.get(sel) || null,
+        querySelectorAll: () => [],
+        getElementById: (id) => domMap.get(`#${id}`) || null,
+      };
+      let centerRenderCalls = 0;
+      const gridVm = vm.createContext({
+        state: vmState,
+        document: vmDoc,
+        Headers,
+        URLSearchParams,
+        SUMMARY_PAGE_LIMIT: 2,
+        PUBLISHED_STATUSES: ['published', 'exported', 'approved'],
+        BOUQUET_GALLERY_FILTERS: [
+          ['all', '全部'],
+          ['bouquet', '手捧花'],
+          ['bucket', '抱抱桶'],
+          ['basket', '花篮'],
+          ['box', '花盒'],
+          ['table', '桌花'],
+          ['mini', '迷你束'],
+          ['dailyLight', '日常轻束'],
+          ['petSafe', '养宠友好'],
+        ],
+        QUEUE_MATERIAL_FILTERS: [
+          ['', '全部材质'],
+          ['fresh', '鲜切花'],
+          ['dried-preserved', '干花·永生'],
+          ['artificial', '仿真工艺'],
+        ],
+        QUEUE_STATUS_FILTERS: [
+          ['', '全部待审'],
+          ['ready_for_review', '预审通过'],
+          ['needs_attention', '需修正'],
+        ],
+        FORM_LABELS: { bouquet: '手捧花', bucket: '抱抱桶', basket: '花篮', box: '花盒', table: '桌花', mini: '迷你束' },
+        CHECK_SVG: '<svg></svg>',
+        LEAF_SVG: '<svg></svg>',
+        escapeHtml: escapeSimple,
+        escapeAttr: escapeSimple,
+        $: (sel) => domMap.get(sel) || null,
+        $$: () => [],
+        revisionOf: () => 0,
+        savedRevisionOf: () => 0,
+        ensureVersions: () => {},
+        bust: (_job, _key, url) => url || '',
+        buildAssets: (job) => ({ cover: job.coverUrl || '', coverThumb: job.coverThumbUrl || job.coverUrl || '' }),
+        detailPublishInfo: () => ({ label: '已发布', kind: 'published', version: 0 }),
+        hasExportRecord: () => false,
+        formatClusterLabel: (k) => k,
+        toast: () => {},
+        renderTopbar: () => {},
+        renderModal: () => {},
+        renderCenter: () => {
+          centerRenderCalls += 1;
+          gridVm.renderReviewHead();
+        },
+        renderRight: () => {},
+        renderModeSwitch: () => {},
+        renderQueueTabs: () => {},
+        renderQueueCurationBar: () => {},
+        renderLeft: () => {
+          gridVm.renderBatchReviewBar();
+          gridVm.renderQueueList();
+        },
+        refreshClusters: async () => {},
+        loadSpeciesList: async () => {},
+        ensureJobDetail: async () => null,
+        fetch: async (route, options = {}) => {
+          const headers = new Headers(options.headers);
+          headers.set('Origin', app.url);
+          vmRequests.push({ route, method: options.method || 'GET', headers, body: options.body });
+          return fetch(app.url + route, { ...options, headers });
+        },
+      });
+      const gridVmFns = [
+        'apiFetch',
+        'apiGet',
+        'findJob',
+        'activeJob',
+        'summaryRowToJobStub',
+        'buildSummaryJobsUrl',
+        'loadJobsSummary',
+        'isPublishedStatus',
+        'isPublishedJob',
+        'isPendingJob',
+        'pendingJobs',
+        'publishedJobs',
+        'isPendingGridView',
+        'isPublishedGalleryView',
+        'isGalleryView',
+        'isJobCheckableForBatch',
+        'jobUncheckableReason',
+        'hasPendingCurationFilter',
+        'jobStatusPill',
+        'jobClusterKey',
+        'jobClusterSize',
+        'jobPlushiePlacement',
+        'isPlushieJob',
+        'jobMaterialType',
+        'bouquetStemsSummary',
+        'bouquetMatchesQuery',
+        'filteredQueueJobs',
+        'renderJobCard',
+        'renderBatchReviewBar',
+        'renderQueueList',
+        'renderReviewHead',
+        'renderWorkspace',
+        'renderAll',
+        'isPendingMainFilterActive',
+        'renderPendingGalleryCard',
+        'renderPendingBatchBarHTML',
+        'renderPendingActiveFilterChipsHTML',
+        'syncPendingGridSelectionUI',
+        'renderPendingFilterState',
+        'renderPendingClusterBanner',
+        'renderPendingGalleryGrid',
+        'renderPendingGallery',
+        'renderGalleryGrid',
+        'renderGalleryFilterState',
+        'renderGalleryClusterBanner',
+        'renderGallery',
+        'captureGalleryScrollTop',
+        'restoreGalleryScrollTop',
+        'resetWorkspaceScroll',
+        'applyJobSelection',
+        'openPendingJob',
+        'setPendingView',
+        'backToGallery',
+        'syncQueueJobsFromApi',
+        'applyPendingMainFilter',
+        'setQueueFilter',
+        'resetQueueCuration',
+        'toggleSelectJobForBatch',
+        'renderBatchApproveModalHTML',
+        'submitBatchApprove',
+      ];
+      vm.runInContext(`let summaryRequest = 0;\n${gridVmFns.map(extractFn).join('\n')}`, gridVm);
+
+      // 3-a) 默认进入待终审网格，分页每页 2 条（3 条共 2 页）
+      checkEqual(gridVm.isPendingGridView(), true, '默认 bouquet pending 模式应处于待终审网格总览');
+      checkEqual(gridVm.isGalleryView(), true, '待终审网格应激活宽幅画廊布局');
+      await gridVm.loadJobsSummary({ append: false, autoSelectFirst: false, tab: 'pending' });
+      gridVm.renderAll();
+      checkEqual(vmState.jobsSummary.rows.length, 2, '第 1 页应仅加载 2 条（模拟 48 条分页）');
+      check(Boolean(vmState.jobsSummary.nextCursor), '3 条待审在每页 2 条下应返回下一页游标');
+      const galleryViewHtml = domMap.get('#galleryView').innerHTML;
+      const galleryGridHtml = domMap.get('#galleryGrid').innerHTML;
+      check(galleryViewHtml.includes('待终审花束') && galleryViewHtml.includes('网格总览') && galleryViewHtml.includes('单束精修'), '待终审网格应渲染标题与视图切换');
+      check(galleryViewHtml.includes('批量签核所选 (0 束)') && galleryViewHtml.includes('清空勾选'), '待终审网格顶部应渲染批量操作条');
+      check(galleryGridHtml.includes('加载更多（已显示 2 / 3 束'), '多页待终审网格底部应渲染分页加载更多按钮');
+      check(galleryGridHtml.includes('loading="lazy" decoding="async"'), '网格卡片图片应启用懒加载与异步解码');
+
+      // 加载第 2 页覆盖全部 3 条测试花束
+      await gridVm.loadJobsSummary({ append: true, autoSelectFirst: false, tab: 'pending' });
+      gridVm.renderAll();
+      checkEqual(vmState.jobsSummary.rows.length, 3, '点击加载更多后应累计显示全部 3 条');
+      checkEqual(vmState.jobsSummary.nextCursor, null, '加载完最后一页后 nextCursor 应为空');
+
+      // 3-b) 禁止未通过项勾选（前端卡片 disabled + toggleSelectJobForBatch 硬拦截）
+      const blockedJob = gridVm.findJob(gridBlockedRes.jobId);
+      const okJob1 = gridVm.findJob(gridOk1Res.jobId);
+      const okJob2 = gridVm.findJob(gridOk2Res.jobId);
+      checkEqual(gridVm.isJobCheckableForBatch(blockedJob), false, 'QA 未通过花束不得允许勾选');
+      const blockedCardHtml = gridVm.renderPendingGalleryCard(blockedJob);
+      const blockedQueueHtml = gridVm.renderJobCard(blockedJob);
+      check(blockedCardHtml.includes('disabled') && blockedCardHtml.includes('需精修'), '网格中未通过项复选框必须 disabled 并给出需精修提示');
+      check(blockedQueueHtml.includes('disabled'), '左侧队列中未通过项复选框同样必须 disabled');
+      gridVm.toggleSelectJobForBatch(blockedJob.id, true, blockedJob.updatedAt);
+      checkEqual(vmState.selectedJobs.size, 0, '强行调用 toggleSelectJobForBatch 勾选未通过项必须被拒绝');
+
+      // 3-c) 人工勾选同步（网格卡片 <-> 左侧队列 <-> 顶部批签条）
+      gridVm.toggleSelectJobForBatch(okJob1.id, true, okJob1.updatedAt);
+      checkEqual(vmState.selectedJobs.size, 1, '勾选预审通过花束应加入 selectedJobs');
+      const checkedEntry = vmState.selectedJobs.get(okJob1.id);
+      checkEqual(
+        { id: checkedEntry?.id, expectedUpdatedAt: checkedEntry?.expectedUpdatedAt },
+        { id: okJob1.id, expectedUpdatedAt: okJob1.updatedAt },
+        '勾选必须精确绑定 reviewVersion (expectedUpdatedAt)',
+      );
+      check(gridVm.renderPendingGalleryCard(okJob1).includes('is-batch-checked') && gridVm.renderPendingGalleryCard(okJob1).includes('已选'), '勾选后网格卡片应高亮并显示已选角标');
+      check(gridVm.renderJobCard(okJob1).includes('is-batch-checked') && gridVm.renderJobCard(okJob1).includes('checked'), '勾选状态应与左侧队列卡片 100% 同步');
+      check(domMap.get('#batchReviewBar').innerHTML.includes('批量签核所选（1 束）'), '左侧批量栏计数应同步更新为 1 束');
+      check(domMap.get('#pendingBatchBar').innerHTML.includes('批量签核所选 (1 束)'), '网格顶部批量条应同步更新为 1 束');
+
+      // 3-d) 顶部形态胶囊筛选与左侧队列筛选联动 + 跨筛选保留已人工勾选集合
+      await gridVm.applyPendingMainFilter('bouquet');
+      checkEqual(vmState.queueCuration.form, 'bouquet', '点击顶部手捧花胶囊应同步更新左侧 queueCuration.form');
+      check(vmState.jobs.every((j) => (j.bouquet?.form || 'bouquet') === 'bouquet'), '筛选手捧花后后端返回结果应全部为手捧花');
+      check(vmState.selectedJobs.has(okJob1.id), '切换筛选条件时必须保留跨页/跨筛选已人工勾选的花束');
+      check(gridVm.renderPendingBatchBarHTML().includes('含跨页/其他筛选 1 束'), '顶部批量条应明确提示存在跨筛选已勾选项');
+      vmState.modal = { type: 'batch-approve', reviewer: '网格审校员', note: '', submitting: false, result: null };
+      check(gridVm.renderBatchApproveModalHTML().includes('奶白玫瑰抱抱桶'), '批量签核确认弹窗应通过元数据完整展示跨筛选已勾选花束');
+      vmState.modal = null;
+
+      // 再勾选当前筛选下的手捧花 okJob2 -> 累计 2 束
+      gridVm.toggleSelectJobForBatch(okJob2.id, true, okJob2.updatedAt);
+      checkEqual(vmState.selectedJobs.size, 2, '跨筛选再勾选第二束后应累计 2 束');
+
+      // 3-e) 切入单束精修 & 返回待终审网格（保留筛选条件与滚动位置）
+      domMap.get('#galleryScroll').scrollTop = 420;
+      gridVm.openPendingJob(okJob2.id);
+      checkEqual(vmState.pendingView, 'detail', '点击卡片后应切入单束精修 detail 视图');
+      checkEqual(vmState.activeJobId, okJob2.id, '切入单束精修应选中目标花束');
+      checkEqual(vmState.pendingGridScrollTop, 420, '切入单束精修应记录网格原滚动位置');
+      check(centerRenderCalls > 0, '切入单束精修应渲染三栏审片与预览工作区');
+      checkEqual(domMap.get('#publishedBackBtn').hidden, false, '单束精修顶部应显示返回按钮');
+      checkEqual(domMap.get('#publishedBackBtn').textContent, '← 返回待终审网格', '返回按钮文案应为「← 返回待终审网格」');
+      checkEqual(domMap.get('#reviewViewSwitch').hidden, false, '单束精修顶部应显示视图切换胶囊');
+
+      domMap.get('#galleryScroll').scrollTop = 0;
+      gridVm.backToGallery();
+      checkEqual(vmState.pendingView, 'grid', '点击返回后应切回待终审网格');
+      checkEqual(vmState.queueCuration.form, 'bouquet', '返回网格后原筛选条件不得丢失');
+      checkEqual(domMap.get('#galleryScroll').scrollTop, 420, '返回网格后应恢复原滚动位置');
+
+      // 视图切换器（网格总览 <-> 单束精修）
+      gridVm.setPendingView('detail');
+      checkEqual(vmState.pendingView, 'detail', '通过视图切换器应可切入单束精修');
+      gridVm.setPendingView('grid');
+      checkEqual(vmState.pendingView, 'grid', '通过视图切换器应可切回网格总览');
+
+      // 3-f) 网格内触发 batch-approve（绑定 reviewVersion）并实时刷新网格与计数
+      vmState.modal = { type: 'batch-approve', reviewer: '网格审校员', note: '网格批量签核', submitting: false, result: null };
+      const reqBeforeBatch = vmRequests.length;
+      await gridVm.submitBatchApprove();
+      const batchReq = vmRequests[reqBeforeBatch];
+      checkEqual(batchReq.route, '/api/jobs/batch-approve', '网格批量签核应调用 POST /api/jobs/batch-approve');
+      checkEqual(batchReq.headers.get('X-Flora-Studio-Token'), app.sessionToken, '网格批量签核应附带 CSRF 令牌');
+      const sentItems = JSON.parse(batchReq.body).items;
+      checkEqual(
+        sentItems,
+        [
+          { id: okJob1.id, expectedUpdatedAt: okJob1.updatedAt },
+          { id: okJob2.id, expectedUpdatedAt: okJob2.updatedAt },
+        ],
+        '网格批量签核必须逐条绑定人工勾选时的 expectedUpdatedAt',
+      );
+      checkEqual(vmState.modal.result.approvedCount, 2, '两束合规人工勾选花束应全部签核发布');
+      checkEqual(vmState.modal.result.rejectedCount, 0, '两束合规花束不应被拒绝');
+      checkEqual(vmState.selectedJobs.size, 0, '签核成功后已发布项应从勾选集合清空');
+      checkEqual(app.store.getJob(okJob1.id).status, 'published', 'okJob1 应变为 published');
+      checkEqual(app.store.getJob(okJob2.id).status, 'published', 'okJob2 应变为 published');
+      checkEqual(vmState.pendingView, 'grid', '网格内批量签核后应保持在待终审网格视图');
+      check(!vmState.jobs.some((j) => j.id === okJob1.id || j.id === okJob2.id), '签核后两束已发布花束应实时移出待终审网格');
+
+      info(`待终审多列网格总览前端 VM 回归通过（新增 ${assertionCount - gridBefore} 项断言）`);
+    }
+
     step('收尾校验：mock 原图与品牌图标未被修改');
     checkEqual(sha256File(MOCK_IMAGE), mockBefore, 'miniprogram/assets/mock 原始图片不得被修改');
     checkEqual(sha256File(MOCK_SPECIES_IMAGE), mockSpeciesBefore, 'miniprogram 单花 mock 图不得被修改');
