@@ -118,7 +118,26 @@ if /usr/bin/curl -sf --max-time 1 "$STATUS_URL" >/dev/null 2>&1; then
   exit 0
 fi
 
-DATA_DIR="$PROJECT_DIR/workbench/data"
+DATA_DIR="$("$NODE_BIN" --input-type=module -e '
+  import { pathToFileURL } from "node:url";
+  const { loadConfig } = await import(pathToFileURL(process.argv[1]).href);
+  process.stdout.write(loadConfig().dataDir);
+' "$PROJECT_DIR/workbench/server/env.mjs" 2>/dev/null || true)"
+if [ -z "$DATA_DIR" ]; then
+  if [ -n "\${FLORA_STUDIO_DATA_DIR:-}" ]; then
+    DATA_DIR="$FLORA_STUDIO_DATA_DIR"
+  elif [ -n "\${FLORA_WORKBENCH_DATA_DIR:-}" ]; then
+    DATA_DIR="$FLORA_WORKBENCH_DATA_DIR"
+  else
+    EXTERNAL_DATA_DIR="\${HOME}/Library/Application Support/Flora-Studio/data"
+    LEGACY_DATA_DIR="$PROJECT_DIR/workbench/data"
+    if [ -d "$EXTERNAL_DATA_DIR" ] || [ ! -d "$LEGACY_DATA_DIR" ]; then
+      DATA_DIR="$EXTERNAL_DATA_DIR"
+    else
+      DATA_DIR="$LEGACY_DATA_DIR"
+    fi
+  fi
+fi
 mkdir -p "$DATA_DIR"
 LOG_FILE="$DATA_DIR/studio.log"
 PID_FILE="$DATA_DIR/studio.pid"

@@ -4866,7 +4866,7 @@ function renderStatusModalHTML() {
             当前模式：<strong>${live ? 'live · 模型已连' : 'demo · 演示模式'}</strong> · 花鉴词表 ${Number(status.catalogCount) || 0} 种 · 花材库 ${Number(status.speciesCount) || state.species.length} 种 · 可离线跑通完整审片流程
           </div>
           <div class="status-meta">
-            数据目录：<code>${escapeHtml(workspace.dataDir || status.dataDir || 'workbench/data')}</code><br>
+            数据目录：<code>${escapeHtml(workspace.dataDir || status.dataDir || '~/Library/Application Support/Flora-Studio/data')}</code><br>
             导出目录：<code>${escapeHtml(workspace.distDir || status.distDir || 'workbench/dist-packages')}</code>
           </div>
           <div class="env-guide">

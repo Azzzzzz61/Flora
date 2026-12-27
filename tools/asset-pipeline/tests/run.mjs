@@ -15,10 +15,13 @@ import { fileURLToPath } from 'node:url';
 import {
   assertWithinRoot,
   resolveAssetsRoot,
+  resolveDefaultStudioDataDir,
+  resolveExternalStudioDataDir,
   resolveMediaRoot,
   resolveOrcaCli,
   resolveRepoRoot,
   resolveShopDir,
+  resolveWorkbenchDataDir,
   safeRealpath,
 } from '../lib/paths.mjs';
 import { createOrcaClient, isTransientOrcaError } from '../lib/orca.mjs';
@@ -1144,6 +1147,154 @@ await runTest('15. pet-db-audit.mjs --snapshot merges split qa-cache.json, catch
     assert.equal(legacyOut.findings.length, 0);
     assert.equal(legacyOut.legacyQa, 0);
   } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('16. resolveWorkbenchDataDir 3-level priority & import-workbench.mjs external dir coordination with studio-lock.mjs', async () => {
+  const tmp = makeTempDir('ext-studio');
+  const prevStudioEnv = process.env.FLORA_STUDIO_DATA_DIR;
+  const prevWorkbenchEnv = process.env.FLORA_WORKBENCH_DATA_DIR;
+  let extApp = null;
+  try {
+    const fakeHome = path.join(tmp, 'home');
+    const fakeRepo = path.join(tmp, 'repo');
+    fs.mkdirSync(fakeHome, { recursive: true });
+    fs.mkdirSync(fakeRepo, { recursive: true });
+
+    const darwinExt = safeRealpath(path.join(fakeHome, 'Library', 'Application Support', 'Flora-Studio', 'data'));
+    const linuxExt = safeRealpath(path.join(fakeHome, '.flora-studio', 'data'));
+    const legacyDir = safeRealpath(path.join(fakeRepo, 'workbench', 'data'));
+
+    assert.equal(resolveExternalStudioDataDir({ homeDir: fakeHome, platform: 'darwin' }), path.join(fakeHome, 'Library', 'Application Support', 'Flora-Studio', 'data'));
+    assert.equal(resolveExternalStudioDataDir({ homeDir: fakeHome, platform: 'linux' }), path.join(fakeHome, '.flora-studio', 'data'));
+
+    // Fresh environment -> external default dir
+    assert.equal(
+      resolveWorkbenchDataDir({ HOME: fakeHome, FLORA_REPO_ROOT: fakeRepo }, { platform: 'darwin' }),
+      darwinExt,
+    );
+    assert.equal(
+      resolveWorkbenchDataDir({ HOME: fakeHome, FLORA_REPO_ROOT: fakeRepo }, { platform: 'linux' }),
+      linuxExt,
+    );
+
+    // Legacy fallback when external does not exist
+    fs.mkdirSync(legacyDir, { recursive: true });
+    assert.equal(
+      resolveWorkbenchDataDir({ HOME: fakeHome, FLORA_REPO_ROOT: fakeRepo }, { platform: 'darwin' }),
+      legacyDir,
+    );
+
+    // External wins over legacy when both exist
+    fs.mkdirSync(darwinExt, { recursive: true });
+    assert.equal(
+      resolveWorkbenchDataDir({ HOME: fakeHome, FLORA_REPO_ROOT: fakeRepo }, { platform: 'darwin' }),
+      darwinExt,
+    );
+
+    // Env overrides: FLORA_STUDIO_DATA_DIR > FLORA_WORKBENCH_DATA_DIR > external/legacy
+    const envWb = safeRealpath(path.join(tmp, 'env-wb'));
+    const envStudio = safeRealpath(path.join(tmp, 'env-studio'));
+    assert.equal(
+      resolveWorkbenchDataDir({ HOME: fakeHome, FLORA_REPO_ROOT: fakeRepo, FLORA_WORKBENCH_DATA_DIR: envWb }, { platform: 'darwin' }),
+      envWb,
+    );
+    assert.equal(
+      resolveWorkbenchDataDir(
+        { HOME: fakeHome, FLORA_REPO_ROOT: fakeRepo, FLORA_WORKBENCH_DATA_DIR: envWb, FLORA_STUDIO_DATA_DIR: envStudio },
+        { platform: 'darwin' },
+      ),
+      envStudio,
+    );
+
+    // Explicit dataDir option beats env vars
+    const explicitDir = safeRealpath(path.join(tmp, 'explicit-dir'));
+    assert.equal(
+      resolveWorkbenchDataDir(
+        { HOME: fakeHome, FLORA_REPO_ROOT: fakeRepo, FLORA_STUDIO_DATA_DIR: envStudio },
+        { dataDir: explicitDir, platform: 'darwin' },
+      ),
+      explicitDir,
+    );
+    assert.equal(resolveDefaultStudioDataDir(explicitDir), explicitDir);
+
+    // End-to-end external directory mode: startStudioServer + studio-lock + import-workbench (no explicit dataDir)
+    const liveExtDataDir = path.join(fakeHome, 'Library', 'Application Support', 'Flora-Studio', 'live-ext-test');
+    process.env.FLORA_STUDIO_DATA_DIR = liveExtDataDir;
+    delete process.env.FLORA_WORKBENCH_DATA_DIR;
+
+    const shopDir = path.join(tmp, 'shop-ext');
+    fs.mkdirSync(path.join(shopDir, 'drafts-selected'), { recursive: true });
+    fs.mkdirSync(path.join(shopDir, 'generated-2k'), { recursive: true });
+    fs.writeFileSync(
+      path.join(shopDir, 'shop.json'),
+      JSON.stringify({ slug: 'ext-shop', igHandle: '@ext.shop', blogger: 'ext.shop', draftPrefix: 'ext', studioBackdropHex: '#F6F6F8', brandEraseTerms: [], waveDefs: [] }),
+    );
+    fs.writeFileSync(
+      path.join(shopDir, 'drafts-selected', 'ext-001a.json'),
+      JSON.stringify({
+        draftId: 'ext-001a',
+        postIndex: 1,
+        postCode: 'EXT1',
+        sourcePostCodes: ['EXT1'],
+        shortName: '奶油玫瑰外置测试束',
+        name: '奶油白玫瑰洋桔梗外置数据目录测试手捧',
+        form: 'bouquet',
+        materialType: 'fresh',
+        plushiePlacement: 'none',
+        wrappingPalette: 'cream-white',
+        wrappingStyle: 'korean-matte',
+        shelfTier: 'primary',
+        petSafe: true,
+        ingredients: [{ role: 'main', speciesId: 'rose', name: '玫瑰', latin: 'Rosa', isNewSpecies: false }],
+        speciesIds: ['rose'],
+        missingSpecies: [],
+        stemsSummary: '玫瑰',
+        recipeSummary: { main: '玫瑰', secondary: '无', foliage: '无' },
+        clusterKey: 'bouquet:fresh:rose',
+        genSlides: [{ postIndex: 1, postCode: 'EXT1', slide: 1 }],
+        refSlides: [1],
+      }),
+    );
+    makeTestPng(path.join(shopDir, 'generated-2k', 'ext-001a.png'), { width: 256, height: 256 });
+
+    extApp = await startStudioServer({
+      port: 0,
+      distDir: path.join(tmp, 'ext-dist'),
+      seed: false,
+    });
+    const realLiveExt = safeRealpath(liveExtDataDir);
+    assert.equal(extApp.dataDir, realLiveExt);
+
+    // Default readStudioLock() & readStudioToken() pick up external dir automatically
+    const lock = readStudioLock();
+    assert.equal(lock.present, true);
+    assert.equal(lock.pidAlive, true);
+    assert.equal(lock.port, extApp.port);
+    assert.equal(lock.lockPath, path.join(realLiveExt, '.studio.lock'));
+
+    const tok = readStudioToken();
+    assert.equal(tok.present, true);
+    assert.equal(tok.pidAlive, true);
+    assert.ok(tok.token.length >= 16);
+
+    // Live import & idempotent replay via default resolved external dataDir
+    const first = await runImportWorkbench({ shopDir, offline: false });
+    assert.equal(first.ok, true, JSON.stringify(first));
+    assert.equal(first.importedCount, 1);
+    assert.equal(first.replayedCount, 0);
+
+    const replay = await runImportWorkbench({ shopDir, offline: false });
+    assert.equal(replay.ok, true, JSON.stringify(replay));
+    assert.equal(replay.importedCount, 0);
+    assert.equal(replay.replayedCount, 1);
+  } finally {
+    if (extApp) await extApp.close();
+    if (prevStudioEnv === undefined) delete process.env.FLORA_STUDIO_DATA_DIR;
+    else process.env.FLORA_STUDIO_DATA_DIR = prevStudioEnv;
+    if (prevWorkbenchEnv === undefined) delete process.env.FLORA_WORKBENCH_DATA_DIR;
+    else process.env.FLORA_WORKBENCH_DATA_DIR = prevWorkbenchEnv;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

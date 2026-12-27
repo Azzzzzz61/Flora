@@ -2,14 +2,17 @@ import fs from 'node:fs';
 import { stripQuantitySuffix } from '../shared/schema.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveDefaultStudioDataDir, resolveLegacyStudioDataDir } from './paths.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(THIS_DIR, '..', '..');
 export const MINIPROGRAM_DIR = path.join(REPO_ROOT, 'miniprogram');
 export const ASSETS_MOCK_DIR = path.join(MINIPROGRAM_DIR, 'assets', 'mock');
-function resolveSpeciesMastersDir() {
-  const localDir = path.join(REPO_ROOT, 'workbench', 'data', 'species-masters', 'final');
-  if (fs.existsSync(localDir)) return localDir;
+export function resolveSpeciesMastersDir(options = {}) {
+  const defaultMasters = path.join(resolveDefaultStudioDataDir(options), 'species-masters', 'final');
+  if (fs.existsSync(defaultMasters)) return defaultMasters;
+  const localDir = path.join(resolveLegacyStudioDataDir(options), 'species-masters', 'final');
+  if (localDir !== defaultMasters && fs.existsSync(localDir)) return localDir;
   const gitMarker = path.join(REPO_ROOT, '.git');
   try {
     if (fs.existsSync(gitMarker) && fs.statSync(gitMarker).isFile()) {
@@ -30,9 +33,9 @@ function resolveSpeciesMastersDir() {
       }
     }
   } catch {
-    // 忽略只读探测异常，回退本地路径
+    // 忽略只读探测异常，回退默认路径
   }
-  return localDir;
+  return defaultMasters;
 }
 
 export const SPECIES_MASTERS_DIR = resolveSpeciesMastersDir();
@@ -160,7 +163,7 @@ export function parseBouquetSource(source) {
   return list;
 }
 
-/** 优先解析 workbench/data/species-masters/final/<id>.jpg 的 960px 高清母版路径 */
+/** 优先解析 <studioDataDir>/species-masters/final/<id>.jpg 的 960px 高清母版路径 */
 export function resolveSpeciesMasterPath(id) {
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(id)) return '';
   const masterPath = path.join(SPECIES_MASTERS_DIR, `${id}.jpg`);

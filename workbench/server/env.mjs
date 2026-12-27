@@ -1,12 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  REPO_ROOT,
+  WORKBENCH_ROOT,
+  resolveDefaultStudioDataDir,
+  resolveExternalStudioDataDir,
+  resolveLegacyStudioDataDir,
+} from './paths.mjs';
 
-const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-export const WORKBENCH_ROOT = path.resolve(THIS_DIR, '..');
-export const REPO_ROOT = path.resolve(WORKBENCH_ROOT, '..');
+export {
+  REPO_ROOT,
+  WORKBENCH_ROOT,
+  resolveDefaultStudioDataDir,
+  resolveExternalStudioDataDir,
+  resolveLegacyStudioDataDir,
+};
 export const DEFAULT_ENV_PATH = path.join(WORKBENCH_ROOT, '.env.local');
-export const DEFAULT_DATA_DIR = path.join(WORKBENCH_ROOT, 'data');
+export const DEFAULT_DATA_DIR = resolveDefaultStudioDataDir();
 export const DEFAULT_DIST_DIR = path.join(WORKBENCH_ROOT, 'dist-packages');
 export const DEFAULT_WEB_DIR = path.join(WORKBENCH_ROOT, 'web');
 
@@ -115,7 +125,14 @@ export function loadConfig(options = {}) {
     imageLive,
     studioPort: parsePort(pick(env, file, 'STUDIO_PORT', '4321'), 4321),
     envPath,
-    dataDir: options.dataDir || DEFAULT_DATA_DIR,
+    dataDir: resolveDefaultStudioDataDir({
+      dataDir: options.dataDir,
+      env,
+      fileMap: file,
+      repoRoot: options.repoRoot,
+      homeDir: options.homeDir,
+      platform: options.platform,
+    }),
     distDir: options.distDir || DEFAULT_DIST_DIR,
     webDir: options.webDir || DEFAULT_WEB_DIR,
   };

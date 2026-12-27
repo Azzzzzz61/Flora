@@ -153,8 +153,10 @@ Page({
 
   syncViewport() {
     const previous = this.lastScrollTop;
-    this.createSelectorQuery().selectViewport().scrollOffset(({ scrollTop }) => {
-      if (this.lastScrollTop === previous) this.onPageScroll({ scrollTop });
+    this.createSelectorQuery().selectViewport().scrollOffset((res) => {
+      if (res && typeof res.scrollTop === 'number' && this.lastScrollTop === previous) {
+        this.onPageScroll({ scrollTop: res.scrollTop });
+      }
     }).exec();
   },
 

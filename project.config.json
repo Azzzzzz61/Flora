@@ -46,6 +46,22 @@
       {
         "value": ".DS_Store",
         "type": "file"
+      },
+      {
+        "value": "workbench",
+        "type": "folder"
+      },
+      {
+        "value": "tools",
+        "type": "folder"
+      },
+      {
+        "value": "docs",
+        "type": "folder"
+      },
+      {
+        "value": "scripts",
+        "type": "folder"
       }
     ],
     "include": []

@@ -2,8 +2,23 @@ import { pathToFileURL } from 'node:url';
 import { getPublicStatus, loadConfig } from './env.mjs';
 import { startServer } from './index.mjs';
 
-export async function main() {
-  const config = loadConfig();
+function parseStartArgs(argv = []) {
+  let dataDir;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--data-dir' && i + 1 < argv.length) {
+      dataDir = argv[i + 1];
+      i += 1;
+    } else if (arg.startsWith('--data-dir=')) {
+      dataDir = arg.slice('--data-dir='.length);
+    }
+  }
+  return { dataDir };
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  const { dataDir } = parseStartArgs(argv);
+  const config = loadConfig({ dataDir });
   const app = await startServer({ config });
   const status = getPublicStatus(app.config);
   // 仅打印可公开状态，绝不输出 API Key / Base URL

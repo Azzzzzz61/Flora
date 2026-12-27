@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
  * Unified Flora Studio Workbench Import Client.
- * - Inspects workbench/data/.studio.lock and workbench/data/.studio.token
+ * - Inspects <studioDataDir>/.studio.lock and <studioDataDir>/.studio.token
+ *   (resolved via resolveDefaultStudioDataDir: --data-dir > FLORA_STUDIO_DATA_DIR >
+ *   external local app data dir > legacy workbench/data fallback)
  * - Submits via Phase 1 controlled HTTP batch import API (POST /api/imports/batch)
  *   with X-Flora-Studio-Token local auth, Origin verification, per-item
  *   (shopId::draftId::sourceRevision) idempotency keys, and base64 media payloads
  * - Automatically chunks batches to <= 200 items per request
  * - Supports --offline / --verify-only mode for full offline validation without
- *   touching port 4321 or writing workbench/data/
+ *   touching port 4321 or writing the Studio data directory
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -30,7 +32,7 @@ Options:
   --shop-dir <dir>          Override shop directory directly
   --studio-url <url>        Loopback HTTP origin matching the live Studio lock (default: env FLORA_STUDIO_URL or locked address)
   --studio-token <token>    Local Flora Studio session token (default: env FLORA_STUDIO_TOKEN or <dataDir>/.studio.token)
-  --data-dir <dir>          Override workbench/data directory (for .studio.lock & .studio.token inspection)
+  --data-dir <dir>          Override Studio data directory (default: FLORA_STUDIO_DATA_DIR or external app data dir, falling back to workbench/data)
   --species-batch <dir>     Optional species batch directory containing species-*.json & final-960/
   --source-revision <rev>   Override deterministic per-item sourceRevision
   --offline                 Offline verification mode (alias for --verify-only; zero HTTP calls)

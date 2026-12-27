@@ -4,6 +4,7 @@
 > - **云端既定方向**：切真实后端时统一对接 **微信云开发 CloudBase**（云函数、云数据库、云存储），取代下文早期 Node/PostgreSQL/COS 草案；UI 层仍只依赖 `miniprogram/services/*` 与 `miniprogram/config/media.ts`。
 > - **数据契约现行定稿**：全站已永久移除 **爆炸图（`explodedImageKey`）** 与 **包装/丝带独立文字字段**；花束配料严格执行 **纯品种零枝数**（零 `count / countText / quantity`）；挑花形态收敛为 **6 项**（`bouquet / bucket / basket / box / table / mini`）；全面落地 **三档材质（`fresh / dried-preserved / artificial`）** 与 **双层毒理（`plantEvidence` + `processing`）加工变体隔离**。
 > - **统一资产流水线与 5 项验收门禁**：所有素材生产、质检、养宠审计与老店无损迁移统一收口至 [tools/asset-pipeline/](../tools/asset-pipeline/README.md)；提交前以 `npm run verify`（`typecheck / check:guard / check:pet / check:size < 1800 KiB / check:flows`）与微信开发者工具真包实测为唯一准入标准。
+> - **Studio 运行数据外置与打包隔离**：本地审核工作台运行数据默认外置于纯本机应用数据目录 `~/Library/Application Support/Flora-Studio/data`（非 macOS 为 `~/.flora-studio/data`，支持 `FLORA_STUDIO_DATA_DIR` / `--data-dir` 覆盖，迁移前自动兼容旧 `workbench/data/`），由 `workbench/server/paths.mjs` 统一解析，**严禁** 放入 Google Drive（`Flora-Assets`）等云盘同步目录；`project.config.json` 已在 `packOptions.ignore` 中显式忽略 `workbench`、`tools`、`docs`、`scripts` 非小程序顶层目录。
 
 # 芙洛拉 Flora · 微信小程序工程架构与接口契约（v1.0 历史基线 · 现行变更见上方 v2.3 修订头）
 

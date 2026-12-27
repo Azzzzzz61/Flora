@@ -114,7 +114,8 @@
 
 ### 5.2 资产流水线统一入口与单波契约（`tools/asset-pipeline/`）
 - 所有店铺建档、IG 采集、拼图审片、Google Flow 2K/1K 生图、真花参考抓取、工作台导入、老店无损迁移与 ASPCA 养宠审计，**必须统一通过 [tools/asset-pipeline/cli/](tools/asset-pipeline/cli/)** 执行，严禁在各店铺目录下复制粘贴新的独立脚本。
-- **零本机路径硬编码**：`tools/asset-pipeline/` 全部脚本必须经 `lib/paths.mjs` 环境变量（`FLORA_REPO_ROOT`、`FLORA_ASSETS_ROOT`、`FLORA_MEDIA_ROOT`、`ORCA_CLI_COMMAND`、`HOME`）解析路径，严禁出现本机用户绝对路径或会话标识（由 `npm run check:guard` 强制拦截）。
+- **零本机路径硬编码**：`tools/asset-pipeline/` 全部脚本必须经 `lib/paths.mjs` 环境变量（`FLORA_REPO_ROOT`、`FLORA_ASSETS_ROOT`、`FLORA_MEDIA_ROOT`、`FLORA_STUDIO_DATA_DIR`、`ORCA_CLI_COMMAND`、`HOME`）解析路径，严禁出现本机用户绝对路径或会话标识（由 `npm run check:guard` 强制拦截）。
+- **Studio 运行数据目录外置规范**：Flora Studio 运行数据目录统一由 `workbench/server/paths.mjs` 的 `resolveDefaultStudioDataDir()` 解析（优先级：`--data-dir`/显式参数 > `FLORA_STUDIO_DATA_DIR` / `FLORA_WORKBENCH_DATA_DIR` > 本机外部默认目录 > 迁移前旧 `workbench/data` 回退 > 全新环境默认外部目录），macOS 默认外置于纯本机 APFS 目录 `~/Library/Application Support/Flora-Studio/data`（其他平台 `~/.flora-studio/data`），以隔离微信开发者工具监听并避免 `EMFILE`；**严禁** 将其放入 Google Drive（`Flora-Assets`）等任何云盘同步目录（`.studio.lock` 独占锁与硬链接原子提交依赖纯本机磁盘）。
 - **单波流水线契约**：2K 生图按单波执行，唯一写者原子落盘 `waves/W<n>.done.json`（含 `sha256{}` 与 `img-check` 0 Token `autoSuspects[]`）及 `logs/run-2k.jsonl`，随后由 `qa-board.mjs` 生成 `<= 1.5 MB` 对比板并产出 `waves/W<n>.qa.json` 骨架供人工签核或精准补拍。
 - **养宠双层毒理契约**：植物安全严格区分 `plantEvidence`（物种本体证据）与 `processing`（染色/漂白/永生/喷色等加工处理）；任何加工变体不得借用天然物种的 `petSafe = true`（由 `npm run check:pet` 强制守卫）。
 

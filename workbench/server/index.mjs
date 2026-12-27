@@ -12,12 +12,12 @@ import {
   resolveMockAsset,
 } from './catalog.mjs';
 import {
-  DEFAULT_DATA_DIR,
   DEFAULT_DIST_DIR,
   DEFAULT_WEB_DIR,
   getPublicStatus,
   loadConfig,
   redactSecrets,
+  resolveDefaultStudioDataDir,
 } from './env.mjs';
 import { PET_DB_DIGEST } from './auto-qa.mjs';
 import { createStore, getJobQaStaleReason, isJobQaFresh, isValidJobId } from './store.mjs';
@@ -2112,14 +2112,25 @@ export async function startServer(options = {}) {
     : loadConfig({
         env: options.env,
         envPath: options.envPath,
-        dataDir: options.dataDir || DEFAULT_DATA_DIR,
+        dataDir: options.dataDir,
         distDir: options.distDir || DEFAULT_DIST_DIR,
         webDir: options.webDir || DEFAULT_WEB_DIR,
+        repoRoot: options.repoRoot,
+        homeDir: options.homeDir,
+        platform: options.platform,
       });
   if (options.dataDir) config.dataDir = path.resolve(options.dataDir);
   if (options.distDir) config.distDir = path.resolve(options.distDir);
   if (options.webDir) config.webDir = path.resolve(options.webDir);
-  config.dataDir = path.resolve(config.dataDir || DEFAULT_DATA_DIR);
+  config.dataDir = path.resolve(
+    config.dataDir ||
+      resolveDefaultStudioDataDir({
+        env: options.env,
+        repoRoot: options.repoRoot,
+        homeDir: options.homeDir,
+        platform: options.platform,
+      }),
+  );
   config.distDir = path.resolve(config.distDir || DEFAULT_DIST_DIR);
   config.webDir = path.resolve(config.webDir || DEFAULT_WEB_DIR);
   const port = options.port !== undefined ? Number(options.port) : config.studioPort;

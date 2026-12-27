@@ -23,7 +23,7 @@ Options:
   --shop-dir <dir>       Override shop directory directly
   --drafts-dir <dir>     Override input drafts/*.json directory (default: <shopDir>/drafts)
   --max-variants <n>     Max kept variants per cluster (default: shop.json or 3)
-  --species-file <file>  Override species.json path (default: workbench/data/species/species.json)
+  --species-file <file>  Override species.json path (default: <studioDataDir>/species/species.json)
   --skip-staging         Do not copy slide files into staging/
   --help                 Show this help message
 `;

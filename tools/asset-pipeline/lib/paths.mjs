@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  resolveDefaultStudioDataDir,
+  resolveExternalStudioDataDir,
+} from '../../../workbench/server/paths.mjs';
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 const DEFAULT_REPO_ROOT = path.resolve(path.dirname(THIS_FILE), '..', '..', '..');
@@ -105,8 +109,21 @@ export function resolveRegistryPath(env = process.env) {
   return path.join(resolveAssetsRoot(env), 'registry', 'shops-registry.json');
 }
 
-export function resolveWorkbenchDataDir(env = process.env) {
-  return path.join(resolveRepoRoot(env), 'workbench', 'data');
+export { resolveDefaultStudioDataDir, resolveExternalStudioDataDir };
+
+export function resolveWorkbenchDataDir(env = process.env, options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const repoRoot = opts.repoRoot || resolveRepoRoot(env);
+  const homeDir = opts.homeDir || resolveHomeDir(env);
+  const resolved = resolveDefaultStudioDataDir({
+    dataDir: opts.dataDir,
+    env,
+    repoRoot,
+    homeDir,
+    platform: opts.platform,
+    existsSync: opts.existsSync,
+  });
+  return safeRealpath(resolved);
 }
 
 export function resolveWorkbenchMediaTools(env = process.env) {

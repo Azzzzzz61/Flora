@@ -13,6 +13,7 @@
 | `FLORA_REPO_ROOT` | Flora 主代码仓根目录 | 由本脚本相对路径自动推导 |
 | `FLORA_ASSETS_ROOT` | 资产根目录（含 `shops/`、`species/`、`registry/`） | `$HOME/Projects/Flora-Assets` |
 | `FLORA_MEDIA_ROOT` | 独立媒体输出/归档根目录 | `$FLORA_ASSETS_ROOT/media` |
+| `FLORA_STUDIO_DATA_DIR` | Flora Studio 本机运行数据目录（兼容别名 `FLORA_WORKBENCH_DATA_DIR`；**严禁设为云盘同步目录**） | macOS 默认 `~/Library/Application Support/Flora-Studio/data`（其他平台 `~/.flora-studio/data`）；未迁移前若旧 `<repo>/workbench/data` 已存在则平滑回退 |
 | `ORCA_CLI_COMMAND` | Orca 浏览器 CLI 可执行文件路径 | macOS 应用包内 `orca` 或 `PATH` 中的 `orca` |
 | `FLORA_STUDIO_URL` | Flora Studio 本地 HTTP 基址（导入客户端用） | `http://127.0.0.1:4321` |
 

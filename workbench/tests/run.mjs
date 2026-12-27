@@ -38,7 +38,13 @@ import { acquireStudioLock, readStudioLock } from '../server/studio-lock.mjs';
 import { startServer } from '../server/index.mjs';
 import { createStore, readStudioPrefs } from '../server/store.mjs';
 import { createSpeciesStore } from '../server/species-store.mjs';
-import { buildBouquetIngredients } from '../server/catalog.mjs';
+import { SPECIES_MASTERS_DIR, buildBouquetIngredients } from '../server/catalog.mjs';
+import { loadConfig } from '../server/env.mjs';
+import {
+  resolveDefaultStudioDataDir,
+  resolveExternalStudioDataDir,
+  resolveLegacyStudioDataDir,
+} from '../server/paths.mjs';
 import { extractSpeciesDraft, visionAnalyze } from '../server/providers/vision.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -2134,7 +2140,7 @@ async function main() {
     fs.writeFileSync(roseAuditPath, roseSpecimenBytes);
     const roseAudit = auditImage(roseAuditPath, 'specimen');
     check(roseAudit.ok && roseAudit.width === 960 && roseAudit.height === 960, '预加载花材标本图应为 960×960 纯白底');
-    const roseMasterPath = path.join(WORKBENCH, 'data', 'species-masters', 'final', 'rose.jpg');
+    const roseMasterPath = path.join(SPECIES_MASTERS_DIR, 'rose.jpg');
     if (fs.existsSync(roseMasterPath)) {
       check(
         roseSpecimenBytes.equals(fs.readFileSync(roseMasterPath)),
@@ -4366,6 +4372,169 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       check(appJsSource.includes('/api/jobs/batch-approve') && appJsSource.includes('批量签核所选'), '前端应接入 POST /api/jobs/batch-approve 与批量签核所选按钮');
       check(indexHtmlSource.includes('id="batchReviewBar"'), 'index.html 应提供 batchReviewBar 挂载点');
       info('爆炸图残留清理、CIELAB ΔE 软色差告警与前端 UI 契约全部通过');
+    }
+
+    step('外部运行数据目录 3 级优先级与 studio-lock 协同回归（resolveDefaultStudioDataDir）');
+    {
+      const pathTestRoot = path.join(tempRoot, 'paths-priority');
+      const fakeHome = path.join(pathTestRoot, 'home');
+      const fakeRepo = path.join(pathTestRoot, 'repo');
+      fs.mkdirSync(fakeHome, { recursive: true });
+      fs.mkdirSync(fakeRepo, { recursive: true });
+
+      const expectedDarwinExt = path.join(fakeHome, 'Library', 'Application Support', 'Flora-Studio', 'data');
+      const expectedLinuxExt = path.join(fakeHome, '.flora-studio', 'data');
+      const expectedLegacy = path.join(fakeRepo, 'workbench', 'data');
+
+      checkEqual(
+        resolveExternalStudioDataDir({ homeDir: fakeHome, platform: 'darwin' }),
+        expectedDarwinExt,
+        'macOS 外部默认目录应为 ~/Library/Application Support/Flora-Studio/data',
+      );
+      checkEqual(
+        resolveExternalStudioDataDir({ homeDir: fakeHome, platform: 'linux' }),
+        expectedLinuxExt,
+        '非 macOS 外部默认目录应为 ~/.flora-studio/data',
+      );
+      checkEqual(
+        resolveLegacyStudioDataDir({ repoRoot: fakeRepo }),
+        expectedLegacy,
+        '旧仓库回退路径应为 <repo>/workbench/data',
+      );
+
+      // 3c. 全新环境（外部与旧仓库均不存在）默认走外部目录
+      checkEqual(
+        resolveDefaultStudioDataDir({ env: {}, homeDir: fakeHome, repoRoot: fakeRepo, platform: 'darwin' }),
+        expectedDarwinExt,
+        '全新环境（macOS）应默认使用外部目录而非仓库内 workbench/data',
+      );
+      checkEqual(
+        resolveDefaultStudioDataDir({ env: {}, homeDir: fakeHome, repoRoot: fakeRepo, platform: 'linux' }),
+        expectedLinuxExt,
+        '全新环境（非 macOS）应默认使用 ~/.flora-studio/data',
+      );
+
+      // 3b. 外部目录尚未建立、旧仓库 workbench/data 已存在时平滑回退旧路径
+      fs.mkdirSync(expectedLegacy, { recursive: true });
+      checkEqual(
+        resolveDefaultStudioDataDir({ env: {}, homeDir: fakeHome, repoRoot: fakeRepo, platform: 'darwin' }),
+        expectedLegacy,
+        '迁移前旧仓库 workbench/data 已存在且外部目录不存在时应平滑回退旧目录',
+      );
+
+      // 3a. 外部目录已存在时优先于旧仓库目录
+      fs.mkdirSync(expectedDarwinExt, { recursive: true });
+      checkEqual(
+        resolveDefaultStudioDataDir({ env: {}, homeDir: fakeHome, repoRoot: fakeRepo, platform: 'darwin' }),
+        expectedDarwinExt,
+        '外部目录与旧仓库目录同时存在时必须优先选用外部目录',
+      );
+
+      // 2. 环境变量覆盖（FLORA_STUDIO_DATA_DIR > FLORA_WORKBENCH_DATA_DIR > .env.local）
+      const envStudioDir = path.join(pathTestRoot, 'env-studio');
+      const envWorkbenchDir = path.join(pathTestRoot, 'env-workbench');
+      const fileMapDir = path.join(pathTestRoot, 'file-map-data');
+      checkEqual(
+        resolveDefaultStudioDataDir({
+          env: {},
+          fileMap: { FLORA_STUDIO_DATA_DIR: fileMapDir },
+          homeDir: fakeHome,
+          repoRoot: fakeRepo,
+          platform: 'darwin',
+        }),
+        fileMapDir,
+        '.env.local 中的 FLORA_STUDIO_DATA_DIR 应覆盖默认外部目录',
+      );
+      checkEqual(
+        resolveDefaultStudioDataDir({
+          env: { FLORA_WORKBENCH_DATA_DIR: envWorkbenchDir },
+          fileMap: { FLORA_STUDIO_DATA_DIR: fileMapDir },
+          homeDir: fakeHome,
+          repoRoot: fakeRepo,
+          platform: 'darwin',
+        }),
+        envWorkbenchDir,
+        '进程环境变量 FLORA_WORKBENCH_DATA_DIR 应优先于 .env.local',
+      );
+      checkEqual(
+        resolveDefaultStudioDataDir({
+          env: { FLORA_STUDIO_DATA_DIR: envStudioDir, FLORA_WORKBENCH_DATA_DIR: envWorkbenchDir },
+          homeDir: fakeHome,
+          repoRoot: fakeRepo,
+          platform: 'darwin',
+        }),
+        envStudioDir,
+        'FLORA_STUDIO_DATA_DIR 应优先于 FLORA_WORKBENCH_DATA_DIR',
+      );
+      checkEqual(
+        resolveDefaultStudioDataDir({
+          env: { FLORA_STUDIO_DATA_DIR: '~/custom-flora-data' },
+          homeDir: fakeHome,
+          repoRoot: fakeRepo,
+          platform: 'darwin',
+        }),
+        path.join(fakeHome, 'custom-flora-data'),
+        '环境变量中的 ~/ 应按 homeDir 展开',
+      );
+
+      // 1. 显式参数最高优先级
+      const explicitDir = path.join(pathTestRoot, 'explicit-data');
+      checkEqual(
+        resolveDefaultStudioDataDir({
+          dataDir: explicitDir,
+          env: { FLORA_STUDIO_DATA_DIR: envStudioDir, FLORA_WORKBENCH_DATA_DIR: envWorkbenchDir },
+          homeDir: fakeHome,
+          repoRoot: fakeRepo,
+          platform: 'darwin',
+        }),
+        explicitDir,
+        '显式 dataDir 参数必须高于 FLORA_STUDIO_DATA_DIR 与外部默认目录',
+      );
+      checkEqual(resolveDefaultStudioDataDir(explicitDir), explicitDir, '字符串直传显式路径应原样解析');
+
+      // loadConfig + startServer + studio-lock.mjs 外部目录协同验证（不显式传 dataDir）
+      const extRunDir = path.join(pathTestRoot, 'live-ext-data');
+      const extConfig = loadConfig({
+        env: { FLORA_STUDIO_DATA_DIR: extRunDir },
+        loadFile: false,
+      });
+      checkEqual(extConfig.dataDir, extRunDir, 'loadConfig 应从 FLORA_STUDIO_DATA_DIR 动态解析外部数据目录');
+
+      const extApp = await startServer({
+        port: 0,
+        env: { FLORA_STUDIO_DATA_DIR: extRunDir },
+        envPath: path.join(pathTestRoot, 'nonexistent.env'),
+        distDir: path.join(pathTestRoot, 'ext-dist'),
+        seed: false,
+      });
+      try {
+        const extReal = fs.realpathSync(extRunDir);
+        checkEqual(extApp.dataDir, extReal, 'startServer 应绑定至外部目录真实路径');
+        const extLock = readStudioLock(extRunDir);
+        check(extLock && extLock.pid === process.pid && extLock.port === extApp.port, '外部目录下 .studio.lock 应记录当前 PID 与端口');
+        check(fs.existsSync(path.join(extReal, '.studio.token')), '外部目录下应生成 .studio.token');
+        assert.throws(
+          () => acquireStudioLock(extRunDir, { owner: 'conflict-check' }),
+          (err) => err && err.code === 'STUDIO_LOCKED',
+          '外部目录下重复抢锁必须被 .studio.lock 拦截',
+        );
+      } finally {
+        await extApp.close();
+      }
+      check(!fs.existsSync(path.join(extRunDir, '.studio.lock')), '关闭外部目录服务后应释放自有 .studio.lock');
+      check(!fs.existsSync(path.join(extRunDir, '.studio.token')), '关闭外部目录服务后应清理自有 .studio.token');
+
+      // macOS 启动器脚本不得再硬编码拉回 $PROJECT_DIR/workbench/data
+      const launcherSrc = fs.readFileSync(path.join(WORKBENCH, 'scripts', 'create-mac-launcher.mjs'), 'utf8');
+      check(
+        !/^\s*DATA_DIR="\$PROJECT_DIR\/workbench\/data"/m.test(launcherSrc),
+        'create-mac-launcher.mjs 不得再将 DATA_DIR 硬编码为 $PROJECT_DIR/workbench/data',
+      );
+      check(
+        launcherSrc.includes('workbench/server/env.mjs') && launcherSrc.includes('Library/Application Support/Flora-Studio/data'),
+        'create-mac-launcher.mjs 应与 start.mjs 统一解析外部数据目录',
+      );
+      info('外部运行数据目录 3 级优先级、startServer/.studio.lock 协同与启动器静态契约全部通过');
     }
 
     step('收尾校验：mock 原图与品牌图标未被修改');
