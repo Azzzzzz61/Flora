@@ -9,11 +9,14 @@
  *     2. <out>/flora-catalog-publish  (受控发布管理；绝不含公开读服务/用户私表/内存测试代码)
  *     3. <out>/flora-user             (私有用户读写；绝不含公开读服务/发布写/内存测试代码)
  * - 确定性重写 `../_shared/` -> `./_shared/` 与 `../../workbench/shared/catalog-algo.mjs` -> `../_vendor/catalog-algo.mjs`；
+ * - 在每个产物根目录生成极简 CommonJS 桥接入口 `index.js`（动态 `import('./index.mjs')` 并导出 `exports.main`），
+ *   并将产物目录 `package.json` 改写为 `"main": "index.js"` 且移除 `"type": "module"`（绝不改动仓内源码 `cloudfunctions/<fn>/package.json`）；
  * - 内置全量校验：
- *   1. 对每个打包产物 `.mjs` 执行 `node --check` 语法校验；
- *   2. 静态解析全部相对 import/export，断言 0 个 `../` 越界逃逸、全部目标文件存在；
- *   3. 断言 0 个 `.env` 文件、0 个本机 `/Users/` 或会话标识、0 个疑似硬编码密钥；
- *   4. 断言 0 个跨职责代码或引用泄漏。
+ *   1. 对每个打包产物 `.mjs` 与 `index.js` 执行 `node --check` 语法校验；
+ *   2. 在独立子进程中以 CommonJS `require('./index.js')` 真实加载并空配置调用 `await fn.main({}, {})`，验证返回标准安全错误信封；
+ *   3. 静态解析全部相对 import/export，断言 0 个 `../` 越界逃逸、全部目标文件存在；
+ *   4. 断言 0 个 `.env` 文件、0 个本机 `/Users/` 或会话标识、0 个疑似硬编码密钥；
+ *   5. 断言 0 个跨职责代码或引用泄漏。
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -70,6 +73,30 @@ const SECRET_PATTERNS = [
 
 const LOCAL_PATH_PATTERN = /\/Users\/[^/\s]+|\/home\/[^/\s]+|[A-Za-z]:\/+Users\/|orca_session_id:/i;
 const IMPORT_SPECIFIER_REGEX = /(?:from\s+|import\s*\(\s*|import\s+)(['"])([^'"]+)\1/g;
+const ALLOWED_EMPTY_CONFIG_CODES = new Set([50301, 40101, 40301]);
+const CJS_BRIDGE_INDEX_JS = [
+  "'use strict';",
+  '',
+  "const modulePromise = import('./index.mjs');",
+  '',
+  'exports.main = async function main(event, context) {',
+  '  const mod = await modulePromise;',
+  '  return mod.main(event, context);',
+  '};',
+  '',
+].join('\n');
+const CJS_RUNTIME_PROBE = [
+  "const fn = require('./index.js');",
+  "if (typeof fn.main !== 'function') {",
+  "  throw new Error('CJS exports.main is not a function');",
+  '}',
+  'Promise.resolve(fn.main({}, {})).then((res) => {',
+  '  process.stdout.write(JSON.stringify(res));',
+  '}).catch((err) => {',
+  '  console.error(err && err.stack ? err.stack : String(err));',
+  '  process.exit(1);',
+  '});',
+].join('\n');
 
 function parseArgs(argv) {
   const opts = { check: false, out: '' };
@@ -118,12 +145,19 @@ function listFilesRecursive(dir) {
   return out;
 }
 
+function buildOutputPackageJson(raw) {
+  const pkg = JSON.parse(raw);
+  delete pkg.type;
+  pkg.main = 'index.js';
+  return `${JSON.stringify(pkg, null, 2)}\n`;
+}
+
 function buildOneFunction(spec, outBaseDir) {
   const srcFnDir = path.join(CF_ROOT, spec.name);
   const dstFnDir = path.join(outBaseDir, spec.name);
   fs.mkdirSync(dstFnDir, { recursive: true });
 
-  // 1. 拷贝函数自身入口与 package.json（确定性重写 ../_shared/ -> ./_shared/）
+  // 1. 拷贝函数自身入口与 package.json（确定性重写 ../_shared/ -> ./_shared/，产物 package.json 切为 CJS 入口 index.js）
   for (const entryName of ['index.mjs', 'handler.mjs', 'package.json']) {
     const src = path.join(srcFnDir, entryName);
     if (!fs.existsSync(src)) {
@@ -131,9 +165,14 @@ function buildOneFunction(spec, outBaseDir) {
     }
     if (fs.realpathSync(src) !== src) throw new Error('禁止入口文件使用链接');
     const raw = fs.readFileSync(src, 'utf8');
-    const content = entryName.endsWith('.mjs') ? rewriteRootFileImports(raw) : raw;
+    const content = entryName === 'package.json'
+      ? buildOutputPackageJson(raw)
+      : rewriteRootFileImports(raw);
     writeFileEnsureDir(path.join(dstFnDir, entryName), content);
   }
+
+  // 2. 在产物根目录写入极简 CommonJS 桥接入口 index.js（兼容微信开发者工具 CLI 与 CloudBase 默认入口）
+  writeFileEnsureDir(path.join(dstFnDir, 'index.js'), CJS_BRIDGE_INDEX_JS);
 
   // Walk the actual module graph. Only the approved algorithm may leave _shared.
   const visited = new Set();
@@ -161,12 +200,61 @@ function buildOneFunction(spec, outBaseDir) {
   return dstFnDir;
 }
 
+function verifyCjsEntryRuntime(spec, realFnDir) {
+  let stdout;
+  try {
+    stdout = execFileSync(process.execPath, ['-e', CJS_RUNTIME_PROBE], {
+      cwd: realFnDir,
+      env: { PATH: process.env.PATH || '' },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 15000,
+    });
+  } catch (err) {
+    const detail = (err.stderr?.toString() || err.stdout?.toString() || err.message || '').trim();
+    return { ok: false, error: `[${spec.name}] CJS require('./index.js') 实测失败: ${detail}` };
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return { ok: false, error: `[${spec.name}] CJS index.js 返回非 JSON 响应: ${stdout.slice(0, 200)}` };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: `[${spec.name}] CJS index.js 返回非法信封类型` };
+  }
+  if (parsed.ok === true || !ALLOWED_EMPTY_CONFIG_CODES.has(parsed.code)) {
+    return { ok: false, error: `[${spec.name}] CJS index.js 空配置错误码异常: ${JSON.stringify(parsed)}` };
+  }
+  if (parsed.data !== null || typeof parsed.requestId !== 'string' || !parsed.requestId.startsWith('req_') || typeof parsed.message !== 'string' || !parsed.message) {
+    return { ok: false, error: `[${spec.name}] CJS index.js 返回信封结构不符合安全契约: ${JSON.stringify(parsed)}` };
+  }
+  if (JSON.stringify(parsed).includes('CONFIG_UNVERIFIED')) {
+    return { ok: false, error: `[${spec.name}] CJS index.js 响应泄漏内部诊断标识` };
+  }
+  return { ok: true, code: parsed.code };
+}
+
 function verifyBuiltFunction(spec, fnDir) {
   const realFnDir = fs.realpathSync(fnDir);
   const files = listFilesRecursive(realFnDir);
-  const { dependencies } = JSON.parse(fs.readFileSync(path.join(realFnDir, 'package.json'), 'utf8'));
+  const pkg = JSON.parse(fs.readFileSync(path.join(realFnDir, 'package.json'), 'utf8'));
+  const dependencies = pkg.dependencies || {};
   const errors = [];
   let mjsCount = 0;
+
+  if (pkg.main !== 'index.js') {
+    errors.push(`[${spec.name}] 产物 package.json main 必须为 index.js，当前为 ${String(pkg.main)}`);
+  }
+  if (Object.hasOwn(pkg, 'type')) {
+    errors.push(`[${spec.name}] 产物 package.json 不得保留 type 字段，当前为 ${String(pkg.type)}`);
+  }
+  const entryJsPath = path.join(realFnDir, 'index.js');
+  if (!fs.existsSync(entryJsPath) || !fs.statSync(entryJsPath).isFile()) {
+    errors.push(`[${spec.name}] 缺少 CJS 桥接入口文件 index.js`);
+  }
 
   for (const file of files) {
     const base = path.basename(file);
@@ -197,9 +285,9 @@ function verifyBuiltFunction(spec, fnDir) {
       }
     }
 
-    if (base.endsWith('.mjs')) {
-      mjsCount += 1;
-      // 1) node --check 语法校验
+    if (base.endsWith('.mjs') || base.endsWith('.js')) {
+      if (base.endsWith('.mjs')) mjsCount += 1;
+      // 1) node --check 语法校验（覆盖全部 .mjs 与 CJS index.js）
       try {
         execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
       } catch (err) {
@@ -229,7 +317,13 @@ function verifyBuiltFunction(spec, fnDir) {
     }
   }
 
-  return { name: spec.name, fileCount: files.length, mjsCount, errors };
+  // 3) 独立子进程真实 CommonJS require('./index.js') + 空配置调用实测
+  const cjsProbe = verifyCjsEntryRuntime(spec, realFnDir);
+  if (!cjsProbe.ok) {
+    errors.push(cjsProbe.error);
+  }
+
+  return { name: spec.name, fileCount: files.length, mjsCount, cjsSmokeCode: cjsProbe.code ?? null, errors };
 }
 
 export function buildAllCloudFunctions({ outDir } = {}) {
@@ -256,7 +350,7 @@ function main() {
   const { targetDir, reports } = buildAllCloudFunctions({ outDir });
   console.log('Flora CloudBase 云函数独立打包与物理隔离校验：');
   for (const r of reports) {
-    console.log(`  ✓ ${r.name}: ${r.fileCount} files (${r.mjsCount} .mjs 均过 node --check，0 越界、0 跨职责泄漏、0 密钥/本机路径)`);
+    console.log(`  ✓ ${r.name}: ${r.fileCount} files (${r.mjsCount} .mjs + CJS index.js 均过 node --check，CJS require 实测 code=${r.cjsSmokeCode}，0 越界、0 跨职责泄漏、0 密钥/本机路径)`);
   }
   if (!opts.check && outDir) {
     console.log(`输出目录: ${targetDir}`);

@@ -1919,6 +1919,17 @@ await runTest('7. G1/G7: build-cloudfunctions isolated bundles boot via real ESM
     for (const r of reports) {
       assert.equal(r.errors.length, 0);
       assert.ok(r.mjsCount >= 8);
+      assert.equal(r.cjsSmokeCode, 50301);
+
+      // 产物目录切换为 CommonJS 入口 index.js，且仓内源码 package.json 保持原样未改动
+      const outPkg = JSON.parse(fs.readFileSync(path.join(buildOut, r.name, 'package.json'), 'utf8'));
+      assert.equal(outPkg.main, 'index.js');
+      assert.equal(Object.hasOwn(outPkg, 'type'), false);
+      assert.equal(fs.existsSync(path.join(buildOut, r.name, 'index.js')), true);
+
+      const srcPkg = JSON.parse(fs.readFileSync(path.join(THIS_DIR, '..', r.name, 'package.json'), 'utf8'));
+      assert.equal(srcPkg.main, 'index.mjs');
+      assert.equal(srcPkg.type, 'module');
     }
 
     // 确认三组打包产物均可作为独立 ESM 模块零依赖缺失直接加载
