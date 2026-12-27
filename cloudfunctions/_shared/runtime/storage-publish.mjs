@@ -32,6 +32,9 @@ export function publishStore(config) {
   return {
     ...store,
     storageConcurrency: concurrency,
+    forBatch() {
+      return storageClient.forBatch ? publishStore({ ...config, storageClient: storageClient.forBatch() }) : this;
+    },
     async plan(objects = []) {
       const missing = [];
       const existing = [];
@@ -84,7 +87,7 @@ export function publishStore(config) {
 
     async verifyStaging(key, expectedSha256, expectedBytes) {
       const stgPath = stagingStoragePath(key);
-      const entry = await storageClient.getObject(stgPath);
+      const entry = await storageClient.getObject(stgPath, expectedBytes);
       if (!entry || !entry.bytes) {
         return { ok: false, reason: 'missing' };
       }
@@ -105,7 +108,12 @@ export function publishStore(config) {
       };
     },
 
-    async promoteToPublic(key, expected, { knownMissing = false } = {}) {
+    async deleteStaging(key) {
+      if (!storageClient.deleteObject) unavailable();
+      await storageClient.deleteObject(stagingStoragePath(key));
+    },
+
+    async promoteToPublic(key, expected, { knownMissing = false, sourceBytes, deferCleanup = false } = {}) {
       const pubPath = publicStoragePath(key);
       const stgPath = stagingStoragePath(key);
       const type = inferContentType(key);
@@ -114,7 +122,9 @@ export function publishStore(config) {
       const existing = knownMissing ? null : await this.getPublic(key);
       let promoted = false;
       if (!existing) {
-        const source = await this.verifyStaging(key, digest, expected?.bytes);
+        const source = sourceBytes
+          ? { data: sourceBytes, ok: sha256Hex(sourceBytes) === digest && sourceBytes.length === expected?.bytes, contentType: type }
+          : await this.verifyStaging(key, digest, expected?.bytes);
         if (!source.ok || source.contentType !== type) throw new FloraError(ERROR_CODES.BAD_REQUEST, '暂存内容已改变');
         // V2 /copy inherits staging's no-store. Publish the exact bytes just verified.
         const meta = { contentType: type, cacheControl: 'public, max-age=31536000, immutable' };
@@ -129,11 +139,11 @@ export function publishStore(config) {
           }
         }
       }
-      const result = existing || await this.getPublic(key);
+      const result = existing || await this.getPublic(key, expected?.bytes);
       if (!result || result.sha256 !== digest || result.contentType !== type || (expected && result.bytes.length !== expected.bytes)) {
         throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '公开对象冲突');
       }
-      await storageClient.deleteObject?.(stgPath).catch(() => {});
+      if (!deferCleanup) await storageClient.deleteObject?.(stgPath).catch(() => {});
       return { key, promoted, entry: result };
     },
   };

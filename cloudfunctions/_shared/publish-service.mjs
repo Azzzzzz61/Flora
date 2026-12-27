@@ -1,8 +1,10 @@
-import { checkPlan, freezePlan, inspectObject, objectDigest, promotionObjects, promotionRecord, verifyClosure } from './release-integrity.mjs';
+import { BATCH_LIMIT, BYTE_LIMIT, PLAN_PART_SIZE, advanceCleanup, closureFromProgress, initialProgress,
+  markBatch, prepareInventory, progressOf, readBatch, storeEvidence } from './publish-batches.mjs';
+import { checkPlan, freezePlan, inspectObject, objectDigest } from './release-integrity.mjs';
 import { mapWithConcurrency, storageConcurrency } from './concurrency.mjs';
 import { ERROR_CODES, FloraError } from './errors.mjs';
 import {
-  OBJECT_KEY_REGEX,
+  OBJECT_KEY_REGEX, canonicalJson, sha256Hex,
   assertAllowedKeys,
   assertNonNegativeInt,
   assertSafeId,
@@ -14,7 +16,7 @@ import {
  *
  * 严格遵循 cloudbase-arch-contract.md §1.2 & §3.3：
  * - 物理独立入口 + 运维 IAM 身份校验（绝不靠 event.admin 提权）；
- * - 状态机：plan → upload(staging) → promote(可选分批晋升) → seal(验证闭包，携带代际与签核时同事务激活，否则保留独立 activate) / rollback(递增 epoch) / status；
+ * - 状态机：plan → probe → upload(staging) → promote → seal(闭包与原子激活) → cleanup；
  * - 业务内容一致（相同 version 且已为当前 live）直接 no-op，不增加 epoch。
  */
 
@@ -32,9 +34,9 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
 
   const concurrency = storageConcurrency(objectStore?.storageConcurrency);
 
-  function assertStaging(rel, epoch, expectedEpoch, planDigest) {
+  function assertPublishing(rel, epoch, expectedEpoch, planDigest) {
     checkPlan(rel, planDigest);
-    if (rel.state !== 'staging' || rel.membersReady !== true || epoch !== expectedEpoch) {
+    if (!['staging','committed'].includes(rel.state) || (!catalogRepo.stageMembers && !rel.membersReady) || epoch !== expectedEpoch) {
       throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '计划未就绪或代际已变更');
     }
   }
@@ -45,40 +47,62 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
     }
   }
 
-  // For the first slice, establish reachability from the real manifest before
-  // publishing anything. Later slices are bound to that same frozen digest.
-  async function verifyAndPromote(rel, objects, slice, checkClosure, covered = new Set()) {
-    const selected = new Set(slice.map(o => o.key));
-    const targets = checkClosure && slice !== objects
-      ? objects.filter(o => selected.has(o.key) || o.key.endsWith('.json')) : slice;
-    const docs = new Map();
-    const missing = [];
-    await mapWithConcurrency(targets, concurrency, async obj => {
-      const present = await objectStore.getPublic(obj.key);
-      if (!present && covered.has(obj.key)) {
-        throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '已晋升对象缺失');
+  function checkPart(part) {
+    assertAllowedKeys(part, ['objects', 'members']);
+    assertAllowedKeys(part.members, ['bouquets', 'species']);
+    for (const list of [part.objects, part.members.bouquets, part.members.species]) {
+      if (!Array.isArray(list) || list.length > PLAN_PART_SIZE) throw new FloraError(ERROR_CODES.BAD_REQUEST);
+    }
+    for (const o of part.objects) assertAllowedKeys(o, ['key','sha256','bytes','contentType'], 'part.object');
+    for (const b of part.members.bouquets) assertAllowedKeys(b, ['id','detailKey','materialType','petSafe'], 'part.bouquet');
+    for (const s of part.members.species) assertAllowedKeys(s, ['id','detailKey','petSafe'], 'part.species');
+    return sha256Hex(canonicalJson(part));
+  }
+
+  async function batch(input, action) {
+    assertAllowedKeys(input, ['env', 'version', 'expectedEpoch', 'planDigest', 'offset', 'limit'], 'admin.' + action);
+    assertTargetEnv(input.env);
+    const version = assertSha256(input.version, 'version');
+    const expectedEpoch = assertNonNegativeInt(input.expectedEpoch, 'expectedEpoch');
+    const offset = assertNonNegativeInt(input.offset, 'offset');
+    const limit = input.limit === undefined ? BATCH_LIMIT : input.limit;
+    if (!Number.isSafeInteger(limit)) throw new FloraError(ERROR_CODES.BAD_REQUEST);
+    const rel = await catalogRepo.release(version);
+    checkPlan(rel, input.planDigest === undefined ? rel?.planDigest : assertSha256(input.planDigest));
+    const head = await catalogRepo.head();
+    const cleanup = action === 'cleanup';
+    if (cleanup) {
+      if (rel.state !== 'committed' || head.version !== version || head.epoch !== expectedEpoch) {
+        throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
       }
-      const entry = present || await objectStore.verifyStaging(obj.key, obj.sha256, obj.bytes);
-      const doc = inspectObject(obj, entry);
-      if (doc) docs.set(obj.key, doc);
-      if (!present && selected.has(obj.key)) missing.push(obj);
-    });
-    const members = checkClosure ? verifyClosure(rel, objects, docs) : null;
-    let promoted = 0;
-    await mapWithConcurrency(missing, concurrency, async obj => {
-      const result = await objectStore.promoteToPublic(obj.key, obj, { knownMissing: true });
-      // The V2 adapter returns the actual destination read, including on 409.
-      inspectObject(obj, result.entry ?? await objectStore.getPublic(obj.key));
-      if (result.promoted) promoted++;
-    });
-    return { members, promoted };
+    } else {
+      if (head.version === version) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+      assertPublishing(rel, head.epoch, expectedEpoch, rel.planDigest);
+    }
+    const p = progressOf(rel, cleanup ? rel.promotion?.epoch : expectedEpoch);
+    if (cleanup && (offset > p.cleanupOffset || p.bits.includes('0'))) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+    const { slice, members } = await readBatch(catalogRepo, p, offset, Math.min(BATCH_LIMIT, Math.max(1, limit)));
+    const totalObjects = p.bits.length;
+    const store = objectStore.forBatch?.() ?? objectStore;
+    return { rel, slice, members, store, expectedEpoch, info: { version, totalObjects, offset, processed: slice.length } };
   }
 
   return {
+    async planPart(input = {}) {
+      assertAllowedKeys(input, ['env','version','expectedEpoch','part']);
+      assertTargetEnv(input.env);
+      const version = assertSha256(input.version, 'version');
+      const expectedEpoch = assertNonNegativeInt(input.expectedEpoch, 'expectedEpoch');
+      if (!catalogRepo.putPage || (await catalogRepo.head()).epoch !== expectedEpoch) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+      const hash = checkPart(input.part);
+      await catalogRepo.putPage(hash, input.part);
+      return { version, hash };
+    },
+
     async plan(input = {}) {
       assertAllowedKeys(input, [
         'env', 'version', 'expectedEpoch', 'manifestKey', 'firstKey', 'petDigest',
-        'approvalDigest', 'speciesN', 'bouquetN', 'minSchema', 'objects', 'members',
+        'approvalDigest', 'speciesN', 'bouquetN', 'minSchema', 'objects', 'members', 'parts',
       ], 'admin.plan.input');
       assertTargetEnv(input.env);
       const version = assertSha256(input.version, 'version');
@@ -92,7 +116,19 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
       if (!OBJECT_KEY_REGEX.test(input.manifestKey || '') || !OBJECT_KEY_REGEX.test(input.firstKey || '')) {
         throw new FloraError(ERROR_CODES.BAD_REQUEST, '清单或首屏对象键不合法', 'invalid_manifest_key');
       }
-      if (!Array.isArray(input.objects) || input.objects.length === 0) {
+      if (input.parts !== undefined) {
+        if (!catalogRepo.getPage || input.objects !== undefined || input.members !== undefined ||
+            !Array.isArray(input.parts) || !input.parts.length || input.parts.length > 25) throw new FloraError(ERROR_CODES.BAD_REQUEST);
+        const parts = await mapWithConcurrency(input.parts, 6, async hash => {
+          const part = await catalogRepo.getPage(assertSha256(hash));
+          if (checkPart(part) !== hash) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+          return part;
+        });
+        input = { ...input, objects: parts.flatMap(p => p.objects), members: {
+          bouquets: parts.flatMap(p => p.members.bouquets), species: parts.flatMap(p => p.members.species),
+        } };
+      }
+      if (!Array.isArray(input.objects) || !input.objects.length || input.objects.length > 50000) {
         throw new FloraError(ERROR_CODES.BAD_REQUEST, '发布对象列表不能为空', 'empty_objects');
       }
 
@@ -107,7 +143,7 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
           throw new FloraError(ERROR_CODES.BAD_REQUEST, '对象键不合法', 'bad_object_key');
         }
         const sha = assertSha256(obj.sha256, 'object.sha256');
-        const bytes = assertNonNegativeInt(obj.bytes, 'object.bytes', 20 * 1024 * 1024);
+        const bytes = assertNonNegativeInt(obj.bytes, 'object.bytes', BYTE_LIMIT);
         if (!ALLOWED_CONTENT_TYPES.has(obj.contentType)) {
           throw new FloraError(ERROR_CODES.BAD_REQUEST, '不支持的对象 MIME 类型', 'bad_content_type');
         }
@@ -118,10 +154,12 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
         return { key: obj.key, sha256: sha, bytes, contentType: obj.contentType };
       });
 
-      const members = input.members || {};
+      const members = input.members ?? {};
       assertAllowedKeys(members, ['bouquets', 'species'], 'plan.members');
-      const bouquets = Array.isArray(members.bouquets) ? members.bouquets : [];
-      const species = Array.isArray(members.species) ? members.species : [];
+      if ((members.bouquets !== undefined && !Array.isArray(members.bouquets)) ||
+          (members.species !== undefined && !Array.isArray(members.species))) throw new FloraError(ERROR_CODES.BAD_REQUEST);
+      const bouquets = members.bouquets ?? [];
+      const species = members.species ?? [];
       if (bouquets.length !== bouquetN || species.length !== speciesN) {
         throw new FloraError(ERROR_CODES.BAD_REQUEST, '成员列表计数与声明不符', 'member_count_mismatch');
       }
@@ -145,119 +183,108 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
 
       const frozen = freezePlan({ version, manifestKey: input.manifestKey, firstKey: input.firstKey,
         petDigest, approvalDigest, speciesN, bouquetN, minSchema }, validatedObjects, { bouquets, species });
+      const jsonBytes = validatedObjects.reduce((sum, o) => sum + (o.key.endsWith('.json') ? o.bytes : 0), 0);
+      if (jsonBytes > 96 * 1024 * 1024) throw new FloraError(ERROR_CODES.LIMIT_EXCEEDED, '目录元数据超出预算');
       const existing = await catalogRepo.release(version);
       if (existing) checkPlan(existing, frozen.planDigest);
+      const totalObjects = validatedObjects.length;
+      const base = { epoch: head.epoch, version, totalObjects, planDigest: frozen.planDigest };
       if (head.version === version) {
         checkPlan(existing, frozen.planDigest);
-        return { noOp: true, epoch: head.epoch, version, missingObjects: [], existingCount: validatedObjects.length };
+        const cleanupOffset = existing.promotion?.format === 2
+          ? progressOf(existing, existing.promotion.epoch).cleanupOffset : totalObjects;
+        return { ...base, noOp: true, cleanupOffset };
       }
-      const diff = await objectStore.plan(validatedObjects);
       const staged = await catalogRepo.stage({ ...frozen, bouquets, species });
-      // Backfill pre-batch staging releases only after the original digests match.
-      let promoteOffset = validatedObjects.length;
-      if (staged.state === 'staging') {
-        const progress = await catalogRepo.updatePromotion(version, (row, epoch) => {
-          assertStaging(row, epoch, expectedEpoch, frozen.planDigest);
-          return promotionRecord(row, validatedObjects, expectedEpoch);
-        });
-        const gap = progress.bits.indexOf('0');
-        if (gap !== -1) promoteOffset = gap;
-      }
+      if (staged.state === 'ready') return { ...base, noOp: false, promoteOffset: totalObjects };
+      if (!['staging','committed'].includes(staged.state)) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+      const pages = await prepareInventory(catalogRepo, validatedObjects, { bouquets, species });
+      const progress = await catalogRepo.updatePromotion(version, (row, epoch) => {
+        assertPublishing(row, epoch, expectedEpoch, frozen.planDigest);
+        return initialProgress(row, expectedEpoch, pages, totalObjects);
+      });
+      const gap = progress.bits.indexOf('0');
+      return { ...base, noOp: false, promoteOffset: gap < 0 ? totalObjects : gap };
+    },
 
-      return {
-        noOp: false,
-        epoch: head.epoch,
-        version,
-        promoteOffset,
-        missingObjects: diff.missing,
-        existingCount: diff.existing.length,
-      };
+    async probe(input = {}) {
+      const { slice, store, info } = await batch(input, 'probe');
+      const diff = await store.plan(slice);
+      return { ...info, missingObjects: diff.missing, existingCount: diff.existing.length };
     },
 
     async promote(input = {}) {
-      assertAllowedKeys(input, ['env', 'version', 'expectedEpoch', 'offset', 'limit'], 'admin.promote.input');
-      assertTargetEnv(input.env);
-      const version = assertSha256(input.version, 'version');
-      const expectedEpoch = assertNonNegativeInt(input.expectedEpoch, 'expectedEpoch');
-      const offset = assertNonNegativeInt(input.offset, 'offset');
-      const rawLimit = input.limit === undefined ? 120 : input.limit;
-      if (!Number.isSafeInteger(rawLimit)) throw new FloraError(ERROR_CODES.BAD_REQUEST, '分批大小不合法');
-      const limit = Math.max(1, Math.min(200, rawLimit));
-      const rel = await catalogRepo.release(version);
-      assertStaging(rel, (await catalogRepo.head()).epoch, expectedEpoch, rel?.planDigest);
-      const objects = promotionObjects(rel, expectedEpoch);
-      const totalObjects = objects.length;
-      if (offset >= totalObjects) throw new FloraError(ERROR_CODES.BAD_REQUEST, '分批位置超出范围');
-      const slice = objects.slice(offset, offset + limit);
-      const { promoted } = await verifyAndPromote(rel, objects, slice, !rel.promotion.bits.includes('1'));
-      const processed = slice.length;
-      const progress = await catalogRepo.updatePromotion(version, (row, epoch) => {
-        assertStaging(row, epoch, expectedEpoch, rel.planDigest);
-        return promotionRecord(row, objects, expectedEpoch, offset, processed);
+      const { rel, slice, members, store, expectedEpoch, info } = await batch(input, 'promote');
+      const { version, offset, processed, totalObjects } = info;
+      const update = ok => catalogRepo.updatePromotion(version, (row, epoch) => {
+        assertPublishing(row, epoch, expectedEpoch, rel.planDigest);
+        return markBatch(row, expectedEpoch, offset, processed, ok);
       });
+      // 已验区间重新验证前先撤下旧凭证。若回读发现冲突或中途失败，seal 也无法沿用旧位。
+      const prior = rel.promotion.bits.slice(offset, offset + processed);
+      if (prior.includes('1')) await update(false);
+      const entries = [];
+      const missing = [];
+      await mapWithConcurrency(slice, concurrency, async (obj, i) => {
+        const present = await store.getPublic(obj.key, obj.bytes);
+        if (!present && prior[i] === '1') throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+        const entry = present || await store.verifyStaging(obj.key, obj.sha256, obj.bytes);
+        inspectObject(obj, entry);
+        if (!present) missing.push({ obj, sourceBytes: entry.data });
+        if (obj.key.endsWith('.json')) entries.push([offset + i, (entry.data ?? entry.bytes).toString('base64')]);
+      });
+      let promoted = 0;
+      await mapWithConcurrency(missing, concurrency, async ({ obj, sourceBytes }) => {
+        const result = await store.promoteToPublic(obj.key, obj, { knownMissing: true, sourceBytes, deferCleanup: true });
+        inspectObject(obj, result.entry ?? await store.getPublic(obj.key, obj.bytes));
+        if (result.promoted) promoted++;
+      });
+      await catalogRepo.stageMembers?.(version, members);
+      await storeEvidence(catalogRepo, rel, entries);
+      const progress = await update(true);
       const gap = progress.bits.indexOf('0');
-      return { version, totalObjects, offset, processed, promoted, reused: processed - promoted,
-        nextOffset: gap === -1 ? totalObjects : gap, done: gap === -1 };
+      return { ...info, promoted, reused: processed - promoted,
+        nextOffset: gap < 0 ? totalObjects : gap, done: gap < 0 };
     },
 
     async seal(input = {}) {
-      assertAllowedKeys(input, ['env', 'version', 'objects', 'expectedEpoch', 'approvalDigest'], 'admin.seal.input');
+      assertAllowedKeys(input, ['env','version','objects','planDigest','expectedEpoch','approvalDigest'], 'admin.seal.input');
       assertTargetEnv(input.env);
       const version = assertSha256(input.version, 'version');
-      if (!Array.isArray(input.objects) || input.objects.length === 0) {
-        throw new FloraError(ERROR_CODES.BAD_REQUEST, '待封存对象清单不能为空', 'empty_seal_objects');
-      }
-
       const rel = await catalogRepo.release(version);
-      if (!rel) {
-        throw new FloraError(ERROR_CODES.NOT_FOUND, '待封存版本不存在', 'release_not_found');
-      }
-      if (rel.state === 'revoked') {
-        throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '已撤销版本不可封存', 'release_revoked');
-      }
-
-      // 先校验全部对象结构合法性，避免并发中途出现非法键
-      for (const obj of input.objects) {
-        assertAllowedKeys(obj, ['key', 'sha256', 'bytes', 'contentType'], 'seal.object');
-        if (!OBJECT_KEY_REGEX.test(obj.key || '')) {
-          throw new FloraError(ERROR_CODES.BAD_REQUEST, '对象键不合法', 'bad_object_key');
-        }
-        assertSha256(obj.sha256, 'seal.object.sha256');
-        assertNonNegativeInt(obj.bytes, 'seal.object.bytes', 20 * 1024 * 1024);
-      }
-
-      const objects = input.objects;
-      if (!rel.planDigest || rel.objectDigest !== objectDigest(objects) || !rel.membersReady) {
-        throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '封存清单与冻结计划不一致或成员未就绪');
+      if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND);
+      checkPlan(rel, input.planDigest === undefined ? rel.planDigest : assertSha256(input.planDigest));
+      if (input.objects !== undefined || input.planDigest === undefined) {
+        if (!Array.isArray(input.objects) || !input.objects.length) throw new FloraError(ERROR_CODES.BAD_REQUEST);
+        for (const obj of input.objects) assertAllowedKeys(obj, ['key','sha256','bytes','contentType'], 'seal.object');
+        if (objectDigest(input.objects) !== rel.objectDigest) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
       }
       let activation;
+      const head = await catalogRepo.head();
       if (input.expectedEpoch !== undefined || input.approvalDigest !== undefined) {
         const expectedEpoch = assertNonNegativeInt(input.expectedEpoch, 'expectedEpoch');
         const approvalDigest = assertSha256(input.approvalDigest, 'approvalDigest');
-        if ((await catalogRepo.head()).epoch !== expectedEpoch || approvalDigest !== rel.approvalDigest) {
-          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '代际或签核摘要不匹配');
-        }
+        if (head.epoch !== expectedEpoch || approvalDigest !== rel.approvalDigest) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
         activation = { expectedEpoch, approvalDigest };
       }
-      const covered = new Set();
-      if (rel.promotion && rel.state === 'staging') {
-        const frozen = promotionObjects(rel, activation?.expectedEpoch ?? rel.promotion.epoch);
-        frozen.forEach((o, i) => { if (rel.promotion.bits[i] === '1') covered.add(o.key); });
-      }
-      // One GET per covered object catches equal-length corruption and also
-      // supplies every JSON document for the final closure check.
-      const { members, promoted: promotedObjects } = await verifyAndPromote(rel, objects, objects, true, covered);
-      const skippedObjects = objects.length - promotedObjects;
-      const sealed = await catalogRepo.seal(version, rel.planDigest, members, activation);
+      const progress = progressOf(rel, head.epoch);
+      const members = await closureFromProgress(catalogRepo, rel, progress);
+      const sealed = await catalogRepo.seal(version, rel.planDigest, members, activation, progress.digest);
       if (activation) await notifyHead(sealed);
-      return {
-        version: sealed.version,
-        state: sealed.state,
+      return { version: sealed.version, state: sealed.state,
         ...(activation ? { epoch: sealed.epoch, previous: sealed.previous, noOp: sealed.noOp } : {}),
-        verifiedObjects: input.objects.length,
-        promotedObjects,
-        skippedObjects,
-      };
+        verifiedObjects: progress.bits.length, promotedObjects: 0, skippedObjects: progress.bits.length };
+    },
+
+    async cleanup(input = {}) {
+      const { slice, rel, store, info, expectedEpoch } = await batch(input, 'cleanup');
+      await mapWithConcurrency(slice, concurrency, obj => store.deleteStaging(obj.key));
+      const progress = await catalogRepo.updatePromotion(info.version, (row, epoch) => {
+        checkPlan(row, rel.planDigest);
+        if (epoch !== expectedEpoch) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+        return advanceCleanup(row, info.offset, info.offset + info.processed);
+      });
+      return { ...info, nextOffset: progress.cleanupOffset, done: progress.cleanupOffset === info.totalObjects };
     },
 
     async activate(input = {}) {

@@ -8,15 +8,17 @@ export function transientConnection(error) {
 
 // Keep body reads inside the same attempt budget as the request. Never replay
 // a rejected HTTP response because of an error while disposing of its body.
-export async function retryHttp(send, { sleep = delay, random = Math.random, onRetry } = {}, consume = r => r) {
+export async function retryHttp(send, { sleep = delay, random = Math.random, onRetry, replayTimeout = true, beforeRetry } = {}, consume = r => r) {
   for (let attempt = 0; ; attempt++) {
     let response;
     try {
       response = await send();
-      if (response.redirected || !TRANSIENT.has(response.status) || attempt === 5) {
+      if (response.redirected || (!replayTimeout && response.status === 504) || !TRANSIENT.has(response.status) || attempt === 5) {
         return await consume(response);
       }
     } catch (error) {
+      if (!replayTimeout && [error, error?.cause].some(e => e?.name === 'AbortError' || e?.name === 'TimeoutError' ||
+          e?.code === 'ETIMEDOUT' || e?.code === 'ABORT_ERR')) throw error;
       if (attempt === 5 || !transientConnection(error) ||
           (response && (response.redirected || response.status !== 200))) throw error;
     }
@@ -25,6 +27,7 @@ export async function retryHttp(send, { sleep = delay, random = Math.random, onR
     const ms = after && /^\d+$/.test(after)
       ? Math.min(15, Number(after)) * 1000
       : Math.floor(random() * Math.min(8000, 300 * 2 ** attempt));
+    beforeRetry?.(ms);
     onRetry?.();
     await sleep(ms);
   }

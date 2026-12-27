@@ -1366,6 +1366,20 @@ await runTest('CloudBase sync bounds upload concurrency and retries only replaya
   assert.equal(client.retryCount, 2);
   assert.equal(calls.length, 3);
   assert.ok(calls.every(c => c.redirect === 'manual' && c.body === bytes && !new Headers(c.headers).has('x-upsert')));
+  for (const action of ['planPart','plan','probe','promote','seal','cleanup']) {
+    for (const error of [new DOMException('超时','TimeoutError'), new DOMException('取消','AbortError'),
+      Object.assign(new Error(), { code: 'ETIMEDOUT' }), new Response(null, { status: 504 })]) {
+      let attempts = 0;
+      const timed = createCloudbaseAdminTransport({ envVars, sleep: async () => {}, fetchImpl: async () => {
+        attempts++;
+        if (error instanceof Response) return error;
+        throw error;
+      } });
+      await assert.rejects(timed.callAdmin('catalog.admin.' + action, { env }), /ADMIN_CALL_FAILED/);
+      assert.equal(attempts, 1);
+      assert.equal(timed.retryCount, 0);
+    }
+  }
   const promote = () => client.callAdmin('catalog.admin.promote', { env, offset: 100, limit: 100, expectedEpoch: 0 });
   replies.push(...[502, 503, 429].map(status => new Response(null, { status })), Response.json({ code: 0, data: {} }));
   assert.equal((await promote()).code, 0);

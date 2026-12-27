@@ -1,3 +1,4 @@
+import { decodeEvidence, encodeEvidence } from '../publish-batches.mjs';
 import { checkPlan, memberDigest } from '../release-integrity.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import { deterministicDocKey } from '../validation-core.mjs';
@@ -11,7 +12,20 @@ const COLLECTIONS = Object.freeze({
   bouquets: 'bouquets',
   species: 'species',
 });
-const STAGE_WRITE_CONCURRENCY = 16;
+const STAGE_WRITE_CONCURRENCY = 8;
+const CHUNK = 768 * 1024;
+
+// 与 64 位十六进制版本键分开命名，沿用仅管理员可写的 releases 集合。
+const partKey = (kind, ...parts) => kind + deterministicDocKey(...parts).slice(0, 63);
+async function readProof(col, plan, page) {
+  const key = n => partKey('j', plan, page, n);
+  const first = await getDocOrNull(col, key(0));
+  if (!first) return {};
+  if (!Number.isInteger(first.parts) || first.parts < 1 || first.parts > 128) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+  const rest = await mapWithConcurrency(Array.from({ length: first.parts - 1 }, (_, i) => i + 1), 4,
+    async n => (await getDocOrNull(col, key(n))).data);
+  return decodeEvidence(first.data + rest.join(''));
+}
 export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock = () => Date.now() }) {
   if (!dbClient || typeof dbClient.runTransaction !== 'function') {
     throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '服务配置未就绪', 'CONFIG_UNVERIFIED:document_tx');
@@ -66,10 +80,31 @@ export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock
     async release(version) {
       return getDocOrNull(dbClient.collection(COLLECTIONS.releases), version);
     },
+    async putPage(hash, rows) {
+      await dbClient.collection(COLLECTIONS.releases).doc(partKey('p', hash)).set({ data: encodeEvidence(rows) });
+    },
+    async getPage(hash) {
+      const page = await getDocOrNull(dbClient.collection(COLLECTIONS.releases), partKey('p', hash));
+      return page && decodeEvidence(page.data);
+    },
+    async readEvidence(plan, page) {
+      return readProof(dbClient.collection(COLLECTIONS.releases), plan, page);
+    },
+    async mergeEvidence(plan, page, entries) {
+      // 先持久化再置位。并发重放只能合入同一冻结计划里相同位置的已验原字节。
+      return dbClient.runTransaction(async tx => {
+        const col = tx.collection(COLLECTIONS.releases);
+        const data = encodeEvidence({ ...await readProof(col, plan, page), ...entries });
+        const parts = Math.ceil(data.length / CHUNK);
+        if (parts > 128) throw new FloraError(ERROR_CODES.LIMIT_EXCEEDED);
+        for (let i = 0; i < parts; i++) {
+          await col.doc(partKey('j', plan, page, i)).set({ parts, data: data.slice(i * CHUNK, (i+1) * CHUNK) });
+        }
+      });
+    },
     async stage(batch) {
       const now = normalizeIsoNow(clock);
-      // 先在事务中写 release 元数据（按主键），成员分批幂等写入未激活集合（避免跨全库大事务）
-      const releaseRecord = await dbClient.runTransaction(async (tx) => {
+      return dbClient.runTransaction(async tx => {
         const relCol = tx.collection(COLLECTIONS.releases);
         const existing = await getDocOrNull(relCol, batch.version);
         if (existing) {
@@ -95,55 +130,18 @@ export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock
         await relCol.doc(batch.version).set(doc);
         return doc;
       });
-      if (releaseRecord.membersReady) {
-        return releaseRecord;
-      }
-      if (Array.isArray(batch.bouquets) && batch.bouquets.length > 0) {
-        for (const b of batch.bouquets) {
-          if (b.materialType === 'artificial') {
-            throw new FloraError(ERROR_CODES.BAD_REQUEST, '仿真花束禁止进入目录库', 'artificial_forbidden');
-          }
-          if (b.petSafe && b.materialType !== 'fresh') {
-            throw new FloraError(ERROR_CODES.BAD_REQUEST, '非鲜切花束禁止标记养宠友好', 'non_fresh_petsafe');
-          }
+    },
+    async stageMembers(version, entries) {
+      await mapWithConcurrency(entries, STAGE_WRITE_CONCURRENCY, async ({ kind, row }) => {
+        const col = dbClient.collection(COLLECTIONS[kind]);
+        const id = deterministicDocKey(version, row.id);
+        const parts = [version, row.id];
+        const existing = await getDocOrNull(col, id, parts);
+        if (!existing) await col.doc(id).set({ _id: id, _keyParts: parts, version, ...row });
+        const doc = existing ?? await getDocOrNull(col, id, parts);
+        if (doc?.version !== version || Object.keys(row).some(k => doc[k] !== row[k])) {
+          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '成员索引不一致');
         }
-        const bCol = dbClient.collection(COLLECTIONS.bouquets);
-        await mapWithConcurrency(batch.bouquets, STAGE_WRITE_CONCURRENCY, async (b) => {
-          const docId = deterministicDocKey(batch.version, b.id);
-          await bCol.doc(docId).set({
-            _id: docId,
-            _keyParts: [batch.version, b.id],
-            version: batch.version,
-            id: b.id,
-            detailKey: b.detailKey,
-            materialType: b.materialType,
-            petSafe: Boolean(b.petSafe),
-          });
-        });
-      }
-      if (Array.isArray(batch.species) && batch.species.length > 0) {
-        const sCol = dbClient.collection(COLLECTIONS.species);
-        await mapWithConcurrency(batch.species, STAGE_WRITE_CONCURRENCY, async (s) => {
-          const docId = deterministicDocKey(batch.version, s.id);
-          await sCol.doc(docId).set({
-            _id: docId,
-            _keyParts: [batch.version, s.id],
-            version: batch.version,
-            id: s.id,
-            detailKey: s.detailKey,
-            petSafe: Boolean(s.petSafe),
-          });
-        });
-      }
-      return dbClient.runTransaction(async tx => {
-        const col = tx.collection(COLLECTIONS.releases);
-        const record = await getDocOrNull(col, batch.version);
-        checkPlan(record, batch.planDigest);
-        if (record.membersReady) return record;
-        if (record.state !== 'staging') throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
-        const updated = { ...record, membersReady: true };
-        await col.doc(batch.version).set(updated);
-        return updated;
       });
     },
     async updatePromotion(version, update) {
@@ -156,23 +154,17 @@ export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock
         return promotion;
       });
     },
-    async seal(version, planDigest, members, activation) {
-      for (const [kind, rows] of Object.entries(members)) {
-        await mapWithConcurrency(rows, STAGE_WRITE_CONCURRENCY, async row => {
-          const doc = await getDocOrNull(dbClient.collection(COLLECTIONS[kind]), deterministicDocKey(version, row.id), [version,row.id]);
-          if (doc?.version !== version || Object.keys(row).some(k => doc[k] !== row[k])) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
-        });
-      }
+    async seal(version, planDigest, members, activation, proof) {
       return dbClient.runTransaction(async (tx) => {
         const relCol = tx.collection(COLLECTIONS.releases);
         const rel = await getDocOrNull(relCol, version);
         if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '待封存版本不存在', 'release_not_found');
         checkPlan(rel, planDigest);
-        if (!rel.membersReady || memberDigest(members) !== rel.memberDigest) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '成员索引未就绪');
+        if (!proof || proof !== rel.promotion?.digest || rel.promotion.bits.includes('0') || memberDigest(members) !== rel.memberDigest) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '成员索引未就绪');
         if (rel.state === 'revoked') {
           throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '已撤销版本不可重新封存', 'release_revoked');
         }
-        const updated = rel.state === 'staging' ? { ...rel, state: 'ready', updatedAt: normalizeIsoNow(clock) } : rel;
+        const updated = rel.state === 'staging' ? { ...rel, membersReady: true, state: 'ready', updatedAt: normalizeIsoNow(clock) } : rel;
         if (activation) return { state: 'ready', ...await activateTx(tx, activation.expectedEpoch, version, activation.approvalDigest, updated) };
         if (rel.state === 'staging') await relCol.doc(version).set(updated);
         return updated;

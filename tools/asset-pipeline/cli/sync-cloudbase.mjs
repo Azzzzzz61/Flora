@@ -6,10 +6,13 @@
  * - 默认 --dry-run（100% 离线，零读云密钥、零网络请求、零修改 Studio/仓库）；
  * - 显式拒绝任何 --all / --force / --skip-qa / --skip-pet / --allow-unapproved 旁路；
  * - 真实 --apply 强制校验 --env <envId> 与 --expected-epoch <n>，执行
- *   plan → upload(staging) → promote → seal 单事务 CAS 状态机；
+ *   plan → probe → upload(staging) → promote → seal 单事务 CAS → cleanup；
  * - 所有本机路径经 lib/paths.mjs 动态解析（优先 --data-dir，其次 resolveDefaultStudioDataDir）。
  */
 import fs from 'node:fs';
+import { batchLength, PLAN_PART_SIZE } from '../../../cloudfunctions/_shared/publish-batches.mjs';
+import { freezePlan } from '../../../cloudfunctions/_shared/release-integrity.mjs';
+import { canonicalJson, sha256Hex } from '../../../cloudfunctions/_shared/validation-core.mjs';
 import { mapWithConcurrency } from '../../../cloudfunctions/_shared/concurrency.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -141,7 +144,7 @@ function extractPrevObjectKeys(manifestInObj) {
   return null;
 }
 
-const PROMOTE_BATCH = 100;
+
 
 /**
  * 核心发布编排入口（支持离线 dry-run 与注入式 adminTransport 执行受控状态机）。
@@ -218,6 +221,17 @@ export async function runSyncCloudbase(options = {}) {
     };
   }
 
+  return publishBundle(packResult, options);
+}
+
+// 仅使用显式注入的受控通道。生产入口在快照、毒理、签核与漂移校验全部通过后调用。
+export async function publishBundle(packResult, options) {
+  if (!packResult.ok || !options.apply || options.dryRun) throw new Error('[INVALID_ARG]');
+  const { bundle } = packResult;
+  const uploadConcurrency = options.uploadConcurrency ?? 2;
+  if (!Number.isInteger(uploadConcurrency) || uploadConcurrency < 1 || uploadConcurrency > 8) throw new Error('[INVALID_ARG]');
+  const networkStats = { requests: 0, uploads: 0 };
+  const mode = 'apply';
   // 2. --apply 模式：必须命中授权环境并提供受控 adminTransport
   const allowedEnvs = options.allowedEnvs || (process.env.FLORA_ALLOWED_ENVS ? process.env.FLORA_ALLOWED_ENVS.split(',').map((s) => s.trim()).filter(Boolean) : []);
   if (allowedEnvs.length > 0 && !allowedEnvs.includes(options.env)) {
@@ -252,18 +266,17 @@ export async function runSyncCloudbase(options = {}) {
     networkRequests: networkStats.requests, studioWrites: 0,
   });
 
-  // Step A: catalog.admin.plan
-  networkStats.requests += 1;
+  const log = stage => options.onProgress?.({ ...progress(), stage });
   const transport = {
     async callAdmin(op, input) {
       try {
+        networkStats.requests++;
         const { code, data } = await client.callAdmin(op, input);
         if (!Number.isInteger(code)) throw new Error();
         if (code !== 0) return { code, message: '发布请求失败' };
         const head = op.endsWith('.status') ? data.head : data;
         if (op.endsWith('.plan')) {
-          if (data.version !== input.version || !Array.isArray(data.missingObjects) ||
-              !Number.isSafeInteger(data.existingCount) || typeof data.noOp !== 'boolean') throw new Error();
+          if (data.totalObjects !== total || data.planDigest !== planDigest || typeof data.noOp !== 'boolean') throw new Error();
         }
         if (op.endsWith('.seal') || op.endsWith('.status') || op.endsWith('.plan')) {
           if (!Number.isSafeInteger(head.epoch) || (head.previous != null && !/^[0-9a-f]{64}$/.test(head.previous))) throw new Error();
@@ -277,24 +290,69 @@ export async function runSyncCloudbase(options = {}) {
       catch { throw new Error('[STAGING_UPLOAD_FAILED]'); }
     },
   };
-  const planRes = await transport.callAdmin('catalog.admin.plan', {
-    env: options.env,
-    version: bundle.version,
-    expectedEpoch: options.expectedEpoch,
-    manifestKey: bundle.manifestKey,
-    firstKey: bundle.firstKey,
-    petDigest: bundle.petDigest,
-    approvalDigest: bundle.approvalDigest,
-    speciesN: bundle.members.species.length,
-    bouquetN: bundle.members.bouquets.length,
-    minSchema: bundle.minSchema,
-    objects: objectMetaList,
-    members: bundle.members,
-  });
+  const { version, manifestKey, firstKey, petDigest, approvalDigest, members } = bundle;
+  const meta = { version, manifestKey, firstKey, petDigest, approvalDigest,
+    speciesN: members.species.length, bouquetN: members.bouquets.length, minSchema: bundle.minSchema ?? 1 };
+  const total = objectMetaList.length;
+  const { planDigest } = freezePlan(meta, objectMetaList, members);
+  const common = { env: options.env, version, expectedEpoch: options.expectedEpoch };
+  const plan = { ...meta, ...common };
+  if (Buffer.byteLength(JSON.stringify({ objects: objectMetaList, members })) > 1_500_000) {
+    plan.parts = [];
+    for (let i = 0; i < total; i += PLAN_PART_SIZE) {
+      const cut = list => list.slice(i, i + PLAN_PART_SIZE);
+      const part = { objects: cut(objectMetaList), members: { bouquets: cut(members.bouquets), species: cut(members.species) } };
+      log('plan part ' + (plan.parts.length + 1) + '/' + Math.ceil(total / PLAN_PART_SIZE));
+      const { code, data } = await transport.callAdmin('catalog.admin.planPart', { ...common, part });
+      if (code !== 0) return failed('planPart', code);
+      if (data.hash !== sha256Hex(canonicalJson(part))) throw new Error('[ADMIN_CALL_FAILED]');
+      plan.parts.push(data.hash);
+    }
+  } else Object.assign(plan, { objects: objectMetaList, members });
+  log('plan');
+  const planRes = await transport.callAdmin('catalog.admin.plan', plan);
   if (planRes.code !== 0) return failed('plan', planRes.code);
   if (planRes.data.epoch !== options.expectedEpoch) throw new Error('[ADMIN_CALL_FAILED]');
+  const sorted = [...objectMetaList].sort((a,b) => a.key < b.key ? -1 : 1);
+
+  function ranges(start) {
+    if (!Number.isSafeInteger(start) || start < 0 || start > total) throw new Error('[ADMIN_CALL_FAILED]');
+    const list = [];
+    for (let offset = start; offset < total;) {
+      const limit = batchLength(sorted, offset);
+      list.push({ offset, limit });
+      offset += limit;
+    }
+    return list;
+  }
+  async function runBatches(action, start, expectedEpoch, consume) {
+    const batches = ranges(start);
+    for (const [i, { offset, limit }] of batches.entries()) {
+      log(action + ' batch ' + (i + 1) + '/' + batches.length);
+      const { code, data } = await transport.callAdmin('catalog.admin.' + action, {
+        ...common, planDigest, expectedEpoch, offset, limit,
+      });
+      if (code !== 0) return failed(action, code);
+      if (data.totalObjects !== total || data.offset !== offset || data.processed !== limit) throw new Error('[ADMIN_CALL_FAILED]');
+      if (action !== 'probe' && (!Number.isSafeInteger(data.nextOffset) || data.nextOffset < offset + limit ||
+          data.nextOffset > total || data.done !== (data.nextOffset === total))) throw new Error('[ADMIN_CALL_FAILED]');
+      consume?.(data);
+    }
+  }
+
+  async function cleanup(start, epoch) {
+    let failure;
+    try {
+      failure = await runBatches('cleanup', start, epoch);
+    } catch {
+      failure = failed('cleanup', 'CLEANUP_PENDING');
+    }
+    if (failure) return { ...failure, committed: true, version, epoch };
+  }
 
   if (planRes.data.noOp) {
+    const failure = await cleanup(planRes.data.cleanupOffset, options.expectedEpoch);
+    if (failure) return failure;
     return {
       ok: true,
       mode: 'apply',
@@ -316,12 +374,28 @@ export async function runSyncCloudbase(options = {}) {
     };
   }
 
-  // Step B: 低并发有界上传至私有 staging 区（仅上传 plan 返回的差集）
-  const missingList = planRes.data.missingObjects || [];
+  const start = planRes.data.promoteOffset;
+  const missingList = [];
+  const probeError = await runBatches('probe', start, options.expectedEpoch, data => {
+    const keys = new Map(sorted.slice(data.offset, data.offset + data.processed).map(o => [o.key, o]));
+    if (!Array.isArray(data.missingObjects) || data.existingCount !== data.processed - data.missingObjects.length) {
+      throw new Error('[ADMIN_CALL_FAILED]');
+    }
+    for (const target of data.missingObjects) {
+      const obj = keys.get(target.key);
+      if (!obj || target.sha256 !== obj.sha256 || target.contentType !== obj.contentType || target.bytes !== obj.bytes) {
+        throw new Error('[ADMIN_CALL_FAILED]');
+      }
+      keys.delete(target.key);
+      missingList.push(target);
+    }
+  });
+  if (probeError) return probeError;
   let uploadMediaCount = 0;
   let uploadJsonCount = 0;
   let uploadBytes = 0;
-  let stagingReused = 0;
+  let completed = 0;
+  log('upload 0/' + missingList.length);
   await mapWithConcurrency(missingList, uploadConcurrency, async (target) => {
     const localObj = bundle.objects.get(target.key);
     if (!localObj) {
@@ -335,46 +409,35 @@ export async function runSyncCloudbase(options = {}) {
       ...(target.uploadUrl ? { uploadUrl: target.uploadUrl } : {}),
     });
     // Only the V2 adapter maps the exact STORAGE_KEY_ALREADY_EXISTS response to false.
-    if (receipt?.created === false) stagingReused++;
-    else networkStats.uploads++;
-    options.onProgress?.(progress());
+    if (receipt?.created !== false) networkStats.uploads++;
+    completed++;
+    options.onProgress?.({ ...progress(), stage: completed % 50 === 0 || completed === missingList.length
+      ? 'upload ' + completed + '/' + missingList.length : undefined });
     if (receipt?.created === false) return;
     if (target.key.endsWith('.json')) uploadJsonCount += 1;
     else uploadMediaCount += 1;
     uploadBytes += localObj.bytes;
   });
 
-  const common = { env: options.env, version: bundle.version, expectedEpoch: options.expectedEpoch };
-  const total = objectMetaList.length;
-  let offset = planRes.data.promoteOffset === undefined ? 0 : planRes.data.promoteOffset;
-  if (!Number.isSafeInteger(offset) || offset < 0 || offset > total) throw new Error('[ADMIN_CALL_FAILED]');
-  while (offset < total) {
-    networkStats.requests++;
-    const { code, data } = await transport.callAdmin('catalog.admin.promote', { ...common, offset, limit: PROMOTE_BATCH });
-    if (code !== 0) return failed('promote', code);
-    if (data.totalObjects !== total || data.offset !== offset || data.processed !== Math.min(PROMOTE_BATCH, total - offset) ||
-        !Number.isSafeInteger(data.promoted) || data.promoted < 0 || !Number.isSafeInteger(data.reused) || data.reused < 0 ||
-        data.promoted + data.reused !== data.processed || !Number.isSafeInteger(data.nextOffset) ||
-        data.nextOffset < offset + data.processed || data.nextOffset > total || data.done !== (data.nextOffset === total)) {
-      throw new Error('[ADMIN_CALL_FAILED]');
-    }
-    offset = data.nextOffset;
-    options.onProgress?.({ ...progress(), promotedThrough: offset, total });
-  }
+  const promoteError = await runBatches('promote', start, options.expectedEpoch, data => {
+    if (!Number.isSafeInteger(data.promoted) || data.promoted < 0 || !Number.isSafeInteger(data.reused) ||
+        data.reused < 0 || data.promoted + data.reused !== data.processed) throw new Error('[ADMIN_CALL_FAILED]');
+    options.onProgress?.({ ...progress(), promotedThrough: data.nextOffset, total });
+  });
+  if (promoteError) return promoteError;
 
-  // The expected epoch and approval digest opt into a single seal + head CAS transaction.
-  networkStats.requests++;
+  log('seal');
   let result;
   let recoveredFromStatus = false;
   try {
     const sealed = await transport.callAdmin('catalog.admin.seal', {
-      ...common, objects: objectMetaList, approvalDigest: bundle.approvalDigest,
+      ...common, planDigest, approvalDigest,
     });
     if (sealed.code !== 0) return failed('seal', sealed.code);
     result = sealed.data;
     if (result.epoch !== options.expectedEpoch + 1 || result.verifiedObjects !== total) throw new Error();
   } catch {
-    networkStats.requests++;
+    log('status');
     const status = await transport.callAdmin('catalog.admin.status', { env: options.env, version: bundle.version });
     result = status.data?.head;
     if (status.code !== 0 || result?.version !== bundle.version || result.epoch !== options.expectedEpoch + 1) {
@@ -382,12 +445,14 @@ export async function runSyncCloudbase(options = {}) {
     }
     recoveredFromStatus = true;
   }
+  const cleanupError = await cleanup(0, result.epoch);
+  if (cleanupError) return cleanupError;
   return {
     ok: true, mode, noOp: Boolean(result.noOp), recoveredFromStatus, ...progress(),
     epoch: result.epoch, version: result.version, previous: result.previous, stats: packResult.stats,
     diff: {
       remoteUnknown: false, uploadCount: networkStats.uploads, uploadMediaCount, uploadJsonCount,
-      reusedCount: planRes.data.existingCount + stagingReused, uploadBytes,
+      reusedCount: total - networkStats.uploads, uploadBytes,
     },
     networkRequests: networkStats.requests, studioWrites: 0,
   };
@@ -407,8 +472,8 @@ async function main() {
   let uploaded = 0;
   opts.onProgress = p => {
     uploaded = p.uploaded;
-    if (!opts.json && (p.promotedThrough || (uploaded > 0 && uploaded % 50 === 0))) {
-      console.error(`已上传 ${uploaded}，重试 ${p.retries}` + (p.promotedThrough ? `，晋升进度 ${p.promotedThrough}/${p.total}` : ''));
+    if (!opts.json && p.stage) {
+      console.error('[' + p.stage + '] 已上传 ' + uploaded + '，重试 ' + p.retries);
     }
   };
   let result;
@@ -430,6 +495,7 @@ async function main() {
     );
   } else {
     console.error(`✖ Flora sync-cloudbase [${result.mode}] BLOCKED (${result.code}) 已上传 ${result.uploaded ?? 0}，重试 ${result.retries ?? 0}`);
+    if (result.committed) console.error('目录已翻代，暂存清理未完成。使用 --expected-epoch ' + result.epoch + ' 续跑清理。');
     if (result.findingCounts) {
       console.error('  Counts:', JSON.stringify(result.findingCounts));
     }

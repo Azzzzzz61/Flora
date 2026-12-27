@@ -50,9 +50,9 @@ export function createMemoryObjectStore({ publicOrigin = 'https://cdn.flora.inva
       const existing = [];
       for (const obj of objects) {
         assertObjectKey(obj.key);
-        const present = publicObjects.get(obj.key);
+        const present = publicObjects.get(obj.key) || staging.get(obj.key);
         if (present) {
-          if (present.sha256 !== obj.sha256 || present.bytes.length !== obj.bytes) {
+          if (sha256Hex(present.bytes) !== obj.sha256 || present.bytes.length !== obj.bytes || present.contentType !== obj.contentType) {
             throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '远端对象内容摘要冲突', 'object_hash_collision');
           }
           existing.push(obj.key);
@@ -93,7 +93,11 @@ export function createMemoryObjectStore({ publicOrigin = 'https://cdn.flora.inva
       }
       return { ok: true, data: Buffer.from(entry.bytes), sha256: recomputed, bytes: entry.bytes.length, contentType: entry.contentType };
     },
-    async promoteToPublic(key) {
+    async deleteStaging(key) {
+      assertObjectKey(key);
+      staging.delete(key);
+    },
+    async promoteToPublic(key, expected, { deferCleanup = false } = {}) {
       assertObjectKey(key);
       if (publicObjects.has(key)) return { key, promoted: false };
       const staged = staging.get(key);
@@ -103,7 +107,7 @@ export function createMemoryObjectStore({ publicOrigin = 'https://cdn.flora.inva
       if (sha256Hex(staged.bytes) !== key.slice(8, 72)) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '暂存内容已改变');
       stats.promoteCalls += 1;
       publicObjects.set(key, { ...staged, bytes: Buffer.from(staged.bytes) });
-      staging.delete(key);
+      if (!deferCleanup) staging.delete(key);
       return { key, promoted: true };
     },
     async hasPublic(key) {
@@ -180,6 +184,8 @@ export function createMemoryRateLimiter({ clock = () => Date.now() } = {}) {
  * 内存 CatalogRepo 实现（完整支持 staging / ready / committed / revoked 与单事务 CAS）
  */
 export function createMemoryCatalogRepo({ clock = () => Date.now() } = {}) {
+  const pages = new Map();
+  const evidence = new Map();
   const queue = createSerialQueue();
   let head = {
     slot: 'live',
@@ -252,6 +258,12 @@ export function createMemoryCatalogRepo({ clock = () => Date.now() } = {}) {
       const item = map?.get(id);
       return item ? deepClone(item) : null;
     },
+    async putPage(hash, rows) { pages.set(hash, deepClone(rows)); },
+    async getPage(hash) { return deepClone(pages.get(hash)); },
+    async readEvidence(plan, page) { return evidence.get(plan + page); },
+    async mergeEvidence(plan, page, entries) {
+      evidence.set(plan + page, { ...evidence.get(plan + page), ...entries });
+    },
     async stage(batch) {
       return queue(async () => {
         const now = normalizeIsoNow(clock);
@@ -307,12 +319,12 @@ export function createMemoryCatalogRepo({ clock = () => Date.now() } = {}) {
         return promotion;
       });
     },
-    async seal(version, planDigest, members, activation) {
+    async seal(version, planDigest, members, activation, proof) {
       return queue(async () => {
         const rel = releases.get(version);
         if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '待封存版本不存在', 'release_not_found');
         checkPlan(rel, planDigest);
-        if (!rel.membersReady || memberDigest(members) !== rel.memberDigest) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '成员索引未就绪');
+        if (!proof || proof !== rel.promotion?.digest || rel.promotion.bits.includes('0') || !rel.membersReady || memberDigest(members) !== rel.memberDigest) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '成员索引未就绪');
         if (rel.state === 'revoked') {
           throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '已撤销版本不可重新封存', 'release_revoked');
         }

@@ -10,6 +10,7 @@ export function createMockPostgresPool({ max = 2 } = {}) {
   assertSafePgPoolConfig({ max });
   const db = {
     releases: new Map(),
+    publish_pages: new Map(),
     catalog_head: { slot: 'live', epoch: 0, version: null, previous: null, updated_at: new Date().toISOString() },
     bouquets: new Map(),
     species: new Map(),
@@ -25,6 +26,7 @@ export function createMockPostgresPool({ max = 2 } = {}) {
 
   function cloneState(src) {
     return {
+      publish_pages: new Map(src.publish_pages),
       releases: new Map([...src.releases.entries()].map(([k, v]) => [k, JSON.parse(JSON.stringify(v))])),
       catalog_head: JSON.parse(JSON.stringify(src.catalog_head)),
       bouquets: new Map([...src.bouquets.entries()].map(([k, v]) => [k, JSON.parse(JSON.stringify(v))])),
@@ -92,6 +94,18 @@ export function createMockPostgresPool({ max = 2 } = {}) {
       const r = state.releases.get(params[0]);
       return { rows: r ? [JSON.parse(JSON.stringify(r))] : [], rowCount: r ? 1 : 0 };
     }
+    if (norm.startsWith('INSERT INTO flora.publish_pages')) {
+      const [key, value] = params;
+      const old = state.publish_pages.get(key);
+      if (!old || norm.includes('DO UPDATE')) {
+        state.publish_pages.set(key, old ? { ...old, ...JSON.parse(value) } : JSON.parse(value));
+      }
+      return { rows: [], rowCount: 1 };
+    }
+    if (norm.startsWith('SELECT payload FROM flora.publish_pages')) {
+      const payload = state.publish_pages.get(params[0]);
+      return { rows: payload ? [{ payload }] : [], rowCount: payload ? 1 : 0 };
+    }
     if (norm.startsWith('INSERT INTO flora.releases')) {
       const [version, manifest_key, first_key, pet_digest, approval_digest, species_n, bouquet_n, min_schema, now, plan_digest, object_digest, member_digest] = params;
       const existing = state.releases.get(version);
@@ -103,7 +117,7 @@ export function createMockPostgresPool({ max = 2 } = {}) {
     }
     if (norm.startsWith("UPDATE flora.releases SET promotion = $2")) {
       const row = state.releases.get(params[0]);
-      if (row?.state !== 'staging') return { rows: [], rowCount: 0 };
+      if (!['staging','committed'].includes(row?.state)) return { rows: [], rowCount: 0 };
       row.promotion = structuredClone(params[1]);
       return { rows: [], rowCount: 1 };
     }
@@ -128,21 +142,16 @@ export function createMockPostgresPool({ max = 2 } = {}) {
       const rows = [...table.values()].filter(r => r.version === params[0]);
       return { rows, rowCount: rows.length };
     }
-    if (norm.startsWith('INSERT INTO flora.bouquets')) {
-      const [version, id, detail_key, material_type, pet_safe] = params;
-      const k = `${version}|${id}`;
-      if (!state.bouquets.has(k)) {
-        state.bouquets.set(k, { version, id, detail_key, material_type, pet_safe });
+    if (norm.startsWith('INSERT INTO flora.bouquets') || norm.startsWith('INSERT INTO flora.species')) {
+      const table = norm.includes('flora.bouquets') ? state.bouquets : state.species;
+      const [version, data] = params;
+      const rows = JSON.parse(data);
+      for (const { id, detailKey, materialType, petSafe } of rows) {
+        const key = version + '|' + id;
+        if (table.has(key)) throw new Error('duplicate member');
+        table.set(key, { version, id, detail_key: detailKey, material_type: materialType, pet_safe: petSafe });
       }
-      return { rows: [], rowCount: 1 };
-    }
-    if (norm.startsWith('INSERT INTO flora.species')) {
-      const [version, id, detail_key, pet_safe] = params;
-      const k = `${version}|${id}`;
-      if (!state.species.has(k)) {
-        state.species.set(k, { version, id, detail_key, pet_safe });
-      }
-      return { rows: [], rowCount: 1 };
+      return { rows: [], rowCount: rows.length };
     }
     if (norm.includes('FROM flora.committed_bouquets t')) {
       const r = state.releases.get(params[0]);

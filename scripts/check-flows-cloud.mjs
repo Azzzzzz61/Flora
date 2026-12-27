@@ -600,9 +600,19 @@ async function publishRelease({ bouquets, species, sceneConfig, expectedEpoch })
   }, adminCtx);
   assert.equal(planRes.code, 0, 'publish plan failed: ' + planRes.message);
 
-  for (const miss of planRes.data.missingObjects || []) {
-    const obj = objects.get(miss.key);
-    await objectStore.putStaging(obj.key, obj.bytes, { contentType: obj.contentType });
+  const common = { env: ENV_ID, version, expectedEpoch, planDigest: planRes.data.planDigest };
+  for (let offset = planRes.data.promoteOffset; offset < objects.size;) {
+    const input = { ...common, offset };
+    const probe = await publishHandler({ apiVersion: 1, op: 'catalog.admin.probe', input }, adminCtx);
+    assert.equal(probe.code, 0);
+    for (const miss of probe.data.missingObjects) {
+      const obj = objects.get(miss.key);
+      await objectStore.putStaging(obj.key, obj.bytes, { contentType: obj.contentType });
+    }
+    const promoted = await publishHandler({ apiVersion: 1, op: 'catalog.admin.promote', input }, adminCtx);
+    assert.equal(promoted.code, 0);
+    assert.ok(promoted.data.nextOffset > offset);
+    offset = promoted.data.nextOffset;
   }
 
   const sealRes = await publishHandler({

@@ -36,7 +36,7 @@ const FUNCTION_SPECS = Object.freeze([
     forbiddenPatterns: [
       /\b(?:INSERT|UPDATE|DELETE)\s+(?:INTO\s+|FROM\s+)?[a-z_"`]/i,
       /\b(?:user_profiles|saved_bouquets|user_ops|user_undos|user_avatar_tickets|rate_limits)\b/i,
-      /create(?:Postgres|Document|Memory|Pg|Doc)?(?:Publish|User|Mock)|bootstrap(?:User|Publish)|verifyAdminCaller|verifyStaging|promoteToPublic|putPrivateObject|putStaging|avatar\.ticket|approval_digest|pg-publish|doc-publish|storage-write/i,
+      /create(?:Postgres|Document|Memory|Pg|Doc)?(?:Publish|User|Mock)|bootstrap(?:User|Publish)|verifyAdminCaller|verifyStaging|deleteStaging|promoteToPublic|putPrivateObject|putStaging|avatar\.ticket|approval_digest|pg-publish|doc-publish|storage-write/i,
       /\b(?:INSERT|UPDATE|DELETE)\b(?!\s*\()/,
       /publish-service/i,
       /user-service/i,
@@ -105,9 +105,11 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--check') opts.check = true;
     else if (arg === '--bundle-v2') opts.bundleV2 = true;
-    else if (arg === '--out') opts.out = String(argv[++i] || '').trim();
-    else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: node scripts/build-cloudfunctions.mjs [--bundle-v2] [--check] [--out <dir>]');
+    else if (arg === '--out' || arg === '--out-dir') {
+      if (opts.out || !argv[i + 1]?.trim() || argv[i + 1].startsWith('-')) throw new Error('请指定唯一输出目录');
+      opts.out = argv[++i].trim();
+    } else if (arg === '--help' || arg === '-h') {
+      console.log('Usage: node scripts/build-cloudfunctions.mjs [--bundle-v2] [--check] [--out-dir <dir> | --out <dir>]');
       process.exit(0);
     } else {
       throw new Error(`未知参数: ${arg}`);
@@ -341,7 +343,7 @@ export function assertV2Bundle(name, code, zipBytes) {
   if (name === 'flora-catalog' && (
     /\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+[\w."`]+\s+SET)\b/i.test(code) ||
     /\b(?:user_profiles|saved_bouquets|user_ops|user_undos|user_avatar_tickets|rate_limits)\b/i.test(code) ||
-    /catalog\.admin\.|verifyAdminCaller|promoteToPublic|verifyStaging|putStaging|putPrivateObject|copyObjectIfAbsent|putObjectIfAbsent|avatar\.ticket|approval_digest/i.test(code)
+    /catalog\.admin\.|verifyAdminCaller|promoteToPublic|verifyStaging|deleteStaging|putStaging|putPrivateObject|copyObjectIfAbsent|putObjectIfAbsent|avatar\.ticket|approval_digest/i.test(code)
   )) throw new Error('只读目录包跨职责泄漏');
 }
 

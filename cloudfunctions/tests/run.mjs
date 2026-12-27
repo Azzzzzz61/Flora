@@ -79,7 +79,7 @@ import {
   parseDotEnvText, canonicalCosPut, signTc3Request,
   resolveCloudbaseTransportConfig,
 } from '../../tools/asset-pipeline/lib/cloudbase-transport.mjs';
-import { parseSyncCliArgs, runSyncCloudbase, loadOptionalJsonFile } from '../../tools/asset-pipeline/cli/sync-cloudbase.mjs';
+import { parseSyncCliArgs, publishBundle, runSyncCloudbase, loadOptionalJsonFile } from '../../tools/asset-pipeline/cli/sync-cloudbase.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolveRepoRoot();
@@ -435,6 +435,15 @@ function planFor(b) {
     bouquetN: b.members.bouquets.length, objects: b.objectMeta, members: b.members };
 }
 
+async function promoteAll(service, version, expectedEpoch, offset = 0) {
+  let result;
+  do {
+    result = await service.promote({ env: ENV_ID, expectedEpoch, version, offset });
+    assert.ok(result.nextOffset > offset);
+    offset = result.nextOffset;
+  } while (!result.done);
+}
+
 function makeIamContext() {
   return { iamAuth: { verifiedByPlatform: true, channel: 'tcb-iam-admin', principal: 'ops-publisher' } };
 }
@@ -542,6 +551,8 @@ await runTest('2. PostgreSQL schema.sql & flora-catalog physical isolation secur
   assert.match(sql, /REVOKE ALL ON SCHEMA flora FROM PUBLIC;/);
   assert.match(sql, /flora_catalog_reader/);
   assert.match(sql, /flora_catalog_publisher/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS flora\.publish_pages/);
+  assert.doesNotMatch(sql, /GRANT [^;]*flora\.publish_pages[^;]* TO (flora_catalog_reader|flora_user_app)/);
   assert.match(sql, /GRANT SELECT ON flora.live_head,[^;]*TO flora_catalog_publisher/);
   assert.doesNotMatch(sql, /GRANT [^;]*flora\.releases[^;]* TO flora_catalog_reader/);
   assert.match(sql, /GRANT DELETE ON flora.saved_bouquets, flora.user_undos TO flora_user_app/);
@@ -666,7 +677,7 @@ for (const cfg of DRIVER_FACTORIES) {
     const fakeAdmin = await publishHandler({ apiVersion: 1, op: 'catalog.admin.status', input: { env: ENV_ID }, admin: true }, {});
     assert.equal(fakeAdmin.code, ERROR_CODES.FORBIDDEN);
 
-    // 3.3 发布 v1（205 束）：plan → staging upload → seal → activate
+    // 3.3 发布 v1（205 束）：plan → probe → staging upload → promote → seal → activate
     const bundleV1 = buildSyntheticCatalogBundle(205, 'v1');
     const plan1 = await publishHandler({
       apiVersion: 1,
@@ -687,7 +698,15 @@ for (const cfg of DRIVER_FACTORIES) {
     }, makeIamContext());
     assert.equal(plan1.code, 0);
     assert.equal(plan1.data.noOp, false);
-    assert.equal(plan1.data.missingObjects.length, bundleV1.objects.length);
+    assert.equal(plan1.data.totalObjects, bundleV1.objects.length);
+    const publisher = createPublishService({ ...dal, envId: ENV_ID });
+    let missing = 0;
+    for (let offset = 0; offset < bundleV1.objects.length;) {
+      const probe = await publisher.probe({ env: ENV_ID, version: bundleV1.version, expectedEpoch: 0, offset });
+      missing += probe.missingObjects.length;
+      offset += probe.processed;
+    }
+    assert.equal(missing, bundleV1.objects.length);
 
     // 未 seal 不能 activate
     const prematureAct = await publishHandler({
@@ -700,6 +719,7 @@ for (const cfg of DRIVER_FACTORIES) {
     for (const obj of bundleV1.objects) {
       await dal.objectStore.putStaging(obj.key, obj.buffer, { sha256: obj.sha256, contentType: obj.contentType });
     }
+    await promoteAll(publisher, bundleV1.version, 0);
     const seal1 = await publishHandler({
       apiVersion: 1,
       op: 'catalog.admin.seal',
@@ -1062,6 +1082,7 @@ for (const cfg of DRIVER_FACTORIES) {
     for (const obj of bundleV2.objects) {
       await dal.objectStore.putStaging(obj.key, obj.buffer, { sha256: obj.sha256, contentType: obj.contentType });
     }
+    await promoteAll(publisher, bundleV2.version, 1);
     await publishHandler({ apiVersion: 1, op: 'catalog.admin.seal', input: { env: ENV_ID, version: bundleV2.version, objects: bundleV2.objectMeta } }, makeIamContext());
     const act2 = await publishHandler({
       apiVersion: 1,
@@ -1178,23 +1199,24 @@ for (const cfg of DRIVER_FACTORIES) {
     for (const o of b.objects) await store.putStaging(o.key, o.buffer, o);
     const first = await handler(event, makeIamContext());
     assert.equal(first.code, 0);
-    assert.deepEqual(first.data, { version: b.version, offset: 0, processed: 120, promoted: 120,
-      reused: 0, nextOffset: 120, totalObjects: sorted.length, done: false });
-    assert.equal((await svc.promote(args)).reused, 120);
+    assert.deepEqual(first.data, { version: b.version, offset: 0, processed: 60, promoted: 60,
+      reused: 0, nextOffset: 60, totalObjects: sorted.length, done: false });
+    assert.equal((await svc.promote(args)).reused, 60);
     assert.equal((await svc.promote({ ...args, limit: 0 })).processed, 1);
-    assert.equal((await svc.plan({ ...plan, objects: [...plan.objects].reverse() })).promoteOffset, 120);
-    const tail = await svc.promote({ ...args, offset: 180 });
+    assert.equal((await svc.plan({ ...plan, objects: [...plan.objects].reverse() })).promoteOffset, 60);
+    const tail = await svc.promote({ ...args, offset: 120 });
+    await svc.promote({ ...args, offset: 180 });
     assert.equal(tail.done, false);
-    assert.equal(tail.nextOffset, 120);
+    assert.equal(tail.nextOffset, 60);
     const withStore = overrides => createPublishService({ ...dal, envId: ENV_ID, objectStore: { ...store, ...overrides } });
     const gap = withStore({ verifyStaging: async (key, ...rest) =>
-      key === sorted[125].key ? { ok: false } : store.verifyStaging(key, ...rest) });
+      key === sorted[65].key ? { ok: false } : store.verifyStaging(key, ...rest) });
     await assert.rejects(gap.seal(seal));
     assert.equal((await dal.catalogRepo.head()).epoch, 0);
-    const complete = await svc.promote({ ...args, offset: 120, limit: 60 });
+    const complete = await svc.promote({ ...args, offset: 60, limit: 60 });
     assert.equal(complete.nextOffset, sorted.length);
     assert.equal(complete.done, true);
-    assert.equal((await svc.promote({ ...args, limit: 999 })).processed, 200);
+    assert.equal((await svc.promote({ ...args, limit: 999 })).processed, 60);
     const corrupt = withStore({ async getPublic(key) {
       const entry = await store.getPublic(key);
       if (key === sorted[0].key) entry.bytes[0] ^= 1;
@@ -1202,6 +1224,7 @@ for (const cfg of DRIVER_FACTORIES) {
     } });
     await assert.rejects(corrupt.promote(args));
     await assert.rejects(corrupt.seal(seal));
+    assert.equal((await svc.promote(args)).done, true);
     await assert.rejects(svc.seal({ ...seal, approvalDigest: '0'.repeat(64) }));
     const badRepo = { ...dal.catalogRepo, async release(version) {
       const row = await dal.catalogRepo.release(version);
@@ -1218,6 +1241,11 @@ for (const cfg of DRIVER_FACTORIES) {
     assert.equal((await dal.catalogRepo.head()).version, b.version);
     assert.equal((await dal.catalogRepo.release(b.version)).state, 'committed');
     await assert.rejects(svc.promote({ ...args, expectedEpoch: 1 }));
+    const cleanup = { ...args, expectedEpoch: 1, limit: 10 };
+    assert.equal((await svc.cleanup(cleanup)).nextOffset, 10);
+    assert.equal((await svc.cleanup(cleanup)).nextOffset, 10);
+    await assert.rejects(svc.cleanup({ ...cleanup, offset: 11 }), { code: 40901 });
+    assert.equal((await svc.plan({ ...plan, expectedEpoch: 1 })).cleanupOffset, 10);
   });
 
   await runTest(`C2. Frozen plan, bad public bytes, source races and idempotent seal [${cfg.name}]`, async () => {
@@ -1240,6 +1268,7 @@ for (const cfg of DRIVER_FACTORIES) {
     const instrument = overrides => createPublishService({ ...dal, envId: ENV_ID, objectStore: { ...store, ...overrides } });
     for (const bytes of [Buffer.alloc(first.bytes), first.buffer.subarray(1)]) {
       const bad = instrument({ getPublic: async k => k === first.key ? { ...first, bytes } : null });
+      await assert.rejects(bad.promote({ env: ENV_ID, version: b.version, expectedEpoch: 0, offset: 0 }), { code: 40901 });
       await assert.rejects(bad.seal(seal));
       assert.equal(await store.hasPublic(b.firstKey), false);
     }
@@ -1251,11 +1280,13 @@ for (const cfg of DRIVER_FACTORIES) {
       }
       return store.promoteToPublic(k, meta);
     } });
+    await assert.rejects(racing.promote({ env: ENV_ID, version: b.version, expectedEpoch: 0, offset: 0 }));
     await assert.rejects(racing.seal(seal));
     assert.ok(changed && !await store.hasPublic(changed.key));
     assert.equal((await dal.catalogRepo.release(b.version)).state, 'staging');
     assert.equal((await dal.catalogRepo.head()).epoch, 0);
     await upload(changed);
+    await promoteAll(svc, b.version, 0);
     await assert.rejects(dal.catalogRepo.seal(b.version, '0'.repeat(64), b.members));
     assert.equal((await svc.seal(seal)).state, 'ready');
     await assert.rejects(svc.plan({ ...plan, approvalDigest: '0'.repeat(64) }));
@@ -1308,25 +1339,66 @@ for (const cfg of DRIVER_FACTORIES) {
 
 // 4. sync-cloudbase.mjs 隔离负例精准拦截 + 现网已修复快照 --dry-run 零阻断验收
 // =========================================================================
+// 首批签核单的验收基线固定为 381 + 24。Studio 后续扩容时仍用同一批真实记录、媒体和签核，
+// 不改动源目录，也不把新增批次拿来冒充首批签核。
+function initialReleaseFixture(source) {
+  const read = name => JSON.parse(fs.readFileSync(path.join(source, name), 'utf8'));
+  const jobs = read('jobs.json');
+  const approvals = read('migration-approvals-initial-24.json');
+  const ids = new Set(approvals.bouquets.map(b => b.jobId));
+  assert.equal(ids.size, 24);
+  const selected = jobs.jobs.filter(j => ids.has(j.id));
+  assert.equal(selected.length, 24);
+  assert.ok(selected.every(j => j.status === 'published'));
+  const dir = makeTempDir('initial-signed-release');
+  const copy = name => {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.copyFileSync(path.join(source, name), path.join(dir, name));
+  };
+  try {
+    for (const name of ['qa-cache.json','migration-approvals-initial-24.json','species/species.json']) copy(name);
+    fs.writeFileSync(path.join(dir,'jobs.json'), JSON.stringify({ ...jobs, jobs: selected }));
+    for (const sp of read('species/species.json').species) copy('species/' + sp.id + '/images/specimen.jpg');
+    for (const job of selected) {
+      for (const name of ['cover.jpg','cover-600.jpg']) copy('jobs/' + job.id + '/media/cover/' + name);
+    }
+    return dir;
+  } catch (error) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
+}
+
 await runTest('4. sync-cloudbase --dry-run blocks isolated 124 missing QA + dianthus tag + 24 unapproved and passes live remediated snapshot with 0 blockers', async () => {
-  const realDataDir = resolveWorkbenchDataDir();
+  const sourceDir = resolveWorkbenchDataDir();
   const requiredFiles = [
-    path.join(realDataDir, 'jobs.json'),
-    path.join(realDataDir, 'qa-cache.json'),
-    path.join(realDataDir, 'species', 'species.json'),
+    path.join(sourceDir, 'jobs.json'),
+    path.join(sourceDir, 'qa-cache.json'),
+    path.join(sourceDir, 'species', 'species.json'),
   ];
-  const hasRealData = fs.existsSync(realDataDir) && requiredFiles.every((f) => fs.existsSync(f));
+  const hasRealData = fs.existsSync(sourceDir) && requiredFiles.every((f) => fs.existsSync(f));
   if (!hasRealData) {
     console.log('  [skip] External Studio data dir not found; skipping live-snapshot assertions for CI compatibility');
     return;
   }
 
-  const migrationFile = path.join(realDataDir, 'migration-approvals-initial-24.json');
+  const migrationFile = path.join(sourceDir, 'migration-approvals-initial-24.json');
   assert.ok(fs.existsSync(migrationFile), 'Live Studio data dir must contain migration-approvals-initial-24.json');
 
   const filesToWatch = [...requiredFiles, migrationFile];
   const beforeHashes = filesToWatch.map((f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
 
+  const realDataDir = initialReleaseFixture(sourceDir);
+  try {
+    await checkInitialSnapshot(realDataDir, migrationFile);
+  } finally {
+    fs.rmSync(realDataDir, { recursive: true, force: true });
+  }
+  const afterHashes = filesToWatch.map((f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
+  assert.deepEqual(afterHashes, beforeHashes);
+});
+
+async function checkInitialSnapshot(realDataDir, migrationFile) {
   // 4.1 隔离临时副本负例注入：124 条缺失单花 QA + 相思梅非法 longLasting 标签 + 24 束无签核，必须精准拦截
   const negTmp = makeTempDir('neg-124-dianthus-24');
   try {
@@ -1429,10 +1501,7 @@ await runTest('4. sync-cloudbase --dry-run blocks isolated 124 missing QA + dian
   assert.equal(liveRes.stats.mediaObjects, 810);
   assert.equal(liveRes.diff.uploadCount, liveRes.stats.totalObjects);
 
-  // 确认对真实 Studio 快照零修改
-  const afterHashes = filesToWatch.map((f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
-  assert.deepEqual(afterHashes, beforeHashes);
-});
+}
 
 // =========================================================================
 // 5. 隔离干净 381+24 快照全链路验证（首传 → 重复 0 上传 → 改文案 0 媒体上传 → 改单图仅传 2 衍生图）
@@ -1458,7 +1527,10 @@ await runTest('5. sync-cloudbase clean 381+24 isolated snapshot: full pack, no-o
     const rawSpeciesDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'species', 'species.json'), 'utf8'));
 
     // 仅复制已发布的 24 束与全部 381 种单花（外加 1 条合规人工仿真花验证隔离）
-    const publishedJobs = rawJobsDoc.jobs.filter((j) => j.status === 'published');
+    const migration = JSON.parse(fs.readFileSync(path.join(realDataDir, 'migration-approvals-initial-24.json'), 'utf8'));
+    const ids = new Set(migration.bouquets.map(b => b.jobId));
+    const publishedJobs = rawJobsDoc.jobs.filter(j => ids.has(j.id) && j.status === 'published');
+    assert.equal(publishedJobs.length, 24);
     const artificialJob = rawJobsDoc.jobs.find((j) => (j.materialType || j.bouquet?.materialType) === 'artificial');
     const selectedJobs = artificialJob ? [...publishedJobs, artificialJob] : [...publishedJobs];
 
@@ -2055,9 +2127,9 @@ await runTest('7. G1/G7: build-cloudfunctions isolated bundles boot via real ESM
 });
 
 // =========================================================================
-// 8. G2/G4/G7: 四逻辑桶 ObjectStore + 低并发 seal() 幂等跳过 + document 健壮性
+// 8. G2/G4/G7: 四逻辑桶 ObjectStore + 低并发 promote() 幂等跳过 + document 健壮性
 // =========================================================================
-await runTest('8. G2/G4/G7: CloudBase 4-bucket ObjectStore SHA-256 verification, low-concurrency seal() + skip existing, document SDK wrapper', async () => {
+await runTest('8. G2/G4/G7: CloudBase 4-bucket ObjectStore SHA-256 verification, low-concurrency promote() + skip existing, document SDK wrapper', async () => {
   // 8.1 CloudBase ObjectStore 4 逻辑桶前缀隔离与真字节 SHA-256 校验（绝不信 ETag）
   const rawBucket = new Map();
   const mockStorageClient = {
@@ -2141,7 +2213,7 @@ await runTest('8. G2/G4/G7: CloudBase 4-bucket ObjectStore SHA-256 verification,
     await assert.rejects(() => cbStore.getPublic(evil), (err) => err.code === ERROR_CODES.BAD_REQUEST);
   }
 
-  // 8.2 G4: 低并发 seal() + 已存在 public 对象幂等跳过（零多余 verifyStaging/promoteToPublic）
+  // 8.2 G4: 低并发 promote() + 已存在 public 对象幂等跳过（零多余 verifyStaging/promoteToPublic）
   const file = `cloud://${ENV_ID}.${PRIVATE_BUCKET}/private-staging/avatars-staging/${'a'.repeat(32)}/${crypto.randomUUID()}.jpg`;
   await assert.rejects(cbStore.getPrivateObject(file, 200), e => e.code === 50301);
   const bounded = createCloudBaseObjectStore({ envId: ENV_ID, cosBucket: PRIVATE_BUCKET,
@@ -2187,16 +2259,17 @@ await runTest('8. G2/G4/G7: CloudBase 4-bucket ObjectStore SHA-256 verification,
     },
   };
   const pubSvc = createPublishService({ catalogRepo: dal.catalogRepo, objectStore: instrumentedStore, envId: ENV_ID });
+  const promotion = await pubSvc.promote({ env: ENV_ID, version, expectedEpoch: 0, offset: 0 });
   const sealRes = await pubSvc.seal({
     env: ENV_ID,
     version,
     objects: objs.map(({ key: k, sha256: s, bytes, contentType }) => ({ key: k, sha256: s, bytes, contentType })),
   });
   assert.equal(sealRes.state, 'ready');
-  assert.equal(sealRes.skippedObjects, 10, '已存在的 10 个 public 对象必须幂等跳过');
-  assert.equal(sealRes.promotedObjects, 30, '仅需校验并晋升剩余 30 个对象');
+  assert.equal(promotion.reused, 10, '已存在的 10 个 public 对象必须幂等跳过');
+  assert.equal(promotion.promoted, 30, '仅需校验并晋升剩余 30 个对象');
   assert.equal(verifiedKeys.some((k) => preExistingKeys.has(k)), false, '已存在对象严禁重复 verifyStaging');
-  assert.ok(maxInFlight > 1 && maxInFlight <= 3, `seal() 必须在 2..3 有界并发内运行，实测 ${maxInFlight}`);
+  assert.ok(maxInFlight > 1 && maxInFlight <= 3, `promote() 必须在 2..3 有界并发内运行，实测 ${maxInFlight}`);
 
   // 8.3 G7: document.mjs getDocOrNull 异常归一化 + wrapRealDocumentDbClient 100 条分页拉全上限 200 条 + stage() 并发写入
   const rawDocs = new Map();
@@ -3185,6 +3258,267 @@ await runTest('V2 runtime rechecks public bytes after create or conflict and kee
   }
 });
 
+await runTest('大批次 5500+ 对象：逐请求存储上限、等长篡改、缺位、四阶段断点和无损重跑', async () => {
+  const original = buildSyntheticCatalogBundle(440, 'stress');
+  const inventory = original.objects.slice(0, -1);
+  function add(buffer, ext, contentType) {
+    const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+    const key = 'objects/' + sha256 + '.' + ext;
+    inventory.push({ key, sha256, bytes: buffer.length, contentType, buffer });
+    return key;
+  }
+  const manifest = JSON.parse(original.objects.at(-1).buffer);
+  manifest.gallery = Array.from({ length: 5050 }, (_, i) => {
+    const bytes = Buffer.alloc(i % 167 === 0 ? 3_100_000 : 12_345);
+    bytes.set([255,216,255]);
+    bytes.writeUInt32BE(i, 3);
+    return add(bytes, 'jpg', 'image/jpeg');
+  });
+  const manifestKey = add(Buffer.from(JSON.stringify(manifest)), 'json', 'application/json');
+  const version = manifestKey.slice(8,72);
+  const objects = new Map(inventory.map(o => [o.key, o]));
+  const bundle = { ...original, version, manifestKey, objects, objectList: inventory };
+  const sorted = [...objects.values()].sort((a,b) => a.key < b.key ? -1 : 1);
+  const total = sorted.length;
+  assert.ok(total >= 5500);
+  const dbClient = createMockCloudBaseDocClient();
+  const catalogRepo = createDocumentCatalogRepo({ dbClient });
+  const pub = new Map();
+  const staging = new Map();
+  const reads = new Set();
+  const uploads = new Set();
+  const peaks = { upload: { calls: 1, bytes: 0, ms: 0 } };
+  let current;
+  let inFlight = 0;
+  let maxConcurrency = 0;
+  for (let i = 0; i < total; i += 5) pub.set(sorted[i].key, sorted[i].buffer);
+  const reuse = pub.size;
+  const victim = sorted.find((o,i) => i > 500 && pub.has(o.key) && o.key.endsWith('.jpg'));
+  const corrupt = Buffer.from(victim.buffer);
+  corrupt[8] ^= 1;
+  pub.set(victim.key, corrupt);
+
+  const storageClient = writableStorageV2({ envId: ENV_ID, apiKey: crypto.randomUUID(), fetchImpl: async (url, init) => {
+    current.calls++;
+    maxConcurrency = Math.max(maxConcurrency, ++inFlight);
+    await Promise.resolve();
+    inFlight--;
+    const path = new URL(url).pathname;
+    const key = path.slice(path.indexOf('objects/'));
+    const bucket = path.includes('/public/') ? pub : staging;
+    if (init.method === 'DELETE') {
+      assert.equal(bucket, staging);
+      assert.equal(current.action, 'cleanup');
+      return new Response(null, { status: bucket.delete(key) ? 200 : 404 });
+    }
+    if (init.method === 'POST') {
+      assert.equal(bucket, pub);
+      assert.equal(init.headers['Cache-Control'], 'public, max-age=31536000, immutable');
+      assert.ok(!bucket.has(key));
+      current.bytes += init.body.length;
+      bucket.set(key, init.body);
+      return new Response(null);
+    }
+    assert.ok(path.includes('/authenticated/'));
+    const bytes = bucket.get(key);
+    if (!bytes) return new Response(null, { status: 404 });
+    const headers = { 'content-type': objects.get(key).contentType, 'content-length': String(bytes.length) };
+    if (init.method === 'HEAD') return new Response(null, { headers });
+    current.bytes += bytes.length;
+    if (bucket === pub) reads.add(key);
+    return new Response(bytes, { headers });
+  } });
+  const objectStore = createCloudBaseObjectStore({ storageClient, storageConcurrency: 3 });
+  const handler = createPublishHandler({ catalogRepo, objectStore, envId: ENV_ID, verifyAdminCaller });
+  const budget = { plan: [0,0], probe: [120,5_000_000], promote: [240,15_000_000], seal: [0,0], cleanup: [60,0] };
+  let crash;
+  let seen;
+  const transport = {
+    async callAdmin(op, input) {
+      const action = op.split('.').at(-1);
+      current = { action, calls: 0, bytes: 0 };
+      const start = performance.now();
+      const result = await handler({ apiVersion: 1, op, input }, makeIamContext());
+      const ms = Math.ceil(performance.now() - start);
+      const peak = peaks[action] ??= { calls: 0, bytes: 0, ms: 0 };
+      peak.calls = Math.max(peak.calls, current.calls);
+      peak.bytes = Math.max(peak.bytes, current.bytes);
+      peak.ms = Math.max(peak.ms, ms);
+      assert.ok(current.calls <= budget[action][0] && current.bytes <= budget[action][1] && ms < 25_000);
+      if (input.offset !== undefined) {
+        assert.ok(input.limit <= 60);
+        assert.ok(sorted.slice(input.offset, input.offset + input.limit).reduce((n,o) => n + o.bytes, 0) <= 5_000_000);
+      }
+      if (action === crash && ++seen === 3) throw new Error('模拟批次回包丢失');
+      return result;
+    },
+    async uploadStaging(key, bytes) {
+      const start = performance.now();
+      assert.ok(bytes.length <= 5_000_000 && !uploads.has(key) && !pub.has(key));
+      peaks.upload.bytes = Math.max(peaks.upload.bytes, bytes.length);
+      uploads.add(key);
+      staging.set(key, bytes);
+      peaks.upload.ms = Math.max(peaks.upload.ms, Math.ceil(performance.now() - start));
+      if (crash === 'upload' && ++seen === 151) throw new Error('模拟上传回包丢失');
+    },
+  };
+  const run = (phase, expectedEpoch = 0) => {
+    crash = phase;
+    seen = 0;
+    return publishBundle({ ok: true, bundle }, {
+      apply: true, env: ENV_ID, allowedEnvs: [ENV_ID], expectedEpoch, adminTransport: transport,
+    });
+  };
+  for (const phase of ['probe','upload','promote']) {
+    await assert.rejects(run(phase), phase === 'upload' ? /STAGING_UPLOAD_FAILED/ : /ADMIN_CALL_FAILED/);
+    assert.equal((await catalogRepo.head()).epoch, 0);
+  }
+  const failed = await run();
+  assert.equal(failed.stage, 'promote');
+  assert.equal(failed.code, 40901);
+  assert.equal((await catalogRepo.head()).epoch, 0);
+  pub.set(victim.key, victim.buffer);
+  const rel = await catalogRepo.release(version);
+  const common = { version, env: ENV_ID, expectedEpoch: 0, planDigest: rel.planDigest };
+  const call = (action, input) => transport.callAdmin('catalog.admin.' + action, { ...common, ...input });
+  assert.equal((await call('cleanup', { offset: 0, limit: 1 })).code, 40901);
+  assert.equal((await call('promote', { offset: 0, limit: 1, bits: '1' })).code, 40001);
+  assert.equal((await call('probe', { offset: 0, limit: 1, planDigest: '0'.repeat(64) })).code, 40901);
+  let offset = rel.promotion.bits.indexOf('0');
+  while (offset < total - 1) {
+    let limit = 0;
+    let bytes = 0;
+    while (limit < 60 && offset + limit < total - 1 && (bytes += sorted[offset + limit].bytes) <= 5_000_000) limit++;
+    const res = await call('promote', { offset, limit });
+    assert.equal(res.code, 0);
+    offset += res.data.processed;
+  }
+  assert.equal((await catalogRepo.release(version)).promotion.bits, '1'.repeat(total - 1) + '0');
+  assert.equal((await call('seal', { approvalDigest: bundle.approvalDigest })).code, 40901);
+  assert.equal((await catalogRepo.head()).epoch, 0);
+  assert.equal(staging.size, total - reuse);
+  const interrupted = await run('cleanup');
+  assert.equal(interrupted.code, 'CLEANUP_PENDING');
+  assert.equal(interrupted.committed, true);
+  assert.equal(interrupted.epoch, 1);
+  assert.equal((await catalogRepo.head()).epoch, 1);
+  assert.equal(reads.size, total);
+  assert.ok(staging.size > 0 && staging.size < total - reuse);
+  assert.equal((await run(undefined, 0)).code, 40901);
+  const resumed = await run(undefined, 1);
+  assert.equal(resumed.noOp, true);
+  assert.equal(resumed.diff.uploadCount, 0);
+  assert.equal(staging.size, 0);
+  assert.equal(pub.size, total);
+  assert.equal(uploads.size, total - reuse);
+  assert.equal(maxConcurrency, 3);
+  const noop = await run(undefined, 1);
+  assert.equal(noop.networkRequests, 1);
+  assert.equal(noop.epoch, 1);
+  assert.equal(noop.noOp, true);
+  assert.equal(noop.diff.uploadCount, 0);
+  console.log('  压测', JSON.stringify({ total, reuse, uploads: uploads.size, maxConcurrency, peaks }));
+});
+
+await runTest('五万对象的计划分片传输、尾页探测和元数据限额', async () => {
+  const seed = buildSyntheticCatalogBundle(3);
+  const objectList = [...seed.objectMeta];
+  for (let i = objectList.length; i < 50_000; i++) {
+    const sha256 = crypto.createHash('sha256').update('image-' + i).digest('hex');
+    objectList.push({ key: 'objects/' + sha256 + '.jpg', sha256, bytes: 1000, contentType: 'image/jpeg' });
+  }
+  const dbClient = createMockCloudBaseDocClient();
+  const catalogRepo = createDocumentCatalogRepo({ dbClient });
+  let maxDoc = 0;
+  const raw = dbClient.collection;
+  dbClient.collection = name => {
+    const col = raw(name);
+    return { ...col, doc(id) {
+      const ref = col.doc(id);
+      return { ...ref, set(doc) {
+        maxDoc = Math.max(maxDoc, Buffer.byteLength(JSON.stringify(doc)));
+        return ref.set(doc);
+      } };
+    } };
+  };
+  const handler = createPublishHandler({ envId: ENV_ID, verifyAdminCaller, catalogRepo, objectStore: createMemoryObjectStore() });
+  const send = (op, input) => handler({ apiVersion: 1, op, input }, makeIamContext());
+  let parts = 0;
+  let plan;
+  let maxRequest = 0;
+  const adminTransport = {
+    async callAdmin(op, input) {
+      if (op.endsWith('.probe')) return { code: 42901 }; // 在本测试的计划边界停下
+      maxRequest = Math.max(maxRequest, Buffer.byteLength(JSON.stringify({ op, input })));
+      if (op.endsWith('.planPart')) parts++;
+      else plan = input;
+      return send(op, input);
+    },
+    async uploadStaging() { assert.fail('计划阶段不应上传'); },
+  };
+  const result = await publishBundle({ ok: true, bundle: { ...seed, objectList } },
+    { apply: true, env: ENV_ID, expectedEpoch: 0, allowedEnvs: [ENV_ID], adminTransport });
+  assert.equal(result.stage, 'probe');
+  assert.equal(parts, 25);
+  assert.ok(maxRequest < 2 * 1024 * 1024 && maxDoc < 1024 * 1024);
+  const rel = await catalogRepo.release(seed.version);
+  assert.equal(rel.promotion.bits, '0'.repeat(50_000));
+  assert.ok(Buffer.byteLength(JSON.stringify(rel)) < 100_000);
+  const tail = await send('catalog.admin.probe', { env: ENV_ID, version: seed.version, expectedEpoch: 0,
+    planDigest: rel.planDigest, offset: 49999, limit: 1000 });
+  assert.equal(tail.data.missingObjects.length, 1);
+  assert.notEqual((await send('catalog.admin.plan', { ...plan, parts: plan.parts.slice(1) })).code, 0);
+  console.log('  五万对象建档', JSON.stringify({ parts, maxRequest, maxDoc }));
+});
+
+await runTest('旧版 staging 不继承验真位，缺少 JSON 证据、冻结摘要不符或存在孤立媒体均拒绝翻代', async () => {
+  for (const orphan of [false, true]) {
+    const b = buildSyntheticCatalogBundle(4);
+    if (orphan) {
+      const buffer = Buffer.from([255,216,255,1]);
+      const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+      const meta = { sha256, key: 'objects/' + sha256 + '.jpg', bytes: buffer.length, contentType: 'image/jpeg' };
+      b.objectMeta.push(meta);
+      b.objects.push({ ...meta, buffer });
+    }
+    const dal = DRIVER_FACTORIES[1].build(Date.now);
+    const service = createPublishService({ ...dal, envId: ENV_ID });
+    const plan = planFor(b);
+    const { version, planDigest } = await service.plan(plan);
+    const { catalogRepo } = dal;
+    await catalogRepo.updatePromotion(version, () => ({ epoch: 0, bits: '1'.repeat(b.objects.length) }));
+    assert.equal((await service.plan(plan)).promoteOffset, 0);
+    for (const obj of b.objects) await dal.objectStore.putStaging(obj.key, obj.buffer, obj);
+    await promoteAll(service, version, 0);
+    const input = { env: ENV_ID, version, planDigest, approvalDigest: b.approvalDigest, expectedEpoch: 0 };
+    await assert.rejects(service.seal({ ...input, planDigest: '0'.repeat(64) }), { code: 40901 });
+    if (orphan) await assert.rejects(service.seal(input), { code: 40001 });
+    else {
+      const missing = createPublishService({ ...dal, envId: ENV_ID, catalogRepo: { ...catalogRepo, readEvidence: async () => ({}) } });
+      await assert.rejects(missing.seal(input), { code: 40901 });
+    }
+    assert.equal((await catalogRepo.head()).epoch, 0);
+  }
+});
+
+await runTest('二代存储分片共用重试预算，超时与连续限流在片内熔断', async () => {
+  let requests = 0;
+  const client = writableStorageV2({ envId: ENV_ID, apiKey: crypto.randomUUID(), sleep: async () => {},
+    fetchImpl: async () => {
+      requests++;
+      if (requests === 1) throw new DOMException('timeout', 'TimeoutError');
+      return new Response(null, { status: 429 });
+    } });
+  const batch = client.forBatch();
+  const path = 'public/objects/offline.json';
+  await assert.rejects(batch.headObject(path), { code: 50301 });
+  assert.equal(requests, 1);
+  await assert.rejects(batch.headObject(path), { code: 50301 });
+  assert.equal(requests, 7);
+  await assert.rejects(batch.headObject(path), { code: 50301 });
+  assert.equal(requests, 9);
+});
+
 await runTest('V2 promote and seal create immutable public JSON, JPEG and WebP from verified staging bytes', async () => {
   const bundle = buildSyntheticCatalogBundle(3);
   const objects = new Map();
@@ -3213,8 +3547,12 @@ await runTest('V2 promote and seal create immutable public JSON, JPEG and WebP f
   const common = { env: ENV_ID, version: bundle.version };
   const batch = await svc.promote({ ...common, expectedEpoch: 0, offset: 0, limit: 1 });
   assert.equal(batch.promoted, 1);
+  await assert.rejects(svc.seal({ ...common, objects: bundle.objectMeta }), { code: 40901 });
+  const rest = await svc.promote({ ...common, expectedEpoch: 0, offset: 1 });
+  assert.equal(rest.promoted, bundle.objects.length - 1);
   const sealed = await svc.seal({ ...common, objects: bundle.objectMeta });
-  assert.equal(sealed.promotedObjects, bundle.objects.length - 1);
+  assert.equal(sealed.verifiedObjects, bundle.objects.length);
+  assert.equal(sealed.promotedObjects, 0);
   assert.equal(writes.length, bundle.objects.length * 2);
   for (const obj of bundle.objects) {
     for (const bucket of ['staging', 'public']) {

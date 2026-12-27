@@ -20,6 +20,10 @@ export function writableStorageV2(options) {
   const read = readStorageV2(options);
   return {
     ...read,
+    forBatch() {
+      const budget = { retries: 6, bytes: 5_000_000, deadline: Date.now() + 30_000, signal: AbortSignal.timeout(30_000) };
+      return writableStorageV2({ ...options, budget });
+    },
     getBoundedObject: read.getObject,
     async putObjectIfAbsent(path, bytes, { contentType, cacheControl }) {
       return request(path, 'POST', {

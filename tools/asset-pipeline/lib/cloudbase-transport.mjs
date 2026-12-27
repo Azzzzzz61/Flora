@@ -305,7 +305,7 @@ export function createCloudbaseAdminTransport(options = {}) {
   });
   let retries = 0;
   const retry = {
-    sleep: options.sleep, random: options.random,
+    sleep: options.sleep, random: options.random, replayTimeout: false,
     onRetry() { retries++; options.onRetry?.(); },
   };
   const storage = cfg.apiKey && writableStorageV2({
@@ -324,7 +324,7 @@ export function createCloudbaseAdminTransport(options = {}) {
     }
     try {
       // Never blindly replay an ambiguous head mutation. The CLI reconciles it via status.
-      return ['catalog.admin.plan', 'catalog.admin.promote', 'catalog.admin.status'].includes(op)
+      return ['catalog.admin.planPart', 'catalog.admin.plan', 'catalog.admin.probe', 'catalog.admin.promote', 'catalog.admin.cleanup', 'catalog.admin.status'].includes(op)
         ? await retryHttp(send, retry, accept) : await accept(await send());
     } catch { throw new Error('[TRANSPORT_FAILED]'); }
   }

@@ -17,17 +17,22 @@ function objectRoute(path, method) {
   return `${prefix}/${encodeURIComponent(bucket)}/${parts.map(encodeURIComponent).join('/')}`;
 }
 
-export function storageRequest({ envId, apiKey, internal = false, fetchImpl = globalThis.fetch, ...retry }) {
+export function storageRequest({ envId, apiKey, internal = false, fetchImpl = globalThis.fetch, budget, ...retry }) {
   if (typeof envId !== 'string' || !/^[a-z0-9][a-z0-9-]{1,62}$/.test(envId) ||
       typeof apiKey !== 'string' || !apiKey.trim() || /\s/.test(apiKey)) storageFailure();
   const base = `https://${envId}.${internal ? 'api-vpc' : 'api'}.tcloudbasegateway.com/v1/storages/object`;
-  return async (path, method, headers, body, consume) => {
+  return async (path, method, headers, body, consume, maxRead = 0) => {
     const route = objectRoute(path, method);
     try {
+      const policy = budget ? { ...retry, replayTimeout: false, beforeRetry(ms) {
+        // 单次管理请求共用退避额度，避免每个对象分别等满六次。
+        budget.bytes -= maxRead + (body?.length ?? 0);
+        if (--budget.retries < 0 || budget.bytes < 0 || Date.now() + ms >= budget.deadline) storageFailure();
+      } } : retry;
       return await retryHttp(() => fetchImpl(base + route, {
         method, headers: { ...headers, Authorization: `Bearer ${apiKey}` }, body,
-        redirect: 'manual', signal: AbortSignal.timeout(30000),
-      }), retry, async res => {
+        redirect: 'manual', signal: budget?.signal ?? AbortSignal.timeout(30000),
+      }), policy, async res => {
         if (res.redirected || (res.status >= 300 && res.status < 400)) {
           await res.body?.cancel();
           storageFailure();
@@ -81,7 +86,7 @@ export function readStorageV2(options) {
           storageFailure();
         }
         return { bytes: await boundedBytes(res, maxBytes), contentType: res.headers.get('content-type') };
-      });
+      }, maxBytes);
     },
   };
 }

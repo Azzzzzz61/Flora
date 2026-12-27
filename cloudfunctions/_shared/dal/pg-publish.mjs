@@ -73,6 +73,23 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
         updatedAt: row.updated_at,
       };
     },
+    async putPage(hash, rows) {
+      await pgPool.query('INSERT INTO flora.publish_pages (page_key, payload) VALUES ($1, $2::jsonb) ON CONFLICT DO NOTHING',
+        ['p' + hash, JSON.stringify(rows)]);
+    },
+    async getPage(hash) {
+      const result = await pgPool.query('SELECT payload FROM flora.publish_pages WHERE page_key = $1', ['p' + hash]);
+      return result.rows[0]?.payload;
+    },
+    async mergeEvidence(plan, page, entries) {
+      await pgPool.query(`INSERT INTO flora.publish_pages (page_key, payload) VALUES ($1, $2::jsonb)
+        ON CONFLICT (page_key) DO UPDATE SET payload = flora.publish_pages.payload || EXCLUDED.payload`,
+        ['j' + plan + ':' + page, JSON.stringify(entries)]);
+    },
+    async readEvidence(plan, page) {
+      const result = await pgPool.query('SELECT payload FROM flora.publish_pages WHERE page_key = $1', ['j' + plan + ':' + page]);
+      return result.rows[0]?.payload;
+    },
     async stage(batch) {
       return withPgTransaction(pgPool, null, async (client) => {
         const existingRes = await client.query(
@@ -105,32 +122,22 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
             batch.bouquetN, batch.minSchema ?? 1, now, batch.planDigest, batch.objectDigest, batch.memberDigest],
         );
         if (inserted.rowCount !== 1) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '发布计划并发冲突');
-        if (Array.isArray(batch.bouquets)) {
-          for (const b of batch.bouquets) {
-            if (b.materialType === 'artificial') {
-              throw new FloraError(ERROR_CODES.BAD_REQUEST, '仿真花束禁止进入目录库', 'artificial_forbidden');
-            }
-            if (b.petSafe && b.materialType !== 'fresh') {
-              throw new FloraError(ERROR_CODES.BAD_REQUEST, '非鲜切花束禁止标记养宠友好', 'non_fresh_petsafe');
-            }
-            await client.query(
-              `INSERT INTO flora.bouquets (version, id, detail_key, material_type, pet_safe)
-               VALUES ($1, $2, $3, $4, $5)
-               ON CONFLICT (version, id) DO NOTHING`,
-              [batch.version, b.id, b.detailKey, b.materialType, Boolean(b.petSafe)],
-            );
+        // 两次参数化集合写入。表约束和事务内封存复核仍独立于应用层执行。
+        for (const b of batch.bouquets || []) {
+          if (!['fresh','dried-preserved'].includes(b.materialType) || (b.petSafe && b.materialType !== 'fresh')) {
+            throw new FloraError(ERROR_CODES.BAD_REQUEST, '非法材质或养宠标记');
           }
         }
-        if (Array.isArray(batch.species)) {
-          for (const s of batch.species) {
-            await client.query(
-              `INSERT INTO flora.species (version, id, detail_key, pet_safe)
-               VALUES ($1, $2, $3, $4)
-               ON CONFLICT (version, id) DO NOTHING`,
-              [batch.version, s.id, s.detailKey, Boolean(s.petSafe)],
-            );
-          }
-        }
+        await client.query(
+          `INSERT INTO flora.bouquets (version, id, detail_key, material_type, pet_safe)
+           SELECT $1, id, "detailKey", "materialType", "petSafe"
+           FROM jsonb_to_recordset($2::jsonb) AS m(id text, "detailKey" text, "materialType" text, "petSafe" boolean)`,
+          [batch.version, JSON.stringify(batch.bouquets || [])]);
+        await client.query(
+          `INSERT INTO flora.species (version, id, detail_key, pet_safe)
+           SELECT $1, id, "detailKey", "petSafe"
+           FROM jsonb_to_recordset($2::jsonb) AS m(id text, "detailKey" text, "petSafe" boolean)`,
+          [batch.version, JSON.stringify(batch.species || [])]);
         return {
           version: batch.version,
           state: 'staging',
@@ -155,22 +162,23 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
           state: row.state, planDigest: row.plan_digest, objectDigest: row.object_digest,
           membersReady: Boolean(row.plan_digest), promotion: row.promotion,
         }, Number(head.rows[0]?.epoch ?? 0));
-        const result = await client.query("UPDATE flora.releases SET promotion = $2 WHERE version = $1 AND state = 'staging'",
+        const result = await client.query("UPDATE flora.releases SET promotion = $2 WHERE version = $1 AND state IN ('staging', 'committed')",
           [version, promotion]);
         if (result.rowCount !== 1) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
         return promotion;
       });
     },
-    async seal(version, planDigest, members, activation) {
+    async seal(version, planDigest, members, activation, proof) {
       return withPgTransaction(pgPool, null, async (client) => {
         if (activation) await client.query("SELECT epoch FROM flora.catalog_head WHERE slot = 'live' FOR UPDATE", []);
         const res = await client.query(
-          'SELECT version, state, manifest_key, first_key, pet_digest, approval_digest, species_n, bouquet_n, min_schema, created_at, updated_at, plan_digest, object_digest, member_digest FROM flora.releases WHERE version = $1 FOR UPDATE',
+          'SELECT version, state, manifest_key, first_key, pet_digest, approval_digest, species_n, bouquet_n, min_schema, created_at, updated_at, plan_digest, object_digest, member_digest, promotion FROM flora.releases WHERE version = $1 FOR UPDATE',
           [version],
         );
         const rel = res.rows[0];
         if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '待封存版本不存在', 'release_not_found');
         checkPlan({ state: rel.state, planDigest: rel.plan_digest }, planDigest);
+        if (!proof || proof !== rel.promotion?.digest || rel.promotion.bits.includes('0')) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
         const bouquets = await client.query('SELECT id, detail_key, material_type, pet_safe FROM flora.bouquets WHERE version = $1', [version]);
         const species = await client.query('SELECT id, detail_key, pet_safe FROM flora.species WHERE version = $1', [version]);
         const convert = r => ({ id: r.id, detailKey: r.detail_key, petSafe: r.pet_safe, ...(r.material_type ? { materialType: r.material_type } : {}) });

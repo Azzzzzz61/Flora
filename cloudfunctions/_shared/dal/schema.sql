@@ -43,6 +43,12 @@ ALTER TABLE flora.releases
   ADD COLUMN IF NOT EXISTS member_digest text CHECK (member_digest ~ '^[0-9a-f]{64}$');
 CREATE INDEX IF NOT EXISTS release_gc ON flora.releases (state, created_at);
 
+-- 发布端私有分页。清单页以内容摘要定位，验真页以计划摘要和页序号定位。
+CREATE TABLE IF NOT EXISTS flora.publish_pages (
+  page_key text PRIMARY KEY CHECK (page_key ~ '^(p[0-9a-f]{64}|j[0-9a-f]{64}:[0-9]{1,2})$'),
+  payload jsonb NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS flora.catalog_head (
   slot text PRIMARY KEY CHECK (slot = 'live'),
   epoch bigint NOT NULL DEFAULT 0 CHECK (epoch >= 0),
@@ -216,6 +222,7 @@ GRANT USAGE ON SCHEMA flora TO flora_catalog_reader, flora_catalog_publisher, fl
 GRANT SELECT ON flora.committed_releases, flora.live_head, flora.committed_bouquets, flora.committed_species TO flora_catalog_reader;
 GRANT SELECT ON flora.live_head, flora.committed_bouquets, flora.committed_species, flora.catalog_head TO flora_catalog_publisher;
 GRANT SELECT, INSERT ON flora.releases, flora.bouquets, flora.species TO flora_catalog_publisher;
+GRANT SELECT, INSERT, UPDATE (payload) ON flora.publish_pages TO flora_catalog_publisher;
 GRANT UPDATE (state, updated_at, promotion) ON flora.releases TO flora_catalog_publisher;
 GRANT UPDATE (version, previous, epoch, updated_at) ON flora.catalog_head TO flora_catalog_publisher;
 GRANT SELECT ON flora.live_bouquets TO flora_user_app;

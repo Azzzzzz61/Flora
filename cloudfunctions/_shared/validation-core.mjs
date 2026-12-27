@@ -196,6 +196,10 @@ export function parseRequestEnvelope(rawEvent, options = {}) {
     throw new FloraError(ERROR_CODES.BAD_REQUEST, '缺少操作类型', 'missing_op');
   }
   const input = rawEvent.input === undefined ? {} : rawEvent.input;
+  if (rawEvent.expectedEpoch !== undefined && input?.expectedEpoch !== undefined &&
+      input.expectedEpoch !== rawEvent.expectedEpoch) {
+    throw new FloraError(ERROR_CODES.BAD_REQUEST, '代际参数冲突');
+  }
   if (!isPlainObject(input)) {
     throw new FloraError(ERROR_CODES.BAD_REQUEST, '请求参数必须为对象', 'bad_input');
   }

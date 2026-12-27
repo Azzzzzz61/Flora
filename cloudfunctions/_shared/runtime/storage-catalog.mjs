@@ -205,9 +205,9 @@ export function readStore(config = {}) {
       return Boolean(head && head.exists);
     },
 
-    async getPublic(key) {
+    async getPublic(key, limit) {
       const pubPath = publicStoragePath(key);
-      const entry = await storageClient.getObject(pubPath);
+      const entry = await storageClient.getObject(pubPath, limit);
       if (!entry || !entry.bytes) return null;
       const buf = toBuffer(entry.bytes);
       return {
