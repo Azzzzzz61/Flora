@@ -8,7 +8,7 @@
  * 2. PostgreSQL schema.sql 安全红线静态审计；
  * 3. 双引擎 DAL 统一契约测试（memory / document[classic] / document[pgdoc] / postgres[mockPool]）；
  * 4. 三组独立云函数隔离、199+2 并发上限、幂等重放/冲突、乐观锁、60s 单次撤销、跨账号越权、恶意输入/头像拦截；
- * 5. sync-cloudbase.mjs 针对真实 Studio 快照只读 --dry-run（精准检出 124 缺 QA 单花 + 相思梅标签错误 + 24 束缺签核）；
+ * 5. sync-cloudbase.mjs 负例拦截（隔离临时副本注入 124 缺 QA 单花 + 相思梅错标签 + 24 束无签核）与现网修复后快照 + migration-approvals-initial-24.json 只读 --dry-run 退出 0 / 0 阻断验收；
  * 6. 隔离 381+24 干净快照全链路（首传 → 重复 0 上传 → 改文案 0 媒体上传 → 改单图仅传 2 衍生图）与全套故障/攻击注入。
  */
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
@@ -1031,37 +1031,132 @@ for (const cfg of DRIVER_FACTORIES) {
 }
 
 // =========================================================================
-// 4. sync-cloudbase.mjs 真实 Studio 快照只读 --dry-run 精准阻断验收
+// 4. sync-cloudbase.mjs 隔离负例精准拦截 + 现网已修复快照 --dry-run 零阻断验收
 // =========================================================================
-await runTest('4. sync-cloudbase --dry-run on real Studio snapshot catches exact 124 missing QA + dianthus-sweet-william + 24 approvals', async () => {
+await runTest('4. sync-cloudbase --dry-run blocks isolated 124 missing QA + dianthus tag + 24 unapproved and passes live remediated snapshot with 0 blockers', async () => {
   const realDataDir = resolveWorkbenchDataDir();
-  assert.ok(fs.existsSync(realDataDir), 'Real Studio data dir must exist for read-only dry-run audit');
-
-  const filesToWatch = [
+  const requiredFiles = [
     path.join(realDataDir, 'jobs.json'),
     path.join(realDataDir, 'qa-cache.json'),
     path.join(realDataDir, 'species', 'species.json'),
   ];
+  const hasRealData = fs.existsSync(realDataDir) && requiredFiles.every((f) => fs.existsSync(f));
+  if (!hasRealData) {
+    console.log('  [skip] External Studio data dir not found; skipping live-snapshot assertions for CI compatibility');
+    return;
+  }
+
+  const migrationFile = path.join(realDataDir, 'migration-approvals-initial-24.json');
+  assert.ok(fs.existsSync(migrationFile), 'Live Studio data dir must contain migration-approvals-initial-24.json');
+
+  const filesToWatch = [...requiredFiles, migrationFile];
   const beforeHashes = filesToWatch.map((f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
 
-  const res = await runSyncCloudbase({ dryRun: true, dataDir: realDataDir });
-  assert.equal(res.ok, false);
-  assert.equal(res.code, 'GATE_BLOCKED');
-  assert.equal(res.networkRequests, 0);
-  assert.equal(res.studioWrites, 0);
-  assert.equal(res.stats.publishedSpeciesCount, 381);
-  assert.equal(res.stats.publishedBouquetCount, 24);
-  assert.equal(res.stats.freshBouquetCount, 23);
-  assert.equal(res.stats.driedBouquetCount, 1);
-  assert.equal(res.stats.petSafeBouquetCount, 9);
-  assert.equal(res.stats.referencedSpeciesCount, 33);
-  assert.equal(res.stats.expectedMediaRefs, 810);
-  assert.equal(res.findingCounts.SPECIES_QA_MISSING, 124);
-  assert.equal(res.findingCounts.BOUQUET_APPROVAL_MISSING, 24);
-  assert.ok(
-    res.findings.some((f) => f.id === 'dianthus-sweet-william' && f.code === 'SPECIES_EXPORT_BUILD_FAILED'),
-    'Must flag dianthus-sweet-william invalid longLasting tag',
+  // 4.1 隔离临时副本负例注入：124 条缺失单花 QA + 相思梅非法 longLasting 标签 + 24 束无签核，必须精准拦截
+  const negTmp = makeTempDir('neg-124-dianthus-24');
+  try {
+    const linkOrCopy = (src, dst) => {
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      try {
+        fs.linkSync(src, dst);
+      } catch {
+        fs.copyFileSync(src, dst);
+      }
+    };
+
+    const rawJobsDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'jobs.json'), 'utf8'));
+    const rawCacheDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'qa-cache.json'), 'utf8'));
+    const rawSpeciesDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'species', 'species.json'), 'utf8'));
+
+    const publishedJobs = rawJobsDoc.jobs
+      .filter((j) => j && j.status === 'published')
+      .map((j) => ({ ...j, approvals: [] }));
+    assert.equal(publishedJobs.length, 24);
+
+    let strippedQa = 0;
+    let injectedDianthus = false;
+    for (const sp of rawSpeciesDoc.species) {
+      linkOrCopy(
+        path.join(realDataDir, 'species', sp.id, 'images', 'specimen.jpg'),
+        path.join(negTmp, 'species', sp.id, 'images', 'specimen.jpg'),
+      );
+      if (sp.id === 'dianthus-sweet-william') {
+        sp.tags = Array.isArray(sp.tags)
+          ? [...sp.tags.filter((t) => t !== 'longLasting'), 'longLasting']
+          : ['romantic', 'longLasting'];
+        sp.qaReport = null;
+        strippedQa += 1;
+        injectedDianthus = true;
+      }
+    }
+    assert.equal(injectedDianthus, true, 'dianthus-sweet-william must exist in species catalog');
+    for (const sp of rawSpeciesDoc.species) {
+      if (strippedQa >= 124) break;
+      if (sp.id === 'dianthus-sweet-william') continue;
+      sp.qaReport = null;
+      strippedQa += 1;
+    }
+    assert.equal(strippedQa, 124);
+
+    for (const job of publishedJobs) {
+      const srcCover = path.join(realDataDir, 'jobs', job.id, 'media', 'cover', 'cover.jpg');
+      const srcThumb = path.join(realDataDir, 'jobs', job.id, 'media', 'cover', 'cover-600.jpg');
+      linkOrCopy(srcCover, path.join(negTmp, 'jobs', job.id, 'media', 'cover', 'cover.jpg'));
+      if (fs.existsSync(srcThumb)) {
+        linkOrCopy(srcThumb, path.join(negTmp, 'jobs', job.id, 'media', 'cover', 'cover-600.jpg'));
+      }
+    }
+
+    fs.mkdirSync(path.join(negTmp, 'species'), { recursive: true });
+    fs.writeFileSync(path.join(negTmp, 'species', 'species.json'), JSON.stringify(rawSpeciesDoc), 'utf8');
+    fs.writeFileSync(path.join(negTmp, 'jobs.json'), JSON.stringify({ ...rawJobsDoc, jobs: publishedJobs }), 'utf8');
+    fs.writeFileSync(path.join(negTmp, 'qa-cache.json'), JSON.stringify(rawCacheDoc), 'utf8');
+
+    const negRes = await runSyncCloudbase({ dryRun: true, dataDir: negTmp });
+    assert.equal(negRes.ok, false);
+    assert.equal(negRes.code, 'GATE_BLOCKED');
+    assert.equal(negRes.networkRequests, 0);
+    assert.equal(negRes.studioWrites, 0);
+    assert.equal(negRes.stats.publishedSpeciesCount, 381);
+    assert.equal(negRes.stats.publishedBouquetCount, 24);
+    assert.equal(negRes.stats.freshBouquetCount, 23);
+    assert.equal(negRes.stats.driedBouquetCount, 1);
+    assert.equal(negRes.stats.petSafeBouquetCount, 9);
+    assert.equal(negRes.stats.referencedSpeciesCount, 33);
+    assert.equal(negRes.stats.expectedMediaRefs, 810);
+    assert.equal(negRes.findingCounts.SPECIES_QA_MISSING, 124);
+    assert.equal(negRes.findingCounts.BOUQUET_APPROVAL_MISSING, 24);
+    assert.ok(
+      negRes.findings.some((f) => f.id === 'dianthus-sweet-william' && f.code === 'SPECIES_EXPORT_BUILD_FAILED'),
+      'Must flag dianthus-sweet-william invalid longLasting tag',
+    );
+  } finally {
+    fs.rmSync(negTmp, { recursive: true, force: true });
+  }
+
+  // 4.2 现网已修复数据 + migration-approvals-initial-24.json：CLI --dry-run 必须退出 0 且 0 阻断
+  const syncCliPath = path.join(REPO_ROOT, 'tools', 'asset-pipeline', 'cli', 'sync-cloudbase.mjs');
+  const cliProc = spawnSync(
+    process.execPath,
+    [syncCliPath, '--dry-run', '--data-dir', realDataDir, '--migration-approvals', migrationFile, '--json'],
+    { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
   );
+  assert.equal(cliProc.status, 0, `Live --dry-run CLI must exit 0, stderr=${cliProc.stderr}`);
+  const liveRes = JSON.parse(cliProc.stdout);
+  assert.equal(liveRes.ok, true);
+  assert.equal(liveRes.mode, 'dry-run');
+  assert.equal(liveRes.networkRequests, 0);
+  assert.equal(liveRes.studioWrites, 0);
+  assert.equal(liveRes.findings, undefined);
+  assert.equal(liveRes.stats.publishedSpeciesCount, 381);
+  assert.equal(liveRes.stats.publishedBouquetCount, 24);
+  assert.equal(liveRes.stats.freshBouquetCount, 23);
+  assert.equal(liveRes.stats.driedBouquetCount, 1);
+  assert.equal(liveRes.stats.petSafeBouquetCount, 9);
+  assert.equal(liveRes.stats.referencedSpeciesCount, 33);
+  assert.equal(liveRes.stats.expectedMediaRefs, 810);
+  assert.equal(liveRes.stats.mediaObjects, 810);
+  assert.equal(liveRes.diff.uploadCount, liveRes.stats.totalObjects);
 
   // 确认对真实 Studio 快照零修改
   const afterHashes = filesToWatch.map((f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
