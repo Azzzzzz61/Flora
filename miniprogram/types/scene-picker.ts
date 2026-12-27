@@ -1,7 +1,7 @@
-import type { BouquetFormFilter, BouquetItem } from './bouquet';
+import type { BouquetFormFilter, BouquetItem, BouquetSummary } from './bouquet';
 
 /**
- * 场景快选向导领域模型（纯本地确定性规则匹配）
+ * 场景快选向导领域模型（纯确定性规则匹配）
  */
 
 export type RecipientKey = 'lover' | 'mom' | 'friend' | 'male' | 'self';
@@ -21,7 +21,7 @@ export interface ScenePickerFilter {
 }
 
 export interface ScenePickerRecommendation {
-  readonly bouquet: BouquetItem;
+  readonly bouquet: BouquetSummary | BouquetItem;
   readonly score: number;
   readonly formLabel: string;
   readonly matchReason: string;

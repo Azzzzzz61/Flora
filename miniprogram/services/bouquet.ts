@@ -1,22 +1,42 @@
-import { MOCK_SPECIES } from '../mock/species';
-import { FEATURES } from '../config/features';
 import {
-  BOUQUET_FORM_DIRECTORY,
+  CATALOG_ALGO_VERSION,
+  FORM_DIRECTORY_META,
+  FORM_LABEL_MAP,
   FORM_TABS,
-  MOCK_BOUQUETS,
   RECIPE_PREF_OPTIONS,
+  SEASON_MONTHS,
   SUB_FILTER_TABS,
-} from '../mock/bouquets';
+} from '../config/catalog-constants';
+import { FEATURES, type SeasonKey } from '../config/features';
 import type {
+  BouquetForm,
   BouquetFormDirectoryItem,
   BouquetFormFilter,
   BouquetItem,
   BouquetListQuery,
   BouquetRecipeCard,
   BouquetSubFilter,
+  BouquetSummary,
+  Page,
   RecipePrefTag,
 } from '../types/bouquet';
-import { apiRequest, mockDelay } from './request';
+import type { SpeciesSummary } from '../types/species';
+import { canonicalJson, sha256Text } from '../utils/sha256';
+import {
+  bootstrapCatalog,
+  fetchVerifiedCatalogObject,
+  getBouquetsIndex,
+  getCatalogDetailObject,
+  getCatalogManifest,
+  getFirstShelfPage,
+  getSimilarIndex,
+  getSpeciesBouquetIndex,
+  getSpeciesIndex,
+  invalidateCatalogVersion,
+  isCatalogDegraded,
+} from './catalog-client';
+import { MOCK_DATA } from './mock-data';
+import { callFlora, ERROR_CODES, FloraApiError, mockDelay } from './request';
 
 export function getFormTabs(): readonly { readonly id: BouquetFormFilter; readonly label: string }[] {
   return FORM_TABS;
@@ -27,134 +47,79 @@ export function getSubFilterTabs(): readonly { readonly id: BouquetSubFilter; re
 }
 
 export function getFormDirectory(): readonly BouquetFormDirectoryItem[] {
-  return BOUQUET_FORM_DIRECTORY;
+  if (FEATURES.USE_MOCK_DATA) {
+    return MOCK_DATA.formDirectory;
+  }
+  return (Object.keys(FORM_DIRECTORY_META) as BouquetForm[]).map((id) => ({
+    id,
+    name: FORM_DIRECTORY_META[id].name,
+    subtitle: FORM_DIRECTORY_META[id].subtitle,
+    imageKey: '',
+  }));
 }
 
 export function getRecipePrefOptions(): readonly RecipePrefTag[] {
   return RECIPE_PREF_OPTIONS;
 }
 
-const isPlantPoolBouquet = (b: BouquetItem): boolean => b.materialType !== 'artificial';
+type AnyBouquet = BouquetSummary | BouquetItem;
 
-export async function listBouquets(query: BouquetListQuery = {}): Promise<BouquetItem[]> {
-  if (!FEATURES.USE_MOCK_DATA) {
-    const items = await apiRequest<BouquetItem[]>({
-      path: '/v1/bouquets',
-      data: {
-        form: query.form || 'all',
-        sub: query.sub || 'all',
-        speciesId: query.speciesId || '',
-        q: query.keyword || '',
-      },
-    });
-    return items.filter(isPlantPoolBouquet);
-  }
+const MOCK_CATALOG_VERSION = 'mock-v1';
+const DEFAULT_PAGE_LIMIT = 12;
+const MAX_PAGE_LIMIT = 30;
+const DEFAULT_WINDOW_SIZE = 4;
+const FRONT_CLUSTER_CAP = 2;
+const HOT_BADGE_PATTERN = /爆款|人气|热推|热选/;
+const GIFT_BADGE_PATTERN = /礼|生日|送|闺蜜/;
 
-  let list = MOCK_BOUQUETS.filter(isPlantPoolBouquet);
-  if (query.form && query.form !== 'all') {
-    list = list.filter((b) => b.form === query.form);
-  }
-  if (query.sub && query.sub !== 'all') {
-    const sub = query.sub;
-    list = list.filter((b) => b.subFilters.includes(sub));
-  }
-  if (query.speciesId) {
-    const spId = query.speciesId;
-    list = list.filter((b) => b.speciesIds.includes(spId));
-  }
-  if (query.keyword?.trim()) {
-    const words = query.keyword.trim().toLowerCase().split(/\s+/);
-    list = list.filter(b => {
-      const form = FORM_TABS.find(item => item.id === b.form)?.label;
-      const directory = BOUQUET_FORM_DIRECTORY.find(item => item.id === b.form);
-      const uses = SUB_FILTER_TABS.filter(item => item.id !== 'all' && b.subFilters.includes(item.id));
-      const species = MOCK_SPECIES.filter(s => b.speciesIds.includes(s.id));
-      const searchable = [
-        b.shortName, b.name, b.stemsSummary, b.toneLabel, b.badgeText,
-        form, directory?.name, directory?.subtitle, ...uses.map(item => item.label),
-        ...species.map(s => s.name), ...Object.values(b.recipeSummary),
-        b.badgeText.includes('长辈') ? '送妈妈 母亲节' : '',
-        b.form === 'mini' ? '小花束 迷你花束' : '',
-      ].join(' ').toLowerCase();
-      return words.every(word => searchable.includes(word));
-    });
-  }
-  return mockDelay(list);
-}
+const isPlantPoolBouquet = (b: AnyBouquet): boolean => b.materialType !== 'artificial';
 
-export async function getBouquetById(id: string): Promise<BouquetItem | null> {
-  if (!FEATURES.USE_MOCK_DATA) {
-    return apiRequest<BouquetItem | null>({ path: `/v1/bouquets/${encodeURIComponent(id)}` });
-  }
-  const found = MOCK_BOUQUETS.find((b) => b.id === id) || null;
-  return mockDelay(found);
-}
-
-function cleanSummaryText(value?: string): string {
-  return String(value || '').replace(/\s+/g, ' ').trim();
-}
-
-export async function getRecipeCardByBouquetId(
-  bouquetId: string,
-  overrides?: {
-    readonly selectedPrefs?: readonly RecipePrefTag[];
-    readonly customNote?: string;
-    readonly greeting?: string;
-    readonly budget?: string;
-    readonly pickupTime?: string;
-  }
-): Promise<BouquetRecipeCard | null> {
-  const bouquet = await getBouquetById(bouquetId);
-  if (!bouquet) {
-    return null;
-  }
+export function toBouquetSummary(item: AnyBouquet): BouquetSummary {
   return {
-    bouquetId: bouquet.id,
-    shortName: bouquet.shortName,
-    name: bouquet.name,
-    sizeSpec: bouquet.sizeSpec,
-    coverImageKey: bouquet.coverImageKey,
-    orb: bouquet.orb,
-    recipeSummary: {
-      main: cleanSummaryText(bouquet.recipeSummary.main),
-      secondary: cleanSummaryText(bouquet.recipeSummary.secondary),
-      foliage: cleanSummaryText(bouquet.recipeSummary.foliage),
-    },
-    vaseLife: bouquet.vaseLife,
-    selectedPrefs: overrides?.selectedPrefs ?? ['允许当日同色系微调'],
-    customNote: overrides?.customNote ?? '',
-    greeting: overrides?.greeting ?? bouquet.defaultGreeting,
-    budget: overrides?.budget ?? '',
-    pickupTime: overrides?.pickupTime ?? '',
+    id: item.id,
+    shortName: item.shortName,
+    name: item.name,
+    stemsSummary: item.stemsSummary,
+    thumbImageKey: item.thumbImageKey || item.coverImageKey,
+    coverImageKey: item.coverImageKey,
+    form: item.form,
+    materialType: item.materialType,
+    speciesIds: item.speciesIds,
+    mainSpeciesIds: item.mainSpeciesIds,
+    subFilters: item.subFilters,
+    orb: item.orb,
+    toneLabel: item.toneLabel,
+    badgeText: item.badgeText,
+    badgeTone: item.badgeTone,
+    dailyLight: item.dailyLight,
+    petSafe: item.petSafe,
+    seasonMask: item.seasonMask,
+    clusterKey: item.clusterKey,
+    wrappingPalette: item.wrappingPalette,
+    wrappingStyle: item.wrappingStyle,
+    shelfTier: item.shelfTier,
+    detailKey: item.detailKey,
   };
 }
 
-export interface ShelfRankOptions {
-  readonly strictClusterCap?: boolean;
-  readonly windowSize?: number;
-}
-
-interface RankEntry {
-  readonly item: BouquetItem;
-  readonly origIndex: number;
-  readonly clusterKey: string;
-  readonly wrappingPalette: string;
-  readonly wrappingStyle: string;
-  readonly toneLabel: string;
-  readonly isPrimary: boolean;
-}
-
-const DEFAULT_WINDOW_SIZE = 4;
-const FRONT_CLUSTER_CAP = 2;
-
-function extractMainSpeciesIds(item: BouquetItem): string[] {
+function extractMainSpeciesIds(item: AnyBouquet): string[] {
+  if (Array.isArray(item.mainSpeciesIds) && item.mainSpeciesIds.length > 0) {
+    const clean = new Set<string>();
+    for (const rawId of item.mainSpeciesIds) {
+      const id = typeof rawId === 'string' ? rawId.trim() : '';
+      if (id) clean.add(id);
+    }
+    if (clean.size > 0) return [...clean].sort();
+  }
   const main = new Set<string>();
   const all = new Set<string>();
-  for (const stem of item.stems || []) {
-    const id = typeof stem?.speciesId === 'string' ? stem.speciesId.trim() : '';
-    if (!id) continue;
-    all.add(id);
-    if (stem.role === 'main') main.add(id);
+  if ('stems' in item && Array.isArray(item.stems)) {
+    for (const stem of item.stems) {
+      const id = typeof stem?.speciesId === 'string' ? stem.speciesId.trim() : '';
+      if (!id) continue;
+      all.add(id);
+      if (stem.role === 'main') main.add(id);
+    }
   }
   if (main.size > 0) return [...main].sort();
   if (all.size > 0) return [...all].sort();
@@ -166,7 +131,7 @@ function extractMainSpeciesIds(item: BouquetItem): string[] {
   return [...fallback].sort();
 }
 
-export function deriveBouquetClusterKey(item: BouquetItem): string {
+export function deriveBouquetClusterKey(item: AnyBouquet): string {
   if (typeof item.clusterKey === 'string' && item.clusterKey.trim()) {
     return item.clusterKey.trim();
   }
@@ -174,16 +139,31 @@ export function deriveBouquetClusterKey(item: BouquetItem): string {
   return `${item.form}::${mainIds.join('+')}`;
 }
 
-function spreadEntriesWithWindow(
-  entries: readonly RankEntry[],
+export interface ShelfRankOptions {
+  readonly strictClusterCap?: boolean;
+  readonly windowSize?: number;
+}
+
+interface RankEntry<T extends AnyBouquet> {
+  readonly item: T;
+  readonly origIndex: number;
+  readonly clusterKey: string;
+  readonly wrappingPalette: string;
+  readonly wrappingStyle: string;
+  readonly toneLabel: string;
+  readonly isPrimary: boolean;
+}
+
+function spreadEntriesWithWindow<T extends AnyBouquet>(
+  entries: readonly RankEntry<T>[],
   strictClusterCap: boolean,
   windowSize: number,
-  initialPlaced: readonly RankEntry[] = [],
-): RankEntry[] {
+  initialPlaced: readonly RankEntry<T>[] = [],
+): RankEntry<T>[] {
   if (entries.length <= 1) return [...entries];
   const remaining = [...entries];
-  const placed: RankEntry[] = [];
-  const recentBuffer: RankEntry[] = initialPlaced.slice(-windowSize);
+  const placed: RankEntry<T>[] = [];
+  const recentBuffer: RankEntry<T>[] = initialPlaced.slice(-windowSize);
 
   while (remaining.length > 0) {
     let bestIdx = 0;
@@ -195,7 +175,7 @@ function spreadEntriesWithWindow(
       let penalty = 0;
       for (let j = 0; j < recent.length; j += 1) {
         const prev = recent[j];
-        const dist = recent.length - j; // 1 = immediately previous
+        const dist = recent.length - j;
         let pairPenalty = 0;
         if (cand.clusterKey && cand.clusterKey === prev.clusterKey) {
           pairPenalty += 100;
@@ -218,10 +198,7 @@ function spreadEntriesWithWindow(
       }
       const primaryBonus = strictClusterCap && cand.isPrimary ? 5 : 0;
       const score = -penalty + primaryBonus;
-      if (
-        score > bestScore ||
-        (score === bestScore && cand.origIndex < remaining[bestIdx].origIndex)
-      ) {
+      if (score > bestScore || (score === bestScore && cand.origIndex < remaining[bestIdx].origIndex)) {
         bestScore = score;
         bestIdx = i;
       }
@@ -234,17 +211,17 @@ function spreadEntriesWithWindow(
   return placed;
 }
 
-/** 挑花货架三因子防疲劳打散排序（纯函数、确定性输出） */
-export function rankBouquetsForShelf(
-  items: readonly BouquetItem[],
+/** 挑花货架三因子防疲劳打散排序（纯函数、确定性输出，与共享算法逐 ID 对齐） */
+export function rankBouquetsForShelf<T extends AnyBouquet>(
+  items: readonly T[],
   options: ShelfRankOptions = {},
-): BouquetItem[] {
+): T[] {
   const pool = items.filter(isPlantPoolBouquet);
   if (pool.length <= 1) return [...pool];
   const strictClusterCap = Boolean(options.strictClusterCap);
   const windowSize = Math.max(1, Math.floor(options.windowSize ?? DEFAULT_WINDOW_SIZE));
 
-  const entries: RankEntry[] = pool.map((item, origIndex) => ({
+  const entries: RankEntry<T>[] = pool.map((item, origIndex) => ({
     item,
     origIndex,
     clusterKey: deriveBouquetClusterKey(item),
@@ -258,13 +235,12 @@ export function rankBouquetsForShelf(
     return spreadEntriesWithWindow(entries, false, windowSize).map((e) => e.item);
   }
 
-  // Layer 2：同簇内 primary 优先，前排每簇最多保留 2 款，其余同簇变体下沉至队尾
   const prioritized = [...entries].sort((a, b) => {
     if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
     return a.origIndex - b.origIndex;
   });
-  const frontPool: RankEntry[] = [];
-  const overflowPool: RankEntry[] = [];
+  const frontPool: RankEntry<T>[] = [];
+  const overflowPool: RankEntry<T>[] = [];
   const clusterCounts = new Map<string, number>();
 
   for (const entry of prioritized) {
@@ -292,15 +268,15 @@ function overlapCount(a: readonly string[], b: readonly string[]): number {
   return count;
 }
 
-/** 详情页「相似花束」纯召回：同簇异包装 → 同形态主花交集 → 同色调互补，严格排除自身 */
-export function pickSimilarBouquets(
+/** 详情页「相似花束」纯召回（与共享算法逐 ID 对齐） */
+export function pickSimilarBouquets<T extends AnyBouquet>(
   bouquetId: string,
-  catalog: readonly BouquetItem[],
+  catalog: readonly T[],
   limit = 4,
-): BouquetItem[] {
+): T[] {
   const maxItems = Math.max(0, Math.floor(limit));
   if (!bouquetId || maxItems === 0) return [];
-  const target = catalog.find((item) => item.id === bouquetId);
+  const target = catalog.find((item) => item.id === bouquetId && isPlantPoolBouquet(item));
   if (!target) return [];
 
   const targetCluster = deriveBouquetClusterKey(target);
@@ -311,7 +287,7 @@ export function pickSimilarBouquets(
   const targetTone = typeof target.toneLabel === 'string' ? target.toneLabel.trim() : '';
 
   interface ScoredCandidate {
-    readonly item: BouquetItem;
+    readonly item: T;
     readonly origIndex: number;
     readonly tier: number;
     readonly score: number;
@@ -347,26 +323,16 @@ export function pickSimilarBouquets(
       score = 200 + mainOverlap * 15 + allOverlap * 5 + (paletteDiff ? 4 : 0);
     } else {
       tier = 3;
-      score =
-        (sameTone ? 120 : 0) +
-        allOverlap * 20 +
-        (sameForm ? 30 : 0) +
-        (paletteDiff ? 4 : 0);
+      score = (sameTone ? 120 : 0) + allOverlap * 20 + (sameForm ? 30 : 0) + (paletteDiff ? 4 : 0);
     }
-
     scored.push({ item, origIndex: i, tier, score, wrapSig });
   }
 
-  scored.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    return a.origIndex - b.origIndex;
-  });
+  scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.origIndex - b.origIndex));
 
-  // 同簇变体优先展示不同包装组合，避免详情页底部连续重复同款包装
-  const selected: BouquetItem[] = [];
+  const selected: T[] = [];
   const deferred: ScoredCandidate[] = [];
   const seenTier1Wraps = new Set<string>();
-
   for (const cand of scored) {
     if (selected.length >= maxItems) break;
     if (cand.tier === 1 && cand.wrapSig !== '|') {
@@ -385,18 +351,509 @@ export function pickSimilarBouquets(
   return selected;
 }
 
-export async function listSimilarBouquets(
-  bouquetId: string,
-  limit = 4,
-): Promise<BouquetItem[]> {
-  if (!FEATURES.USE_MOCK_DATA) {
-    const all = await listBouquets();
-    return pickSimilarBouquets(bouquetId, all, limit);
+function normalizeBouquetQuery(query: BouquetListQuery = {}) {
+  return {
+    form: query.form && query.form !== 'all' ? query.form : 'all',
+    sub: query.sub && query.sub !== 'all' ? query.sub : 'all',
+    king: query.king && query.king !== 'all' ? query.king : '',
+    season: query.season || '',
+    speciesId: typeof query.speciesId === 'string' ? query.speciesId.trim() : '',
+    petSafeOnly: Boolean(query.petSafeOnly),
+    keyword: typeof query.keyword === 'string' ? query.keyword.normalize('NFC').trim().slice(0, 40) : '',
+  } as const;
+}
+
+function isDefaultShelfQuery(norm: ReturnType<typeof normalizeBouquetQuery>): boolean {
+  return (
+    norm.form === 'all' &&
+    norm.sub === 'all' &&
+    !norm.king &&
+    !norm.speciesId &&
+    !norm.petSafeOnly &&
+    !norm.keyword
+  );
+}
+
+function queryAndRankBouquetsLocal<T extends AnyBouquet>(
+  catalog: readonly T[],
+  norm: ReturnType<typeof normalizeBouquetQuery>,
+  speciesList: readonly Pick<SpeciesSummary, 'id' | 'name' | 'peakMonths'>[],
+  mockKingCompat: boolean,
+): T[] {
+  const speciesById = new Map(speciesList.map((sp) => [sp.id, sp]));
+  let list = catalog.filter(isPlantPoolBouquet);
+
+  if (norm.form !== 'all') {
+    list = list.filter((b) => b.form === norm.form);
   }
-  return mockDelay(pickSimilarBouquets(bouquetId, MOCK_BOUQUETS, limit));
+  if (norm.sub !== 'all') {
+    list = list.filter((b) => b.subFilters.includes(norm.sub as Exclude<BouquetSubFilter, 'all'>));
+  }
+  if (norm.king === 'hot' && mockKingCompat) {
+    list = list.filter((b) => HOT_BADGE_PATTERN.test(b.badgeText));
+  } else if (norm.king === 'gift') {
+    list = list.filter((b) =>
+      b.subFilters.includes('gift') || (mockKingCompat && GIFT_BADGE_PATTERN.test(b.badgeText)),
+    );
+  } else if (norm.king === 'daily') {
+    list = list.filter((b) => b.dailyLight === true);
+  } else if (norm.king === 'pet') {
+    list = list.filter((b) => b.petSafe === true);
+  } else if (norm.king === 'season' && norm.season) {
+    const seasonKey = norm.season as SeasonKey;
+    const seasonBit = (['spring', 'summer', 'autumn', 'winter'] as const).indexOf(seasonKey);
+    const months = SEASON_MONTHS[seasonKey];
+    list = list.filter((b) => {
+      if (!mockKingCompat && typeof b.seasonMask === 'number' && seasonBit >= 0) {
+        return Boolean(b.seasonMask & (1 << seasonBit));
+      }
+      return b.speciesIds.some((id) => {
+        const sp = speciesById.get(id);
+        return !!sp && sp.peakMonths.some((m) => months.includes(m));
+      });
+    });
+  }
+  if (norm.petSafeOnly) {
+    list = list.filter((b) => b.petSafe === true);
+  }
+  if (norm.speciesId) {
+    list = list.filter((b) => b.speciesIds.includes(norm.speciesId));
+  }
+  if (norm.keyword) {
+    const words = norm.keyword.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+    list = list.filter((b) => {
+      const formLabel = FORM_LABEL_MAP[b.form] || '';
+      const dir = FORM_DIRECTORY_META[b.form];
+      const uses = SUB_FILTER_TABS.filter((item) => item.id !== 'all' && b.subFilters.includes(item.id));
+      const speciesNames = b.speciesIds.map((id) => speciesById.get(id)?.name || '').filter(Boolean);
+      const recipeValues = 'recipeSummary' in b && b.recipeSummary ? Object.values(b.recipeSummary) : [];
+      const searchable = [
+        b.shortName, b.name, b.stemsSummary, b.toneLabel, b.badgeText,
+        formLabel, dir?.name, dir?.subtitle, ...uses.map((u) => u.label),
+        ...speciesNames, ...recipeValues,
+        b.badgeText.includes('长辈') ? '送妈妈 母亲节' : '',
+        b.form === 'mini' ? '小花束 迷你花束' : '',
+      ].join(' ').toLowerCase();
+      return words.every((word) => searchable.includes(word));
+    });
+  }
+
+  const strictClusterCap = isDefaultShelfQuery(norm);
+  return rankBouquetsForShelf(list, { strictClusterCap });
+}
+
+interface LocalCursorPayload {
+  readonly version: string;
+  readonly queryDigest: string;
+  readonly algoVersion: number;
+  readonly offset: number;
+}
+
+function encodeLocalCursor(payload: LocalCursorPayload): string {
+  return `loc:${payload.version}:${payload.queryDigest}:${payload.algoVersion}:${payload.offset}`;
+}
+
+function decodeLocalCursor(cursor: string, expectedVersion: string, expectedDigest: string): number {
+  if (!cursor.startsWith('loc:')) {
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '分页游标格式不合法');
+  }
+  const parts = cursor.split(':');
+  if (parts.length !== 5) {
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '分页游标格式不合法');
+  }
+  const [, ver, digest, algo, rawOffset] = parts;
+  if (ver !== expectedVersion) {
+    throw new FloraApiError(ERROR_CODES.SNAPSHOT_STALE, '目录版本已切换，请从首页重新加载');
+  }
+  if (digest !== expectedDigest || Number(algo) !== CATALOG_ALGO_VERSION) {
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '筛选条件已变化，请从第一页重新加载');
+  }
+  const offset = Number(rawOffset);
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '分页偏移不合法');
+  }
+  return offset;
+}
+
+function clampLimit(limit: number | undefined): number {
+  if (limit === undefined) return DEFAULT_PAGE_LIMIT;
+  return Math.max(1, Math.min(MAX_PAGE_LIMIT, Math.floor(limit)));
+}
+
+/**
+ * 统一分页读取花束摘要（默认 12 上限 30，游标绑定版本与筛选摘要，40903 清空重拉）。
+ * - Cloud 首屏默认列表直取静态 `firstKey`（0 数据库读取、0 详情读取）；
+ * - 非默认查询优先使用静态版本化索引，不可用时回退 `flora-catalog::catalog.page`。
+ */
+export async function listBouquetPage(
+  query: BouquetListQuery = {},
+  cursor: string | null = null,
+  limit = DEFAULT_PAGE_LIMIT,
+): Promise<Page<BouquetSummary>> {
+  const safeLimit = clampLimit(limit);
+  const norm = normalizeBouquetQuery(query);
+  const queryDigest = sha256Text(canonicalJson({ kind: 'bouquet', query: norm }));
+
+  if (FEATURES.USE_MOCK_DATA) {
+    const offset = cursor ? decodeLocalCursor(cursor, MOCK_CATALOG_VERSION, queryDigest) : 0;
+    const ranked = queryAndRankBouquetsLocal(MOCK_DATA.bouquets, norm, MOCK_DATA.species, true);
+    const items = ranked.slice(offset, offset + safeLimit).map(toBouquetSummary);
+    const nextOffset = offset + items.length;
+    const nextCursor = nextOffset < ranked.length
+      ? encodeLocalCursor({
+          version: MOCK_CATALOG_VERSION,
+          queryDigest,
+          algoVersion: CATALOG_ALGO_VERSION,
+          offset: nextOffset,
+        })
+      : null;
+    return mockDelay({ version: MOCK_CATALOG_VERSION, items, total: ranked.length, nextCursor });
+  }
+
+  if (isCatalogDegraded() && (norm.petSafeOnly || norm.king === 'pet')) {
+    throw new FloraApiError(ERROR_CODES.SERVICE_UNAVAILABLE, '目录待更新，暂时停用养宠安全筛选');
+  }
+
+  const ptr = await bootstrapCatalog();
+  if (ptr.empty || !ptr.version) {
+    return { version: '', items: [], total: 0, nextCursor: null };
+  }
+  const version = ptr.version;
+
+  // 若携带服务端签发游标（非 loc: 前缀），直接交由 flora-catalog::catalog.page 校验并分页
+  if (cursor && !cursor.startsWith('loc:')) {
+    try {
+      return await callFlora<Page<BouquetSummary>>('flora-catalog', 'catalog.page', {
+        version,
+        kind: 'bouquet',
+        query: norm,
+        cursor,
+        limit: safeLimit,
+      });
+    } catch (error) {
+      if (error instanceof FloraApiError && error.code === ERROR_CODES.SNAPSHOT_STALE) {
+        invalidateCatalogVersion(version);
+      }
+      throw error;
+    }
+  }
+
+  const offset = cursor ? decodeLocalCursor(cursor, version, queryDigest) : 0;
+
+  // 1. 默认首屏静态快路径（0 DB 读取、0 全库详情读取）
+  if (isDefaultShelfQuery(norm) && safeLimit === DEFAULT_PAGE_LIMIT) {
+    if (offset === 0) {
+      try {
+        const first = await getFirstShelfPage();
+        if (first && first.version === version) {
+          const items = first.page.items.map(toBouquetSummary);
+          const nextOffset = items.length;
+          const nextCursor = nextOffset < first.page.total
+            ? encodeLocalCursor({ version, queryDigest, algoVersion: CATALOG_ALGO_VERSION, offset: nextOffset })
+            : null;
+          return { version, items, total: first.page.total, nextCursor };
+        }
+      } catch {
+        // 回退至 manifest 或云函数
+      }
+    } else {
+      try {
+        const loaded = await getCatalogManifest(ptr);
+        const pageRef = loaded?.manifest.shelfPages.find((p) => p.offset === offset);
+        if (loaded && pageRef) {
+          const pageObj = await fetchVerifiedCatalogObject<{
+            readonly total: number;
+            readonly items: readonly BouquetSummary[];
+          }>(version, pageRef.key, pageRef.sha256);
+          const items = (pageObj.items || []).map(toBouquetSummary);
+          const nextOffset = offset + items.length;
+          const nextCursor = nextOffset < pageObj.total
+            ? encodeLocalCursor({ version, queryDigest, algoVersion: CATALOG_ALGO_VERSION, offset: nextOffset })
+            : null;
+          return { version, items, total: pageObj.total, nextCursor };
+        }
+      } catch {
+        // 回退至索引或云函数
+      }
+    }
+  }
+
+  // 2. 静态版本化索引按需查询（零详情读取、零数据库读取）
+  try {
+    const bIdx = await getBouquetsIndex(ptr);
+    if (bIdx && bIdx.version === version) {
+      const needSpecies = Boolean(norm.keyword || (norm.king === 'season' && bIdx.items.some((b) => b.seasonMask === undefined)));
+      const sIdx = needSpecies ? await getSpeciesIndex(ptr) : null;
+      const ranked = queryAndRankBouquetsLocal(bIdx.items, norm, sIdx?.items || [], false);
+      const items = ranked.slice(offset, offset + safeLimit).map(toBouquetSummary);
+      const nextOffset = offset + items.length;
+      const nextCursor = nextOffset < ranked.length
+        ? encodeLocalCursor({ version, queryDigest, algoVersion: CATALOG_ALGO_VERSION, offset: nextOffset })
+        : null;
+      return { version, items, total: ranked.length, nextCursor };
+    }
+  } catch {
+    // 静态对象不可达时回退云函数
+  }
+
+  // 3. 回退 flora-catalog::catalog.page（若首页遇 40903 自动清缓存并重试一次）
+  try {
+    return await callFlora<Page<BouquetSummary>>(
+      'flora-catalog',
+      'catalog.page',
+      { version, kind: 'bouquet', query: norm, limit: safeLimit },
+      { dedupeKey: `bpage:${version}:${queryDigest}:${safeLimit}` },
+    );
+  } catch (error) {
+    if (error instanceof FloraApiError && error.code === ERROR_CODES.SNAPSHOT_STALE) {
+      invalidateCatalogVersion(version);
+      if (!cursor) {
+        const fresh = await bootstrapCatalog({ force: true });
+        if (fresh.empty || !fresh.version) {
+          return { version: '', items: [], total: 0, nextCursor: null };
+        }
+        return callFlora<Page<BouquetSummary>>('flora-catalog', 'catalog.page', {
+          version: fresh.version,
+          kind: 'bouquet',
+          query: norm,
+          limit: safeLimit,
+        });
+      }
+    }
+    throw error;
+  }
+}
+
+/** 按 ID 批量获取花束摘要（自动去重并按 30 条分批，绝不逐条查详情） */
+export async function getBouquetSummaries(
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, BouquetSummary>> {
+  const unique = [...new Set(ids.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))];
+  const result = new Map<string, BouquetSummary>();
+  if (unique.length === 0) return result;
+
+  if (FEATURES.USE_MOCK_DATA) {
+    const byId = new Map(MOCK_DATA.bouquets.filter(isPlantPoolBouquet).map((b) => [b.id, toBouquetSummary(b)]));
+    for (const id of unique) {
+      const found = byId.get(id);
+      if (found) result.set(id, found);
+    }
+    return mockDelay(result);
+  }
+
+  const ptr = await bootstrapCatalog();
+  if (ptr.empty || !ptr.version) return result;
+
+  try {
+    const idx = await getBouquetsIndex(ptr);
+    if (idx && idx.version === ptr.version) {
+      const byId = new Map(idx.items.map((b) => [b.id, toBouquetSummary(b)]));
+      for (const id of unique) {
+        const found = byId.get(id);
+        if (found) result.set(id, found);
+      }
+      return result;
+    }
+  } catch {
+    // 回退至云函数 batch
+  }
+
+  for (let i = 0; i < unique.length; i += MAX_PAGE_LIMIT) {
+    const chunk = unique.slice(i, i + MAX_PAGE_LIMIT);
+    const res = await callFlora<{
+      readonly version: string;
+      readonly items: readonly { readonly id: string; readonly status: string; readonly item: BouquetSummary | null }[];
+    }>('flora-catalog', 'catalog.batch', { version: ptr.version, kind: 'bouquet', ids: chunk });
+    for (const entry of res.items || []) {
+      if (entry.status === 'available' && entry.item) {
+        result.set(entry.id, toBouquetSummary(entry.item));
+      }
+    }
+  }
+  return result;
+}
+
+/** 仅供 Mock 或明确需要全量摘要时使用；严禁拿第一页冒充完整列表 */
+export async function listBouquets(query: BouquetListQuery = {}): Promise<BouquetItem[]> {
+  if (FEATURES.USE_MOCK_DATA) {
+    const norm = normalizeBouquetQuery(query);
+    let list = MOCK_DATA.bouquets.filter(isPlantPoolBouquet);
+    if (norm.form !== 'all') list = list.filter((b) => b.form === norm.form);
+    if (norm.sub !== 'all') list = list.filter((b) => b.subFilters.includes(norm.sub as Exclude<BouquetSubFilter, 'all'>));
+    if (norm.speciesId) list = list.filter((b) => b.speciesIds.includes(norm.speciesId));
+    if (norm.petSafeOnly) list = list.filter((b) => b.petSafe === true);
+    if (norm.keyword) {
+      const words = norm.keyword.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+      list = list.filter((b) => {
+        const formLabel = FORM_LABEL_MAP[b.form] || '';
+        const dir = FORM_DIRECTORY_META[b.form];
+        const uses = SUB_FILTER_TABS.filter((item) => item.id !== 'all' && b.subFilters.includes(item.id));
+        const speciesNames = MOCK_DATA.species.filter((s) => b.speciesIds.includes(s.id)).map((s) => s.name);
+        const searchable = [
+          b.shortName, b.name, b.stemsSummary, b.toneLabel, b.badgeText,
+          formLabel, dir?.name, dir?.subtitle, ...uses.map((u) => u.label),
+          ...speciesNames, ...Object.values(b.recipeSummary),
+          b.badgeText.includes('长辈') ? '送妈妈 母亲节' : '',
+          b.form === 'mini' ? '小花束 迷你花束' : '',
+        ].join(' ').toLowerCase();
+        return words.every((w) => searchable.includes(w));
+      });
+    }
+    return mockDelay(list.map((b) => ({ ...b, thumbImageKey: b.thumbImageKey || b.coverImageKey })));
+  }
+
+  // Cloud 模式：全量翻页取摘要并转换为最小兼容视图，绝不批量拉详情
+  const all: BouquetSummary[] = [];
+  let cursor: string | null = null;
+  for (let guard = 0; guard < 100; guard += 1) {
+    const page = await listBouquetPage(query, cursor, MAX_PAGE_LIMIT);
+    all.push(...page.items);
+    if (!page.nextCursor) break;
+    cursor = page.nextCursor;
+  }
+  return all.map((s) => ({
+    ...s,
+    sizeSpec: '',
+    vaseLife: '',
+    recipeSummary: { main: '', secondary: '', foliage: '' },
+    defaultGreeting: '',
+    stems: [],
+  }));
+}
+
+export async function getBouquetById(id: string): Promise<BouquetItem | null> {
+  if (!id) return null;
+  if (FEATURES.USE_MOCK_DATA) {
+    const found = MOCK_DATA.bouquets.find((b) => b.id === id) || null;
+    return mockDelay(found ? { ...found, thumbImageKey: found.thumbImageKey || found.coverImageKey } : null);
+  }
+  let knownDetailKey: string | undefined;
+  try {
+    const idx = await getBouquetsIndex();
+    knownDetailKey = idx?.items.find((b) => b.id === id)?.detailKey;
+  } catch {
+    // 直接走 catalog.detail
+  }
+  return getCatalogDetailObject<BouquetItem>('bouquet', id, knownDetailKey);
+}
+
+function cleanSummaryText(value?: string): string {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+export async function getRecipeCardByBouquetId(
+  bouquetId: string,
+  overrides?: {
+    readonly selectedPrefs?: readonly RecipePrefTag[];
+    readonly customNote?: string;
+    readonly greeting?: string;
+    readonly budget?: string;
+    readonly pickupTime?: string;
+  },
+): Promise<BouquetRecipeCard | null> {
+  const bouquet = await getBouquetById(bouquetId);
+  if (!bouquet) return null;
+  return {
+    bouquetId: bouquet.id,
+    shortName: bouquet.shortName,
+    name: bouquet.name,
+    sizeSpec: bouquet.sizeSpec,
+    coverImageKey: bouquet.coverImageKey,
+    orb: bouquet.orb,
+    recipeSummary: {
+      main: cleanSummaryText(bouquet.recipeSummary.main),
+      secondary: cleanSummaryText(bouquet.recipeSummary.secondary),
+      foliage: cleanSummaryText(bouquet.recipeSummary.foliage),
+    },
+    vaseLife: bouquet.vaseLife,
+    selectedPrefs: overrides?.selectedPrefs ?? ['允许当日同色系微调'],
+    customNote: overrides?.customNote ?? '',
+    greeting: overrides?.greeting ?? bouquet.defaultGreeting,
+    budget: overrides?.budget ?? '',
+    pickupTime: overrides?.pickupTime ?? '',
+  };
+}
+
+export async function listSimilarBouquets(bouquetId: string, limit = 4): Promise<BouquetSummary[]> {
+  if (FEATURES.USE_MOCK_DATA) {
+    return mockDelay(pickSimilarBouquets(bouquetId, MOCK_DATA.bouquets, limit).map(toBouquetSummary));
+  }
+  const ptr = await bootstrapCatalog();
+  if (ptr.empty || !ptr.version) return [];
+  const safeLimit = Math.max(1, Math.min(12, Math.floor(limit)));
+  try {
+    const similar = await getSimilarIndex(ptr);
+    if (similar && similar.version === ptr.version) {
+      const ids = (similar.map[bouquetId] || []).filter((id) => id !== bouquetId).slice(0, safeLimit);
+      if (ids.length === 0) return [];
+      const map = await getBouquetSummaries(ids);
+      return ids.map((id) => map.get(id)).filter((x): x is BouquetSummary => Boolean(x));
+    }
+  } catch {
+    // 回退至云函数
+  }
+  const res = await callFlora<{ readonly version: string; readonly items: readonly BouquetSummary[] }>(
+    'flora-catalog',
+    'catalog.similar',
+    { version: ptr.version, bouquetId, limit: safeLimit },
+    { dedupeKey: `similar:${ptr.version}:${bouquetId}:${safeLimit}` },
+  );
+  return (res.items || []).map(toBouquetSummary);
+}
+
+export async function listBouquetsBySpecies(speciesId: string, limit = 30): Promise<BouquetSummary[]> {
+  if (!speciesId) return [];
+  if (FEATURES.USE_MOCK_DATA) {
+    const list = MOCK_DATA.bouquets
+      .filter((b) => isPlantPoolBouquet(b) && b.speciesIds.includes(speciesId))
+      .slice(0, limit)
+      .map(toBouquetSummary);
+    return mockDelay(list);
+  }
+  const ptr = await bootstrapCatalog();
+  if (ptr.empty || !ptr.version) return [];
+  const safeLimit = clampLimit(limit);
+  try {
+    const idx = await getSpeciesBouquetIndex(ptr);
+    if (idx && idx.version === ptr.version) {
+      const ids = (idx.index.speciesToBouquetIds[speciesId] || []).slice(0, safeLimit);
+      if (ids.length === 0) return [];
+      const map = await getBouquetSummaries(ids);
+      return ids.map((id) => map.get(id)).filter((x): x is BouquetSummary => Boolean(x));
+    }
+  } catch {
+    // 回退至云函数
+  }
+  const res = await callFlora<{ readonly version: string; readonly items: readonly BouquetSummary[] }>(
+    'flora-catalog',
+    'catalog.bySpecies',
+    { version: ptr.version, speciesId, limit: safeLimit },
+    { dedupeKey: `bySpecies:${ptr.version}:${speciesId}:${safeLimit}` },
+  );
+  return (res.items || []).map(toBouquetSummary);
 }
 
 export async function countBouquetsBySpecies(speciesId: string): Promise<number> {
-  const list = await listBouquets({ speciesId });
-  return list.length;
+  if (!speciesId) return 0;
+  if (FEATURES.USE_MOCK_DATA) {
+    const list = await listBouquets({ speciesId });
+    return list.length;
+  }
+  const ptr = await bootstrapCatalog();
+  if (ptr.empty || !ptr.version) return 0;
+  try {
+    const idx = await getSpeciesBouquetIndex(ptr);
+    if (idx && idx.version === ptr.version) {
+      return idx.index.counts[speciesId] ?? 0;
+    }
+  } catch {
+    // 回退至云函数
+  }
+  const res = await callFlora<{ readonly total: number }>(
+    'flora-catalog',
+    'catalog.bySpecies',
+    { version: ptr.version, speciesId, limit: 1 },
+    { dedupeKey: `bySpeciesCount:${ptr.version}:${speciesId}` },
+  );
+  return res.total ?? 0;
 }

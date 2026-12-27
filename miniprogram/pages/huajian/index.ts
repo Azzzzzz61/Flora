@@ -2,12 +2,15 @@ import type { FloraAppOption } from '../../app';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { resolveMediaUrl } from '../../config/media';
 import { getSeasonMeta } from '../../config/seasons';
-import { HUAJIAN_SEASON_TABS, filterSpeciesBySeason, listSpecies } from '../../services/species';
-import type { FlowerSpecies, SpeciesSeasonFilter } from '../../types/species';
+import { isCatalogDegraded } from '../../services/catalog-client';
+import { ERROR_CODES, FloraApiError } from '../../services/request';
+import { HUAJIAN_SEASON_TABS, listSpeciesPage } from '../../services/species';
+import type { SpeciesSeasonFilter, SpeciesSummary } from '../../types/species';
 import { getHeaderLayout } from '../../utils/catalog-header';
 import { getTabMist } from '../../utils/tab-mist';
 
 const RESET_DURATION = 180;
+const PAGE_LIMIT = 24;
 
 interface TileView {
   readonly id: string;
@@ -15,15 +18,18 @@ interface TileView {
   readonly nameLong: boolean;
   readonly meaningShort: string;
   readonly imageUrl: string;
+  readonly fallbackImageUrl: string;
+  readonly fallbackUsed?: boolean;
 }
 
-function toTile(sp: FlowerSpecies): TileView {
+function toTile(sp: SpeciesSummary): TileView {
   return {
     id: sp.id,
     name: sp.name,
     nameLong: sp.name.length >= 8,
     meaningShort: sp.meaningShort,
-    imageUrl: resolveMediaUrl(sp.imageKey),
+    imageUrl: resolveMediaUrl(sp.thumbImageKey || sp.imageKey),
+    fallbackImageUrl: resolveMediaUrl(sp.imageKey),
   };
 }
 
@@ -34,10 +40,13 @@ function tabLabelOf(category: SpeciesSeasonFilter): string {
 Page({
   revision: 0,
   loaded: false,
-  allSpecies: [] as FlowerSpecies[],
+  catalogVersion: '',
+  nextCursor: null as string | null,
+  loadingMore: false,
   currentSeason: FEATURES.DEFAULT_SEASON as SeasonKey,
   lastScrollTop: 0,
   resetTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+
   data: {
     ...getHeaderLayout(),
     ...getTabMist(),
@@ -45,6 +54,10 @@ Page({
     navSolid: false,
     loading: true,
     failed: false,
+    catalogDegraded: false,
+    hasMore: false,
+    loadingMore: false,
+    totalCount: 0,
     seasonTabs: HUAJIAN_SEASON_TABS.map((item) => ({ ...item })),
     category: 'all' as SpeciesSeasonFilter,
     activeTabLabel: tabLabelOf('all'),
@@ -63,11 +76,9 @@ Page({
     } | undefined;
     bar?.syncState?.(0, season);
     bar?.setHidden?.(false);
-    if (!this.loaded || this.data.failed) {
+    if (!this.loaded || this.data.failed || seasonChanged) {
       await this.refresh();
-      return;
     }
-    if (seasonChanged) this.setData({ tiles: this.buildTiles(this.data.category) });
   },
 
   onResize() {
@@ -75,7 +86,6 @@ Page({
   },
 
   onPageScroll({ scrollTop }: WechatMiniprogram.Page.IPageScrollOption) {
-    // 回顶动画的中间帧不能重新打开遮罩。
     if (this.resetTimer !== undefined && scrollTop > 0) return;
     this.cancelReset();
     this.lastScrollTop = scrollTop;
@@ -98,6 +108,7 @@ Page({
   },
 
   onUnload() {
+    this.revision += 1;
     this.cancelReset();
   },
 
@@ -113,27 +124,91 @@ Page({
     wx.pageScrollTo({ scrollTop: 0, duration: RESET_DURATION });
   },
 
-  buildTiles(category: SpeciesSeasonFilter): TileView[] {
-    return filterSpeciesBySeason(this.allSpecies, category).map(toTile);
-  },
-
-  async refresh() {
+  async refresh(overrideCategory?: SpeciesSeasonFilter) {
+    const category = overrideCategory ?? this.data.category;
     const season = getApp<FloraAppOption>().globalData.season || FEATURES.DEFAULT_SEASON;
     this.currentSeason = season;
     const revision = ++this.revision;
-    this.setData({ loading: true, failed: false });
+    this.nextCursor = null;
+    this.loadingMore = false;
+    this.setData({ loading: true, failed: false, loadingMore: false });
     try {
-      const all = await listSpecies('all', season, 'all');
+      const page = await listSpeciesPage({ season, seasonTab: category }, null, PAGE_LIMIT);
       if (this.revision !== revision) return;
-      this.allSpecies = all;
       this.loaded = true;
+      this.catalogVersion = page.version;
+      this.nextCursor = page.nextCursor;
       this.setData({
-        tiles: this.buildTiles(this.data.category),
+        tiles: page.items.map(toTile),
+        totalCount: page.total,
+        hasMore: Boolean(page.nextCursor),
+        catalogDegraded: isCatalogDegraded(),
         loading: false,
       });
     } catch {
-      if (this.revision === revision) this.setData({ loading: false, failed: true, tiles: [] });
+      if (this.revision === revision) {
+        this.setData({ loading: false, failed: true, tiles: [], totalCount: 0, hasMore: false });
+      }
     }
+  },
+
+  async onReachBottom() {
+    if (this.loadingMore || !this.nextCursor || this.data.loading) return;
+    const revision = this.revision;
+    const expectedVersion = this.catalogVersion;
+    this.loadingMore = true;
+    this.setData({ loadingMore: true });
+    try {
+      const page = await listSpeciesPage(
+        { season: this.currentSeason, seasonTab: this.data.category },
+        this.nextCursor,
+        PAGE_LIMIT,
+      );
+      if (this.revision !== revision) return;
+      if (expectedVersion && page.version && page.version !== expectedVersion) {
+        this.loadingMore = false;
+        await this.refresh();
+        return;
+      }
+      const seen = new Set(this.data.tiles.map((t) => t.id));
+      const newTiles = page.items.filter((sp) => !seen.has(sp.id)).map(toTile);
+      this.nextCursor = page.nextCursor;
+      this.loadingMore = false;
+      const startIndex = this.data.tiles.length;
+      if (newTiles.length > 0) {
+        const patch: Record<string, unknown> = {
+          totalCount: page.total,
+          hasMore: Boolean(page.nextCursor),
+          loadingMore: false,
+        };
+        newTiles.forEach((tile, offset) => {
+          patch[`tiles[${startIndex + offset}]`] = tile;
+        });
+        this.setData(patch);
+        if (this.data.tiles.length === startIndex) {
+          this.setData({ tiles: [...this.data.tiles, ...newTiles] });
+        }
+      } else {
+        this.setData({ hasMore: Boolean(page.nextCursor), loadingMore: false });
+      }
+    } catch (error) {
+      if (this.revision !== revision) return;
+      this.loadingMore = false;
+      if (error instanceof FloraApiError && error.code === ERROR_CODES.SNAPSHOT_STALE) {
+        await this.refresh();
+        return;
+      }
+      this.setData({ loadingMore: false });
+    }
+  },
+
+  onTileImageError(e: WechatMiniprogram.BaseEvent) {
+    const idx = Number((e.currentTarget.dataset as { index?: number }).index);
+    const tile = this.data.tiles[idx];
+    if (!tile || tile.fallbackUsed || !tile.fallbackImageUrl || tile.fallbackImageUrl === tile.imageUrl) return;
+    const next = [...this.data.tiles];
+    next[idx] = { ...tile, imageUrl: tile.fallbackImageUrl, fallbackUsed: true };
+    this.setData({ tiles: next });
   },
 
   applySeasonFilter(category: SpeciesSeasonFilter) {
@@ -141,9 +216,9 @@ Page({
       category,
       activeTabLabel: tabLabelOf(category),
       scrollIntoTabId: `season-tab-${category}`,
-      tiles: this.buildTiles(category),
     });
     this.resetScroll();
+    this.refresh(category);
   },
 
   onCategory(e: WechatMiniprogram.BaseEvent) {

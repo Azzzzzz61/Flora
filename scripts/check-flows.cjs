@@ -1,6 +1,8 @@
 // 在独立进程中模拟小程序页面，只使用内存中的测试收藏，不读写开发者工具数据。
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
+const nodePath = require('node:path');
 const ts = require('typescript');
 
 require.extensions['.ts'] = (module, filename) => {
@@ -44,6 +46,13 @@ global.wx = {
   disableAlertBeforeUnload: () => { alertEnabled = false; },
   showModal: async () => ({ confirm: keepDraft, cancel: !keepDraft }),
   canvasToTempFilePath: ({ success }) => success({ tempFilePath: 'memory.png' }),
+  // 离线 Mock 进程严禁触发任何 wx.cloud 调用
+  cloud: {
+    init() { throw new Error('Mock 模式严禁调用 wx.cloud.init()'); },
+    callFunction() { throw new Error('Mock 模式严禁调用 wx.cloud.callFunction()'); },
+    downloadFile() { throw new Error('Mock 模式严禁调用 wx.cloud.downloadFile()'); },
+    uploadFile() { throw new Error('Mock 模式严禁调用 wx.cloud.uploadFile()'); },
+  },
 };
 const app = {
   globalData: { season: 'spring' },
@@ -83,12 +92,34 @@ const tap = dataset => ({ currentTarget: { dataset } });
 const field = (key, value) => ({ ...tap({ field: key }), detail: { value } });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
+function applySetDataPatch(target, changes) {
+  for (const [key, value] of Object.entries(changes || {})) {
+    const arrMatch = /^([a-zA-Z0-9_]+)\[(\d+)\]$/.exec(key);
+    if (arrMatch) {
+      const arrKey = arrMatch[1];
+      const idx = Number(arrMatch[2]);
+      if (!Array.isArray(target[arrKey])) target[arrKey] = [];
+      target[arrKey][idx] = value;
+    } else {
+      target[key] = value;
+    }
+  }
+}
+
 function page(name) {
   const path = name.includes('/') ? name : 'pkg-tiaohua/pages/' + name;
   const file = require.resolve('../miniprogram/' + path + '/index.ts');
   delete require.cache[file];
   require(file);
-  return { ...definition, setData(changes, done) { Object.assign(this.data, changes); done?.(); } };
+  return { ...definition, setData(changes, done) { applySetDataPatch(this.data, changes); done?.(); } };
+}
+
+async function drainPagination(p) {
+  await tick();
+  for (let guard = 0; guard < 30 && p.data.hasMore; guard += 1) {
+    await p.onReachBottom();
+    await tick();
+  }
 }
 
 async function openRecipe(params) {
@@ -214,6 +245,9 @@ async function huajian() {
   assert.deepEqual(seasonApi.HUAJIAN_SEASON_TABS.map(t => t.label),
     ['全部', '热门', '春花', '夏花', '秋韵', '冬枝', '四季常有']);
   assert.deepEqual(wall.data.seasonTabs.map(t => t.key), seasonApi.HUAJIAN_SEASON_TABS.map(t => t.key));
+  assert.equal(wall.data.tiles.length, 24, '花鉴首屏分页 24 种');
+  assert.equal(wall.data.totalCount, 63);
+  await drainPagination(wall);
   assert.equal(wall.data.tiles.length, 63);
   assert.ok(!('collections' in wall.data) && !('filters' in wall.data)
     && !('categories' in wall.data) && !('petSafeOnly' in wall.data),
@@ -778,14 +812,16 @@ async function huajian() {
     }
   }
 
-  // 花鉴 7 个时令分类全部命中非空，且与纯筛选函数结果一致
+  // 花鉴 7 个时令分类全部命中非空，且分页拼接与纯筛选函数结果 100% 一致
   const categoryCounts = {};
   for (const item of seasonApi.HUAJIAN_SEASON_TABS) {
     wall.onCategory(tap({ key: item.key }));
+    await drainPagination(wall);
     assert.equal(wall.data.category, item.key);
     assert.equal(wall.data.scrollIntoTabId, 'season-tab-' + item.key);
     assert.ok(wall.data.tiles.length > 0, '花鉴时令分类非空: ' + item.key);
     const expected = seasonApi.filterSpeciesBySeason(all, item.key).map(sp => sp.id);
+    assert.equal(wall.data.totalCount, expected.length, '花鉴总计准确: ' + item.key);
     assert.deepEqual(wall.data.tiles.map(t => t.id), expected, '花鉴时令分类命中: ' + item.key);
     categoryCounts[item.key] = wall.data.tiles.length;
   }
@@ -812,6 +848,7 @@ async function huajian() {
 
   // 「热门」固定经典热门，不随四季流雾主题切换而跳变
   wall.onCategory(tap({ key: 'hot' }));
+  await drainPagination(wall);
   const hotExpected = seasonApi.filterSpeciesBySeason(all, 'hot').map(sp => sp.id);
   assert.ok(hotExpected.length >= 8 && hotExpected.length <= 10, '热门精选 8–10 种');
   for (const id of ['rose', 'peony', 'tulip', 'eucalyptus', 'pieris', 'hydrangea', 'sunflower', 'lisianthus']) {
@@ -821,6 +858,7 @@ async function huajian() {
   for (const season of ['spring', 'summer', 'autumn', 'winter']) {
     app.setSeason(season);
     await wall.onShow();
+    await drainPagination(wall);
     const ids = wall.data.tiles.map(t => t.id);
     assert.ok(ids.length > 0, '热门非空: ' + season);
     assert.deepEqual(ids, hotExpected, '热门筛选固定稳定: ' + season);
@@ -829,6 +867,7 @@ async function huajian() {
   assert.equal(new Set(Object.values(hotBySeason)).size, 1, '热门在不同季节皮肤下结果完全一致');
   app.setSeason('spring');
   await wall.onShow();
+  await drainPagination(wall);
   assert.deepEqual(wall.data.tiles.map(t => t.id), hotExpected);
 
   // 切换时令分类时如已滚动则平滑回顶
@@ -836,19 +875,29 @@ async function huajian() {
   assert.equal(wall.data.navSolid, true);
   const scrollBefore = pageScrolls.length;
   wall.onCategory(tap({ key: 'all' }));
+  await tick();
   assert.equal(wall.data.category, 'all');
+  assert.equal(wall.data.tiles.length, 24, '花鉴首屏分页加载 24 种');
+  assert.equal(wall.data.totalCount, 63);
+  assert.equal(wall.data.hasMore, true);
+  await drainPagination(wall);
   assert.equal(wall.data.tiles.length, 63);
   assert.equal(pageScrolls.length, scrollBefore + 1, '切换分类时平滑回顶');
   assert.deepEqual(pageScrolls[scrollBefore], { scrollTop: 0, duration: 180 });
   pageScrolls.pop();
   assert.equal(wall.data.navSolid, false);
   wall.onReset();
+  await drainPagination(wall);
   assert.equal(wall.data.category, 'all');
   assert.equal(wall.data.tiles.length, 63);
 
-  // 3) 挑花 5 个金刚区入口：命中非空、再次点击取消、与形态组合、空态重置
+  // 3) 挑花 5 个金刚区入口：首屏分页 12 条 + 触底追加 24 条、命中非空、再次点击取消、与形态组合、空态重置
   await home.onLoad();
   await tick();
+  assert.equal(home.data.bouquets.length, 12, '挑花首屏固定分页 12 条');
+  assert.equal(home.data.totalCount, 24);
+  assert.equal(home.data.hasMore, true);
+  await drainPagination(home);
   assert.equal(home.data.bouquets.length, 24);
   const springMonths = [3, 4, 5];
   const expectedKing = {
@@ -866,22 +915,30 @@ async function huajian() {
   for (const key of ['hot', 'season', 'gift', 'daily', 'pet']) {
     assert.ok(expectedKing[key].length > 0, key);
     home.onSelectKing(tap({ key }));
+    await drainPagination(home);
     assert.equal(home.data.activeKing, key);
     assert.deepEqual(home.data.bouquets.map(b => b.id), expectedKing[key], key);
     home.onSelectKing(tap({ key }));
+    await drainPagination(home);
     assert.equal(home.data.activeKing, '');
     assert.equal(home.data.bouquets.length, 24);
   }
   assert.deepEqual(home.data.formTabs.map(t => t.id), ['all', 'bouquet', 'bucket', 'basket', 'box', 'table', 'mini'],
     '挑花顶栏已精简为推荐 + 6 个核心高频形态');
   home.onSelectForm(tap({ form: 'mini' }));
+  await drainPagination(home);
   home.onSelectKing(tap({ key: 'daily' }));
+  await drainPagination(home);
   assert.deepEqual(home.data.bouquets.map(b => b.id), ['pink-yellow-tulip-mini']);
   home.onSelectKing(tap({ key: 'daily' }));
+  await drainPagination(home);
   home.onSelectForm(tap({ form: 'mini' }));
+  await drainPagination(home);
   home.onSelectKing(tap({ key: 'hot' }));
+  await drainPagination(home);
   assert.equal(home.data.bouquets.length, 0, '空组合显示空态');
   home.onResetFilters();
+  await drainPagination(home);
   assert.equal(home.data.activeForm, 'all');
   assert.equal(home.data.activeKing, '');
   assert.equal(home.data.bouquets.length, 24);
@@ -1022,19 +1079,23 @@ async function huajian() {
   await home.onShow();
   assert.equal(home.data.seasonClass, 'season-summer');
   home.onSelectKing(tap({ key: 'season' }));
+  await drainPagination(home);
   const summerMonths = [6, 7, 8];
   assert.deepEqual(home.data.bouquets.map(b => b.id), catalog.rankBouquetsForShelf(bouquets.filter(b => b.speciesIds.some(id => {
     const sp = all.find(s => s.id === id);
     return sp && sp.peakMonths.some(m => summerMonths.includes(m));
   })), { strictClusterCap: false }).map(b => b.id));
   home.onResetFilters();
+  await drainPagination(home);
   await wall.onShow();
   assert.equal(wall.data.seasonClass, 'season-summer');
   wall.onCategory(tap({ key: 'hot' }));
+  await drainPagination(wall);
   assert.deepEqual(wall.data.tiles.map(t => t.id),
     seasonApi.filterSpeciesBySeason(all, 'hot').map(sp => sp.id));
   assert.deepEqual(wall.data.tiles.map(t => t.id), hotExpected);
   wall.onCategory(tap({ key: 'all' }));
+  await drainPagination(wall);
   assert.deepEqual(calls, [[2, 'summer'], [1, 'summer'], [0, 'summer']]);
   me.onSwitchSeason({ currentTarget: { dataset: {} }, detail: { season: 'spring' } });
   assert.equal(app.globalData.season, 'spring');
@@ -1062,6 +1123,8 @@ async function browse() {
   home.onShow();
   await home.onLoad();
   await tick();
+  assert.equal(home.data.bouquets.length, 12, '挑花首屏仅渲染 12 张卡');
+  await drainPagination(home);
   assert.equal(home.data.bouquets.length, 24);
   const initialHeaderHeight = home.data.headerHeight;
   for (const [scrollTop, solid] of [[-5, false], [5, false], [10, false], [11, true], [1910, true], [12, true], [10, false]]) {
@@ -1082,17 +1145,22 @@ async function browse() {
   home.onPageScroll({ scrollTop: 20 });
   home.onSelectKing(tap({ key: 'gift' }));
   verifyReset();
+  await drainPagination(home);
   assert.equal(home.data.activeKing, 'gift');
   assert.ok(home.data.bouquets.length > 0 && home.data.bouquets.length < 24);
   home.onSelectKing(tap({ key: 'gift' }));
+  await drainPagination(home);
   assert.equal(home.data.activeKing, '');
   assert.equal(home.data.bouquets.length, 24);
   home.onSelectKing(tap({ key: 'gift' }));
+  await drainPagination(home);
   assert.equal(pageScrolls.length, 0, '已在顶部时不重复回顶');
   home.onSelectKing(tap({ key: 'gift' }));
+  await drainPagination(home);
   home.onPageScroll({ scrollTop: 70 });
   home.onSelectForm(tap({ form: 'bouquet' }));
   verifyReset();
+  await drainPagination(home);
   assert.equal(home.data.activeKing, '');
   assert.equal(home.data.bouquets.length, 8);
   home.onPageScroll({ scrollTop: 80 });
@@ -1102,6 +1170,7 @@ async function browse() {
   for (const { id } of home.data.formTabs.slice(2)) {
     home.onSelectForm(tap({ form: id }));
     if (id === 'bucket') verifyReset();
+    await drainPagination(home);
     assert.equal(home.data.scrollIntoTabId, 'form-tab-' + id);
     assert.deepEqual(home.data.bouquets.map(item => item.id),
       catalog.rankBouquetsForShelf(allBouquets.filter(item => item.form === id), { strictClusterCap: false }).map(item => item.id));
@@ -1110,6 +1179,7 @@ async function browse() {
   home.onPageScroll({ scrollTop: 80 });
   home.onSelectForm(tap({ form: 'all' }));
   verifyReset();
+  await drainPagination(home);
   viewportTop = 160;
   home.onShow();
   assert.equal(home.data.navSolid, true);
@@ -1117,13 +1187,16 @@ async function browse() {
   home.onShow();
   assert.equal(home.data.navSolid, false, '切回首页后按实际位置关闭遮罩');
   assert.equal(home.data.bouquets.length, 24);
-  home.catalog = allBouquets.filter(item => item.form !== 'mini');
   home.onSelectForm(tap({ form: 'mini' }));
+  await drainPagination(home);
+  home.onSelectKing(tap({ key: 'hot' }));
+  await drainPagination(home);
   assert.equal(home.data.catalogReady, true);
   assert.equal(home.data.bouquets.length, 0);
-  home.onSelectForm(tap({ form: 'all' }));
+  home.onResetFilters();
+  await drainPagination(home);
   assert.equal(home.data.scrollIntoTabId, 'form-tab-all');
-  assert.equal(home.data.bouquets.length, home.catalog.length);
+  assert.equal(home.data.bouquets.length, 24);
   const quantityPattern = /\d+\s*[枝支片扎朵把束]/;
   const validRoleLabels = new Set(['主花', '配花', '叶材']);
   for (const item of await catalog.listBouquets()) {
@@ -1187,14 +1260,14 @@ async function browse() {
 }
 
 async function mediaSafety() {
-  // 媒体路径解析：统一映射与路径穿越安全拒绝
+  // 媒体路径解析：统一映射、严拒 HTTP / 任意外域 / 用户信息 / query / 片段 / 路径穿越
   const media = load('config/media');
+  const sampleSha = 'a'.repeat(64);
   assert.equal(media.resolveMediaUrl('guanghua/bouquet-lychee-rose.jpg'),
     '/assets/mock/guanghua/bouquet-lychee-rose.jpg');
-  assert.equal(media.resolveMediaUrl('https://cdn.flora.example.com/a.jpg'),
-    'https://cdn.flora.example.com/a.jpg');
-  assert.equal(media.resolveMediaUrl('http://cdn.flora.example.com/a.jpg'),
-    'http://cdn.flora.example.com/a.jpg');
+  assert.equal(media.resolveMediaUrl('http://cdn.flora.example.com/a.jpg'), '', '必须拒绝 HTTP 协议');
+  assert.equal(media.resolveMediaUrl('https://cdn.flora.example.com/a.jpg'), '', '未配置或占位域名必须拒绝');
+  assert.equal(media.resolveMediaUrl('https://evil.attacker.com/objects/' + sampleSha + '.jpg'), '', '任意外域必须拒绝');
   assert.equal(media.resolveMediaUrl('/assets/brand/flora-icon.png'), '/assets/brand/flora-icon.png');
   assert.equal(media.resolveMediaUrl('/pkg-guanghua/assets/../secret'), '');
   assert.equal(media.resolveMediaUrl('wxfile://tmp/flora/a.jpg'), 'wxfile://tmp/flora/a.jpg');
@@ -1204,16 +1277,42 @@ async function mediaSafety() {
     'guanghua\\secret', 'guanghua/frame\\..\\secret', '/assets/../secret',
     '%2e%2e/secret', '.%2e/secret', '%2e%2e%2fsecret',
     '%252e%252e%252fsecret', '../secret%00.jpg', 'guanghua/frame%2',
+    'cloud://wrong-env.wrong-bucket/objects/' + sampleSha + '.jpg',
+    'javascript:alert(1)',
   ]) {
-    assert.equal(media.resolveMediaUrl(unsafe), '', '路径穿越必须拒绝: ' + unsafe);
+    assert.equal(media.resolveMediaUrl(unsafe), '', '路径穿越或恶意地址必须拒绝: ' + unsafe);
   }
   assert.equal(FEATURES.USE_MOCK_DATA, true);
+  const prevOrigin = FEATURES.CLOUDBASE_MEDIA_ORIGIN;
+  const prevEnv = FEATURES.CLOUDBASE_ENV_ID;
+  const prevBuckets = FEATURES.CLOUDBASE_ALLOWED_BUCKETS;
   FEATURES.USE_MOCK_DATA = false;
+  FEATURES.CLOUDBASE_ENV_ID = 'flora-prod-test';
+  FEATURES.CLOUDBASE_MEDIA_ORIGIN = 'https://media.flora-tcb.qcloud.la';
+  FEATURES.CLOUDBASE_ALLOWED_BUCKETS = ['flora-pub', 'flora-priv'];
   try {
-    assert.equal(media.resolveMediaUrl('guanghua/bouquet-lychee-rose.jpg'),
-      FEATURES.COS_CDN_BASE_URL.replace(/\/+$/, '') + '/guanghua/bouquet-lychee-rose.jpg');
+    assert.equal(
+      media.resolveMediaUrl(`objects/${sampleSha}.jpg`),
+      `https://media.flora-tcb.qcloud.la/objects/${sampleSha}.jpg`,
+    );
+    assert.equal(
+      media.resolveMediaUrl(`https://media.flora-tcb.qcloud.la/objects/${sampleSha}.webp`),
+      `https://media.flora-tcb.qcloud.la/objects/${sampleSha}.webp`,
+    );
+    assert.equal(
+      media.resolveMediaUrl(`cloud://flora-prod-test.flora-priv/private/avatars/${'b'.repeat(32)}/${'c'.repeat(32)}.jpg`),
+      `cloud://flora-prod-test.flora-priv/private/avatars/${'b'.repeat(32)}/${'c'.repeat(32)}.jpg`,
+    );
+    assert.equal(media.resolveMediaUrl(`https://user@media.flora-tcb.qcloud.la/objects/${sampleSha}.jpg`), '', '拒绝 userinfo');
+    assert.equal(media.resolveMediaUrl(`https://media.flora-tcb.qcloud.la/objects/${sampleSha}.jpg?token=1`), '', '拒绝未授权 query');
+    assert.equal(media.resolveMediaUrl(`https://media.flora-tcb.qcloud.la/objects/${sampleSha}.jpg#frag`), '', '拒绝 fragment');
+    assert.equal(media.resolveMediaUrl(`cloud://other-env.flora-priv/private/avatars/${'b'.repeat(32)}/${'c'.repeat(32)}.jpg`), '', '拒绝跨环境 fileID');
+    assert.equal(media.resolveMediaUrl(`cloud://flora-prod-test.evil-bucket/objects/${sampleSha}.jpg`), '', '拒绝未授权 bucket');
   } finally {
     FEATURES.USE_MOCK_DATA = true;
+    FEATURES.CLOUDBASE_MEDIA_ORIGIN = prevOrigin;
+    FEATURES.CLOUDBASE_ENV_ID = prevEnv;
+    FEATURES.CLOUDBASE_ALLOWED_BUCKETS = prevBuckets;
   }
 }
 
@@ -1295,7 +1394,7 @@ async function scenePicker() {
 
   // 1) 送给谁单选与再点取消 + 贺卡短句联动轮换与复制
   const defaultGreeting = picker.data.currentGreeting;
-  picker.onSelectRecipient(tap({ key: 'mom' }));
+  await picker.onSelectRecipient(tap({ key: 'mom' }));
   assert.equal(picker.data.recipient, 'mom');
   assert.ok(picker.data.recommendations.length > 0);
   const momGreeting1 = picker.data.currentGreeting;
@@ -1306,21 +1405,21 @@ async function scenePicker() {
   clipboard = '';
   picker.onCopyGreeting();
   assert.equal(clipboard, momGreeting2, '复制触发 wx.setClipboardData');
-  picker.onSelectRecipient(tap({ key: 'mom' }));
+  await picker.onSelectRecipient(tap({ key: 'mom' }));
   assert.equal(picker.data.recipient, '', '再次点击当前对象取消选中');
 
   // 2) 氛围、形态与养宠安全严格过滤
-  picker.onTogglePetSafe();
+  await picker.onTogglePetSafe();
   assert.equal(picker.data.petSafeOnly, true);
   assert.ok(picker.data.recommendations.length > 0);
   assert.ok(picker.data.recommendations.every(card => byId.get(card.id)?.petSafe === true),
     '开启仅看猫狗友好后必须 100% 仅返回 petSafe === true 的花束');
 
-  picker.onSelectForm(tap({ key: 'mini' }));
+  await picker.onSelectForm(tap({ key: 'mini' }));
   assert.ok(picker.data.recommendations.every(card => byId.get(card.id)?.form === 'mini' && byId.get(card.id)?.petSafe === true));
-  picker.onSelectVibe(tap({ key: 'mild' }));
+  await picker.onSelectVibe(tap({ key: 'mild' }));
   assert.equal(picker.data.recommendations.length, 0, '严苛组合无完全匹配时返回空数组供优雅引导');
-  picker.onRelaxFilters();
+  await picker.onRelaxFilters();
   assert.equal(picker.data.petSafeOnly, true, '一键放宽条件严格保留用户的养宠安全开关');
   assert.ok(picker.data.recommendations.length > 0, '放宽条件后立即召回安全推荐');
   assert.ok(picker.data.recommendations.every(card => byId.get(card.id)?.petSafe === true),
@@ -1343,7 +1442,7 @@ async function scenePicker() {
   detail.onOpenRecipeCard();
   assert.equal((await openRecipe(parseQuery(route))).data.recipe.greeting, specialGreeting,
     '场景快选 -> 详情 -> 花束卡链路的特殊字符贺卡语不截断');
-  picker.onResetFilters();
+  await picker.onResetFilters();
   assert.equal(picker.data.hasActiveFilters, false);
   picker.onUnload();
 }
@@ -1437,9 +1536,9 @@ async function recipes() {
   assert.deepEqual(card.data.history.map(item => item.id), initial.map(item => item.bouquetId));
   assert.equal(card.data.showGreeting, true);
   assert.equal('notes' in card.data, false, '花束卡不再挂载旧备注标签数据');
-  card.onSwitch(tap({ id: otherId }));
+  await card.onSwitch(tap({ id: otherId }));
   assert.equal(card.data.recipe.bouquetId, otherId);
-  card.onSwitch(tap({ id: savedId }));
+  await card.onSwitch(tap({ id: savedId }));
   assert.equal(card.data.recipe.bouquetId, savedId);
 
   // 3) 场景快选只读贺卡：带 greeting 参数进入仅展示，不改动收藏数据
@@ -2409,10 +2508,10 @@ async function cultivarGroup() {
     rosePage.onJumpToPetSafety();
     assert.ok(rosePage.petFlashTimer !== undefined);
     const vibBefore = vibrateCalls.length;
-    rosePage.onSelectCultivar(tap({ id: 'rose-luoshen' }));
+    await rosePage.onSelectCultivar(tap({ id: 'rose-luoshen' }));
     assert.equal(vibrateCalls.length, vibBefore, 'flower 模式下重复点击当前品种不重复刷新');
     route = '';
-    rosePage.onSelectCultivar(tap({ id: 'rose-pink-avalanche' }));
+    await rosePage.onSelectCultivar(tap({ id: 'rose-pink-avalanche' }));
     assert.equal(route, '', '切换同属品种原地刷新不压新页面栈');
     assert.equal(rosePage.data.species.id, 'rose-pink-avalanche');
     assert.equal(rosePage.data.activeTab, 'care', '切换同属品种保留当前 tab');
@@ -2443,7 +2542,7 @@ async function cultivarGroup() {
     await stemPage.onLoad({ mode: 'stem', bouquetId: 'pink-rose-basket', stemId: 'pink-rose-basket-rose-1' });
     assert.equal(stemPage.data.cultivarOptions.length, 13);
     assert.equal(stemPage.data.cultivarOptions.find(item => item.active)?.id, 'rose');
-    stemPage.onSelectCultivar(tap({ id: 'rose' }));
+    await stemPage.onSelectCultivar(tap({ id: 'rose' }));
     assert.equal('role' in stemPage.data.species, false, 'stem 模式点击同属自身应切换为完整单花档案');
     assert.equal(stemPage.data.species.id, 'rose');
   } finally {
@@ -2927,8 +3026,13 @@ async function personalSubjectCompliance() {
 }
 
 (async () => {
+  console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
   for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, personalSubjectCompliance]) {
     await test();
-    console.log('✓ ' + test.name);
+    console.log('✓ [Mock] ' + test.name);
+  }
+  if (!process.argv.includes('--mock-only')) {
+    console.log('--- [Cloud 进程] 独立子进程 CloudBase 双模式与安全契约自检 (USE_MOCK_DATA=false) ---');
+    execFileSync(process.execPath, [nodePath.join(__dirname, 'check-flows-cloud.mjs')], { stdio: 'inherit' });
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

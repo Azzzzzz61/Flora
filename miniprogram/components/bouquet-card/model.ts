@@ -1,5 +1,5 @@
 import { resolveMediaUrl } from '../../config/media';
-import type { BouquetItem } from '../../types/bouquet';
+import type { BouquetItem, BouquetSummary } from '../../types/bouquet';
 
 /** 挑花双列卡片摘要展示：超过 2 种花材时收拢为「主花 等 N 种」，避免 375 屏截断在词中 */
 export function formatStemsBrief(stemsSummary: string): string {
@@ -7,7 +7,8 @@ export function formatStemsBrief(stemsSummary: string): string {
   return parts.length > 2 ? `${parts[0]} 等 ${parts.length} 种` : stemsSummary;
 }
 
-export function toCard(bouquet: BouquetItem, selection: string) {
+export function toCard(bouquet: BouquetSummary | BouquetItem, selection: string) {
+  const thumbKey = bouquet.thumbImageKey || bouquet.coverImageKey;
   return {
     key: selection + '/' + bouquet.id,
     id: bouquet.id,
@@ -15,7 +16,8 @@ export function toCard(bouquet: BouquetItem, selection: string) {
     name: bouquet.name,
     stemsSummary: bouquet.stemsSummary,
     stemsBrief: formatStemsBrief(bouquet.stemsSummary),
-    coverUrl: resolveMediaUrl(bouquet.coverImageKey),
+    coverUrl: resolveMediaUrl(thumbKey),
+    fallbackCoverUrl: resolveMediaUrl(bouquet.coverImageKey),
     orb: bouquet.orb,
     badgeText: bouquet.badgeText,
     badgeTone: bouquet.badgeTone,

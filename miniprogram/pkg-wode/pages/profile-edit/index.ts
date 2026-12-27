@@ -1,15 +1,23 @@
 import type { FloraAppOption } from '../../../app';
 import { BRAND_ASSETS, resolveMediaUrl } from '../../../config/media';
 import { getSeasonMeta } from '../../../config/seasons';
-import { getBouquetById } from '../../../services/bouquet';
-import { getCityOptions, getUserSession, listSavedBouquets, updateUserProfile } from '../../../services/user';
+import { getBouquetSummaries } from '../../../services/bouquet';
+import {
+  getCityOptions,
+  getUserSession,
+  listSavedBouquetPage,
+  updateUserProfile,
+  uploadUserAvatar,
+} from '../../../services/user';
 import type { UserProfile } from '../../../types/user';
 import { renderNamecard, type NamecardTile } from '../../utils/namecard-canvas';
 
 function fields(profile: UserProfile | null) {
   return {
-    draftAvatarKey: profile?.avatarKey || '', draftNickname: profile?.nickname || '',
-    draftCity: profile?.city || '', draftBio: profile?.bio || '',
+    draftAvatarKey: profile?.avatarKey || '',
+    draftNickname: profile?.nickname || '',
+    draftCity: profile?.city || '',
+    draftBio: profile?.bio || '',
   };
 }
 
@@ -19,7 +27,11 @@ async function saveToAlbum(filePath: string) {
   } catch (error) {
     const settings = await wx.getSetting({});
     if (settings.authSetting['scope.writePhotosAlbum'] !== false) throw error;
-    const choice = await wx.showModal({ title: '允许保存名片', content: '请在设置中开启保存到相册权限。', confirmText: '去设置' });
+    const choice = await wx.showModal({
+      title: '允许保存名片',
+      content: '请在设置中开启保存到相册权限。',
+      confirmText: '去设置',
+    });
     if (!choice.confirm) return;
     const result = await wx.openSetting({});
     if (!result.authSetting['scope.writePhotosAlbum']) return;
@@ -44,12 +56,27 @@ async function sharePoster(path: string) {
 Page({
   version: 0,
   data: {
-    brandAssets: BRAND_ASSETS, seasonClass: '', mode: 'share' as 'share' | 'edit',
-    ready: false, loadFailed: false, profile: null as UserProfile | null,
-    tiles: [] as NamecardTile[], total: 0, avatarUrl: '', draftAvatarUrl: '',
-    cityOptions: getCityOptions(), ...fields(null), dirty: false, nameError: '',
-    focusNickname: false, saving: false, exporting: false, posterPath: '', navSolid: false,
-    kbOpen: false, focusedField: '' as '' | 'nickname' | 'bio',
+    brandAssets: BRAND_ASSETS,
+    seasonClass: '',
+    mode: 'share' as 'share' | 'edit',
+    ready: false,
+    loadFailed: false,
+    profile: null as UserProfile | null,
+    tiles: [] as NamecardTile[],
+    total: 0,
+    avatarUrl: '',
+    draftAvatarUrl: '',
+    cityOptions: getCityOptions(),
+    ...fields(null),
+    dirty: false,
+    nameError: '',
+    focusNickname: false,
+    saving: false,
+    exporting: false,
+    posterPath: '',
+    navSolid: false,
+    kbOpen: false,
+    focusedField: '' as '' | 'nickname' | 'bio',
   },
 
   onLoad(options: Record<string, string | undefined>) {
@@ -60,7 +87,7 @@ Page({
     this.setData({ seasonClass });
     this.refresh();
   },
-  onUnload() { this.version++; },
+  onUnload() { this.version += 1; },
   onPageScroll(e: WechatMiniprogram.Page.IPageScrollOption) {
     const navSolid = e.scrollTop > 12;
     if (navSolid !== this.data.navSolid) this.setData({ navSolid });
@@ -73,18 +100,44 @@ Page({
       if (this.version !== version) return;
       if (!isLoggedIn || !profile) {
         this.setDirty(false);
-        this.setData({ profile: null, ready: true, loadFailed: false, tiles: [], total: 0,
-          ...fields(null), avatarUrl: '', draftAvatarUrl: '', posterPath: '' });
+        this.setData({
+          profile: null,
+          ready: true,
+          loadFailed: false,
+          tiles: [],
+          total: 0,
+          ...fields(null),
+          avatarUrl: '',
+          draftAvatarUrl: '',
+          posterPath: '',
+        });
         return;
       }
-      const records = await listSavedBouquets();
-      const recent = records.slice().sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt)).slice(0, 3);
-      const bouquets = await Promise.all(recent.map(item => getBouquetById(item.bouquetId)));
+      // 名片仅取最近 3 张与总数，再批量映射摘要（零全详情读取）
+      const recentPage = await listSavedBouquetPage(null, 3);
       if (this.version !== version) return;
+      const recentIds = recentPage.items.map((item) => item.bouquetId);
+      const summaryMap = await getBouquetSummaries(recentIds);
+      if (this.version !== version) return;
+
       const keepDraft = this.data.profile?.id === profile.id && this.data.dirty;
-      const tiles = bouquets.flatMap(b => b ? [{ shortName: b.shortName, coverUrl: resolveMediaUrl(b.coverImageKey) }] : []);
-      this.setData({ profile, avatarUrl: resolveMediaUrl(profile.avatarKey) || BRAND_ASSETS.icon,
-        ready: true, loadFailed: false, total: records.length, tiles, posterPath: '' });
+      const tiles: NamecardTile[] = recentIds
+        .map((id) => summaryMap.get(id))
+        .filter((b): b is NonNullable<typeof b> => Boolean(b))
+        .map((b) => ({
+          shortName: b.shortName,
+          coverUrl: resolveMediaUrl(b.thumbImageKey || b.coverImageKey),
+          exportCoverUrl: resolveMediaUrl(b.coverImageKey),
+        }));
+      this.setData({
+        profile,
+        avatarUrl: resolveMediaUrl(profile.avatarKey) || BRAND_ASSETS.icon,
+        ready: true,
+        loadFailed: false,
+        total: recentPage.savedTotal,
+        tiles,
+        posterPath: '',
+      });
       if (!keepDraft) this.restore();
     } catch {
       if (this.version === version) this.setData({ ready: true, loadFailed: true });
@@ -98,8 +151,15 @@ Page({
   },
   checkDraft() {
     const { profile, draftAvatarKey, draftNickname, draftBio, draftCity } = this.data;
-    this.setDirty(!!profile && (profile.avatarKey !== draftAvatarKey || profile.nickname !== draftNickname ||
-      profile.bio !== draftBio || profile.city !== draftCity));
+    this.setDirty(
+      Boolean(
+        profile &&
+          (profile.avatarKey !== draftAvatarKey ||
+            profile.nickname !== draftNickname ||
+            profile.bio !== draftBio ||
+            profile.city !== draftCity),
+      ),
+    );
   },
   restore() {
     this.setData({ ...fields(this.data.profile), draftAvatarUrl: this.data.avatarUrl, nameError: '', focusNickname: false });
@@ -143,26 +203,29 @@ Page({
     this.setData({ saving: true });
     try {
       const avatarKey = draftAvatarKey !== profile.avatarKey && /^(?:wxfile:\/\/|http:\/\/tmp\/)/.test(draftAvatarKey)
-        ? await new Promise<string>((resolve, reject) => wx.getFileSystemManager().saveFile({
-          tempFilePath: draftAvatarKey,
-          success: file => resolve(file.savedFilePath),
-          fail: reject,
-        }))
+        ? await uploadUserAvatar(draftAvatarKey)
         : draftAvatarKey;
-      const updated = await updateUserProfile({ avatarKey, nickname: draftNickname.trim(), city: draftCity, bio: draftBio });
-      this.version++;
-      this.setData({ profile: updated, avatarUrl: resolveMediaUrl(updated.avatarKey), mode: 'share', posterPath: '' });
+      const updated = await updateUserProfile({
+        avatarKey,
+        nickname: draftNickname.trim(),
+        city: draftCity,
+        bio: draftBio,
+      });
+      this.version += 1;
+      this.setData({ profile: updated, avatarUrl: resolveMediaUrl(updated.avatarKey) || BRAND_ASSETS.icon, mode: 'share', posterPath: '' });
       this.restore();
       wx.showToast({ title: '资料已保存', icon: 'success' });
     } catch {
       wx.showToast({ title: '保存失败，草稿已保留', icon: 'none' });
-    } finally { this.setData({ saving: false }); }
+    } finally {
+      this.setData({ saving: false });
+    }
   },
   async makePoster(profile: UserProfile) {
     const { tiles, total } = this.data;
     const season = getSeasonMeta(getApp<FloraAppOption>().globalData.season);
     const canvas = await new Promise<WechatMiniprogram.Canvas>((resolve, reject) => {
-      this.createSelectorQuery().select('#namecardCanvas').fields({ node: true }, result => {
+      this.createSelectorQuery().select('#namecardCanvas').fields({ node: true }, (result) => {
         if (result?.node) resolve(result.node);
         else reject(new Error('名片画布暂不可用'));
       }).exec();
@@ -174,13 +237,15 @@ Page({
     if (!profile || exporting) return;
     this.setData({ exporting: true });
     try {
-      const path = this.data.posterPath || await this.makePoster(profile);
+      const path = this.data.posterPath || (await this.makePoster(profile));
       this.setData({ posterPath: path });
       if (e.currentTarget.dataset.action === 'save') await saveToAlbum(path);
       else await sharePoster(path);
     } catch {
       wx.showToast({ title: '名片导出失败，请重试', icon: 'none' });
-    } finally { this.setData({ exporting: false }); }
+    } finally {
+      this.setData({ exporting: false });
+    }
   },
   onShareAppMessage() {
     const { profile, posterPath, mode, exporting } = this.data;

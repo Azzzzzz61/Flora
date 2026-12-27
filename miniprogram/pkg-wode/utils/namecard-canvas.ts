@@ -1,26 +1,20 @@
 import { BRAND_ASSETS, resolveMediaUrl } from '../../config/media';
 import type { SeasonMeta } from '../../config/seasons';
 import type { UserProfile } from '../../types/user';
+import { loadCanvasImage, verifyExportedCanvasFile } from '../../utils/canvas-image';
 import { CANVAS_COLORS, CANVAS_DPR } from '../../utils/canvas-tokens';
 
 export interface NamecardTile {
   shortName: string;
+  /** 列表展示缩略图（页面预览用） */
   coverUrl: string;
+  /** 导出画布强制使用的高清 JPG 地址 */
+  exportCoverUrl?: string;
 }
 
 type Photo = WechatMiniprogram.Image;
 type Canvas = WechatMiniprogram.Canvas;
 type Context = WechatMiniprogram.CanvasRenderingContext.CanvasRenderingContext2D;
-
-async function load(canvas: Canvas, url: string): Promise<Photo> {
-  const src = /^https?:/.test(url) ? (await wx.getImageInfo({ src: url })).path : url;
-  return new Promise((resolve, reject) => {
-    const image = canvas.createImage();
-    image.onload = () => image.width && image.height ? resolve(image) : reject(new Error('图片尺寸无效'));
-    image.onerror = () => reject(new Error('名片图片读取失败，请重试'));
-    image.src = src;
-  });
-}
 
 function square(ctx: Context, image: Photo, x: number, y: number, size: number) {
   const side = Math.min(image.width, image.height);
@@ -72,16 +66,25 @@ function lines(ctx: Context, value: string, width: number): string[] {
   return result;
 }
 
-export async function renderNamecard(canvas: Canvas, profile: UserProfile, tiles: NamecardTile[],
-  total: number, season: SeasonMeta): Promise<string> {
+export async function renderNamecard(
+  canvas: Canvas,
+  profile: UserProfile,
+  tiles: NamecardTile[],
+  total: number,
+  season: SeasonMeta,
+): Promise<string> {
+  // 品牌 PNG、头像（失败回退预设）、名片精选 JPG（失败报错终止，禁出白图）
+  const avatarRef = resolveMediaUrl(profile.avatarKey) || BRAND_ASSETS.icon;
   const [icon, cn, en, avatar, ...photos] = await Promise.all([
-    BRAND_ASSETS.icon, BRAND_ASSETS.wordmarkCn, BRAND_ASSETS.wordmarkEn,
-    resolveMediaUrl(profile.avatarKey) || BRAND_ASSETS.icon, ...tiles.map(tile => tile.coverUrl),
-  ].map(url => load(canvas, url)));
+    loadCanvasImage(canvas, BRAND_ASSETS.icon, 'brand'),
+    loadCanvasImage(canvas, BRAND_ASSETS.wordmarkCn, 'brand'),
+    loadCanvasImage(canvas, BRAND_ASSETS.wordmarkEn, 'brand'),
+    loadCanvasImage(canvas, avatarRef, 'avatar'),
+    ...tiles.map((tile) => loadCanvasImage(canvas, tile.exportCoverUrl || tile.coverUrl, 'tile')),
+  ]);
 
   const ctx = canvas.getContext('2d');
   ctx.font = 'bold 19px sans-serif';
-  // 102 + 249 = 351，与下方三列图片网格右沿对齐。
   const names = lines(ctx, profile.nickname, 249);
   ctx.font = '14px sans-serif';
   const bio = lines(ctx, profile.bio, 327);
@@ -101,7 +104,7 @@ export async function renderNamecard(canvas: Canvas, profile: UserProfile, tiles
   ctx.textBaseline = 'top';
   ctx.fillStyle = CANVAS_COLORS.canvas;
   ctx.fillRect(0, 0, 375, height);
-  // 纯竖直渐变并向图片网格下方自然延伸 32px，彻底消除左侧淡粉硬接缝。
+
   const wash = ctx.createLinearGradient(0, 0, 0, gridY + 32);
   wash.addColorStop(0, season.washStart);
   wash.addColorStop(0.48, season.washMid);
@@ -114,7 +117,7 @@ export async function renderNamecard(canvas: Canvas, profile: UserProfile, tiles
 
   let brandX = 24;
   for (const [image, h] of [[icon, 28], [cn, 16], [en, 19]] as const) {
-    const w = h * image.width / image.height;
+    const w = (h * image.width) / image.height;
     ctx.drawImage(image, brandX, 35 - h / 2, w, h);
     brandX += w + 8;
   }
@@ -166,8 +169,15 @@ export async function renderNamecard(canvas: Canvas, profile: UserProfile, tiles
     ctx.stroke();
   }
   ctx.drawImage(icon, 314, footerY + 25, 26, 26);
-  return new Promise((resolve, reject) => wx.canvasToTempFilePath({
-    canvas, fileType: 'png', destWidth: canvas.width, destHeight: canvas.height,
-    success: result => resolve(result.tempFilePath), fail: reject,
+
+  const tempFilePath = await new Promise<string>((resolve, reject) => wx.canvasToTempFilePath({
+    canvas,
+    fileType: 'png',
+    destWidth: canvas.width,
+    destHeight: canvas.height,
+    success: (result) => resolve(result.tempFilePath),
+    fail: reject,
   }));
+  await verifyExportedCanvasFile(tempFilePath);
+  return tempFilePath;
 }

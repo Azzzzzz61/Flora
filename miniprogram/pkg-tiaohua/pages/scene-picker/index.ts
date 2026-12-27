@@ -2,19 +2,18 @@ import type { FloraAppOption } from '../../../app';
 import { FEATURES } from '../../../config/features';
 import { resolveMediaUrl } from '../../../config/media';
 import { getSeasonMeta } from '../../../config/seasons';
-import { listBouquets } from '../../../services/bouquet';
+import { isCatalogDegraded } from '../../../services/catalog-client';
 import {
   getGreetingPool,
   getRecipientOptions,
   getSceneFormOptions,
   getVibeOptions,
-  matchScenePickerBouquets,
+  matchScenePickerBouquetsAsync,
 } from '../../../services/scene-picker';
-import { listSpecies } from '../../../services/species';
-import type { BouquetFormFilter, BouquetItem } from '../../../types/bouquet';
+import { getSpeciesSummaries } from '../../../services/species';
+import type { BouquetFormFilter } from '../../../types/bouquet';
 import type { RecipientKey, VibeKey } from '../../../types/scene-picker';
-import type { FlowerSpecies } from '../../../types/species';
-import { getBouquetPetNote, type PetTone } from '../../utils/pet-safety';
+import { getBouquetPetNote, PET_UNVERIFIED, type PetTone } from '../../utils/pet-safety';
 
 interface RecommendationCardView {
   readonly id: string;
@@ -22,14 +21,15 @@ interface RecommendationCardView {
   readonly name: string;
   readonly formLabel: string;
   readonly coverUrl: string;
+  readonly fallbackCoverUrl: string;
+  readonly fallbackUsed?: boolean;
   readonly matchReason: string;
   readonly petTone: PetTone;
   readonly petPillLabel: string;
 }
 
 Page({
-  catalog: [] as BouquetItem[],
-  speciesList: [] as FlowerSpecies[],
+  requestSeq: 0,
   disposed: false,
   copyTimer: undefined as ReturnType<typeof setTimeout> | undefined,
 
@@ -64,6 +64,7 @@ Page({
 
   onUnload() {
     this.disposed = true;
+    this.requestSeq += 1;
     if (this.copyTimer !== undefined) {
       clearTimeout(this.copyTimer);
       this.copyTimer = undefined;
@@ -82,50 +83,68 @@ Page({
 
   async loadCatalog() {
     this.setData({ loadFailed: false });
+    await this.applyMatch(false);
+  },
+
+  async applyMatch(resetGreetingIndex: boolean) {
+    const seq = ++this.requestSeq;
+    const { recipient, vibe, form, petSafeOnly } = this.data;
     try {
-      const [bouquets, species] = await Promise.all([listBouquets(), listSpecies()]);
-      if (this.disposed) return;
-      this.catalog = bouquets;
-      this.speciesList = species;
-      this.setData({ ready: true });
-      this.applyMatch(false);
+      const result = await matchScenePickerBouquetsAsync({ recipient, vibe, form, petSafeOnly }, 6);
+      if (this.disposed || seq !== this.requestSeq) return;
+      const allSpeciesIds = [...new Set(result.items.flatMap((rec) => rec.bouquet.speciesIds))];
+      const speciesMap = await getSpeciesSummaries(allSpeciesIds).catch(() => new Map());
+      if (this.disposed || seq !== this.requestSeq) return;
+      const speciesList = [...speciesMap.values()];
+
+      const nextGreetingIndex = resetGreetingIndex ? 0 : this.data.greetingIndex % Math.max(1, result.greetingPool.length);
+      const currentGreeting = result.greetingPool[nextGreetingIndex] || '';
+      const degraded = isCatalogDegraded();
+      const recommendations: RecommendationCardView[] = result.items.map((rec) => {
+        const b = rec.bouquet;
+        const stems = 'stems' in b && Array.isArray(b.stems) ? b.stems : [];
+        const rawPet = getBouquetPetNote(
+          { petSafe: b.petSafe, speciesIds: b.speciesIds, stems, materialType: b.materialType },
+          speciesList,
+        );
+        const pet = degraded && rawPet.tone === 'success' ? PET_UNVERIFIED : rawPet;
+        return {
+          id: b.id,
+          shortName: b.shortName,
+          name: b.name,
+          formLabel: rec.formLabel,
+          coverUrl: resolveMediaUrl(b.thumbImageKey || b.coverImageKey),
+          fallbackCoverUrl: resolveMediaUrl(b.coverImageKey),
+          matchReason: rec.matchReason,
+          petTone: pet.tone,
+          petPillLabel: pet.pillLabel,
+        };
+      });
+      const hasActiveFilters = Boolean(recipient || vibe || form !== 'all' || petSafeOnly);
+      this.setData({
+        ready: true,
+        loadFailed: false,
+        recommendations,
+        totalMatched: result.totalMatched,
+        hasActiveFilters,
+        greetingIndex: nextGreetingIndex,
+        currentGreeting,
+        copied: resetGreetingIndex ? false : this.data.copied,
+      });
     } catch {
-      if (!this.disposed) this.setData({ loadFailed: true });
+      if (!this.disposed && seq === this.requestSeq) {
+        this.setData({ loadFailed: true });
+      }
     }
   },
 
-  applyMatch(resetGreetingIndex: boolean) {
-    const { recipient, vibe, form, petSafeOnly } = this.data;
-    const result = matchScenePickerBouquets(
-      { recipient, vibe, form, petSafeOnly },
-      this.catalog,
-      this.speciesList,
-      6,
-    );
-    const nextGreetingIndex = resetGreetingIndex ? 0 : this.data.greetingIndex % result.greetingPool.length;
-    const currentGreeting = result.greetingPool[nextGreetingIndex] || '';
-    const recommendations: RecommendationCardView[] = result.items.map((rec) => {
-      const pet = getBouquetPetNote(rec.bouquet, this.speciesList);
-      return {
-        id: rec.bouquet.id,
-        shortName: rec.bouquet.shortName,
-        name: rec.bouquet.name,
-        formLabel: rec.formLabel,
-        coverUrl: resolveMediaUrl(rec.bouquet.coverImageKey),
-        matchReason: rec.matchReason,
-        petTone: pet.tone,
-        petPillLabel: pet.pillLabel,
-      };
-    });
-    const hasActiveFilters = Boolean(recipient || vibe || form !== 'all' || petSafeOnly);
-    this.setData({
-      recommendations,
-      totalMatched: result.totalMatched,
-      hasActiveFilters,
-      greetingIndex: nextGreetingIndex,
-      currentGreeting,
-      copied: resetGreetingIndex ? false : this.data.copied,
-    });
+  onRecImageError(e: WechatMiniprogram.BaseEvent) {
+    const idx = Number((e.currentTarget.dataset as { index?: number }).index);
+    const card = this.data.recommendations[idx];
+    if (!card || card.fallbackUsed || !card.fallbackCoverUrl || card.fallbackCoverUrl === card.coverUrl) return;
+    const next = [...this.data.recommendations];
+    next[idx] = { ...card, coverUrl: card.fallbackCoverUrl, fallbackUsed: true };
+    this.setData({ recommendations: next });
   },
 
   onSelectRecipient(e: WechatMiniprogram.BaseEvent) {
@@ -133,7 +152,7 @@ Page({
     if (!key) return;
     const next = this.data.recipient === key ? '' : key;
     this.setData({ recipient: next });
-    this.applyMatch(true);
+    return this.applyMatch(true);
   },
 
   onSelectVibe(e: WechatMiniprogram.BaseEvent) {
@@ -141,33 +160,36 @@ Page({
     if (!key) return;
     const next = this.data.vibe === key ? '' : key;
     this.setData({ vibe: next });
-    this.applyMatch(false);
+    return this.applyMatch(false);
   },
 
   onSelectForm(e: WechatMiniprogram.BaseEvent) {
     const key = (e.currentTarget.dataset as { key?: BouquetFormFilter }).key;
     if (!key || key === this.data.form) return;
     this.setData({ form: key });
-    this.applyMatch(false);
+    return this.applyMatch(false);
   },
 
   onTogglePetSafe() {
+    if (!this.data.petSafeOnly && isCatalogDegraded()) {
+      wx.showToast({ title: '目录待更新，暂时停用养宠安全筛选', icon: 'none' });
+      return;
+    }
     this.setData({ petSafeOnly: !this.data.petSafeOnly });
-    this.applyMatch(false);
+    return this.applyMatch(false);
   },
 
-  onRelaxFilters() {
-    // 放宽条件时严格保留用户的养宠安全开关，不静默放开有毒花材
+  async onRelaxFilters() {
     if (this.data.petSafeOnly && (this.data.form !== 'all' || this.data.vibe !== '' || this.data.recipient !== '')) {
       this.setData({ form: 'all', vibe: '' });
-      this.applyMatch(false);
+      await this.applyMatch(false);
       if (this.data.recommendations.length === 0) {
         this.setData({ recipient: '' });
-        this.applyMatch(true);
+        await this.applyMatch(true);
       }
       return;
     }
-    this.onResetFilters();
+    await this.onResetFilters();
   },
 
   onResetFilters() {
@@ -177,7 +199,7 @@ Page({
       form: 'all',
       petSafeOnly: false,
     });
-    this.applyMatch(true);
+    return this.applyMatch(true);
   },
 
   onNextGreeting() {

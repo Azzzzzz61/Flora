@@ -1,24 +1,41 @@
 import { BRAND_ASSETS, resolveMediaUrl } from '../../../config/media';
-import { getBouquetById, getRecipeCardByBouquetId } from '../../../services/bouquet';
-import { listSpecies } from '../../../services/species';
-import { getUserSession, listSavedBouquets, removeSavedBouquet, restoreSavedBouquet,
-  type RemovedSavedBouquet } from '../../../services/user';
-import type { SavedBouquetRecord } from '../../../types/user';
+import { getBouquetById, getBouquetSummaries, getRecipeCardByBouquetId } from '../../../services/bouquet';
+import { isCatalogDegraded } from '../../../services/catalog-client';
+import { getSpeciesSummaries } from '../../../services/species';
+import {
+  getUserSession,
+  listSavedBouquets,
+  removeSavedBouquet,
+  restoreSavedBouquet,
+  type RemovedSavedBouquet,
+} from '../../../services/user';
 import type { BouquetRecipeCard } from '../../../types/bouquet';
+import type { SavedBouquetRecord } from '../../../types/user';
 import { renderRecipeCardToTempFile } from '../../../utils/recipe-canvas';
 import { getBouquetPetNote, PET_UNVERIFIED, type PetNote } from '../../utils/pet-safety';
 
 type ExportAction = 'save' | 'share';
+
+interface HistoryItem {
+  readonly id: string;
+  readonly label: string;
+  readonly record: SavedBouquetRecord;
+}
+
 interface UndoEntry {
-  saved: RemovedSavedBouquet;
-  card: BouquetRecipeCard;
-  displayIndex: number;
+  readonly saved: RemovedSavedBouquet;
+  readonly card: BouquetRecipeCard;
+  readonly historyItem: HistoryItem;
+  readonly displayIndex: number;
 }
 
 function savedRecipe(record: SavedBouquetRecord) {
   return getRecipeCardByBouquetId(record.bouquetId, {
-    selectedPrefs: record.selectedPrefs, customNote: record.customNote, greeting: record.customGreeting,
-    budget: record.budget, pickupTime: record.pickupTime,
+    selectedPrefs: record.selectedPrefs,
+    customNote: record.customNote,
+    greeting: record.customGreeting,
+    budget: record.budget,
+    pickupTime: record.pickupTime,
   });
 }
 
@@ -37,11 +54,18 @@ async function shareImage(path: string) {
     }
   }
   await new Promise<void>((resolve, reject) => wx.showModal({
-    title: '转发花束卡', content: '长按花束卡即可直接转发给微信好友或花店', showCancel: false,
-    confirmText: '查看花束卡', success: () => resolve(), fail: reject,
+    title: '转发花束卡',
+    content: '长按花束卡即可直接转发给微信好友或花店',
+    showCancel: false,
+    confirmText: '查看花束卡',
+    success: () => resolve(),
+    fail: reject,
   }));
   await new Promise<void>((resolve, reject) => wx.previewImage({
-    current: path, urls: [path], success: () => resolve(), fail: reject,
+    current: path,
+    urls: [path],
+    success: () => resolve(),
+    fail: reject,
   }));
 }
 
@@ -50,7 +74,11 @@ async function saveImage(filePath: string) {
     await wx.saveImageToPhotosAlbum({ filePath });
   } catch (error) {
     if (!/auth(?:orize)?[\s.:_-]*(?:deny|denied)|authorize/i.test(errorMessage(error))) throw error;
-    const choice = await wx.showModal({ title: '允许保存花束卡', content: '在设置中开启相册权限，即可保存这张花束卡。', confirmText: '去设置' });
+    const choice = await wx.showModal({
+      title: '允许保存花束卡',
+      content: '在设置中开启相册权限，即可保存这张花束卡。',
+      confirmText: '去设置',
+    });
     if (!choice.confirm) return;
     const settings = await wx.openSetting({});
     if (!settings.authSetting['scope.writePhotosAlbum']) return;
@@ -67,23 +95,30 @@ Page({
       wordmarkEn: resolveMediaUrl(BRAND_ASSETS.wordmarkEn),
     },
     recipe: null as BouquetRecipeCard | null,
-    coverUrl: '', fromSaved: false, ready: false, loggedIn: false,
+    coverUrl: '',
+    fromSaved: false,
+    ready: false,
+    loggedIn: false,
     showGreeting: false,
-    /** 养宠标签：与花束详情同一映射，预览与导出图同口径 */
     pet: null as PetNote | null,
     history: [] as Array<{ id: string; label: string }>,
-    undoName: '', changing: false, exporting: false, loadError: false,
+    undoName: '',
+    changing: false,
+    exporting: false,
+    loadError: false,
     scrolled: false,
     retryAction: '' as ExportAction | '',
   },
   requestedId: '',
-  cards: [] as BouquetRecipeCard[],
+  historyItems: [] as HistoryItem[],
+  cardCache: new Map<string, BouquetRecipeCard>(),
   petNotes: {} as Record<string, PetNote>,
   customGreeting: '',
   undoEntry: null as UndoEntry | null,
   undoTimer: undefined as ReturnType<typeof setTimeout> | undefined,
   closed: false,
   returningFromLogin: false,
+  switchSeq: 0,
 
   onLoad(options: Record<string, string | undefined>) {
     this.requestedId = options.bouquetId || '';
@@ -106,6 +141,7 @@ Page({
 
   onUnload() {
     this.closed = true;
+    this.switchSeq += 1;
     if (this.undoTimer !== undefined) clearTimeout(this.undoTimer);
   },
 
@@ -114,17 +150,45 @@ Page({
     if (scrolled !== this.data.scrolled) this.setData({ scrolled });
   },
 
+  async ensureCardLoaded(bouquetId: string, record?: SavedBouquetRecord): Promise<BouquetRecipeCard | null> {
+    const cached = this.cardCache.get(bouquetId);
+    if (cached) return cached;
+    const loaded = record ? await savedRecipe(record) : await getRecipeCardByBouquetId(bouquetId);
+    if (loaded) {
+      this.cardCache.set(bouquetId, loaded);
+    }
+    return loaded;
+  },
+
   async loadCards() {
     this.setData({ ready: false, loadError: false });
+    this.cardCache.clear();
     try {
       const [session, saved] = await Promise.all([getUserSession(), listSavedBouquets()]);
       const id = this.requestedId || 'marigold-sculpture';
-      const relevant = this.data.fromSaved ? saved : saved.filter(r => r.bouquetId === id);
-      const cards = await Promise.all(relevant.map(savedRecipe));
-      this.cards = cards.filter((card): card is BouquetRecipeCard => !!card);
-      const current = this.cards.find(card => card.bouquetId === id)
-        || (this.data.fromSaved ? this.cards[0] : await getRecipeCardByBouquetId(id));
-      await this.loadPetNotes([...this.cards, current]);
+      const relevant = this.data.fromSaved ? saved : saved.filter((r) => r.bouquetId === id);
+
+      // 仅批量取摘要构建顶部切换条，按需加载当前花束详情（绝不 Promise.all 逐条拉全详情）
+      const summaryMap = relevant.length
+        ? await getBouquetSummaries(relevant.map((r) => r.bouquetId))
+        : new Map();
+
+      this.historyItems = relevant
+        .map((record) => {
+          const sum = summaryMap.get(record.bouquetId);
+          return sum ? { id: sum.id, label: sum.shortName, record } : null;
+        })
+        .filter((x): x is HistoryItem => Boolean(x));
+
+      const targetHistory = this.historyItems.find((item) => item.id === id)
+        || (this.data.fromSaved ? this.historyItems[0] : undefined);
+      const current = targetHistory
+        ? await this.ensureCardLoaded(targetHistory.id, targetHistory.record)
+        : (this.data.fromSaved ? null : await this.ensureCardLoaded(id));
+
+      if (current) {
+        await this.loadPetNoteForBouquet(current.bouquetId);
+      }
       if (this.closed) return;
       this.setData({ loggedIn: session.isLoggedIn, ready: true });
       this.display(current || null, this.data.fromSaved ? '' : this.customGreeting);
@@ -133,21 +197,20 @@ Page({
     }
   },
 
-  /** 按花束真实 petSafe 与花材明细映射养宠标签；单条读取失败时保留其他花束的警示 */
-  async loadPetNotes(cards: Array<BouquetRecipeCard | null | undefined>) {
-    const ids = [...new Set(cards.filter((card): card is BouquetRecipeCard => !!card).map(card => card.bouquetId))]
-      .filter(id => !this.petNotes[id]);
-    if (!ids.length) return;
+  async loadPetNoteForBouquet(bouquetId: string) {
+    if (!bouquetId || this.petNotes[bouquetId]) return;
     try {
-      const [species, bouquets] = await Promise.all([
-        listSpecies().catch(() => []),
-        Promise.all(ids.map(id => getBouquetById(id).catch(() => null))),
-      ]);
-      bouquets.forEach(bouquet => {
-        if (bouquet) this.petNotes[bouquet.id] = getBouquetPetNote(bouquet, species);
-      });
+      const bouquet = await getBouquetById(bouquetId);
+      if (!bouquet) return;
+      const refSpeciesIds = [
+        ...bouquet.speciesIds,
+        ...bouquet.stems.map((s) => s.speciesId || '').filter(Boolean),
+      ];
+      const spMap = await getSpeciesSummaries(refSpeciesIds).catch(() => new Map());
+      const rawNote = getBouquetPetNote(bouquet, [...spMap.values()]);
+      this.petNotes[bouquet.id] = isCatalogDegraded() && rawNote.tone === 'success' ? PET_UNVERIFIED : rawNote;
     } catch {
-      // 养宠标签读取失败不阻塞花束卡展示。
+      // 养宠标签读取失败不阻塞花束卡展示
     }
   },
 
@@ -156,19 +219,31 @@ Page({
       ? { ...savedCard, greeting: previewGreeting }
       : savedCard;
     this.setData({
-      recipe, retryAction: '',
-      showGreeting: !!recipe?.greeting.trim(),
+      recipe,
+      retryAction: '',
+      showGreeting: Boolean(recipe?.greeting.trim()),
       pet: recipe ? this.petNotes[recipe.bouquetId] || PET_UNVERIFIED : null,
-      history: this.cards.map(card => ({ id: card.bouquetId, label: card.shortName })),
+      history: this.historyItems.map((item) => ({ id: item.id, label: item.label })),
+      // 花束卡展示与导出强制使用高清 coverImageKey JPG
       coverUrl: recipe ? resolveMediaUrl(recipe.coverImageKey) : '',
     });
   },
 
-  onSwitch(e: WechatMiniprogram.BaseEvent) {
+  async onSwitch(e: WechatMiniprogram.BaseEvent) {
     if (this.data.changing || this.data.exporting) return;
     const id = e.currentTarget.dataset.id;
-    const next = this.cards.find(card => card.bouquetId === id);
-    if (next) this.display(next);
+    const target = this.historyItems.find((item) => item.id === id);
+    if (!target) return;
+    const seq = ++this.switchSeq;
+    const cached = this.cardCache.get(target.id);
+    if (cached) {
+      await this.loadPetNoteForBouquet(cached.bouquetId);
+      if (!this.closed && seq === this.switchSeq) this.display(cached);
+      return;
+    }
+    const loaded = await this.ensureCardLoaded(target.id, target.record);
+    if (loaded) await this.loadPetNoteForBouquet(loaded.bouquetId);
+    if (!this.closed && seq === this.switchSeq && loaded) this.display(loaded);
   },
 
   onLogin() {
@@ -183,13 +258,17 @@ Page({
     try {
       const saved = await removeSavedBouquet(card.bouquetId);
       if (this.closed) return;
-      const index = this.cards.findIndex(item => item.bouquetId === card.bouquetId);
-      if (index >= 0) this.cards.splice(index, 1);
+      const index = this.historyItems.findIndex((item) => item.id === card.bouquetId);
+      const removedHistory = index >= 0 ? this.historyItems.splice(index, 1)[0] : null;
       const displayIndex = index < 0 ? 0 : index;
-      this.display(this.cards[Math.min(displayIndex, this.cards.length - 1)] || null);
-      if (saved) {
+      const nextHistory = this.historyItems[Math.min(displayIndex, this.historyItems.length - 1)] || null;
+      const nextCard = nextHistory ? await this.ensureCardLoaded(nextHistory.id, nextHistory.record) : null;
+      if (nextCard) await this.loadPetNoteForBouquet(nextCard.bouquetId);
+      if (this.closed) return;
+      this.display(nextCard);
+      if (saved && removedHistory) {
         if (this.undoTimer !== undefined) clearTimeout(this.undoTimer);
-        this.undoEntry = { saved, card, displayIndex };
+        this.undoEntry = { saved, card, historyItem: removedHistory, displayIndex };
         this.setData({ undoName: card.shortName });
         this.undoTimer = setTimeout(() => {
           this.undoEntry = null;
@@ -215,7 +294,8 @@ Page({
     try {
       await restoreSavedBouquet(entry.saved);
       if (this.closed) return;
-      this.cards.splice(entry.displayIndex, 0, entry.card);
+      this.historyItems.splice(entry.displayIndex, 0, entry.historyItem);
+      this.cardCache.set(entry.card.bouquetId, entry.card);
       this.undoEntry = null;
       this.setData({ undoName: '' });
       this.display(entry.card);
@@ -226,11 +306,19 @@ Page({
     }
   },
 
-  onBrowse() { wx.switchTab({ url: '/pages/tiaohua/index' }); },
+  onBrowse() {
+    wx.switchTab({ url: '/pages/tiaohua/index' });
+  },
 
-  onSave() { return this.exportImage('save'); },
-  onShare() { return this.exportImage('share'); },
-  onRetry() { return this.data.retryAction ? this.exportImage(this.data.retryAction) : Promise.resolve(); },
+  onSave() {
+    return this.exportImage('save');
+  },
+  onShare() {
+    return this.exportImage('share');
+  },
+  onRetry() {
+    return this.data.retryAction ? this.exportImage(this.data.retryAction) : Promise.resolve();
+  },
 
   async exportImage(action: ExportAction) {
     const card = this.data.recipe;
@@ -238,7 +326,7 @@ Page({
     this.setData({ exporting: true, retryAction: '' });
     try {
       const canvas = await new Promise<WechatMiniprogram.Canvas>((resolve, reject) => {
-        this.createSelectorQuery().select('#recipeExportCanvas').fields({ node: true }, res => {
+        this.createSelectorQuery().select('#recipeExportCanvas').fields({ node: true }, (res) => {
           if (res?.node) resolve(res.node);
           else reject(new Error('无法获取导出画布'));
         }).exec();

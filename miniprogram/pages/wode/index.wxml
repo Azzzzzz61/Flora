@@ -64,7 +64,7 @@
       </view>
 
       <!-- 本机收藏夹：无论是否设置头像昵称均可随时查看并直出花束卡 -->
-      <view class="saved-heading">收藏的花束<text class="saved-count tabular">{{savedCards.length}} 款</text></view>
+      <view class="saved-heading">收藏的花束<text class="saved-count tabular">{{savedTotal || savedCards.length}} 款</text></view>
 
       <view wx:if="{{savedCards.length === 0}}" class="flora-empty">
         <text class="flora-empty__title">还没有收藏的花束</text>
@@ -82,7 +82,7 @@
           bindtap="onOpenRecipeCard"
         >
           <view class="saved-media">
-            <image class="saved-img" src="{{item.coverUrl}}" mode="aspectFill" />
+            <image class="saved-img" src="{{item.coverUrl}}" data-index="{{index}}" binderror="onSavedImageError" mode="aspectFill" lazy-load />
           </view>
           <view class="saved-info">
             <text class="saved-name">{{item.shortName}}</text>

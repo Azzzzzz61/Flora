@@ -37,7 +37,7 @@
   </view>
 
   <view class="gallery dock-safe-pad">
-    <view wx:if="{{!loading && tiles.length}}" class="wall-count tabular">{{activeTabLabel}} · {{tiles.length}} 种</view>
+    <view wx:if="{{!loading && tiles.length}}" class="wall-count tabular">{{activeTabLabel}} · {{totalCount || tiles.length}} 种</view>
     <view wx:if="{{loading && !tiles.length}}" class="wall" aria-hidden="true">
       <view wx:for="{{[1, 2, 3, 4, 5, 6]}}" wx:key="*this" class="tile">
         <view class="sample flora-skeleton"></view>
@@ -48,7 +48,7 @@
       <view wx:for="{{tiles}}" wx:key="id" class="tile" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" bindtap="onOpenSpecies" data-id="{{item.id}}"
         aria-role="button" aria-label="{{item.name}}，{{item.meaningShort}}">
         <view class="sample">
-          <image src="{{item.imageUrl}}" mode="aspectFit" />
+          <image src="{{item.imageUrl}}" data-index="{{index}}" binderror="onTileImageError" mode="aspectFit" lazy-load />
         </view>
         <text class="tile-name {{item.nameLong ? 'is-long' : ''}}">{{item.name}}</text>
         <text class="tile-meaning">{{item.meaningShort}}</text>

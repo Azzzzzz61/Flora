@@ -1,0 +1,250 @@
+#!/usr/bin/env node
+/**
+ * 芙洛拉 Flora CloudBase 生产裁剪构包与校验脚本（scripts/build-cloud-pack.mjs）
+ *
+ * 严格遵循 cloudbase-arch-contract.md §5.2：
+ * - 不修改仓库源码（保留离线 Mock 开发态）；
+ * - 输出至独立临时目录或显式 --out 目录：
+ *   1. 完整移出 `miniprogram/assets/mock/` 与 `miniprogram/mock/`；
+ *   2. 替换 `miniprogram/services/mock-data.ts` 为零依赖空桩（消除所有静态 Mock 导入）；
+ *   3. 切换 `config/features.ts` 为 `USE_MOCK_DATA: false` 并注入环境/域名配置；
+ *   4. 校验 0 个 `.webp`、0 残余 `mock/` 导入、TypeScript 严格类型通过、
+ *      主包 < 1800 KiB、单分包 <= 2 MB、总包 <= 20 MB。
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import ts from 'typescript';
+
+const ROOT = process.cwd();
+const SRC_MP = path.join(ROOT, 'miniprogram');
+const MAIN_HARD_LIMIT = 1800 * 1024;
+const SUB_HARD_LIMIT = 2 * 1024 * 1024;
+const TOTAL_HARD_LIMIT = 20 * 1024 * 1024;
+
+function parseArgs(argv) {
+  const opts = {
+    check: false,
+    out: '',
+    env: 'flora-prod-verify',
+    manifestOrigin: 'https://catalog.flora-cloud.tcb.qcloud.la',
+    mediaOrigin: 'https://media.flora-cloud.tcb.qcloud.la',
+    buckets: ['flora-public-bucket', 'flora-private-bucket'],
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--check') opts.check = true;
+    else if (arg === '--out') opts.out = String(argv[++i] || '').trim();
+    else if (arg === '--env') opts.env = String(argv[++i] || '').trim();
+    else if (arg === '--manifest-origin') opts.manifestOrigin = String(argv[++i] || '').trim();
+    else if (arg === '--media-origin') opts.mediaOrigin = String(argv[++i] || '').trim();
+    else if (arg === '--buckets') {
+      opts.buckets = String(argv[++i] || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    } else if (arg === '--help' || arg === '-h') {
+      console.log('Usage: node scripts/build-cloud-pack.mjs [--check] [--out <dir>] [--env <envId>] [--manifest-origin <httpsUrl>] [--media-origin <httpsUrl>] [--buckets <b1,b2>]');
+      process.exit(0);
+    } else {
+      throw new Error(`未知参数: ${arg}`);
+    }
+  }
+  return opts;
+}
+
+function copyFilteredMiniprogram(srcDir, dstDir) {
+  fs.mkdirSync(dstDir, { recursive: true });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    if (entry.name === '.DS_Store') continue;
+    const srcPath = path.join(srcDir, entry.name);
+    const rel = path.relative(SRC_MP, srcPath).replace(/\\/g, '/');
+    // 生产裁剪：移出 mock/ 与 assets/mock/
+    if (rel === 'mock' || rel === 'assets/mock') continue;
+    const dstPath = path.join(dstDir, entry.name);
+    if (entry.isDirectory()) {
+      copyFilteredMiniprogram(srcPath, dstPath);
+    } else if (entry.isFile()) {
+      fs.copyFileSync(srcPath, dstPath);
+    }
+  }
+}
+
+const PROD_MOCK_STUB = `import type { BouquetFormDirectoryItem, BouquetItem } from '../types/bouquet';
+import type { RecipientKey, VibeKey } from '../types/scene-picker';
+import type { FlowerSpecies, HuajianCollection } from '../types/species';
+import type { UserProfile } from '../types/user';
+
+export interface MockCatalogProvider {
+  readonly bouquets: readonly BouquetItem[];
+  readonly species: readonly FlowerSpecies[];
+  readonly formDirectory: readonly BouquetFormDirectoryItem[];
+  readonly huajianCollections: readonly HuajianCollection[];
+  readonly recipientAffinity: Readonly<Record<RecipientKey, readonly string[]>>;
+  readonly vibeAffinity: Readonly<Record<Exclude<VibeKey, 'mild'>, readonly string[]>>;
+  readonly defaultPickerOrder: readonly string[];
+  createEmptyLocalProfile(): UserProfile;
+}
+
+const EMPTY_RECORD = {} as Record<string, readonly string[]>;
+
+export const MOCK_DATA: MockCatalogProvider = {
+  bouquets: [],
+  species: [],
+  formDirectory: [],
+  huajianCollections: [],
+  recipientAffinity: EMPTY_RECORD as Readonly<Record<RecipientKey, readonly string[]>>,
+  vibeAffinity: EMPTY_RECORD as Readonly<Record<Exclude<VibeKey, 'mild'>, readonly string[]>>,
+  defaultPickerOrder: [],
+  createEmptyLocalProfile(): UserProfile {
+    throw new Error('CloudBase 生产包已移除本地 Mock 数据层');
+  },
+};
+`;
+
+function patchFeaturesForCloud(featuresPath, opts) {
+  let content = fs.readFileSync(featuresPath, 'utf8');
+  content = content.replace(/USE_MOCK_DATA:\s*true,/, 'USE_MOCK_DATA: false,');
+  content = content.replace(/CLOUDBASE_ENV_ID:\s*'[^']*',/, `CLOUDBASE_ENV_ID: ${JSON.stringify(opts.env)},`);
+  content = content.replace(/CLOUDBASE_MANIFEST_ORIGIN:\s*'[^']*',/, `CLOUDBASE_MANIFEST_ORIGIN: ${JSON.stringify(opts.manifestOrigin)},`);
+  content = content.replace(/CLOUDBASE_MEDIA_ORIGIN:\s*'[^']*',/, `CLOUDBASE_MEDIA_ORIGIN: ${JSON.stringify(opts.mediaOrigin)},`);
+  content = content.replace(/CLOUDBASE_ALLOWED_BUCKETS:\s*\[[^\]]*\],/, `CLOUDBASE_ALLOWED_BUCKETS: ${JSON.stringify(opts.buckets)},`);
+  fs.writeFileSync(featuresPath, content, 'utf8');
+}
+
+function scanBuiltDir(rootDir) {
+  let totalBytes = 0;
+  const webpFiles = [];
+  const mockImportViolations = [];
+  const tsFiles = [];
+
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === '.DS_Store') continue;
+      const full = path.join(dir, entry.name);
+      const rel = path.relative(rootDir, full).replace(/\\/g, '/');
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile()) {
+        totalBytes += fs.statSync(full).size;
+        if (/\.webp$/i.test(entry.name)) webpFiles.push(rel);
+        if (/\.(ts|js|wxs)$/.test(entry.name)) {
+          if (entry.name.endsWith('.ts')) tsFiles.push(full);
+          const text = fs.readFileSync(full, 'utf8');
+          if (/\b(?:from|require\s*\()\s*['"][^'"]*\/mock(?:\/|['"])/.test(text)) {
+            mockImportViolations.push(rel);
+          }
+        }
+      }
+    }
+  }
+  walk(rootDir);
+  return { totalBytes, webpFiles, mockImportViolations, tsFiles };
+}
+
+function dirSize(dir) {
+  if (!fs.existsSync(dir)) return 0;
+  let total = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === '.DS_Store') continue;
+    const full = path.join(dir, entry.name);
+    total += entry.isDirectory() ? dirSize(full) : fs.statSync(full).size;
+  }
+  return total;
+}
+
+function typecheckBuiltCloudPack(builtMpDir, tsFiles) {
+  const baseTsConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'tsconfig.json'), 'utf8'));
+  const parsed = ts.convertCompilerOptionsFromJson(baseTsConfig.compilerOptions, ROOT);
+  const options = {
+    ...parsed.options,
+    noEmit: true,
+    typeRoots: [path.join(ROOT, 'node_modules', '@types'), path.join(ROOT, 'node_modules')],
+  };
+  const program = ts.createProgram(tsFiles, options);
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  if (diagnostics.length > 0) {
+    const formatted = diagnostics.slice(0, 10).map((d) => {
+      const loc = d.file ? `${path.relative(builtMpDir, d.file.fileName)}:${d.file.getLineAndCharacterOfPosition(d.start || 0).line + 1}` : 'global';
+      return `${loc} - ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`;
+    });
+    throw new Error(`Cloud 裁剪包 TypeScript 检查失败:\n  ${formatted.join('\n  ')}`);
+  }
+}
+
+function fmtKB(bytes) {
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const useTemp = !opts.out;
+  const targetBase = useTemp ? fs.mkdtempSync(path.join(os.tmpdir(), 'flora-cloud-pack-')) : path.resolve(opts.out);
+  const builtMp = path.join(targetBase, 'miniprogram');
+
+  try {
+    if (fs.existsSync(builtMp)) {
+      fs.rmSync(builtMp, { recursive: true, force: true });
+    }
+    copyFilteredMiniprogram(SRC_MP, builtMp);
+    fs.writeFileSync(path.join(builtMp, 'services', 'mock-data.ts'), PROD_MOCK_STUB, 'utf8');
+    patchFeaturesForCloud(path.join(builtMp, 'config', 'features.ts'), opts);
+
+    // 校验 1：mock/ 与 assets/mock/ 已彻底移出
+    if (fs.existsSync(path.join(builtMp, 'mock')) || fs.existsSync(path.join(builtMp, 'assets', 'mock'))) {
+      throw new Error('Cloud 裁剪包仍残留 mock/ 或 assets/mock/ 目录');
+    }
+
+    // 校验 2：扫描体积、0 .webp、0 残余静态 mock 导入
+    const scan = scanBuiltDir(builtMp);
+    if (scan.webpFiles.length > 0) {
+      throw new Error(`Cloud 裁剪包存在本地 .webp: ${scan.webpFiles.join(', ')}`);
+    }
+    if (scan.mockImportViolations.length > 0) {
+      throw new Error(`Cloud 裁剪包仍存在静态 mock 导入: ${scan.mockImportViolations.join(', ')}`);
+    }
+
+    // 校验 3：对裁剪后的 Cloud 包执行完整 TypeScript 严格类型校验
+    typecheckBuiltCloudPack(builtMp, scan.tsFiles);
+
+    // 校验 4：同口径包体门禁
+    const appJson = JSON.parse(fs.readFileSync(path.join(builtMp, 'app.json'), 'utf8'));
+    const subRoots = (appJson.subpackages || appJson.subPackages || []).map((s) => s.root.replace(/\/$/, ''));
+    let subTotalBytes = 0;
+    const subReport = [];
+    for (const subRoot of subRoots) {
+      const bytes = dirSize(path.join(builtMp, subRoot));
+      subTotalBytes += bytes;
+      subReport.push({ root: subRoot, bytes });
+    }
+    const mainBytes = scan.totalBytes - subTotalBytes;
+    const mockMainBytes = dirSize(SRC_MP) - subRoots.reduce((sum, r) => sum + dirSize(path.join(SRC_MP, r)), 0);
+
+    console.log('Flora CloudBase 生产裁剪包检查：');
+    console.log(`  主包合计: ${fmtKB(mainBytes)}（${mainBytes} 字节） / <1800 KiB（相比 Mock 主包 ${fmtKB(mockMainBytes)} 释放 ${fmtKB(mockMainBytes - mainBytes)}）`);
+    for (const item of subReport) {
+      console.log(`  分包 [${item.root}]: ${fmtKB(item.bytes)} / 2048.0 KB`);
+    }
+    console.log(`  总包合计: ${fmtKB(scan.totalBytes)} / 20480.0 KB`);
+    console.log(`  本地 .webp: ${scan.webpFiles.length} | 残余 Mock 导入: ${scan.mockImportViolations.length} | TS 文件校验: ${scan.tsFiles.length} 个零错误`);
+
+    if (mainBytes >= MAIN_HARD_LIMIT) {
+      throw new Error(`Cloud 主包超限（${fmtKB(mainBytes)} >= 1800 KiB）`);
+    }
+    for (const item of subReport) {
+      if (item.bytes > SUB_HARD_LIMIT) {
+        throw new Error(`Cloud 分包 [${item.root}] 超限（${fmtKB(item.bytes)} > 2048.0 KB）`);
+      }
+    }
+    if (scan.totalBytes > TOTAL_HARD_LIMIT) {
+      throw new Error(`Cloud 总包超限（${fmtKB(scan.totalBytes)} > 20480.0 KB）`);
+    }
+    console.log('✓ CloudBase 生产裁剪包构建与校验全部通过');
+  } finally {
+    if (useTemp) {
+      fs.rmSync(targetBase, { recursive: true, force: true });
+    }
+  }
+}
+
+main();

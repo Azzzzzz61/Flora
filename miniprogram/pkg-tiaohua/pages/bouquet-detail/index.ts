@@ -1,11 +1,12 @@
 import { resolveMediaUrl } from '../../../config/media';
 import { toCard, type BouquetCard } from '../../../components/bouquet-card/model';
 import { getBouquetById, listSimilarBouquets } from '../../../services/bouquet';
-import { isBouquetSaved, toggleSaveBouquet } from '../../../services/user';
+import { isCatalogDegraded } from '../../../services/catalog-client';
+import { getSpeciesSummaries } from '../../../services/species';
+import { isBouquetSaved, setBouquetSaved } from '../../../services/user';
 import type { BouquetItem } from '../../../types/bouquet';
-import { listSpecies } from '../../../services/species';
 import { getNavMetrics } from '../../../utils/nav';
-import { getBouquetPetNote, type PetNote } from '../../utils/pet-safety';
+import { getBouquetPetNote, PET_UNVERIFIED, type PetNote } from '../../utils/pet-safety';
 
 const ROLE_LABELS: Record<string, string> = {
   main: '主花',
@@ -19,16 +20,15 @@ function cleanMaterialText(value?: string): string {
 
 Page({
   customGreeting: '',
+  saveVersion: 0,
   data: {
     bouquet: null as BouquetItem | null,
     coverUrl: '',
-    /** 15 字及以上长标题降一档字号，避免 375 屏剩一个字掉行 */
     nameLong: false,
     pet: null as PetNote | null,
     scrolled: false,
     nav: getNavMetrics(),
-    stems: [] as { id: string; name: string; caption: string; imageUrl: string }[],
-    /** 仅当花束无植物单花可展示（如仿真工艺花束）时，优雅回退展示纯文字工艺材质说明 */
+    stems: [] as { id: string; name: string; caption: string; imageUrl: string; fallbackImageUrl: string; fallbackUsed?: boolean }[],
     craftMaterials: [] as { role: string; content: string }[],
     similarBouquets: [] as BouquetCard[],
     isSaved: false,
@@ -45,22 +45,25 @@ Page({
         this.customGreeting = '';
       }
       const bouquetId = options.id || 'marigold-sculpture';
-      const [bouquet, similar, species] = await Promise.all([
+      const [bouquet, similar] = await Promise.all([
         getBouquetById(bouquetId),
         listSimilarBouquets(bouquetId, 4).catch(() => []),
-        listSpecies().catch(() => []),
       ]);
       if (!bouquet) {
         this.setData({ message: '未找到这款花束' });
         return;
       }
-      const speciesById = new Map(species.map((item) => [item.id, item]));
-      // 优先展示单材结构；其余从关联花材进入单花详情；仿真工艺款不关联植物单花。
+      const refSpeciesIds = [
+        ...bouquet.speciesIds,
+        ...bouquet.stems.map((s) => s.speciesId || '').filter(Boolean),
+      ];
+      const speciesById = await getSpeciesSummaries(refSpeciesIds).catch(() => new Map());
+      const speciesList = [...speciesById.values()];
       const entries = bouquet.materialType === 'artificial'
         ? []
         : bouquet.stems.length
           ? bouquet.stems
-          : species.filter(s => bouquet.speciesIds.includes(s.id));
+          : speciesList.filter((s) => bouquet.speciesIds.includes(s.id));
       const { main, secondary, foliage } = bouquet.recipeSummary;
       const craftMaterials = entries.length
         ? []
@@ -69,16 +72,22 @@ Page({
             { role: '配花', content: cleanMaterialText(secondary) },
             { role: '叶材', content: cleanMaterialText(foliage) },
           ].filter((item) => Boolean(item.content));
+
+      const rawPet = getBouquetPetNote(bouquet, speciesList);
+      const pet = isCatalogDegraded() && rawPet.tone === 'success' ? PET_UNVERIFIED : rawPet;
+
       this.setData({
         bouquet,
+        // 详情大图与预览强制高清 coverImageKey JPG
         coverUrl: resolveMediaUrl(bouquet.coverImageKey),
         nameLong: bouquet.name.length >= 15,
-        pet: getBouquetPetNote(bouquet, species),
+        pet,
         similarBouquets: similar.map((item) => toCard(item, 'similar-' + bouquet.id)),
-        stems: entries.map(stem => ({
+        stems: entries.map((stem) => ({
           id: stem.id,
           name: stem.name,
-          imageUrl: resolveMediaUrl(stem.imageKey),
+          imageUrl: resolveMediaUrl(stem.thumbImageKey || stem.imageKey),
+          fallbackImageUrl: resolveMediaUrl(stem.imageKey),
           caption: 'roleLabel' in stem
             ? (stem.roleLabel.trim() || ROLE_LABELS[stem.role] || speciesById.get(stem.speciesId || '')?.vibe || '')
             : stem.vibe,
@@ -120,18 +129,20 @@ Page({
     }
   },
 
-  saveVersion: 0,
-
   async onToggleSave() {
     const bouquet = this.data.bouquet;
     if (!bouquet || this.data.saving) return;
-    this.saveVersion++;
-    this.setData({ saving: true });
+    const previous = this.data.isSaved;
+    const targetSaved = !previous;
+    this.saveVersion += 1;
+    this.setData({ saving: true, isSaved: targetSaved });
     try {
-      const { saved } = await toggleSaveBouquet(bouquet.id);
+      const { saved } = await setBouquetSaved(bouquet.id, targetSaved);
       this.setData({ isSaved: saved });
       wx.showToast({ title: saved ? '已收入「我的 · 收藏」' : '已取消收藏', icon: 'none' });
     } catch {
+      // 失败回滚 UI 状态
+      this.setData({ isSaved: previous });
       wx.showToast({ title: '操作失败，请重试', icon: 'none' });
     } finally {
       this.setData({ saving: false });
@@ -154,7 +165,7 @@ Page({
       }
       return;
     }
-    const stem = bouquet?.stems.find(item => item.id === e.currentTarget.dataset.id);
+    const stem = bouquet?.stems.find((item) => item.id === e.currentTarget.dataset.id);
     if (!bouquet || !stem) return;
     const species = stem.speciesId ? '&speciesId=' + encodeURIComponent(stem.speciesId) : '';
     wx.navigateTo({

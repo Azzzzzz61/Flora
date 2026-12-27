@@ -9,6 +9,8 @@ import {
   assertNonNegativeInt,
   assertSafeId,
   assertUuid,
+  canonicalJson,
+  isPlainObject,
   isValidCloudAvatarFileId,
   validateAvatarKeyForProfile,
   validateCity,
@@ -32,6 +34,48 @@ const AVATAR_LIMIT_PER_HOUR = 5;
 const DEFAULT_SAVED_PAGE_LIMIT = 20;
 const MAX_SAVED_PAGE_LIMIT = 50;
 const POLICY_VERSION_REGEX = /^v[0-9]+(?:\.[0-9]+){0,2}$/;
+const MAX_SAVED_CURSOR_LENGTH = 512;
+const BASE64URL_REGEX = /^[A-Za-z0-9_-]+$/;
+const ISO_UTC_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+
+function encodeSavedCursor(cursor) {
+  if (!cursor) return null;
+  return Buffer.from(
+    canonicalJson({
+      rev: cursor.rev,
+      savedAt: cursor.savedAt,
+      bouquetId: cursor.bouquetId,
+    }),
+    'utf8',
+  ).toString('base64url');
+}
+
+function decodeSavedCursor(rawCursor) {
+  if (typeof rawCursor !== 'string' || rawCursor.length === 0 || rawCursor.length > MAX_SAVED_CURSOR_LENGTH) {
+    throw new FloraError(ERROR_CODES.BAD_REQUEST, '分页游标格式不合法', 'cursor_bad_length');
+  }
+  if (!BASE64URL_REGEX.test(rawCursor)) {
+    throw new FloraError(ERROR_CODES.BAD_REQUEST, '分页游标格式不合法', 'cursor_bad_charset');
+  }
+  let parsed;
+  try {
+    const decoded = Buffer.from(rawCursor, 'base64url').toString('utf8');
+    parsed = JSON.parse(decoded);
+  } catch {
+    throw new FloraError(ERROR_CODES.BAD_REQUEST, '分页游标解析失败', 'cursor_parse_error');
+  }
+  if (!isPlainObject(parsed)) {
+    throw new FloraError(ERROR_CODES.BAD_REQUEST, '分页游标结构不合法', 'cursor_not_object');
+  }
+  assertAllowedKeys(parsed, ['rev', 'savedAt', 'bouquetId'], 'user.saved.page.cursor');
+  const rev = assertNonNegativeInt(parsed.rev, 'cursor.rev');
+  const savedAt = validateSafeText(parsed.savedAt, { min: 20, max: 32, label: 'cursor.savedAt', required: true });
+  if (!ISO_UTC_REGEX.test(savedAt) || !Number.isFinite(Date.parse(savedAt))) {
+    throw new FloraError(ERROR_CODES.BAD_REQUEST, '分页游标时间格式不合法', 'cursor_bad_iso');
+  }
+  const bouquetId = assertSafeId(parsed.bouquetId, 'cursor.bouquetId');
+  return { rev, savedAt, bouquetId };
+}
 
 function detectImageType(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
@@ -83,15 +127,14 @@ export function createUserService({
         throw new FloraError(ERROR_CODES.BAD_REQUEST, '分页大小必须大于 0', 'bad_limit');
       }
       let cursor = null;
-      if (input.cursor !== undefined && input.cursor !== null) {
-        assertAllowedKeys(input.cursor, ['rev', 'savedAt', 'bouquetId'], 'user.saved.page.cursor');
-        cursor = {
-          rev: assertNonNegativeInt(input.cursor.rev, 'cursor.rev'),
-          savedAt: validateSafeText(input.cursor.savedAt, { min: 10, max: 40, label: 'cursor.savedAt', required: true }),
-          bouquetId: assertSafeId(input.cursor.bouquetId, 'cursor.bouquetId'),
-        };
+      if (input.cursor !== undefined && input.cursor !== null && input.cursor !== '') {
+        cursor = decodeSavedCursor(input.cursor);
       }
-      return userRepo.page(owner, cursor, limit);
+      const page = await userRepo.page(owner, cursor, limit);
+      return {
+        ...page,
+        nextCursor: page.nextCursor ? encodeSavedCursor(page.nextCursor) : null,
+      };
     },
 
     async savedGet(owner, input = {}) {

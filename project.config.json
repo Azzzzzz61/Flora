@@ -1,6 +1,7 @@
 {
   "description": "芙洛拉 Flora 原生微信小程序项目配置文件",
   "miniprogramRoot": "miniprogram/",
+  "cloudfunctionRoot": "cloudfunctions/",
   "compileType": "miniprogram",
   "appid": "wx4b648e2f9b410591",
   "projectname": "flora-miniprogram",

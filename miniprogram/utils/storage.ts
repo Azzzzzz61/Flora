@@ -1,5 +1,9 @@
 /**
  * 类型安全的微信小程序本地存储封装
+ *
+ * 严格分区：
+ * - 公开目录快照缓存使用独立前缀 `flora_cat_`；
+ * - 私有会话与本地收藏使用 `flora_session_v1` / `flora_saved_bouquets_v1`。
  */
 
 export const STORAGE_KEYS = {
@@ -8,6 +12,8 @@ export const STORAGE_KEYS = {
   SAVED_BOUQUETS: 'flora_saved_bouquets_v1',
   LIKED_POST_IDS: 'flora_liked_post_ids_v1',
   SPLASH_STATE: 'flora_splash_state_v1',
+  CATALOG_POINTER_PREFIX: 'flora_cat_ptr_',
+  CATALOG_OBJECT_PREFIX: 'flora_cat_obj_',
 } as const;
 
 // 需要在读取后继续写入的业务必须区分“不存在”和“读取失败”，防止用默认值覆盖原记录。

@@ -1,11 +1,12 @@
+import type { SeasonKey } from '../config/features';
+
 /**
  * 领域模型 1：全花材单花标本百科 & 花束单材卡
- * 对照：prototypes/tiaohua.html（S04 / S05 / S06）
  */
 
 export type OrbPalette = readonly [string, string, string];
 
-/** 全花材图鉴目录（S05）轻量气质筛选标签 */
+/** 全花材图鉴目录轻量气质筛选标签 */
 export type SpeciesMoodTag = 'romantic' | 'elder' | 'minimal';
 
 export type SpeciesFilterKey =
@@ -20,7 +21,7 @@ export type SpeciesFilterKey =
 export type SpeciesCategory = 'cut-flower' | 'foliage';
 export type SpeciesCategoryFilter = 'all' | SpeciesCategory;
 
-/** 花鉴首页「时令花历」横滑分类（hot 为固定经典热门，不随四季流雾主题变化） */
+/** 花鉴首页「时令花历」横滑分类 */
 export type SpeciesSeasonFilter =
   | 'all'
   | 'hot'
@@ -46,7 +47,35 @@ export interface SpeciesAlternative {
   readonly hex: string;
 }
 
-/** 鲜切花与瓶插叶材 */
+/** 单花轻量摘要（花鉴瀑布墙、搜索、同属切换、养宠计算与场景低香校验共用） */
+export interface SpeciesSummary {
+  readonly id: string;
+  readonly category: SpeciesCategory;
+  readonly name: string;
+  readonly latin: string;
+  readonly vibe: string;
+  readonly shortMeta?: string;
+  readonly meaningShort: string;
+  /** 列表缩略图键（Cloud 480px WebP；Mock 指向同款 JPG） */
+  readonly thumbImageKey: string;
+  /** 详情与大图预览高清 960px JPG 键 */
+  readonly imageKey: string;
+  readonly orb: OrbPalette;
+  readonly season: string;
+  readonly peakMonths: readonly number[];
+  readonly longLasting?: boolean;
+  readonly vaseLife: string;
+  readonly careDifficulty: string;
+  readonly scent: string;
+  readonly petSafe: boolean;
+  readonly petLabel: string;
+  readonly tags: readonly SpeciesMoodTag[];
+  readonly genus?: string;
+  readonly bouquetCount?: number;
+  readonly detailKey?: string;
+}
+
+/** 鲜切花与瓶插叶材完整详情实体 */
 export interface FlowerSpecies {
   readonly category: SpeciesCategory;
   readonly longLasting?: boolean;
@@ -59,42 +88,44 @@ export interface FlowerSpecies {
   readonly latin: string;
   readonly vibe: string;
   readonly shortMeta?: string;
-  /** 相对媒体键，经 resolveMediaUrl() 解析 */
+  readonly thumbImageKey?: string;
+  /** 相对媒体键，经 resolveMediaUrl() 解析（指向高清 JPG） */
   readonly imageKey: string;
   readonly orb: OrbPalette;
   readonly season: string;
   readonly vaseLife: string;
-  /** 真实植物养护难度（独立于 petSafe），如「省心好养 / 日常照料 / 需多留意」 */
   readonly careDifficulty: string;
   readonly scent: string;
   readonly petSafe: boolean;
   readonly petLabel: string;
   readonly tags: readonly SpeciesMoodTag[];
   readonly meaning: string;
-  /** 4–6 字极简花语/气质，用于花鉴列表卡副标题 */
   readonly meaningShort: string;
-  /** 35–65 字走心克制的花语故事/文化寓意 */
   readonly story: string;
-  /** 对应星座（可选，仅公认传统花填写），如「金牛座 · 天秤座」 */
   readonly zodiac?: string;
-  /** 传统诞生月（可选，仅传统十二月诞生花填写），如「六月诞生花」 */
   readonly birthMonth?: string;
-  /** 2–3 个适合赠送对象/场景短标签 */
   readonly giftFor: readonly string[];
-  /** 醒花与养护 3 步要点 */
   readonly careSteps: readonly string[];
-  /** 花店缺货同色系平替 */
   readonly alternatives: readonly SpeciesAlternative[];
-  /** 含该花的推荐花束 ID */
   readonly relatedBouquetIds: readonly string[];
+  readonly genus?: string;
+  readonly bouquetCount?: number;
+  readonly detailKey?: string;
+}
+
+export interface SpeciesListQuery {
+  readonly category?: SpeciesCategoryFilter;
+  readonly filter?: SpeciesFilterKey;
+  readonly season?: SeasonKey;
+  readonly seasonTab?: SpeciesSeasonFilter | '';
+  readonly keyword?: string;
 }
 
 export type StemRole = 'main' | 'secondary' | 'foliage';
 
-/** 花束「所用花材」中的单材独立分卡（S04 联动 S06） */
+/** 花束「所用花材」中的单材独立分卡 */
 export interface StemSpec {
   readonly id: string;
-  /** 若可归入花鉴，填对应 speciesId */
   readonly speciesId?: string;
   readonly stepIndex: '①' | '②' | '③';
   readonly role: StemRole;
@@ -102,13 +133,13 @@ export interface StemSpec {
   readonly isMain: boolean;
   readonly name: string;
   readonly latin: string;
-  /** 兼容历史结构，默认不再记录数量 */
+  /** 兼容历史结构，禁止写入公开 DTO */
   readonly quantity?: string;
+  readonly thumbImageKey?: string;
   readonly imageKey: string;
   readonly orb: OrbPalette;
   readonly season: string;
   readonly vaseLife: string;
-  /** 单材养护难度 */
   readonly careDifficulty?: string;
   readonly scent: string;
   readonly petSafe?: boolean;

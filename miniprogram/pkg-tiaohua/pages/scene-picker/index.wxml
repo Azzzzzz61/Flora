@@ -137,7 +137,7 @@
         <view wx:for="{{recommendations}}" wx:key="id" class="rec-card">
           <view class="rec-top">
             <view class="rec-media" data-id="{{item.id}}" bindtap="onOpenDetail">
-              <image class="rec-img" src="{{item.coverUrl}}" mode="aspectFill" aria-label="{{item.shortName}}" />
+              <image class="rec-img" src="{{item.coverUrl}}" data-index="{{index}}" binderror="onRecImageError" mode="aspectFill" aria-label="{{item.shortName}}" />
             </view>
             <view class="rec-info">
               <text class="rec-name">{{item.shortName}}</text>

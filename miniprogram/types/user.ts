@@ -4,11 +4,6 @@ import type { RecipePrefTag } from './bouquet';
  * 领域模型 4 & 5：用户资料、合规会话态与个人花束收藏夹
  */
 
-/**
- * 登录模式：
- * - openid_profile：v1.0 个人主体（ENABLE_PHONE_AUTH = false）本机资料设置 / 微信 OpenID + 头像昵称填写
- * - phone：企业/个体户主体（ENABLE_PHONE_AUTH = true）微信一键绑定手机号多端通用账号
- */
 export type AuthMode = 'openid_profile' | 'phone';
 
 export interface UserProfile {
@@ -40,8 +35,28 @@ export interface SavedBouquetRecord {
   readonly pickupTime?: string;
 }
 
+/** 服务端签发的不透明 base64url 分页游标（客户端透传，严禁拼装或解析内部字段） */
+export type SavedPageCursor = string;
+
+export interface SavedBouquetPage {
+  readonly rev: number;
+  readonly savedTotal: number;
+  readonly items: readonly SavedBouquetRecord[];
+  readonly nextCursor: SavedPageCursor | null;
+}
+
+/**
+ * 用户会话态：
+ * - identityReady：云端可信微信身份是否已就绪（静默身份，不等同已同意协议或已设置名片）
+ * - hasProfile：用户是否主动设置了个人花艺名片资料
+ * - isLoggedIn：兼容旧界面名片态（与 hasProfile 同口径）
+ */
 export interface UserSession {
   readonly isLoggedIn: boolean;
+  readonly identityReady?: boolean;
+  readonly hasProfile?: boolean;
+  readonly rev?: number;
+  readonly savedTotal?: number;
   readonly accessToken?: string;
   readonly profile: UserProfile | null;
   readonly policyAgreed: boolean;

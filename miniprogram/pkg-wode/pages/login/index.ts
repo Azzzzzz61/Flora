@@ -2,7 +2,7 @@ import type { FloraAppOption } from '../../../app';
 import { FEATURES } from '../../../config/features';
 import { BRAND_ASSETS, resolveMediaUrl } from '../../../config/media';
 import { getSeasonMeta } from '../../../config/seasons';
-import { getUserSession, loginWithWeChatOpenId, logout } from '../../../services/user';
+import { getUserSession, loginWithWeChatOpenId, logout, uploadUserAvatar } from '../../../services/user';
 import type { UserProfile, UserSession } from '../../../types/user';
 
 const agreementError = '请先勾选同意《用户协议》与《隐私政策》';
@@ -27,9 +27,15 @@ Page({
     focusNickname: false,
     nickFocused: false,
   },
-  onLoad() { this.refresh(); },
+  onLoad() {
+    this.setData({ isLocalMode: FEATURES.USE_MOCK_DATA });
+    this.refresh();
+  },
   onShow() {
-    this.setData({ seasonClass: getSeasonMeta(getApp<FloraAppOption>().globalData.season).className });
+    this.setData({
+      isLocalMode: FEATURES.USE_MOCK_DATA,
+      seasonClass: getSeasonMeta(getApp<FloraAppOption>().globalData.season).className,
+    });
   },
   onPageScroll(e: WechatMiniprogram.Page.IPageScrollOption) {
     const scrolled = e.scrollTop > 8;
@@ -86,28 +92,26 @@ Page({
     this.setData({ busy: true, policyError: '' });
     try {
       const tempFilePath = this.data.selectedAvatar;
-      const avatarKey = tempFilePath && /^(?:wxfile:\/\/|http:\/\/tmp\/)/.test(tempFilePath)
-        ? await new Promise<string>((resolve, reject) => wx.getFileSystemManager().saveFile({
-          tempFilePath,
-          success: file => resolve(file.savedFilePath),
-          fail: () => reject(new Error('头像保存失败，请重新选择头像')),
-        }))
-        : tempFilePath;
+      const avatarKey = tempFilePath ? await uploadUserAvatar(tempFilePath) : '';
       this.showSession(await loginWithWeChatOpenId({ nickname, avatarKey, policyAgreed: this.data.policyAgreed }));
-      wx.showToast({ title: FEATURES.USE_MOCK_DATA ? '花艺名片已保存' : '登录成功', icon: 'success' });
+      wx.showToast({ title: FEATURES.USE_MOCK_DATA ? '花艺名片已保存' : '名片资料已保存', icon: 'success' });
       wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/wode/index' }) });
     } catch (error) {
       this.setData({ policyError: error instanceof Error ? error.message : '保存失败，请稍后重试' });
-    } finally { this.setData({ busy: false }); }
+    } finally {
+      this.setData({ busy: false });
+    }
   },
   async onLogout() {
     if (this.data.busy) return;
     this.setData({ busy: true });
     try {
       this.showSession(await logout());
-      wx.showToast({ title: FEATURES.USE_MOCK_DATA ? '已退出资料状态' : '已退出登录', icon: 'none' });
+      wx.showToast({ title: FEATURES.USE_MOCK_DATA ? '已退出资料状态' : '已清除云端名片资料', icon: 'none' });
     } catch {
       wx.showToast({ title: '操作失败，请重试', icon: 'none' });
-    } finally { this.setData({ busy: false }); }
+    } finally {
+      this.setData({ busy: false });
+    }
   },
 });

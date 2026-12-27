@@ -3,17 +3,17 @@ import { FEATURES, type SeasonKey } from '../../config/features';
 import { BRAND_ASSETS, resolveMediaUrl } from '../../config/media';
 import { getSeasonMeta, SEASON_CONFIG, SEASON_ORDER } from '../../config/seasons';
 import { formatStemsBrief } from '../../components/bouquet-card/model';
-import { getBouquetById } from '../../services/bouquet';
+import { getBouquetSummaries } from '../../services/bouquet';
 import {
   clearLocalCache,
-  logout,
   getUserSession,
-  listSavedBouquets,
+  listSavedBouquetPage,
+  logout,
 } from '../../services/user';
+import type { SavedPageCursor, UserProfile } from '../../types/user';
 import { getNavMetrics } from '../../utils/nav';
 import { requestSplashReplay } from '../../utils/splash';
 import { getTabMist } from '../../utils/tab-mist';
-import type { UserProfile } from '../../types/user';
 
 interface SavedBouquetCardView {
   readonly bouquetId: string;
@@ -21,6 +21,8 @@ interface SavedBouquetCardView {
   readonly name: string;
   readonly stemsBrief: string;
   readonly coverUrl: string;
+  readonly fallbackCoverUrl: string;
+  readonly fallbackUsed?: boolean;
 }
 
 interface TabBarSyncTarget {
@@ -29,14 +31,19 @@ interface TabBarSyncTarget {
   syncState?: (selectedIndex: number, season?: SeasonKey) => void;
 }
 
+const SAVED_PAGE_LIMIT = 20;
+
 Page({
   refreshVersion: 0,
   clearingCache: false,
+  savedNextCursor: null as SavedPageCursor | null,
+  loadingMoreSaved: false,
 
   data: {
     ...getTabMist(),
     nav: getNavMetrics(),
     navSolid: false,
+    isLocalMode: FEATURES.USE_MOCK_DATA,
     currentSeason: FEATURES.DEFAULT_SEASON as SeasonKey,
     currentSeasonLabel: '',
     seasonClass: '',
@@ -51,6 +58,8 @@ Page({
     brandIcon: resolveMediaUrl(BRAND_ASSETS.icon),
     profile: null as UserProfile | null,
     profileAvatarUrl: '',
+    savedTotal: 0,
+    savedHasMore: false,
     savedCards: [] as SavedBouquetCardView[],
   },
 
@@ -69,6 +78,7 @@ Page({
     const meta = getSeasonMeta(season);
     this.setData({
       ...getTabMist(this.data.mistAlternate),
+      isLocalMode: FEATURES.USE_MOCK_DATA,
       currentSeason: season,
       currentSeasonLabel: meta.label,
       seasonClass: meta.className,
@@ -80,12 +90,14 @@ Page({
   },
 
   onHide() {
-    this.refreshVersion++;
+    this.refreshVersion += 1;
     this.onCloseSettings();
   },
 
   async refresh() {
     const version = ++this.refreshVersion;
+    this.savedNextCursor = null;
+    this.loadingMoreSaved = false;
     this.setData({ loadFailed: false });
     try {
       await this.loadProfileData(version);
@@ -94,32 +106,36 @@ Page({
     }
   },
 
+  async mapRecordsToCards(bouquetIds: readonly string[]): Promise<SavedBouquetCardView[]> {
+    if (!bouquetIds.length) return [];
+    const summaryMap = await getBouquetSummaries(bouquetIds);
+    const cards: SavedBouquetCardView[] = [];
+    for (const id of bouquetIds) {
+      const bouquet = summaryMap.get(id);
+      if (!bouquet) continue;
+      cards.push({
+        bouquetId: bouquet.id,
+        shortName: bouquet.shortName,
+        name: bouquet.name,
+        stemsBrief: formatStemsBrief(bouquet.stemsSummary),
+        coverUrl: resolveMediaUrl(bouquet.thumbImageKey || bouquet.coverImageKey),
+        fallbackCoverUrl: resolveMediaUrl(bouquet.coverImageKey),
+      });
+    }
+    return cards;
+  },
+
   async loadProfileData(version: number) {
-    const [session, savedRecords] = await Promise.all([
+    const [session, savedPage] = await Promise.all([
       getUserSession(),
-      listSavedBouquets(),
+      listSavedBouquetPage(null, SAVED_PAGE_LIMIT),
     ]);
     if (version !== this.refreshVersion) return;
 
-    const resolvedSaved = await Promise.all(
-      savedRecords.map(async (rec) => {
-        const bouquet = await getBouquetById(rec.bouquetId);
-        if (!bouquet) {
-          return null;
-        }
-        return {
-          bouquetId: bouquet.id,
-          shortName: bouquet.shortName,
-          name: bouquet.name,
-          stemsBrief: formatStemsBrief(bouquet.stemsSummary),
-          coverUrl: resolveMediaUrl(bouquet.coverImageKey),
-        };
-      })
-    );
-
-    const savedCards = resolvedSaved.filter((x): x is SavedBouquetCardView => Boolean(x));
-
+    const savedCards = await this.mapRecordsToCards(savedPage.items.map((rec) => rec.bouquetId));
     if (version !== this.refreshVersion) return;
+
+    this.savedNextCursor = savedPage.nextCursor;
     this.setData({
       ready: true,
       isLoggedIn: session.isLoggedIn,
@@ -127,17 +143,50 @@ Page({
       profileAvatarUrl: session.isLoggedIn && session.profile
         ? (resolveMediaUrl(session.profile.avatarKey) || resolveMediaUrl(BRAND_ASSETS.icon))
         : '',
+      savedTotal: savedPage.savedTotal,
+      savedHasMore: Boolean(savedPage.nextCursor),
       savedCards,
     });
+  },
+
+  async onReachBottom() {
+    if (this.loadingMoreSaved || !this.savedNextCursor || !this.data.ready) return;
+    const version = this.refreshVersion;
+    this.loadingMoreSaved = true;
+    try {
+      const nextPage = await listSavedBouquetPage(this.savedNextCursor, SAVED_PAGE_LIMIT);
+      if (version !== this.refreshVersion) return;
+      const moreCards = await this.mapRecordsToCards(nextPage.items.map((r) => r.bouquetId));
+      if (version !== this.refreshVersion) return;
+      const existing = new Set(this.data.savedCards.map((c) => c.bouquetId));
+      const deduped = moreCards.filter((c) => !existing.has(c.bouquetId));
+      this.savedNextCursor = nextPage.nextCursor;
+      this.setData({
+        savedTotal: nextPage.savedTotal,
+        savedHasMore: Boolean(nextPage.nextCursor),
+        savedCards: deduped.length ? [...this.data.savedCards, ...deduped] : this.data.savedCards,
+      });
+    } catch {
+      // 触底加载失败不清空已有收藏列表
+    } finally {
+      this.loadingMoreSaved = false;
+    }
+  },
+
+  onSavedImageError(e: WechatMiniprogram.BaseEvent) {
+    const idx = Number((e.currentTarget.dataset as { index?: number }).index);
+    const card = this.data.savedCards[idx];
+    if (!card || card.fallbackUsed || !card.fallbackCoverUrl || card.fallbackCoverUrl === card.coverUrl) return;
+    const next = [...this.data.savedCards];
+    next[idx] = { ...card, coverUrl: card.fallbackCoverUrl, fallbackUsed: true };
+    this.setData({ savedCards: next });
   },
 
   onSwitchSeason(e: WechatMiniprogram.BaseEvent) {
     const detail = (e as WechatMiniprogram.BaseEvent & { detail?: { season?: SeasonKey } }).detail;
     const dataset = e.currentTarget?.dataset as { season?: SeasonKey } | undefined;
     const season = dataset?.season || detail?.season;
-    if (!season || season === this.data.currentSeason) {
-      return;
-    }
+    if (!season || season === this.data.currentSeason) return;
     const app = getApp<FloraAppOption>();
     app.setSeason(season);
     const meta = getSeasonMeta(season);
@@ -153,9 +202,7 @@ Page({
 
   onOpenRecipeCard(e: WechatMiniprogram.BaseEvent) {
     const id = (e.currentTarget.dataset as { id?: string }).id;
-    if (!id) {
-      return;
-    }
+    if (!id) return;
     wx.navigateTo({
       url: `/pkg-tiaohua/pages/recipe-card/index?source=saved&bouquetId=${encodeURIComponent(id)}`,
     });
@@ -206,7 +253,7 @@ Page({
   async onLogout() {
     try {
       await logout();
-      this.refreshVersion++;
+      this.refreshVersion += 1;
       this.onCloseSettings();
       this.setData({ isLoggedIn: false, profile: null, profileAvatarUrl: '' });
       wx.showToast({ title: '已退出资料状态', icon: 'none' });

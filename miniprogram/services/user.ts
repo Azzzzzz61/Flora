@@ -1,36 +1,63 @@
-import { FEATURES } from '../config/features';
-import { CITY_OPTIONS, createEmptyLocalProfile } from '../mock/user';
+import { CITY_OPTIONS } from '../config/catalog-constants';
+import { FEATURES, getWxCloud } from '../config/features';
 import type { BouquetRecipeCard } from '../types/bouquet';
 import type {
   ProfileDraft,
+  SavedBouquetPage,
   SavedBouquetRecord,
+  SavedPageCursor,
   UserProfile,
   UserSession,
   WeChatOpenIdLoginInput,
   WeChatPhoneLoginInput,
 } from '../types/user';
 import { readStorage, readStorageStrict, removeStorage, STORAGE_KEYS, writeStorage } from '../utils/storage';
-import { apiRequest, FloraApiError, mockDelay } from './request';
+import { isCatalogDegraded } from './catalog-client';
+import { MOCK_DATA } from './mock-data';
+import { callFlora, ERROR_CODES, FloraApiError, mockDelay } from './request';
 
 export function getCityOptions(): readonly string[] {
   return CITY_OPTIONS;
 }
 
-// 本地模式下仅保存用户主动填写的资料；退出后不自动恢复凭据，保留干净访客态。
 type LocalSession = UserSession & { readonly lastProfile?: UserProfile };
+
+interface CloudUserMeResponse {
+  readonly hasProfile: boolean;
+  readonly policyAgreed: boolean;
+  readonly profile: UserProfile | null;
+  readonly rev: number;
+  readonly savedTotal: number;
+}
+
+interface CloudSavedSetResponse {
+  readonly saved: boolean;
+  readonly rev: number;
+  readonly savedTotal: number;
+  readonly undoId?: string;
+  readonly record?: SavedBouquetRecord | null;
+}
+
+let cloudRev: number | undefined;
+
+export function resetCloudUserStateForTest(): void {
+  cloudRev = undefined;
+}
 
 function createGuestSession(updatedAt = new Date().toISOString()): UserSession {
   return {
     isLoggedIn: false,
+    identityReady: false,
+    hasProfile: false,
     profile: null,
     policyAgreed: false,
     updatedAt,
   };
 }
 
-function saveSession(session: LocalSession): void {
+function saveLocalSession(session: LocalSession): void {
   if (!writeStorage(STORAGE_KEYS.SESSION, session)) {
-    throw new FloraApiError(50002, '本地保存失败，请检查存储空间后重试');
+    throw new FloraApiError(ERROR_CODES.STORAGE_ERROR, '本地保存失败，请检查存储空间后重试');
   }
 }
 
@@ -39,19 +66,42 @@ function lastLocalProfile(): UserProfile | null {
   return stored?.profile ?? stored?.lastProfile ?? null;
 }
 
+function assertCloudWritable(): void {
+  if (isCatalogDegraded()) {
+    throw new FloraApiError(ERROR_CODES.SERVICE_UNAVAILABLE, '目录待更新，暂不可执行云端写入，请刷新后重试');
+  }
+}
+
+async function ensureCloudRev(): Promise<number> {
+  if (cloudRev !== undefined) return cloudRev;
+  const me = await callFlora<CloudUserMeResponse>('flora-user', 'user.me', {}, { dedupeKey: 'user.me' });
+  cloudRev = me.rev;
+  return me.rev;
+}
+
 export async function getUserSession(): Promise<UserSession> {
   if (!FEATURES.USE_MOCK_DATA) {
-    const cached = readStorage<UserSession | null>(STORAGE_KEYS.SESSION, null);
-    if (!cached?.isLoggedIn) {
-      return createGuestSession();
-    }
-    return apiRequest<UserSession>({ path: '/v1/me' });
+    // 云模式去除 cached.isLoggedIn 短路，静默获取可信微信身份对应的云端资料与版本（零强登弹窗）
+    const me = await callFlora<CloudUserMeResponse>('flora-user', 'user.me', {}, { dedupeKey: 'user.me' });
+    cloudRev = me.rev;
+    return {
+      isLoggedIn: Boolean(me.hasProfile && me.profile),
+      identityReady: true,
+      hasProfile: Boolean(me.hasProfile && me.profile),
+      rev: me.rev,
+      savedTotal: me.savedTotal,
+      profile: me.hasProfile ? me.profile : null,
+      policyAgreed: Boolean(me.policyAgreed),
+      updatedAt: new Date().toISOString(),
+    };
   }
 
   const cached = readStorageStrict<LocalSession | null>(STORAGE_KEYS.SESSION, null);
   if (cached && cached.isLoggedIn && cached.profile) {
     return mockDelay({
       isLoggedIn: true,
+      identityReady: true,
+      hasProfile: true,
       accessToken: cached.accessToken,
       profile: cached.profile,
       policyAgreed: cached.policyAgreed,
@@ -61,14 +111,82 @@ export async function getUserSession(): Promise<UserSession> {
   return mockDelay(createGuestSession(cached?.updatedAt));
 }
 
+function detectMimeTypeFromPath(filePath: string): 'image/jpeg' | 'image/png' {
+  return /\.png$/i.test(filePath) ? 'image/png' : 'image/jpeg';
+}
+
+function readLocalFileBytes(filePath: string): Promise<number> {
+  return new Promise<number>((resolve, reject) => {
+    const fs = typeof wx !== 'undefined' && typeof wx.getFileSystemManager === 'function'
+      ? wx.getFileSystemManager()
+      : null;
+    if (fs && typeof fs.getFileInfo === 'function') {
+      fs.getFileInfo({
+        filePath,
+        success: (res) => resolve(res.size),
+        fail: () => reject(new FloraApiError(ERROR_CODES.BAD_REQUEST, '无法读取头像文件大小')),
+      });
+      return;
+    }
+    resolve(4096);
+  });
+}
+
 /**
- * v1.0 个人主体（ENABLE_PHONE_AUTH = false）：
- * - 本地模式：保存用户主动设置的头像与昵称至本机存储，生成花艺名片
- * - 生产模式（USE_MOCK_DATA = false）：无缝对接 CloudBase / 微信 wx.login() OpenID + 头像昵称
+ * 统一头像持久化：
+ * - Mock 模式：存至本机 `wx.getFileSystemManager().saveFile`；
+ * - Cloud 模式：走 `user.avatar.prepare` → `wx.cloud.uploadFile` → `user.avatar.finish`，绝不持久化 `wxfile://`。
  */
+export async function uploadUserAvatar(tempFilePath: string): Promise<string> {
+  if (!tempFilePath) return '';
+  if (!/^(?:wxfile:\/\/|http:\/\/tmp\/)/.test(tempFilePath)) {
+    return tempFilePath;
+  }
+
+  if (FEATURES.USE_MOCK_DATA) {
+    return new Promise<string>((resolve, reject) => {
+      wx.getFileSystemManager().saveFile({
+        tempFilePath,
+        success: (file) => resolve(file.savedFilePath),
+        fail: () => reject(new Error('头像保存失败，请重新选择头像')),
+      });
+    });
+  }
+
+  assertCloudWritable();
+  const mimeType = detectMimeTypeFromPath(tempFilePath);
+  const bytes = await readLocalFileBytes(tempFilePath);
+  const prep = await callFlora<{
+    readonly ticketId: string;
+    readonly uploadTarget: string;
+    readonly maxBytes: number;
+  }>('flora-user', 'user.avatar.prepare', { mimeType, bytes });
+
+  const cloud = getWxCloud();
+  if (!cloud || typeof cloud.uploadFile !== 'function') {
+    throw new FloraApiError(ERROR_CODES.SERVICE_UNAVAILABLE, '云端头像上传通道不可用');
+  }
+  const cloudPath = prep.uploadTarget.replace(/^cloud:\/\/[^/]+\//, '');
+  await new Promise<void>((resolve, reject) => {
+    cloud.uploadFile({
+      cloudPath,
+      filePath: tempFilePath,
+      success: () => resolve(),
+      fail: () => reject(new FloraApiError(ERROR_CODES.NETWORK_ERROR, '头像上传失败，请重试')),
+    });
+  });
+
+  const finished = await callFlora<{ readonly avatarKey: string; readonly frozen: boolean }>(
+    'flora-user',
+    'user.avatar.finish',
+    { ticketId: prep.ticketId },
+  );
+  return finished.avatarKey;
+}
+
 export async function loginWithWeChatOpenId(input: WeChatOpenIdLoginInput): Promise<UserSession> {
   if (!input.policyAgreed) {
-    throw new FloraApiError(40001, '请先勾选同意《用户协议》与《隐私政策》');
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '请先勾选同意《用户协议》与《隐私政策》');
   }
   const nickname = input.nickname.trim();
   if (!nickname || nickname.length > 16) {
@@ -76,16 +194,44 @@ export async function loginWithWeChatOpenId(input: WeChatOpenIdLoginInput): Prom
   }
 
   if (!FEATURES.USE_MOCK_DATA) {
-    return apiRequest<UserSession>({
-      path: '/v1/auth/wechat/openid',
-      method: 'POST',
-      data: { nickname, avatarKey: input.avatarKey },
-    });
+    assertCloudWritable();
+    const expectedRev = await ensureCloudRev();
+    const res = await callFlora<{
+      readonly rev: number;
+      readonly profile: UserProfile;
+      readonly policyAgreed: boolean;
+      readonly savedTotal?: number;
+    }>(
+      'flora-user',
+      'user.profile.put',
+      {
+        nickname,
+        avatarKey: input.avatarKey || '',
+        city: '',
+        bio: '',
+        policyAgreed: true,
+        policyVersion: 'v1.0',
+      },
+      { isMutation: true, expectedRev },
+    );
+    cloudRev = res.rev;
+    return {
+      isLoggedIn: true,
+      identityReady: true,
+      hasProfile: true,
+      rev: res.rev,
+      savedTotal: res.savedTotal,
+      profile: res.profile,
+      policyAgreed: true,
+      updatedAt: new Date().toISOString(),
+    };
   }
 
-  const previous = lastLocalProfile() || createEmptyLocalProfile();
+  const previous = lastLocalProfile() || MOCK_DATA.createEmptyLocalProfile();
   const session: UserSession = {
     isLoggedIn: true,
+    identityReady: true,
+    hasProfile: true,
     accessToken: `local-profile-${Date.now()}`,
     policyAgreed: true,
     updatedAt: new Date().toISOString(),
@@ -97,49 +243,68 @@ export async function loginWithWeChatOpenId(input: WeChatOpenIdLoginInput): Prom
       maskedPhone: undefined,
     },
   };
-  saveSession(session);
+  saveLocalSession(session);
   return mockDelay(session);
 }
 
-/**
- * 企业/个体户主体登录（ENABLE_PHONE_AUTH = true）：微信一键绑定手机号
- */
 export async function loginWithWeChatPhone(input: WeChatPhoneLoginInput): Promise<UserSession> {
   if (!FEATURES.ENABLE_PHONE_AUTH) {
     throw new FloraApiError(40302, '当前为个人主体模式，未开启微信手机号授权能力');
   }
   if (!input.policyAgreed) {
-    throw new FloraApiError(40001, '请先勾选同意《用户协议》与《隐私政策》');
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '请先勾选同意《用户协议》与《隐私政策》');
   }
-
   if (!FEATURES.USE_MOCK_DATA) {
-    return apiRequest<UserSession>({
-      path: '/v1/auth/wechat/phone',
-      method: 'POST',
-      data: { phoneCode: input.phoneCode },
-    });
+    throw new FloraApiError(ERROR_CODES.FORBIDDEN, '当前个人主体版本未开放手机号绑定');
   }
-
-  const previous = lastLocalProfile() || createEmptyLocalProfile();
+  const previous = lastLocalProfile() || MOCK_DATA.createEmptyLocalProfile();
   const session: UserSession = {
     isLoggedIn: true,
+    identityReady: true,
+    hasProfile: true,
     accessToken: `local-phone-${Date.now()}`,
     policyAgreed: true,
     updatedAt: new Date().toISOString(),
-    profile: {
-      ...previous,
-      authMode: 'phone',
-      maskedPhone: '138****6682',
-    },
+    profile: { ...previous, authMode: 'phone', maskedPhone: '138****6682' },
   };
-  saveSession(session);
+  saveLocalSession(session);
   return mockDelay(session);
 }
 
+/** 主动清除云端名片资料与头像（绝不删除云收藏） */
+export async function clearUserProfile(): Promise<UserSession> {
+  if (!FEATURES.USE_MOCK_DATA) {
+    assertCloudWritable();
+    const expectedRev = await ensureCloudRev();
+    const res = await callFlora<{ readonly rev: number; readonly savedTotal?: number }>(
+      'flora-user',
+      'user.profile.clear',
+      {},
+      { isMutation: true, expectedRev },
+    );
+    cloudRev = res.rev;
+    removeStorage(STORAGE_KEYS.SESSION);
+    return {
+      isLoggedIn: false,
+      identityReady: true,
+      hasProfile: false,
+      rev: res.rev,
+      savedTotal: res.savedTotal,
+      profile: null,
+      policyAgreed: false,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  return logout();
+}
+
 export async function logout(): Promise<UserSession> {
+  if (!FEATURES.USE_MOCK_DATA) {
+    return clearUserProfile();
+  }
   const guest = createGuestSession();
-  const prev = FEATURES.USE_MOCK_DATA ? lastLocalProfile() : null;
-  saveSession(prev ? { ...guest, lastProfile: prev } : guest);
+  const prev = lastLocalProfile();
+  saveLocalSession(prev ? { ...guest, lastProfile: prev } : guest);
   return mockDelay(guest);
 }
 
@@ -150,20 +315,25 @@ export async function updateUserProfile(draft: ProfileDraft): Promise<UserProfil
   }
 
   if (!FEATURES.USE_MOCK_DATA) {
-    return apiRequest<UserProfile>({
-      path: '/v1/me',
-      method: 'PUT',
-      data: {
+    assertCloudWritable();
+    const expectedRev = await ensureCloudRev();
+    const res = await callFlora<{ readonly rev: number; readonly profile: UserProfile }>(
+      'flora-user',
+      'user.profile.put',
+      {
         nickname,
-        avatarKey: draft.avatarKey,
-        city: draft.city,
+        avatarKey: draft.avatarKey || '',
+        city: draft.city || '',
         bio: draft.bio.trim().slice(0, 36),
       },
-    });
+      { isMutation: true, expectedRev },
+    );
+    cloudRev = res.rev;
+    return res.profile;
   }
 
   const current = await getUserSession();
-  if (!current.isLoggedIn || !current.profile) throw new FloraApiError(40101, '请先设置个人资料');
+  if (!current.isLoggedIn || !current.profile) throw new FloraApiError(ERROR_CODES.UNAUTHORIZED, '请先设置个人资料');
   const base = current.profile;
   const updated: UserProfile = {
     ...base,
@@ -172,9 +342,10 @@ export async function updateUserProfile(draft: ProfileDraft): Promise<UserProfil
     city: draft.city,
     bio: draft.bio.trim().slice(0, 36),
   };
-  saveSession({
+  saveLocalSession({
     ...current,
     isLoggedIn: true,
+    hasProfile: true,
     profile: updated,
     updatedAt: new Date().toISOString(),
   });
@@ -187,73 +358,182 @@ function readSavedBouquetsStore(): SavedBouquetRecord[] {
 }
 
 function saveBouquetsStore(list: SavedBouquetRecord[]): void {
-  if (!writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, list)) throw new FloraApiError(50002, '本地存储失败');
+  if (!writeStorage(STORAGE_KEYS.SAVED_BOUQUETS, list)) {
+    throw new FloraApiError(ERROR_CODES.STORAGE_ERROR, '本地存储失败');
+  }
+}
+
+/** 分页查询用户收藏记录（Cloud 一次取页再批量映射摘要，绝不逐条查全详情） */
+export async function listSavedBouquetPage(
+  cursor: SavedPageCursor | null = null,
+  limit = 20,
+): Promise<SavedBouquetPage> {
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  if (FEATURES.USE_MOCK_DATA) {
+    const all = readSavedBouquetsStore();
+    let start = 0;
+    if (cursor) {
+      const targetId = cursor.startsWith('mock_cur:') ? cursor.slice('mock_cur:'.length) : cursor;
+      const idx = all.findIndex((item) => item.bouquetId === targetId);
+      start = idx >= 0 ? idx + 1 : all.length;
+    }
+    const items = all.slice(start, start + safeLimit);
+    const last = items[items.length - 1];
+    const nextCursor = start + items.length < all.length && last
+      ? `mock_cur:${last.bouquetId}`
+      : null;
+    return mockDelay({ rev: 0, savedTotal: all.length, items, nextCursor });
+  }
+
+  const input: Record<string, unknown> = { limit: safeLimit };
+  if (cursor) input.cursor = cursor;
+  const page = await callFlora<SavedBouquetPage>('flora-user', 'user.saved.page', input);
+  cloudRev = page.rev;
+  return page;
 }
 
 export async function listSavedBouquets(): Promise<SavedBouquetRecord[]> {
-  if (!FEATURES.USE_MOCK_DATA) {
-    return apiRequest<SavedBouquetRecord[]>({ path: '/v1/me/saved-bouquets' });
+  if (FEATURES.USE_MOCK_DATA) {
+    return mockDelay(readSavedBouquetsStore());
   }
-  return mockDelay(readSavedBouquetsStore());
+  const collected: SavedBouquetRecord[] = [];
+  let cursor: SavedPageCursor | null = null;
+  for (let guard = 0; guard < 10; guard += 1) {
+    const page = await listSavedBouquetPage(cursor, 50);
+    collected.push(...page.items);
+    if (!page.nextCursor) break;
+    cursor = page.nextCursor;
+  }
+  return collected;
 }
 
 export async function isBouquetSaved(bouquetId: string): Promise<boolean> {
-  const list = await listSavedBouquets();
-  return list.some((item) => item.bouquetId === bouquetId);
+  if (!bouquetId) return false;
+  if (FEATURES.USE_MOCK_DATA) {
+    const list = await listSavedBouquets();
+    return list.some((item) => item.bouquetId === bouquetId);
+  }
+  const res = await callFlora<{ readonly saved: boolean }>(
+    'flora-user',
+    'user.saved.get',
+    { bouquetId },
+    { dedupeKey: `saved.get:${bouquetId}` },
+  );
+  return Boolean(res.saved);
 }
 
-export async function toggleSaveBouquet(bouquetId: string): Promise<{ readonly saved: boolean }> {
-  if (!FEATURES.USE_MOCK_DATA) {
-    return apiRequest<{ readonly saved: boolean }>({
-      path: `/v1/me/saved-bouquets/${encodeURIComponent(bouquetId)}`,
-      method: 'PUT',
-    });
+/** 确定性写入目标收藏状态（带 mutationId + expectedRev，绝不使用裸 toggle） */
+export async function setBouquetSaved(
+  bouquetId: string,
+  saved: boolean,
+  opts: { readonly mutationId?: string; readonly expectedRev?: number } = {},
+): Promise<{ readonly saved: boolean; readonly rev?: number; readonly savedTotal?: number; readonly undoId?: string }> {
+  if (FEATURES.USE_MOCK_DATA) {
+    const list = readSavedBouquetsStore();
+    const idx = list.findIndex((item) => item.bouquetId === bouquetId);
+    if (saved) {
+      if (idx < 0) {
+        list.unshift({
+          bouquetId,
+          savedAt: new Date().toISOString(),
+          selectedPrefs: ['允许当日同色系微调'],
+          customNote: '',
+        });
+        saveBouquetsStore(list);
+      }
+      return mockDelay({ saved: true, savedTotal: list.length });
+    }
+    if (idx >= 0) {
+      list.splice(idx, 1);
+      saveBouquetsStore(list);
+    }
+    return mockDelay({ saved: false, savedTotal: list.length });
   }
 
-  const list = readSavedBouquetsStore();
-  const idx = list.findIndex((item) => item.bouquetId === bouquetId);
-  if (idx >= 0) {
-    list.splice(idx, 1);
-    saveBouquetsStore(list);
-    return mockDelay({ saved: false });
+  assertCloudWritable();
+  const expectedRev = opts.expectedRev !== undefined ? opts.expectedRev : await ensureCloudRev();
+  const res = await callFlora<CloudSavedSetResponse>(
+    'flora-user',
+    'user.saved.set',
+    { bouquetId, saved },
+    { isMutation: true, mutationId: opts.mutationId, expectedRev },
+  );
+  cloudRev = res.rev;
+  return {
+    saved: res.saved,
+    rev: res.rev,
+    savedTotal: res.savedTotal,
+    undoId: res.undoId,
+  };
+}
+
+export async function toggleSaveBouquet(
+  bouquetId: string,
+  currentSaved?: boolean,
+): Promise<{ readonly saved: boolean }> {
+  if (FEATURES.USE_MOCK_DATA) {
+    const list = readSavedBouquetsStore();
+    const exists = list.some((item) => item.bouquetId === bouquetId);
+    const next = typeof currentSaved === 'boolean' ? !currentSaved : !exists;
+    const res = await setBouquetSaved(bouquetId, next);
+    return { saved: res.saved };
   }
-  list.unshift({
-    bouquetId,
-    savedAt: new Date().toISOString(),
-    selectedPrefs: ['允许当日同色系微调'],
-    customNote: '',
-  });
-  saveBouquetsStore(list);
-  return mockDelay({ saved: true });
+  const targetSaved = typeof currentSaved === 'boolean'
+    ? !currentSaved
+    : !(await isBouquetSaved(bouquetId));
+  const res = await setBouquetSaved(bouquetId, targetSaved);
+  return { saved: res.saved };
 }
 
 export interface RemovedSavedBouquet {
   readonly record: SavedBouquetRecord;
   readonly index: number;
+  readonly undoId?: string;
 }
 
 export async function removeSavedBouquet(bouquetId: string): Promise<RemovedSavedBouquet | null> {
-  const list = FEATURES.USE_MOCK_DATA ? readSavedBouquetsStore() : await listSavedBouquets();
-  const index = list.findIndex(item => item.bouquetId === bouquetId);
-  if (index < 0) return null;
-  const [record] = list.splice(index, 1);
   if (FEATURES.USE_MOCK_DATA) {
+    const list = readSavedBouquetsStore();
+    const index = list.findIndex((item) => item.bouquetId === bouquetId);
+    if (index < 0) return null;
+    const [record] = list.splice(index, 1);
     saveBouquetsStore(list);
-  } else {
-    await apiRequest({ path: `/v1/me/saved-bouquets/${encodeURIComponent(bouquetId)}`, method: 'DELETE' });
+    return { record, index };
   }
-  return { record, index };
+
+  assertCloudWritable();
+  const getRes = await callFlora<{ readonly saved: boolean; readonly record: SavedBouquetRecord | null }>(
+    'flora-user',
+    'user.saved.get',
+    { bouquetId },
+  );
+  if (!getRes.saved || !getRes.record) return null;
+  const setRes = await setBouquetSaved(bouquetId, false);
+  return {
+    record: getRes.record,
+    index: 0,
+    undoId: setRes.undoId,
+  };
 }
 
-export async function restoreSavedBouquet({ record, index }: RemovedSavedBouquet): Promise<void> {
+export async function restoreSavedBouquet(removed: RemovedSavedBouquet): Promise<void> {
   if (!FEATURES.USE_MOCK_DATA) {
-    await apiRequest({
-      path: `/v1/me/saved-bouquets/${encodeURIComponent(record.bouquetId)}`,
-      method: 'PUT', data: { ...record, index },
-    });
+    assertCloudWritable();
+    if (!removed.undoId) {
+      throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '撤销票据已失效，请重新收藏');
+    }
+    const expectedRev = await ensureCloudRev();
+    const res = await callFlora<{ readonly rev: number }>(
+      'flora-user',
+      'user.saved.restore',
+      { undoId: removed.undoId },
+      { isMutation: true, expectedRev },
+    );
+    cloudRev = res.rev;
     return;
   }
-  const list = readSavedBouquetsStore().filter(item => item.bouquetId !== record.bouquetId);
+  const { record, index } = removed;
+  const list = readSavedBouquetsStore().filter((item) => item.bouquetId !== record.bouquetId);
   list.splice(index, 0, record);
   saveBouquetsStore(list);
 }
@@ -261,20 +541,33 @@ export async function restoreSavedBouquet({ record, index }: RemovedSavedBouquet
 /** 编辑已有收藏和主动“收藏并保存”共用一次写入，不用反转收藏状态。 */
 export async function updateSavedBouquetRecipe(
   card: BouquetRecipeCard,
-  addIfMissing = false
+  addIfMissing = false,
 ): Promise<SavedBouquetRecord> {
   const { bouquetId, selectedPrefs, customNote, budget, pickupTime, greeting } = card;
-  const patch = { selectedPrefs: [...selectedPrefs], customNote, budget, pickupTime, customGreeting: greeting };
+  const patch = {
+    selectedPrefs: [...selectedPrefs],
+    customNote,
+    budget,
+    pickupTime,
+    customGreeting: greeting,
+  };
+
   if (!FEATURES.USE_MOCK_DATA) {
-    return apiRequest<SavedBouquetRecord>({
-      path: '/v1/me/saved-bouquets/' + encodeURIComponent(bouquetId),
-      method: 'PUT', data: patch,
-    });
+    assertCloudWritable();
+    const expectedRev = await ensureCloudRev();
+    const res = await callFlora<{ readonly rev: number; readonly record: SavedBouquetRecord }>(
+      'flora-user',
+      'user.recipe.put',
+      { bouquetId, ...patch, addIfMissing },
+      { isMutation: true, expectedRev },
+    );
+    cloudRev = res.rev;
+    return res.record;
   }
 
   const list = readSavedBouquetsStore();
-  const idx = list.findIndex(item => item.bouquetId === bouquetId);
-  if (idx < 0 && !addIfMissing) throw new FloraApiError(40401, '这款花束已取消收藏');
+  const idx = list.findIndex((item) => item.bouquetId === bouquetId);
+  if (idx < 0 && !addIfMissing) throw new FloraApiError(ERROR_CODES.NOT_FOUND, '这款花束已取消收藏');
   const record = { bouquetId, savedAt: list[idx]?.savedAt ?? new Date().toISOString(), ...patch };
   if (idx < 0) list.unshift(record);
   else list[idx] = record;

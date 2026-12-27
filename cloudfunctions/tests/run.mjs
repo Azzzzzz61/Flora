@@ -829,6 +829,58 @@ for (const cfg of DRIVER_FACTORIES) {
     const undoExpired = await userA({ apiVersion: 1, op: 'user.saved.restore', mutationId: crypto.randomUUID(), expectedRev: 5, input: { undoId: del2.data.undoId } });
     assert.equal(undoExpired.code, ERROR_CODES.VERSION_CONFLICT);
 
+    // 3.6b user.saved.page 不透明 base64url 游标第 2 页翻页 + 畸形/篡改游标 40001 + 过期 rev 40901
+    let pageTestRev = 5;
+    for (const id of ['bq-1', 'bq-2', 'bq-3']) {
+      nowMs += 1000;
+      const r = await userA({ apiVersion: 1, op: 'user.saved.set', mutationId: crypto.randomUUID(), expectedRev: pageTestRev, input: { bouquetId: id, saved: true } });
+      assert.equal(r.code, 0);
+      pageTestRev = r.data.rev;
+    }
+    const sp1 = await userA({ apiVersion: 1, op: 'user.saved.page', input: { limit: 2 } });
+    assert.equal(sp1.code, 0);
+    assert.equal(sp1.data.items.length, 2);
+    assert.equal(sp1.data.savedTotal, 3);
+    assert.equal(typeof sp1.data.nextCursor, 'string');
+    assert.match(sp1.data.nextCursor, /^[A-Za-z0-9_-]+$/);
+
+    const sp2 = await userA({ apiVersion: 1, op: 'user.saved.page', input: { cursor: sp1.data.nextCursor, limit: 2 } });
+    assert.equal(sp2.code, 0);
+    assert.equal(sp2.data.items.length, 1);
+    assert.equal(sp2.data.nextCursor, null);
+    assert.deepEqual(
+      [...sp1.data.items, ...sp2.data.items].map((x) => x.bouquetId),
+      ['bq-3', 'bq-2', 'bq-1'],
+    );
+
+    // 畸形/篡改/超长/明文 savedAt 对象游标均返 40001
+    for (const badCursor of [
+      'not*base64url!',
+      'a'.repeat(513),
+      Buffer.from('not-json').toString('base64url'),
+      Buffer.from(JSON.stringify({ rev: pageTestRev, savedAt: 'bad-date', bouquetId: 'bq-2' })).toString('base64url'),
+      Buffer.from(JSON.stringify({ rev: pageTestRev, savedAt: '2026-12-27T08:00:00.000Z', bouquetId: '../evil' })).toString('base64url'),
+      Buffer.from(JSON.stringify({ rev: pageTestRev, savedAt: '2026-12-27T08:00:00.000Z', bouquetId: 'bq-2', extra: 1 })).toString('base64url'),
+      { rev: pageTestRev, savedAt: '2026-12-27T08:00:00.000Z', bouquetId: 'bq-2' },
+    ]) {
+      const badRes = await userA({ apiVersion: 1, op: 'user.saved.page', input: { cursor: badCursor, limit: 2 } });
+      assert.equal(badRes.code, ERROR_CODES.BAD_REQUEST, '畸形/篡改游标必须返回 40001');
+    }
+
+    // 写入导致 rev 递增后，旧游标必须返回 40901 VERSION_CONFLICT
+    const afterMut = await userA({ apiVersion: 1, op: 'user.saved.set', mutationId: crypto.randomUUID(), expectedRev: pageTestRev, input: { bouquetId: 'bq-3', saved: false } });
+    assert.equal(afterMut.code, 0);
+    pageTestRev = afterMut.data.rev;
+    const staleCursorRes = await userA({ apiVersion: 1, op: 'user.saved.page', input: { cursor: sp1.data.nextCursor, limit: 2 } });
+    assert.equal(staleCursorRes.code, ERROR_CODES.VERSION_CONFLICT, '过期 rev 游标必须返回 40901');
+
+    // 恢复清理本段新增收藏，保持后续 3.7 测试状态一致
+    for (const id of ['bq-1', 'bq-2']) {
+      const rm = await userA({ apiVersion: 1, op: 'user.saved.set', mutationId: crypto.randomUUID(), expectedRev: pageTestRev, input: { bouquetId: id, saved: false } });
+      assert.equal(rm.code, 0);
+      pageTestRev = rm.data.rev;
+    }
+
     // 3.7 文本校验与头像准备/提交/所有权隔离/清除名片不删收藏
     const badText = await userA({
       apiVersion: 1,

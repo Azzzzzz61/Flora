@@ -1,14 +1,16 @@
 import { BRAND_ASSETS, resolveMediaUrl } from '../config/media';
+import { isCatalogDegraded } from '../services/catalog-client';
 import type { BouquetRecipeCard } from '../types/bouquet';
+import { loadCanvasImage, verifyExportedCanvasFile } from './canvas-image';
 import { CANVAS_COLORS, CANVAS_DPR } from './canvas-tokens';
 
 /**
  * Canvas 2D 高清花束卡导出规格与绘制工具
  *
- * 设计红线对齐（DESIGN.md & tiaohua.html S07 / wode.html S02）：
+ * 设计红线对齐（DESIGN.md & cloudbase-arch-contract.md §5.1）：
  * - 纯白卡片底 #FFFFFF，中性图底 #F6F6F8（绝不刷粉）
  * - 深紫墨黑文字 #0B051D（绝不用纯黑 #000000）
- * - 眉标带官方 flora-icon.png，落款带 flora-wordmark-cn.png + flora-wordmark-en.png
+ * - 全部图片统一经 loadCanvasImage(canvas, ref, purpose) 下载、验格式并解码，关键封面失败明确报错禁出白图
  */
 
 export const RECIPE_CANVAS_SPEC = {
@@ -38,7 +40,6 @@ export interface RecipeCanvasExportResult {
   readonly height: number;
 }
 
-/** 花束卡养宠标签（由花束 petSafe 与花材明细映射而来，页面预览与导出图同口径） */
 export interface RecipeCanvasPetTag {
   readonly tone: 'success' | 'warn' | 'danger';
   readonly short: string;
@@ -48,9 +49,6 @@ export interface RecipeCanvasOptions {
   readonly pet?: RecipeCanvasPetTag | null;
 }
 
-/**
- * 校验并整理用于 Canvas 2D 绘制的本地或远端图片路径清单
- */
 export function getRecipeCardImageUrls(recipe: BouquetRecipeCard): {
   readonly coverUrl: string;
   readonly brandIconUrl: string;
@@ -67,7 +65,6 @@ export function getRecipeCardImageUrls(recipe: BouquetRecipeCard): {
   };
 }
 
-/** 预览、文字清单和导出图片使用同一组定制信息。 */
 export function getRecipeNotes(recipe: BouquetRecipeCard): string[] {
   return [
     recipe.budget.trim() && '预算：' + recipe.budget.trim(),
@@ -80,9 +77,6 @@ function cleanSummaryField(value?: string): string {
   return String(value || '').replace(/\s+/g, ' ').trim();
 }
 
-/**
- * 将花束卡转为可读纯文本（保留导出签名，供极端低端机降级发送给花店）
- */
 export function formatRecipePlainText(recipe: BouquetRecipeCard): string {
   const lines: string[] = [
     `【芙洛拉 Flora · 花束卡】`,
@@ -106,20 +100,10 @@ type Context = WechatMiniprogram.CanvasRenderingContext.CanvasRenderingContext2D
 type Photo = WechatMiniprogram.Image;
 const colors = RECIPE_CANVAS_SPEC.colors;
 
-async function loadImage(canvas: WechatMiniprogram.Canvas, url?: string): Promise<Photo | null> {
+async function loadOptionalBrand(canvas: WechatMiniprogram.Canvas, url: string): Promise<Photo | null> {
   if (!url) return null;
   try {
-    const path = /^https?:\/\//i.test(url)
-      ? await new Promise<string>((resolve, reject) => wx.getImageInfo({
-        src: url, success: info => resolve(info.path), fail: reject,
-      }))
-      : url;
-    return await new Promise<Photo | null>((resolve) => {
-      const image = canvas.createImage();
-      image.onload = () => resolve(image.width && image.height ? image : null);
-      image.onerror = () => resolve(null);
-      image.src = path;
-    });
+    return await loadCanvasImage(canvas, url, 'brand');
   } catch {
     return null;
   }
@@ -145,7 +129,7 @@ function box(ctx: Context, x: number, y: number, w: number, h: number, r: number
 const NO_START = /^[，。、；：！？」』）》〉…—·]/;
 
 function wrap(ctx: Context, text: string, width: number): string[] {
-  return text.replace(/\r\n?/g, '\n').split('\n').flatMap(paragraph => {
+  return text.replace(/\r\n?/g, '\n').split('\n').flatMap((paragraph) => {
     const lines: string[] = [];
     let line = '';
     const pushLine = (nextPiece: string) => {
@@ -159,7 +143,6 @@ function wrap(ctx: Context, text: string, width: number): string[] {
         line = '';
       }
     };
-    // Keep words together when possible, splitting long unbroken words by code point.
     for (const token of paragraph.match(/[a-zA-Z0-9]+|./gu) || []) {
       if (line && ctx.measureText(line + token).width > width) {
         pushLine(token);
@@ -182,7 +165,6 @@ function fitImage(ctx: Context, image: Photo, x: number, y: number, w: number, h
   ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 
-/** 单行放不下时末尾加省略号，保证不折行 */
 function fitOneLine(ctx: Context, text: string, width: number, font: string): string {
   ctx.font = font;
   if (ctx.measureText(text).width <= width) return text;
@@ -200,7 +182,7 @@ function coverImage(ctx: Context, image: Photo, x: number, y: number, w: number,
 
 function photoBox(
   ctx: Context,
-  image: Photo | null,
+  image: Photo,
   x: number,
   y: number,
   w: number,
@@ -211,9 +193,7 @@ function photoBox(
   ctx.save();
   box(ctx, x, y, w, h, 12, colors.surfaceSubtle);
   ctx.clip();
-  if (image) {
-    coverImage(ctx, image, x, y, w, h);
-  }
+  coverImage(ctx, image, x, y, w, h);
   box(ctx, x + 8, y + h - 28, 60, 20, 10, colors.inkPrimary);
   ctx.font = '11px sans-serif';
   ctx.fillStyle = colors.canvas;
@@ -228,39 +208,48 @@ function photoBox(
     const gap = wmIcon && wmEn ? 4 : 0;
     const rightEdge = x + w - 10;
     const bottomEdge = y + h - 8;
-    if (wmEn) {
-      fitImage(ctx, wmEn, rightEdge - enW, bottomEdge - enH, enW, enH);
-    }
-    if (wmIcon) {
-      const icoX = rightEdge - enW - gap - icoW;
-      fitImage(ctx, wmIcon, icoX, bottomEdge - icoH, icoW, icoH);
-    }
+    if (wmEn) fitImage(ctx, wmEn, rightEdge - enW, bottomEdge - enH, enW, enH);
+    if (wmIcon) fitImage(ctx, wmIcon, rightEdge - enW - gap - icoW, bottomEdge - icoH, icoW, icoH);
     ctx.restore();
   }
   ctx.restore();
 }
 
 export async function renderRecipeCardToTempFile(
-  canvas: WechatMiniprogram.Canvas, recipe: BouquetRecipeCard, options: RecipeCanvasOptions = {},
+  canvas: WechatMiniprogram.Canvas,
+  recipe: BouquetRecipeCard,
+  options: RecipeCanvasOptions = {},
 ): Promise<RecipeCanvasExportResult> {
   const urls = getRecipeCardImageUrls(recipe);
+  // 关键封面图强制 JPG + downloadFile/getImageInfo 校验，失败直接终止（严禁导出白图）
   const [cover, icon, iconMono, cn, en] = await Promise.all([
-    urls.coverUrl, urls.brandIconUrl, urls.brandIconMonoUrl, urls.wordmarkCnUrl, urls.wordmarkEnUrl,
-  ].map(url => loadImage(canvas, url)));
-  if (!cover) throw new Error('花束卡图片加载失败');
+    loadCanvasImage(canvas, urls.coverUrl, 'cover'),
+    loadOptionalBrand(canvas, urls.brandIconUrl),
+    loadOptionalBrand(canvas, urls.brandIconMonoUrl),
+    loadOptionalBrand(canvas, urls.wordmarkCnUrl),
+    loadOptionalBrand(canvas, urls.wordmarkEnUrl),
+  ]);
 
   const ctx = canvas.getContext('2d');
   const width = RECIPE_CANVAS_SPEC.logicalWidth;
   const left = 16;
   const inner = width - left * 2;
   const right = width - left;
-  // Measure before resizing the backing store. Paint the same measured lines afterward.
   const paint: Array<() => void> = [];
+
   function panel(x: number, y: number, w: number, h: number, r: number, color: string) {
     paint.push(() => box(ctx, x, y, w, h, r, color));
   }
-  function paragraph(value: string, x: number, y: number, w: number, font: string,
-    leading: number, color: string = colors.inkPrimary, align: 'left' | 'right' = 'left') {
+  function paragraph(
+    value: string,
+    x: number,
+    y: number,
+    w: number,
+    font: string,
+    leading: number,
+    color: string = colors.inkPrimary,
+    align: 'left' | 'right' = 'left',
+  ) {
     ctx.font = font;
     const lines = wrap(ctx, value, w);
     paint.push(() => {
@@ -274,7 +263,6 @@ export async function renderRecipeCardToTempFile(
   }
 
   if (icon) paint.push(() => fitImage(ctx, icon, left, 14, 20, 20));
-  // 页眉：按实测品牌字宽计算尺寸列，放不下先缩到 11px，仍不够则单行省略，绝不折行。
   const brandFont = 'bold 13px sans-serif';
   ctx.font = brandFont;
   const brandW = 26 + Math.ceil(ctx.measureText('芙洛拉 · 花束卡').width);
@@ -282,9 +270,8 @@ export async function renderRecipeCardToTempFile(
   const sizeW = inner - brandW - 12;
   ctx.font = '12px sans-serif';
   const sizeFont = ctx.measureText(recipe.sizeSpec).width <= sizeW ? '12px sans-serif' : '11px sans-serif';
-  paragraph(fitOneLine(ctx, recipe.sizeSpec, sizeW, sizeFont), right, 17, sizeW + 1, sizeFont, 16,
-    colors.inkSecondary, 'right');
-  // 页眉底线（与页面预览 .ticket-top-band 1px #EFEBF2 细线对齐）
+  paragraph(fitOneLine(ctx, recipe.sizeSpec, sizeW, sizeFont), right, 17, sizeW + 1, sizeFont, 16, colors.inkSecondary, 'right');
+
   const headerRuleY = 17 + 18 + 12;
   paint.push(() => box(ctx, left, headerRuleY, inner, 1, 0, colors.borderHairline));
   const photoY = headerRuleY + 13;
@@ -317,7 +304,10 @@ export async function renderRecipeCardToTempFile(
   const tags: Array<{ text: string; bg: string; fg: string }> = [
     { text: recipe.vaseLife, bg: colors.surfaceSubtle, fg: colors.inkSecondary },
   ];
-  const pet = options.pet;
+  // 降级待更新态自动停用正向养宠安全导出标签
+  const pet = options.pet && !(isCatalogDegraded() && options.pet.tone === 'success')
+    ? options.pet
+    : null;
   if (pet && pet.short) {
     const tone = pet.tone === 'success'
       ? { bg: colors.successBg, fg: colors.successFg }
@@ -340,7 +330,6 @@ export async function renderRecipeCardToTempFile(
     const lines = wrap(ctx, tag.text, w - 16).length;
     const h = lines * 16 + 8;
     panel(x, y, w, h, 12, tag.bg);
-    // 胶囊内文字按字面高度垂直居中（单行即 y + 6），不再偏上 2.5px。
     const textTop = y + (h - ((lines - 1) * 16 + 11)) / 2 - 0.5;
     paragraph(tag.text, x + 8, textTop, w - 16, font, 16, tag.fg);
     rowH = Math.max(rowH, h);
@@ -357,12 +346,10 @@ export async function renderRecipeCardToTempFile(
     paint.splice(greetingIndex, 0, () => box(ctx, left, greetingTop, inner, greetingHeight, 12, colors.surfaceBlush));
   }
 
-  // 落款紧跟内容：内容 → 20px → 1px 分隔线 → 14px → 落款文字 16px → 16px 底边距，不再留 109–191px 空白。
   const footerTop = y + 20;
   paint.push(() => box(ctx, left, footerTop, inner, 1, 0, colors.borderHairline));
   const footer = footerTop + 14;
   const height = footer + 16 + 16;
-  // 落款从右往左按实测宽度排列，「由 · 芙洛拉 · Flora · 生成」间距统一 4px，与页面预览 gap: 4px 一致。
   const footFont = '11px sans-serif';
   ctx.font = footFont;
   const genW = Math.ceil(ctx.measureText('生成').width);
@@ -393,21 +380,25 @@ export async function renderRecipeCardToTempFile(
   }
   footX -= 4 + youW;
   paragraph('由', footX, footer, youW + 1, footFont, 16, colors.inkSecondary);
-  paragraph('灵感参考配方 · 可按当日鲜切微调', left, footer, Math.max(48, footX - left - 12), footFont, 16,
-    colors.inkSecondary);
+  paragraph('灵感参考配方 · 可按当日鲜切微调', left, footer, Math.max(48, footX - left - 12), footFont, 16, colors.inkSecondary);
 
   canvas.width = width * RECIPE_CANVAS_SPEC.pixelRatio;
   canvas.height = height * RECIPE_CANVAS_SPEC.pixelRatio;
   ctx.scale(RECIPE_CANVAS_SPEC.pixelRatio, RECIPE_CANVAS_SPEC.pixelRatio);
   ctx.textBaseline = 'top';
-  // 先整幅铺满纯白矩形，避免透明圆角在深色相册露出黑角。
   ctx.fillStyle = colors.canvas;
   ctx.fillRect(0, 0, width, height);
   box(ctx, 0, 0, width, height, 20, colors.canvas);
-  paint.forEach(draw => draw());
+  paint.forEach((draw) => draw());
   const tempFilePath = await new Promise<string>((resolve, reject) => wx.canvasToTempFilePath({
-    canvas, fileType: 'png', quality: 1, destWidth: canvas.width, destHeight: canvas.height,
-    success: result => resolve(result.tempFilePath), fail: reject,
+    canvas,
+    fileType: 'png',
+    quality: 1,
+    destWidth: canvas.width,
+    destHeight: canvas.height,
+    success: (result) => resolve(result.tempFilePath),
+    fail: reject,
   }));
+  await verifyExportedCanvasFile(tempFilePath);
   return { tempFilePath, width: canvas.width, height: canvas.height };
 }

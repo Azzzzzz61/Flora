@@ -1,0 +1,1333 @@
+#!/usr/bin/env node
+/**
+ * Flora CloudBase Phase B 独立 Cloud 进程全链路自检（USE_MOCK_DATA = false）
+ *
+ * 与 scripts/check-flows.cjs (Mock 进程) 物理分进程运行，使用 Phase A 真实云函数
+ * （flora-catalog / flora-catalog-publish / flora-user）+ 内存 DAL + 模拟 wx.cloud / HTTPS / downloadFile 桩：
+ * 1. 配置校验与 wx.cloud.init 单次初始化守卫；
+ * 2. 24 真实花束 + 1,298 合成花束（1,286 植物 + 12 仿真隔离）静态快路径首屏（0 全详情、0 DB 读、0 重复下载）与全量分页逐 ID 对齐；
+ * 3. 40903 快照切换清空重拉与对象 SHA-256 篡改拦截；
+ * 4. 指针过期断网只读降级（自动停用正向养宠标签、养宠筛选、正向导出与私有写）；
+ * 5. 无身份/异账号/篡改 owner/199+2 并发上限/幂等重放/60s 单次撤销/过期票据/头像 prepare-finish/名片仅取近 3 张；
+ * 6. 媒体 URL 红线（拒 HTTP/外域/userinfo/query/fragment/错桶）与 Canvas 2D 统一加载器（并发<=2/禁 WebP/伪 JPG/临时文件被清重下/头像回退/关键图失败禁白图）；
+ * 7. Cloud 模式隐私政策与个人主体合规零回流扫描。
+ */
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+import {
+  buildSimilarBouquetsIndex,
+  buildSpeciesBouquetIndex,
+  computeBouquetSeasonMask,
+  matchScenePickerBouquets,
+  queryAndRankBouquets,
+  querySpeciesList,
+  rankBouquetsForShelf,
+} from '../workbench/shared/catalog-algo.mjs';
+import { createFloraDal } from '../cloudfunctions/_shared/dal/factory.mjs';
+import { createMemoryObjectStore } from '../cloudfunctions/_shared/dal/memory.mjs';
+import { canonicalJson, sha256Hex } from '../cloudfunctions/_shared/validation.mjs';
+import { createCatalogHandler } from '../cloudfunctions/flora-catalog/handler.mjs';
+import { createPublishHandler } from '../cloudfunctions/flora-catalog-publish/handler.mjs';
+import { createUserHandler } from '../cloudfunctions/flora-user/handler.mjs';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(THIS_DIR, '..');
+const MP_ROOT = path.join(ROOT, 'miniprogram');
+
+const require = createRequire(import.meta.url);
+require.extensions['.ts'] = (mod, filename) => {
+  const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  mod._compile(outputText, filename);
+};
+
+const ENV_ID = 'flora-cloud-test';
+const APP_ID = 'wx4b648e2f9b410591';
+const PUB_BUCKET = 'flora-public-bucket';
+const PRIV_BUCKET = 'flora-private-bucket';
+const MANIFEST_ORIGIN = 'https://catalog.flora-tcb.qcloud.la';
+const MEDIA_ORIGIN = 'https://media.flora-tcb.qcloud.la';
+
+// 模拟时钟与全局统计
+let fakeNowMs = Date.parse('2026-12-27T08:00:00.000Z');
+const clock = () => fakeNowMs;
+const realDateNow = Date.now;
+Date.now = () => fakeNowMs;
+
+const store = new Map();
+const tempFs = new Map(); // tempFilePath -> { bytes: Buffer, type: string, width: number, height: number }
+let wxIdentity = { OPENID: 'openid_user_a', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' };
+let cloudInitCalls = [];
+let forceOfflineHttp = false;
+let tamperObjectKey = '';
+let httpsDownloadFailKeys = new Set();
+let maxConcurrentDownloadsSeen = 0;
+let currentDownloadsInFlight = 0;
+let downloadDelayMs = 0;
+let forceCanvasDecodeErrorSrc = '';
+
+const metrics = {
+  staticRequests: 0,
+  staticUrlHits: new Map(),
+  catalogFnCalls: [],
+  userFnCalls: [],
+  detailObjectFetches: 0,
+  httpsDownloads: 0,
+  cloudDownloads: 0,
+};
+
+const dal = createFloraDal({ driver: 'memory', clock });
+const objectStore = createMemoryObjectStore();
+const publishHandler = createPublishHandler({
+  catalogRepo: dal.catalogRepo,
+  objectStore,
+  envId: ENV_ID,
+});
+const catalogHandler = createCatalogHandler({
+  catalogRepo: dal.catalogRepo,
+  objectStore,
+  cursorSecret: 'phase-b-test-cursor-secret',
+  clock,
+});
+const userHandler = createUserHandler({
+  userRepo: dal.userRepo,
+  objectStore,
+  rateLimiter: null, // 避免 199 压测受单分钟 20 次限流阻塞，限流已在 Phase A 单独验证
+  getWXContext: () => wxIdentity,
+  expectedAppId: APP_ID,
+  envId: ENV_ID,
+  privateBucket: PRIV_BUCKET,
+  clock,
+});
+
+const VALID_JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0xff, 0xd9]);
+const FAKE_WEBP_BYTES = Buffer.from('RIFF\x12\x00\x00\x00WEBPVP8 ', 'latin1');
+
+let staticBootstrapJson = '';
+let tempFileCounter = 0;
+
+function makeTempPath(ext = 'jpg') {
+  tempFileCounter += 1;
+  return `wxfile://tmp/flora_dl_${tempFileCounter}.${ext}`;
+}
+
+function applySetDataPatch(target, changes) {
+  for (const [key, value] of Object.entries(changes || {})) {
+    const arrMatch = /^([a-zA-Z0-9_]+)\[(\d+)\]$/.exec(key);
+    if (arrMatch) {
+      const arrKey = arrMatch[1];
+      const idx = Number(arrMatch[2]);
+      if (!Array.isArray(target[arrKey])) target[arrKey] = [];
+      target[arrKey][idx] = value;
+    } else {
+      target[key] = value;
+    }
+  }
+}
+
+let lastPageDef;
+let appDef;
+global.App = (def) => { appDef = def; };
+global.Page = (def) => { lastPageDef = def; };
+global.Component = () => {};
+global.getCurrentPages = () => [{}, {}];
+
+const appInstance = {
+  globalData: { season: 'spring', cloudReady: false, cloudError: '' },
+  setSeason(v) { this.globalData.season = v; },
+};
+global.getApp = () => appInstance;
+
+global.wx = {
+  getStorageSync: (k) => (store.has(k) ? structuredClone(store.get(k)) : ''),
+  setStorageSync: (k, v) => { store.set(k, structuredClone(v)); },
+  removeStorageSync: (k) => { store.delete(k); },
+  showToast() {},
+  pageScrollTo() {},
+  navigateTo() {},
+  redirectTo() {},
+  switchTab() {},
+  navigateBack() {},
+  previewImage() {},
+  setClipboardData({ success }) { success?.(); },
+  enableAlertBeforeUnload() {},
+  disableAlertBeforeUnload() {},
+  showModal: async () => ({ confirm: true, cancel: false }),
+  saveImageToPhotosAlbum: async () => ({}),
+  showShareImageMenu: ({ success }) => success?.(),
+  openSetting: async () => ({ authSetting: { 'scope.writePhotosAlbum': true } }),
+  getSetting: async () => ({ authSetting: { 'scope.writePhotosAlbum': true } }),
+  getFileSystemManager: () => ({
+    accessSync(filePath) {
+      if (!tempFs.has(filePath)) throw new Error('ENOENT');
+    },
+    getFileInfo({ filePath, success, fail }) {
+      const entry = tempFs.get(filePath);
+      if (!entry) { fail?.({ errMsg: 'file not found' }); return; }
+      success?.({ size: entry.bytes.length });
+    },
+  }),
+  request({ url, success, fail }) {
+    metrics.staticRequests += 1;
+    metrics.staticUrlHits.set(url, (metrics.staticUrlHits.get(url) || 0) + 1);
+    if (forceOfflineHttp) {
+      setImmediate(() => fail?.({ errMsg: 'request:fail offline' }));
+      return;
+    }
+    if (url === `${MANIFEST_ORIGIN}/catalog/bootstrap.json`) {
+      if (!staticBootstrapJson) {
+        setImmediate(() => success?.({ statusCode: 404, data: '' }));
+        return;
+      }
+      setImmediate(() => success?.({ statusCode: 200, data: staticBootstrapJson }));
+      return;
+    }
+    if (url.startsWith(`${MANIFEST_ORIGIN}/objects/`)) {
+      const key = url.slice(`${MANIFEST_ORIGIN}/`.length);
+      if (key.endsWith('.json') && !key.includes('index')) {
+        // 检查是否为详情对象
+      }
+      objectStore.getPublic(key).then((entry) => {
+        if (!entry) {
+          success?.({ statusCode: 404, data: '' });
+          return;
+        }
+        let body = entry.bytes.toString('utf8');
+        if (tamperObjectKey && key === tamperObjectKey) {
+          body = body + ' ';
+        }
+        if (entry.contentType === 'application/json' && body.includes('"recipeSummary"')) {
+          metrics.detailObjectFetches += 1;
+        }
+        success?.({ statusCode: 200, data: body });
+      });
+      return;
+    }
+    setImmediate(() => fail?.({ errMsg: 'request:fail disallowed host' }));
+  },
+  downloadFile({ url, success, fail }) {
+    metrics.httpsDownloads += 1;
+    currentDownloadsInFlight += 1;
+    maxConcurrentDownloadsSeen = Math.max(maxConcurrentDownloadsSeen, currentDownloadsInFlight);
+    const finish = () => {
+      currentDownloadsInFlight -= 1;
+      if (forceOfflineHttp || !url.startsWith(`${MEDIA_ORIGIN}/objects/`)) {
+        fail?.({ errMsg: 'downloadFile:fail' });
+        return;
+      }
+      const key = url.slice(`${MEDIA_ORIGIN}/`.length);
+      if (httpsDownloadFailKeys.has(key)) {
+        fail?.({ errMsg: 'downloadFile:fail simulated' });
+        return;
+      }
+      objectStore.getPublic(key).then((entry) => {
+        if (!entry) {
+          success?.({ statusCode: 404, tempFilePath: '' });
+          return;
+        }
+        const tempFilePath = makeTempPath(key.endsWith('.webp') ? 'webp' : 'jpg');
+        const isWebpBytes = entry.bytes.slice(0, 4).toString('latin1') === 'RIFF';
+        tempFs.set(tempFilePath, {
+          bytes: entry.bytes,
+          type: isWebpBytes ? 'webp' : 'jpeg',
+          width: entry.bytes.length < 10 ? 0 : 1080,
+          height: entry.bytes.length < 10 ? 0 : 1080,
+        });
+        success?.({ statusCode: 200, tempFilePath });
+      });
+    };
+    if (downloadDelayMs > 0) setTimeout(finish, downloadDelayMs);
+    else setImmediate(finish);
+  },
+  getImageInfo({ src, success, fail }) {
+    if (src.startsWith('/assets/') || src === 'memory.png') {
+      success?.({ path: src, width: 375, height: 660, type: src.endsWith('.png') ? 'png' : 'jpeg' });
+      return;
+    }
+    const entry = tempFs.get(src);
+    if (!entry) {
+      fail?.({ errMsg: 'getImageInfo:fail missing' });
+      return;
+    }
+    success?.({ path: src, width: entry.width, height: entry.height, type: entry.type });
+  },
+  canvasToTempFilePath({ success }) {
+    success?.({ tempFilePath: 'memory.png' });
+  },
+  cloud: {
+    init(opts) {
+      cloudInitCalls.push(opts);
+    },
+    callFunction({ name, data, success, fail }) {
+      if (forceOfflineHttp) {
+        setImmediate(() => fail?.({ errMsg: 'cloud.callFunction:fail offline' }));
+        return;
+      }
+      if (name === 'flora-catalog') {
+        metrics.catalogFnCalls.push(data.op);
+        catalogHandler(data).then((result) => success?.({ result })).catch(fail);
+        return;
+      }
+      if (name === 'flora-user') {
+        metrics.userFnCalls.push(data.op);
+        userHandler(data).then((result) => success?.({ result })).catch(fail);
+        return;
+      }
+      setImmediate(() => fail?.({ errMsg: `unknown function ${name}` }));
+    },
+    downloadFile({ fileID, success, fail }) {
+      metrics.cloudDownloads += 1;
+      if (forceOfflineHttp) {
+        setImmediate(() => fail?.({ errMsg: 'cloud.downloadFile:fail offline' }));
+        return;
+      }
+      const priv = objectStore.getPrivateObject ? objectStore.getPrivateObject(fileID) : Promise.resolve(null);
+      priv.then(async (pEntry) => {
+        if (pEntry) {
+          const tempFilePath = makeTempPath('jpg');
+          tempFs.set(tempFilePath, { bytes: pEntry.bytes, type: 'jpeg', width: pEntry.width || 512, height: pEntry.height || 512 });
+          success?.({ tempFilePath, statusCode: 200 });
+          return;
+        }
+        const m = /^cloud:\/\/[^/]+\/(objects\/.+)$/.exec(fileID);
+        const pubEntry = m ? await objectStore.getPublic(m[1]) : null;
+        if (pubEntry) {
+          const tempFilePath = makeTempPath('jpg');
+          const isWebpBytes = pubEntry.bytes.slice(0, 4).toString('latin1') === 'RIFF';
+          tempFs.set(tempFilePath, { bytes: pubEntry.bytes, type: isWebpBytes ? 'webp' : 'jpeg', width: 1080, height: 1080 });
+          success?.({ tempFilePath, statusCode: 200 });
+          return;
+        }
+        fail?.({ errMsg: 'cloud.downloadFile:fail not found' });
+      });
+    },
+    uploadFile({ cloudPath, filePath, success, fail }) {
+      const entry = tempFs.get(filePath);
+      if (!entry) {
+        fail?.({ errMsg: 'uploadFile:fail missing local file' });
+        return;
+      }
+      const fileID = `cloud://${ENV_ID}.${PRIV_BUCKET}/${cloudPath}`;
+      objectStore.putPrivateObject(fileID, entry.bytes, {
+        owner: wxIdentity.OPENID,
+        contentType: 'image/jpeg',
+        width: entry.width,
+        height: entry.height,
+      }).then(() => success?.({ fileID, statusCode: 200 })).catch(fail);
+    },
+  },
+};
+
+const load = (rel) => require(path.join(MP_ROOT, rel));
+
+function loadPage(rel) {
+  const full = require.resolve(path.join(MP_ROOT, rel.includes('/') ? rel : `pkg-tiaohua/pages/${rel}`, 'index.ts'));
+  delete require.cache[full];
+  require(full);
+  return {
+    ...lastPageDef,
+    setData(changes, done) {
+      applySetDataPatch(this.data, changes);
+      done?.();
+    },
+  };
+}
+
+function makeJsonObj(data) {
+  const text = canonicalJson(data);
+  const bytes = Buffer.from(text, 'utf8');
+  const sha256 = sha256Hex(bytes);
+  return { key: `objects/${sha256}.json`, sha256, bytes, contentType: 'application/json' };
+}
+
+function makeMediaObj(buf, ext) {
+  const sha256 = sha256Hex(buf);
+  return {
+    key: `objects/${sha256}.${ext}`,
+    sha256,
+    bytes: buf,
+    contentType: ext === 'webp' ? 'image/webp' : 'image/jpeg',
+  };
+}
+
+/**
+ * 构造一份符合 Phase A 完整契约并经由 flora-catalog-publish CAS 提交的公开目录发布版
+ */
+async function publishRelease({ bouquets, species, sceneConfig, expectedEpoch }) {
+  const objects = new Map();
+  const speciesById = new Map(species.map((s) => [s.id, s]));
+  const plantBouquets = bouquets.filter((b) => b.materialType !== 'artificial');
+  const speciesBouquetIndex = buildSpeciesBouquetIndex(plantBouquets);
+
+  const speciesSummaries = [];
+  const speciesMembers = [];
+  for (const sp of species) {
+    const thumbObj = makeMediaObj(Buffer.concat([FAKE_WEBP_BYTES, Buffer.from(sp.id)]), 'webp');
+    const jpgObj = makeMediaObj(Buffer.concat([VALID_JPEG_BYTES, Buffer.from(sp.id)]), 'jpg');
+    objects.set(thumbObj.key, thumbObj);
+    objects.set(jpgObj.key, jpgObj);
+
+    const genus = (sp.latin.split(' · ')[0].trim().split(/\s+/)[0] || '');
+    const detail = {
+      id: sp.id,
+      category: sp.category,
+      name: sp.name,
+      latin: sp.latin,
+      vibe: sp.vibe,
+      shortMeta: sp.shortMeta || '',
+      meaningShort: sp.meaningShort,
+      thumbImageKey: thumbObj.key,
+      imageKey: jpgObj.key,
+      orb: sp.orb,
+      season: sp.season,
+      peakMonths: sp.peakMonths,
+      longLasting: Boolean(sp.longLasting),
+      vaseLife: sp.vaseLife,
+      careDifficulty: sp.careDifficulty,
+      scent: sp.scent,
+      petSafe: sp.petSafe,
+      petLabel: sp.petLabel,
+      tags: sp.tags,
+      genus,
+      bouquetCount: speciesBouquetIndex.counts[sp.id] || 0,
+      meaning: sp.meaning,
+      story: sp.story,
+      zodiac: sp.zodiac || '',
+      birthMonth: sp.birthMonth || '',
+      giftFor: sp.giftFor || [],
+      careSteps: sp.careSteps || [],
+      buyingTips: sp.buyingTips || [],
+      rescueTips: sp.rescueTips || [],
+      vaseStyling: sp.vaseStyling || '',
+      alternatives: sp.alternatives || [],
+      relatedBouquetIds: speciesBouquetIndex.speciesToBouquetIds[sp.id] || [],
+    };
+    const detailObj = makeJsonObj(detail);
+    objects.set(detailObj.key, detailObj);
+    speciesSummaries.push({
+      id: detail.id,
+      category: detail.category,
+      name: detail.name,
+      latin: detail.latin,
+      vibe: detail.vibe,
+      shortMeta: detail.shortMeta,
+      meaningShort: detail.meaningShort,
+      thumbImageKey: detail.thumbImageKey,
+      imageKey: detail.imageKey,
+      orb: detail.orb,
+      season: detail.season,
+      peakMonths: detail.peakMonths,
+      longLasting: detail.longLasting,
+      vaseLife: detail.vaseLife,
+      careDifficulty: detail.careDifficulty,
+      scent: detail.scent,
+      petSafe: detail.petSafe,
+      petLabel: detail.petLabel,
+      tags: detail.tags,
+      genus: detail.genus,
+      bouquetCount: detail.bouquetCount,
+      detailKey: detailObj.key,
+    });
+    speciesMembers.push({ id: detail.id, detailKey: detailObj.key, petSafe: detail.petSafe });
+  }
+  const speciesPublicById = new Map(speciesSummaries.map((s) => [s.id, s]));
+
+  const bouquetSummaries = [];
+  const bouquetMembers = [];
+  for (const b of plantBouquets) {
+    const thumbObj = makeMediaObj(Buffer.concat([FAKE_WEBP_BYTES, Buffer.from(b.id)]), 'webp');
+    const jpgObj = makeMediaObj(Buffer.concat([VALID_JPEG_BYTES, Buffer.from(b.id)]), 'jpg');
+    objects.set(thumbObj.key, thumbObj);
+    objects.set(jpgObj.key, jpgObj);
+
+    const stems = (b.stems || []).map((st) => {
+      const spPub = st.speciesId ? speciesPublicById.get(st.speciesId) : null;
+      return {
+        id: st.id,
+        speciesId: st.speciesId || '',
+        stepIndex: st.stepIndex,
+        role: st.role,
+        roleLabel: st.roleLabel,
+        isMain: st.isMain,
+        name: st.name,
+        latin: st.latin,
+        thumbImageKey: spPub?.thumbImageKey || thumbObj.key,
+        imageKey: spPub?.imageKey || jpgObj.key,
+        orb: st.orb,
+        season: st.season,
+        vaseLife: st.vaseLife,
+        careDifficulty: st.careDifficulty || '',
+        scent: st.scent,
+        petSafe: st.petSafe,
+        petLabel: st.petLabel || '',
+        meaning: st.meaning,
+        altText: st.altText || '',
+        alternatives: st.alternatives || [],
+        careSteps: st.careSteps || [],
+        relatedBouquetIds: st.speciesId ? (speciesBouquetIndex.speciesToBouquetIds[st.speciesId] || []) : [],
+      };
+    });
+
+    const summaryCore = {
+      id: b.id,
+      shortName: b.shortName,
+      name: b.name,
+      stemsSummary: b.stemsSummary,
+      thumbImageKey: thumbObj.key,
+      coverImageKey: jpgObj.key,
+      form: b.form,
+      materialType: b.materialType || 'fresh',
+      speciesIds: b.speciesIds,
+      mainSpeciesIds: stems.filter((s) => s.role === 'main' && s.speciesId).map((s) => s.speciesId),
+      subFilters: b.subFilters,
+      orb: b.orb,
+      toneLabel: b.toneLabel,
+      badgeText: b.badgeText,
+      badgeTone: b.badgeTone,
+      dailyLight: Boolean(b.dailyLight),
+      petSafe: Boolean(b.petSafe),
+      seasonMask: computeBouquetSeasonMask(b, speciesById),
+      clusterKey: b.clusterKey || `${b.form}::${b.speciesIds[0] || ''}`,
+      wrappingPalette: b.wrappingPalette || '',
+      wrappingStyle: b.wrappingStyle || '',
+      shelfTier: b.shelfTier || 'primary',
+    };
+    const detail = {
+      ...summaryCore,
+      sizeSpec: b.sizeSpec,
+      vaseLife: b.vaseLife,
+      recipeSummary: b.recipeSummary,
+      defaultGreeting: b.defaultGreeting,
+      stems,
+    };
+    const detailObj = makeJsonObj(detail);
+    objects.set(detailObj.key, detailObj);
+    bouquetSummaries.push({ ...summaryCore, detailKey: detailObj.key });
+    bouquetMembers.push({
+      id: b.id,
+      detailKey: detailObj.key,
+      materialType: summaryCore.materialType,
+      petSafe: summaryCore.petSafe,
+    });
+  }
+
+  const ranked = rankBouquetsForShelf(bouquetSummaries, { strictClusterCap: true });
+  const shelfPages = [];
+  for (let offset = 0; offset < ranked.length; offset += 12) {
+    const pageObj = makeJsonObj({
+      schemaVersion: 1,
+      algorithmVersion: 1,
+      offset,
+      limit: 12,
+      total: ranked.length,
+      items: ranked.slice(offset, offset + 12),
+    });
+    objects.set(pageObj.key, pageObj);
+    shelfPages.push({ offset, key: pageObj.key, sha256: pageObj.sha256, bytes: pageObj.bytes.length });
+  }
+
+  const bIdxObj = makeJsonObj({ schemaVersion: 1, items: bouquetSummaries });
+  const sIdxObj = makeJsonObj({ schemaVersion: 1, items: speciesSummaries });
+  const simObj = makeJsonObj(buildSimilarBouquetsIndex(bouquetSummaries, 12));
+  const spBqObj = makeJsonObj(speciesBouquetIndex);
+  const sceneObj = makeJsonObj(sceneConfig);
+  for (const o of [bIdxObj, sIdxObj, simObj, spBqObj, sceneObj]) objects.set(o.key, o);
+
+  const manifest = {
+    schemaVersion: 1,
+    algorithmVersion: 1,
+    petDigest: sha256Hex('pet-db-test'),
+    counts: { species: speciesSummaries.length, bouquets: bouquetSummaries.length },
+    firstKey: shelfPages[0].key,
+    firstSha256: shelfPages[0].sha256,
+    shelfPages,
+    indexes: {
+      bouquetsKey: bIdxObj.key,
+      bouquetsSha256: bIdxObj.sha256,
+      speciesKey: sIdxObj.key,
+      speciesSha256: sIdxObj.sha256,
+      similarKey: simObj.key,
+      similarSha256: simObj.sha256,
+      speciesBouquetKey: spBqObj.key,
+      speciesBouquetSha256: spBqObj.sha256,
+      sceneConfigKey: sceneObj.key,
+      sceneConfigSha256: sceneObj.sha256,
+    },
+  };
+  const manifestObj = makeJsonObj(manifest);
+  objects.set(manifestObj.key, manifestObj);
+  const version = manifestObj.sha256;
+  const approvalDigest = sha256Hex(`approval:${version}`);
+  const objectMetaList = [...objects.values()].map((o) => ({
+    key: o.key,
+    sha256: o.sha256,
+    bytes: o.bytes.length,
+    contentType: o.contentType,
+  }));
+
+  const adminCtx = { iamAuth: { verifiedByPlatform: true, channel: 'tcb-iam-admin', principal: 'ops-ci' } };
+  const planRes = await publishHandler({
+    apiVersion: 1,
+    op: 'catalog.admin.plan',
+    expectedEpoch,
+    input: {
+      env: ENV_ID,
+      version,
+      manifestKey: manifestObj.key,
+      firstKey: shelfPages[0].key,
+      petDigest: manifest.petDigest,
+      approvalDigest,
+      speciesN: speciesSummaries.length,
+      bouquetN: bouquetSummaries.length,
+      minSchema: 1,
+      objects: objectMetaList,
+      members: { bouquets: bouquetMembers, species: speciesMembers },
+    },
+  }, adminCtx);
+  assert.equal(planRes.code, 0, 'publish plan failed: ' + planRes.message);
+
+  for (const miss of planRes.data.missingObjects || []) {
+    const obj = objects.get(miss.key);
+    await objectStore.putStaging(obj.key, obj.bytes, obj.contentType);
+  }
+
+  const sealRes = await publishHandler({
+    apiVersion: 1,
+    op: 'catalog.admin.seal',
+    input: { env: ENV_ID, version, objects: objectMetaList },
+  }, adminCtx);
+  assert.equal(sealRes.code, 0, 'publish seal failed: ' + sealRes.message);
+
+  const actRes = await publishHandler({
+    apiVersion: 1,
+    op: 'catalog.admin.activate',
+    expectedEpoch,
+    input: { env: ENV_ID, version, approvalDigest },
+  }, adminCtx);
+  assert.equal(actRes.code, 0, 'publish activate failed: ' + actRes.message);
+
+  // 同步生成静态 bootstrap.json 副本
+  const bootRes = await catalogHandler({ apiVersion: 1, op: 'catalog.bootstrap', input: {} });
+  assert.equal(bootRes.code, 0);
+  staticBootstrapJson = JSON.stringify(bootRes.data);
+
+  return {
+    version,
+    epoch: actRes.data.epoch,
+    manifest,
+    bouquetSummaries,
+    speciesSummaries,
+    firstKey: shelfPages[0].key,
+  };
+}
+
+// 加载基线样本用于构造测试发布包（仅在测试构造器内读取，小程序 Cloud 运行时零 Mock 依赖）
+const { MOCK_BOUQUETS } = load('mock/bouquets');
+const { MOCK_SPECIES } = load('mock/species');
+const { RECIPIENT_AFFINITY, VIBE_AFFINITY, DEFAULT_PICKER_ORDER } = load('mock/scene-picker');
+
+// 切换小程序 FEATURES 为 Cloud 模式并加载业务模块
+const { FEATURES, validateCloudBaseConfig } = load('config/features');
+FEATURES.USE_MOCK_DATA = false;
+FEATURES.MOCK_LATENCY_MS = 0;
+
+const appMod = load('app.ts');
+const requestMod = load('services/request');
+const catalogClient = load('services/catalog-client');
+const bouquetSvc = load('services/bouquet');
+const speciesSvc = load('services/species');
+const sceneSvc = load('services/scene-picker');
+const userSvc = load('services/user');
+const mediaMod = load('config/media');
+const canvasImgMod = load('utils/canvas-image');
+const recipeCanvasMod = load('utils/recipe-canvas');
+const namecardCanvasMod = load('pkg-wode/utils/namecard-canvas');
+
+function configureValidCloud() {
+  FEATURES.CLOUDBASE_ENV_ID = ENV_ID;
+  FEATURES.CLOUDBASE_MANIFEST_ORIGIN = MANIFEST_ORIGIN;
+  FEATURES.CLOUDBASE_MEDIA_ORIGIN = MEDIA_ORIGIN;
+  FEATURES.CLOUDBASE_ALLOWED_BUCKETS = [PUB_BUCKET, PRIV_BUCKET];
+  FEATURES.CLOUDBASE_BOOTSTRAP_PATH = '/catalog/bootstrap.json';
+  FEATURES.CLOUDBASE_STATIC_FAST_PATH = true;
+}
+
+function makeFakeCanvas() {
+  const ctx = {
+    font: '12px sans-serif',
+    fillStyle: '#FFFFFF',
+    strokeStyle: '#000000',
+    textAlign: 'left',
+    textBaseline: 'top',
+    globalAlpha: 1,
+    measureText: (t) => ({ width: Array.from(String(t)).length * 8 }),
+    fillText() {},
+    drawImage() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
+    scale() {}, save() {}, restore() {}, arc() {}, arcTo() {}, moveTo() {},
+    beginPath() {}, closePath() {}, clip() {}, fill() {}, fillRect() {}, stroke() {}, setLineDash() {},
+  };
+  const createdSrcs = [];
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ctx,
+    createImage() {
+      let boundOnload = null;
+      let boundOnerror = null;
+      const img = {
+        width: 480,
+        height: 480,
+        set onload(fn) { boundOnload = fn; },
+        get onload() { return boundOnload; },
+        set onerror(fn) { boundOnerror = fn; },
+        get onerror() { return boundOnerror; },
+        set src(val) {
+          // 断言：严禁未绑 onload/onerror 就设 src，且严禁传入 https:// 或 cloud:// 或 .webp
+          assert.ok(typeof boundOnload === 'function' && typeof boundOnerror === 'function',
+            '必须先绑定 onload/onerror 再赋值 image.src');
+          assert.ok(!/^(?:https?:|cloud:)\/\//i.test(val), '严禁向 Canvas 2D 直接喂远端或 cloud:// URL: ' + val);
+          assert.ok(!/\.webp(?:$|[?#])/i.test(val), '严禁向 Canvas 2D 喂 WebP: ' + val);
+          createdSrcs.push(val);
+          setImmediate(() => {
+            if (forceCanvasDecodeErrorSrc && val === forceCanvasDecodeErrorSrc) {
+              boundOnerror?.(new Error('decode failed'));
+            } else {
+              boundOnload?.();
+            }
+          });
+        },
+      };
+      return img;
+    },
+  };
+  return { canvas, createdSrcs };
+}
+
+async function testConfigAndSingleInit() {
+  // 缺配置必须返回可恢复错误态，严禁调用 wx.cloud.init
+  FEATURES.CLOUDBASE_ENV_ID = '';
+  FEATURES.CLOUDBASE_MANIFEST_ORIGIN = 'https://api.flora.example.com';
+  FEATURES.CLOUDBASE_MEDIA_ORIGIN = 'http://insecure.example.com';
+  FEATURES.CLOUDBASE_ALLOWED_BUCKETS = [];
+  assert.equal(validateCloudBaseConfig(FEATURES).ok, false);
+  const badInit = appMod.ensureCloudInit();
+  assert.equal(badInit.ok, false);
+  assert.equal(cloudInitCalls.length, 0, '缺配置严禁调用 wx.cloud.init');
+  await assert.rejects(
+    requestMod.callFlora('flora-catalog', 'catalog.bootstrap', {}),
+    (err) => err.code === requestMod.ERROR_CODES.CONFIG_UNVERIFIED,
+  );
+
+  // 合法配置仅初始化一次
+  configureValidCloud();
+  assert.equal(validateCloudBaseConfig(FEATURES).ok, true);
+  assert.equal(appMod.ensureCloudInit().ok, true);
+  assert.equal(appMod.ensureCloudInit().ok, true);
+  assert.equal(cloudInitCalls.length, 1, 'wx.cloud.init 仅允许调用一次');
+  assert.deepEqual(cloudInitCalls[0], { env: ENV_ID, traceUser: false });
+}
+
+async function test24And1298PaginationAndParity() {
+  // 1) 发布 24 真实花束 + 63 单花，验证静态快路径首屏 0 详情、0 DB 读、单飞去重与全量算法对齐
+  const rel24 = await publishRelease({
+    bouquets: MOCK_BOUQUETS,
+    species: MOCK_SPECIES,
+    sceneConfig: { recipientAffinity: RECIPIENT_AFFINITY, vibeAffinity: VIBE_AFFINITY, defaultOrder: DEFAULT_PICKER_ORDER },
+    expectedEpoch: 0,
+  });
+
+  metrics.catalogFnCalls.length = 0;
+  metrics.userFnCalls.length = 0;
+  metrics.detailObjectFetches = 0;
+  metrics.staticUrlHits.clear();
+
+  // 并发调用 3 次首屏分页，验证 single-flight 仅拉一次 bootstrap 与 firstKey
+  const [p1a, p1b, p1c] = await Promise.all([
+    bouquetSvc.listBouquetPage({}, null, 12),
+    bouquetSvc.listBouquetPage({}, null, 12),
+    bouquetSvc.listBouquetPage({}, null, 12),
+  ]);
+  assert.equal(p1a.items.length, 12);
+  assert.equal(p1a.total, 24);
+  assert.deepEqual(p1a.items.map((x) => x.id), p1b.items.map((x) => x.id));
+  assert.deepEqual(p1a.items.map((x) => x.id), p1c.items.map((x) => x.id));
+  assert.equal(metrics.detailObjectFetches, 0, '首屏绝不读全库详情');
+  assert.equal(metrics.catalogFnCalls.length, 0, '静态快路径首屏目录数据库/云函数读取为 0');
+  assert.equal(metrics.userFnCalls.length, 0, '游客浏览首屏不调用 flora-user');
+  const firstKeyUrl = `${MANIFEST_ORIGIN}/${rel24.firstKey}`;
+  assert.equal(metrics.staticUrlHits.get(firstKeyUrl), 1, '同一资源并发只下载一次');
+
+  // 挑花页面首屏 + 触底追加：24 束无重漏，且缩略图走 webp、回退走 jpg
+  const home = loadPage('pages/tiaohua');
+  home.createSelectorQuery = () => ({ selectViewport() { return this; }, scrollOffset() { return { exec() {} }; } });
+  await home.onLoad();
+  assert.equal(home.data.bouquets.length, 12);
+  assert.ok(home.data.bouquets[0].coverUrl.endsWith('.webp'), '云端列表卡优先使用 WebP 缩略图');
+  assert.ok(home.data.bouquets[0].fallbackCoverUrl.endsWith('.jpg'), '云端列表卡保留 JPG 降级图');
+  await home.onReachBottom();
+  assert.equal(home.data.bouquets.length, 24);
+  const expected24 = queryAndRankBouquets(rel24.bouquetSummaries, {}, rel24.speciesSummaries).map((b) => b.id);
+  assert.deepEqual(home.data.bouquets.map((b) => b.id), expected24, '24 束分页拼接与共享算法 100% 逐 ID 对齐');
+
+  // 相似花束、单花计数、同属轻索引、场景快选（无 aiReason）全部零全库详情读取
+  const sim = await bouquetSvc.listSimilarBouquets(rel24.bouquetSummaries[0].id, 4);
+  assert.equal(sim.length, 4);
+  assert.ok(!sim.some((x) => x.id === rel24.bouquetSummaries[0].id));
+  const roseCount = await bouquetSvc.countBouquetsBySpecies('rose');
+  const roseExpectedCount = rel24.bouquetSummaries.filter((b) => b.speciesIds.includes('rose')).length;
+  assert.equal(roseCount, roseExpectedCount);
+  const siblings = await speciesSvc.listCultivarSiblingsBySpeciesId('rose');
+  assert.equal(siblings.length, 13, '同属轻索引无需详情即命中 13 款玫瑰');
+  const sceneRes = await sceneSvc.matchScenePickerBouquetsAsync({ recipient: 'mom', vibe: '', form: 'all', petSafeOnly: false }, 6);
+  const sharedScene = matchScenePickerBouquets(
+    { recipient: 'mom', vibe: '', form: 'all', petSafeOnly: false },
+    rel24.bouquetSummaries,
+    rel24.speciesSummaries,
+    { limit: 6, recipientAffinity: RECIPIENT_AFFINITY, vibeAffinity: VIBE_AFFINITY, defaultOrder: DEFAULT_PICKER_ORDER },
+  );
+  assert.deepEqual(sceneRes.items.map((r) => r.bouquet.id), sharedScene.items.map((r) => r.bouquet.id));
+  assert.ok(sceneRes.items.every((r) => r.matchReason && !/\bAI\b|人工智能/i.test(r.matchReason)), '场景快选理由使用审定规则且零 AI 话术');
+  assert.equal(metrics.detailObjectFetches, 0, '列表/相似/计数/同属/场景快选全程 0 详情对象读取');
+
+  // 2) 合成 1,298 束压测（1,286 植物 + 12 仿真隔离）全量分页无重漏 & 40903 换版重拉
+  const syntheticBouquets = [];
+  const forms = ['bouquet', 'bucket', 'basket', 'box', 'table', 'mini'];
+  const baseBq = MOCK_BOUQUETS[0];
+  for (let i = 0; i < 1298; i += 1) {
+    const isArt = i >= 1286;
+    const spA = MOCK_SPECIES[i % MOCK_SPECIES.length];
+    const spB = MOCK_SPECIES[(i + 7) % MOCK_SPECIES.length];
+    const petSafe = !isArt && spA.petSafe && spB.petSafe;
+    syntheticBouquets.push({
+      ...baseBq,
+      id: `synth-bq-${String(i + 1).padStart(4, '0')}`,
+      shortName: `合成花束${i + 1}`,
+      name: `合成标准化花束 ${i + 1}`,
+      stemsSummary: `${spA.name} · ${spB.name}`,
+      form: forms[i % forms.length],
+      materialType: isArt ? 'artificial' : (i % 41 === 0 ? 'dried-preserved' : 'fresh'),
+      speciesIds: isArt ? [] : [spA.id, spB.id],
+      subFilters: i % 3 === 0 ? ['gift'] : ['gentle'],
+      toneLabel: i % 2 === 0 ? '柔粉奶白' : '清透浅绿',
+      badgeText: i % 5 === 0 ? '人气热推' : '当季精选',
+      dailyLight: i % 4 === 0,
+      petSafe: isArt || i % 41 === 0 ? false : petSafe,
+      clusterKey: `${forms[i % forms.length]}::${spA.id}`,
+      wrappingPalette: `pal-${i % 9}`,
+      wrappingStyle: `sty-${i % 4}`,
+      shelfTier: i % 3 === 0 ? 'primary' : 'variant',
+      stems: [],
+    });
+  }
+
+  // 先在 V1 (24束) 下拿第 1 页游标，再激活 V2 (1,298束) 测试 40903 清空重拉！
+  const v1Page1 = await bouquetSvc.listBouquetPage({}, null, 12);
+  assert.ok(v1Page1.nextCursor);
+
+  const rel1298 = await publishRelease({
+    bouquets: syntheticBouquets,
+    species: MOCK_SPECIES,
+    sceneConfig: { recipientAffinity: {}, vibeAffinity: {}, defaultOrder: [] },
+    expectedEpoch: rel24.epoch,
+  });
+
+  // 推进时间触发新版本发现，使用旧 V1 游标必须抛 40903 SNAPSHOT_STALE
+  fakeNowMs += 65 * 1000;
+  await assert.rejects(
+    bouquetSvc.listBouquetPage({}, v1Page1.nextCursor, 12),
+    (err) => err.code === requestMod.ERROR_CODES.SNAPSHOT_STALE,
+    '跨版本游标必须抛出 40903 防止跨版拼接',
+  );
+
+  // 页面级 40903 自动清空并从 V2 第 1 页重拉
+  const staleHome = loadPage('pages/tiaohua');
+  staleHome.createSelectorQuery = () => ({ selectViewport() { return this; }, scrollOffset() { return { exec() {} }; } });
+  staleHome.catalogVersion = rel24.version;
+  staleHome.nextCursor = v1Page1.nextCursor;
+  staleHome.data.catalogReady = true;
+  staleHome.data.bouquets = v1Page1.items.map((x) => ({ id: x.id }));
+  await staleHome.onReachBottom();
+  assert.equal(staleHome.catalogVersion, rel1298.version, '40903 后自动切至新版本');
+  assert.equal(staleHome.data.bouquets.length, 12, '40903 后从新版本首页重拉 12 条，绝不混入旧版');
+  assert.ok(staleHome.data.bouquets.every((b) => b.id.startsWith('synth-bq-')), '不含任何旧版本条目');
+
+  // 全量翻完 1,286 植物花束（108 页），验证 0 重复、0 遗漏、0 仿真、与共享算法 100% 一致
+  metrics.detailObjectFetches = 0;
+  const collectedIds = [];
+  let cur = null;
+  let pagesRead = 0;
+  while (true) {
+    const p = await bouquetSvc.listBouquetPage({}, cur, 12);
+    pagesRead += 1;
+    collectedIds.push(...p.items.map((x) => x.id));
+    if (!p.nextCursor) break;
+    cur = p.nextCursor;
+  }
+  assert.equal(pagesRead, Math.ceil(1286 / 12));
+  assert.equal(collectedIds.length, 1286);
+  assert.equal(new Set(collectedIds).size, 1286, '1,286 束分页零重复零遗漏');
+  assert.ok(!collectedIds.some((id) => Number(id.slice(-4)) > 1286), '12 束 artificial 必须彻底隔离');
+  const expected1286 = queryAndRankBouquets(rel1298.bouquetSummaries, {}, rel1298.speciesSummaries).map((b) => b.id);
+  assert.deepEqual(collectedIds, expected1286, '1,286 束全量分页与共享算法 100% 逐 ID 对齐');
+
+  // 筛选分页一致性（形态 + 养宠 + 关键词）
+  for (const q of [
+    { form: 'bouquet' },
+    { king: 'pet' },
+    { king: 'season', season: 'spring' },
+    { keyword: '合成花束10' },
+  ]) {
+    const paged = [];
+    let c = null;
+    while (true) {
+      const r = await bouquetSvc.listBouquetPage(q, c, 30);
+      paged.push(...r.items.map((x) => x.id));
+      if (!r.nextCursor) break;
+      c = r.nextCursor;
+    }
+    const exp = queryAndRankBouquets(rel1298.bouquetSummaries, q, rel1298.speciesSummaries).map((b) => b.id);
+    assert.deepEqual(paged, exp, '筛选分页逐 ID 一致: ' + JSON.stringify(q));
+  }
+  assert.equal(metrics.detailObjectFetches, 0, '1,298 束全分页与筛选全程 0 详情对象下载');
+
+  // 校验 SHA-256 篡改拦截（解析前校验内容摘要：同时覆盖远端篡改与本地缓存篡改）
+  catalogClient.invalidateCatalogVersion();
+  store.clear();
+  tamperObjectKey = rel1298.manifest.indexes.speciesKey;
+  await assert.rejects(
+    catalogClient.fetchVerifiedCatalogObject(rel1298.version, tamperObjectKey),
+    (err) => err.code === requestMod.ERROR_CODES.SERVICE_UNAVAILABLE,
+    '篡改的 JSON 对象必须在解析前被 SHA-256 拦截',
+  );
+  tamperObjectKey = '';
+
+  // 切回 24 束版本供后续用户与页面用例使用
+  return publishRelease({
+    bouquets: MOCK_BOUQUETS,
+    species: MOCK_SPECIES,
+    sceneConfig: { recipientAffinity: RECIPIENT_AFFINITY, vibeAffinity: VIBE_AFFINITY, defaultOrder: DEFAULT_PICKER_ORDER },
+    expectedEpoch: rel1298.epoch,
+  });
+}
+
+async function testDegradedMode(rel) {
+  fakeNowMs += 70 * 1000; // 确保刷新到最新有效指针
+  await catalogClient.bootstrapCatalog({ force: true });
+  // 预热首屏与单花索引至本地缓存
+  await bouquetSvc.listBouquetPage({}, null, 12);
+  await speciesSvc.listSpeciesPage({}, null, 24);
+  const firstPetSafe = rel.bouquetSummaries.find((b) => b.petSafe);
+  assert.ok(firstPetSafe);
+  await bouquetSvc.getBouquetById(firstPetSafe.id);
+
+  // 推进时钟超出 60s TTL 并模拟断网
+  fakeNowMs += 120 * 1000;
+  forceOfflineHttp = true;
+  try {
+    const ptr = await catalogClient.bootstrapCatalog();
+    assert.equal(ptr.version, rel.version, '过期断网应回退至最后已校验快照');
+    assert.equal(catalogClient.isCatalogDegraded(), true, '必须进入只读降级态');
+
+    // 1) 通用浏览仍可用
+    const browsePage = await bouquetSvc.listBouquetPage({}, null, 12);
+    assert.equal(browsePage.items.length, 12);
+
+    // 2) 养宠筛选与私有写必须停用
+    await assert.rejects(
+      bouquetSvc.listBouquetPage({ king: 'pet' }, null, 12),
+      (err) => err.code === requestMod.ERROR_CODES.SERVICE_UNAVAILABLE,
+    );
+    await assert.rejects(
+      sceneSvc.matchScenePickerBouquetsAsync({ recipient: '', vibe: '', form: 'all', petSafeOnly: true }, 6),
+      (err) => err.code === requestMod.ERROR_CODES.SERVICE_UNAVAILABLE,
+    );
+    await assert.rejects(
+      userSvc.setBouquetSaved(firstPetSafe.id, true),
+      (err) => err.code === requestMod.ERROR_CODES.SERVICE_UNAVAILABLE,
+    );
+
+    // 3) 详情页自动屏蔽正向养宠安全标签
+    const detail = loadPage('bouquet-detail');
+    await detail.onLoad({ id: firstPetSafe.id });
+    assert.notEqual(detail.data.pet?.tone, 'success', '降级待更新态严禁显示绿色猫狗友好标签');
+  } finally {
+    forceOfflineHttp = false;
+    fakeNowMs += 1000;
+    await catalogClient.bootstrapCatalog({ force: true });
+    assert.equal(catalogClient.isCatalogDegraded(), false, '恢复联网后自动退出降级态');
+  }
+}
+
+async function testIdentitySecurityConcurrencyAndUserFlows(rel) {
+  userSvc.resetCloudUserStateForTest();
+
+  // 1) 缺失身份 / 错 AppID / 错渠道 -> 拒拦
+  const prevIdentity = { ...wxIdentity };
+  wxIdentity = { OPENID: '', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' };
+  await assert.rejects(userSvc.getUserSession(), (err) => err.code === requestMod.ERROR_CODES.UNAUTHORIZED);
+  wxIdentity = { OPENID: 'openid_user_a', APPID: 'wx_wrong_app', ENV: ENV_ID, SOURCE: 'wx_client' };
+  await assert.rejects(userSvc.getUserSession(), (err) => err.code === requestMod.ERROR_CODES.FORBIDDEN);
+  wxIdentity = { OPENID: 'openid_user_a', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'http_trigger' };
+  await assert.rejects(userSvc.getUserSession(), (err) => err.code === requestMod.ERROR_CODES.FORBIDDEN);
+  wxIdentity = prevIdentity;
+
+  // 2) 客户端篡改 owner / _openid / admin -> 40001 拒拦
+  await assert.rejects(
+    requestMod.callFlora('flora-user', 'user.me', { owner: 'openid_victim' }),
+    (err) => err.code === requestMod.ERROR_CODES.BAD_REQUEST,
+  );
+  await assert.rejects(
+    requestMod.callFlora('flora-user', 'user.saved.set', { bouquetId: 'pink-rose-basket', saved: true, _openid: 'victim' }, { isMutation: true }),
+    (err) => err.code === requestMod.ERROR_CODES.BAD_REQUEST,
+  );
+
+  // 3) 静默身份获取：不依赖 cached.isLoggedIn，零强登、零预置收藏
+  store.delete('flora_session_v1');
+  const initialSession = await userSvc.getUserSession();
+  assert.equal(initialSession.identityReady, true);
+  assert.equal(initialSession.hasProfile, false);
+  assert.equal(initialSession.isLoggedIn, false);
+  assert.equal(initialSession.savedTotal, 0);
+
+  // 4) 确定性收藏、幂等重放不翻转、60s 单次撤销、过期票据拒拦
+  const targetBqId = rel.bouquetSummaries[0].id;
+  const mutId = requestMod.generateUuidV4();
+  const r1 = await userSvc.setBouquetSaved(targetBqId, true, { mutationId: mutId, expectedRev: 0 });
+  const r1Replay = await userSvc.setBouquetSaved(targetBqId, true, { mutationId: mutId, expectedRev: 0 });
+  assert.equal(r1.saved, true);
+  assert.equal(r1Replay.saved, true, '同 mutationId 重放必须幂等不翻转');
+  assert.equal(r1Replay.rev, r1.rev);
+
+  const removed = await userSvc.removeSavedBouquet(targetBqId);
+  assert.ok(removed && removed.undoId, '云端取消收藏必须返回服务端签发的短时 undoId');
+  await userSvc.restoreSavedBouquet(removed);
+  assert.equal(await userSvc.isBouquetSaved(targetBqId), true);
+  await assert.rejects(
+    userSvc.restoreSavedBouquet(removed),
+    (err) => err.code === requestMod.ERROR_CODES.VERSION_CONFLICT,
+    'undoId 仅允许一次使用',
+  );
+
+  // 过期 >60s 的 undoId 必须拒绝
+  const removed2 = await userSvc.removeSavedBouquet(targetBqId);
+  fakeNowMs += 65 * 1000;
+  await assert.rejects(
+    userSvc.restoreSavedBouquet(removed2),
+    (err) => err.code === requestMod.ERROR_CODES.VERSION_CONFLICT,
+    '超过 60s 的撤销票据必须拒绝',
+  );
+  // 重新收藏 3 款供名片测试
+  for (const bq of rel.bouquetSummaries.slice(0, 3)) {
+    await userSvc.setBouquetSaved(bq.id, true);
+  }
+
+  // 5) 头像 prepare → uploadFile → finish（合法 JPG 冻结；伪 JPG 拒绝；wxfile 直写拒绝）
+  const localAvatarPath = 'wxfile://tmp/user_avatar_good.jpg';
+  tempFs.set(localAvatarPath, { bytes: VALID_JPEG_BYTES, type: 'jpeg', width: 512, height: 512 });
+  const cloudAvatarKey = await userSvc.uploadUserAvatar(localAvatarPath);
+  assert.ok(cloudAvatarKey.startsWith(`cloud://${ENV_ID}.${PRIV_BUCKET}/private/avatars/`));
+
+  const badAvatarPath = 'wxfile://tmp/user_avatar_fake.jpg';
+  tempFs.set(badAvatarPath, { bytes: FAKE_WEBP_BYTES, type: 'webp', width: 512, height: 512 });
+  await assert.rejects(userSvc.uploadUserAvatar(badAvatarPath), (err) => err.code === requestMod.ERROR_CODES.BAD_REQUEST);
+
+  // 设置名片资料（必须勾选协议）
+  await assert.rejects(
+    userSvc.loginWithWeChatOpenId({ nickname: '云端花友', avatarKey: cloudAvatarKey, policyAgreed: false }),
+    (err) => err.code === requestMod.ERROR_CODES.BAD_REQUEST,
+  );
+  const signedIn = await userSvc.loginWithWeChatOpenId({
+    nickname: '云端花友',
+    avatarKey: cloudAvatarKey,
+    policyAgreed: true,
+  });
+  assert.equal(signedIn.hasProfile, true);
+  assert.equal(signedIn.profile.nickname, '云端花友');
+
+  // 禁止持久化 wxfile:// 头像到云端资料
+  await assert.rejects(
+    userSvc.updateUserProfile({ nickname: '云端花友', avatarKey: 'wxfile://tmp/steal.jpg', city: '上海 · 静安', bio: '' }),
+    (err) => err.code === requestMod.ERROR_CODES.BAD_REQUEST,
+  );
+
+  // 6) 「我的」与「花艺名片」分页 + 批量摘要（0 详情读取，名片仅取近 3 张）
+  metrics.detailObjectFetches = 0;
+  metrics.catalogFnCalls.length = 0;
+  const wodePage = loadPage('pages/wode');
+  await wodePage.refresh();
+  assert.equal(wodePage.data.isLoggedIn, true);
+  assert.equal(wodePage.data.savedCards.length, 3);
+  assert.equal(wodePage.data.savedTotal, 3);
+  assert.ok(wodePage.data.savedCards[0].coverUrl.endsWith('.webp'), '我的页列表使用缩略图');
+  assert.ok(wodePage.data.savedCards[0].fallbackCoverUrl.endsWith('.jpg'));
+  assert.equal(metrics.detailObjectFetches, 0, '我的页绝不逐条查全详情');
+
+  const editPage = loadPage('pkg-wode/pages/profile-edit');
+  await editPage.refresh();
+  assert.equal(editPage.data.tiles.length, 3);
+  assert.equal(editPage.data.total, 3);
+  assert.ok(editPage.data.tiles[0].exportCoverUrl.endsWith('.jpg'), '名片导出强制传递高清 JPG');
+  assert.equal(metrics.detailObjectFetches, 0, '名片页绝不查全详情');
+
+  // 7) 跨账号隔离：切换至 User B，零泄露、无法读取 User A 的收藏或资料
+  wxIdentity = { OPENID: 'openid_user_b', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' };
+  userSvc.resetCloudUserStateForTest();
+  const sessionB = await userSvc.getUserSession();
+  assert.equal(sessionB.hasProfile, false);
+  assert.equal(sessionB.savedTotal, 0);
+  assert.deepEqual(await userSvc.listSavedBouquets(), []);
+  // User B 不能盗用 User A 的私有头像 fileID
+  await assert.rejects(
+    userSvc.loginWithWeChatOpenId({ nickname: '用户B', avatarKey: cloudAvatarKey, policyAgreed: true }),
+    (err) => err.code === requestMod.ERROR_CODES.FORBIDDEN,
+    '异账号严禁绑定他人私有头像',
+  );
+
+  // 8) 199 + 2 并发上限竞态（直接向隔离用户 C 写入 199 束，随后两机并发新增两个不同 ID）
+  const extraBouquets = Array.from({ length: 205 }, (_, i) => ({
+    ...MOCK_BOUQUETS[0],
+    id: `cap-bq-${String(i + 1).padStart(3, '0')}`,
+    shortName: `上限测试${i + 1}`,
+    name: `上限测试花束 ${i + 1}`,
+    stems: [],
+  }));
+  const capRel = await publishRelease({
+    bouquets: extraBouquets,
+    species: MOCK_SPECIES,
+    sceneConfig: { recipientAffinity: {}, vibeAffinity: {}, defaultOrder: [] },
+    expectedEpoch: rel.epoch,
+  });
+  fakeNowMs += 70 * 1000;
+  await catalogClient.bootstrapCatalog({ force: true });
+
+  wxIdentity = { OPENID: 'openid_user_c', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' };
+  userSvc.resetCloudUserStateForTest();
+  for (let i = 0; i < 199; i += 1) {
+    await userSvc.setBouquetSaved(extraBouquets[i].id, true);
+  }
+  const meC = await userSvc.getUserSession();
+  assert.equal(meC.savedTotal, 199);
+
+  // 两机并发各自携带最新 expectedRev（模拟同时新增不同 ID #200 与 #201）
+  const [resA, resB] = await Promise.allSettled([
+    userSvc.setBouquetSaved(extraBouquets[199].id, true, { expectedRev: meC.rev }),
+    userSvc.setBouquetSaved(extraBouquets[200].id, true, { expectedRev: meC.rev }),
+  ]);
+  const fulfilled = [resA, resB].filter((r) => r.status === 'fulfilled');
+  const rejected = [resA, resB].filter((r) => r.status === 'rejected');
+  assert.equal(fulfilled.length, 1, '199+2 并发新增必须恰好成功一条');
+  assert.equal(rejected.length, 1, '199+2 并发新增必须拒绝另一条');
+  // 再次用最新 rev 尝试第 201 条必触 42201 上限
+  const latestC = await userSvc.getUserSession();
+  assert.equal(latestC.savedTotal, 200);
+  await assert.rejects(
+    userSvc.setBouquetSaved(extraBouquets[201].id, true, { expectedRev: latestC.rev }),
+    (err) => err.code === requestMod.ERROR_CODES.LIMIT_EXCEEDED,
+    '第 201 条必须触发 42201 上限拦截',
+  );
+  const allSavedC = await userSvc.listSavedBouquets();
+  assert.equal(allSavedC.length, 200, '收藏记录数与 savedTotal 100% 一致');
+
+  // 9) 清除云资料（logout / clearUserProfile）不删除云收藏
+  wxIdentity = { OPENID: 'openid_user_a', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' };
+  userSvc.resetCloudUserStateForTest();
+  await userSvc.logout();
+  const afterClear = await userSvc.getUserSession();
+  assert.equal(afterClear.hasProfile, false);
+  assert.equal(afterClear.savedTotal, 3, '清除云端名片资料绝不暗删用户云收藏');
+
+  return { capRel, cloudAvatarKey };
+}
+
+async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
+  canvasImgMod.resetCanvasImageCacheForTest();
+  const sampleBq = rel.bouquetSummaries[0];
+  const jpgUrl = mediaMod.resolveMediaUrl(sampleBq.coverImageKey);
+  const webpUrl = mediaMod.resolveMediaUrl(sampleBq.thumbImageKey);
+  assert.ok(jpgUrl.startsWith(`${MEDIA_ORIGIN}/objects/`) && jpgUrl.endsWith('.jpg'));
+  assert.ok(webpUrl.startsWith(`${MEDIA_ORIGIN}/objects/`) && webpUrl.endsWith('.webp'));
+
+  // 1) 严格拒绝 HTTP / 任意外域 / userinfo / query / fragment / 错桶 / 路径穿越
+  for (const bad of [
+    'http://media.flora-tcb.qcloud.la/objects/' + 'a'.repeat(64) + '.jpg',
+    'https://evil.com/objects/' + 'a'.repeat(64) + '.jpg',
+    'https://user:pass@media.flora-tcb.qcloud.la/objects/' + 'a'.repeat(64) + '.jpg',
+    `${jpgUrl}?x=1`,
+    `${jpgUrl}#hash`,
+    `cloud://wrong-env.${PUB_BUCKET}/${sampleBq.coverImageKey}`,
+    `cloud://${ENV_ID}.wrong-bucket/${sampleBq.coverImageKey}`,
+    'objects/%252e%252e/secret.jpg',
+  ]) {
+    assert.equal(mediaMod.resolveMediaUrl(bad), '', '恶意或未授权 URL 必须拒绝: ' + bad);
+  }
+
+  // 2) Canvas 2D 严禁加载 WebP、严禁伪 JPG（扩展名 .jpg 但内容为 WebP）、关键图失败抛错、头像失败退预设
+  const { canvas } = makeFakeCanvas();
+  await assert.rejects(canvasImgMod.loadCanvasImage(canvas, webpUrl, 'cover'), /WebP/);
+
+  const fakeJpgObj = makeMediaObj(FAKE_WEBP_BYTES, 'jpg');
+  await objectStore.putStaging(fakeJpgObj.key, fakeJpgObj.bytes, 'image/jpeg');
+  await objectStore.promoteToPublic(fakeJpgObj.key);
+  await assert.rejects(
+    canvasImgMod.loadCanvasImage(canvas, mediaMod.resolveMediaUrl(fakeJpgObj.key), 'cover'),
+    /webp|不支持/i,
+    '伪装 JPG（实际 WebP 内容）必须被 getImageInfo 拒绝',
+  );
+
+  // 头像加载失败自动回退本地品牌预设图
+  const fallbackAvatar = await canvasImgMod.loadCanvasImage(
+    canvas,
+    `cloud://${ENV_ID}.${PRIV_BUCKET}/private/avatars/${'f'.repeat(32)}/${'e'.repeat(32)}.jpg`,
+    'avatar',
+  );
+  assert.ok(fallbackAvatar && fallbackAvatar.width > 0, '头像失败必须自动回退预设图');
+
+  // 3) 并发上限 2 验证（5 张不同 JPG 同时发起）
+  canvasImgMod.resetCanvasImageCacheForTest();
+  maxConcurrentDownloadsSeen = 0;
+  currentDownloadsInFlight = 0;
+  downloadDelayMs = 15;
+  try {
+    const fiveUrls = rel.bouquetSummaries.slice(0, 5).map((b) => mediaMod.resolveMediaUrl(b.coverImageKey));
+    const imgs = await Promise.all(fiveUrls.map((u) => canvasImgMod.loadCanvasImage(canvas, u, 'tile')));
+    assert.equal(imgs.length, 5);
+    assert.ok(maxConcurrentDownloadsSeen <= 2, `Canvas 下载并发必须 <= 2，实测 ${maxConcurrentDownloadsSeen}`);
+  } finally {
+    downloadDelayMs = 0;
+  }
+
+  // 4) HTTPS 失败 → 至多 1 次 cloud.downloadFile 备用通道验证
+  canvasImgMod.resetCanvasImageCacheForTest();
+  const fbBq = rel.bouquetSummaries[6];
+  const fbUrl = mediaMod.resolveMediaUrl(fbBq.coverImageKey);
+  const fbFileId = `cloud://${ENV_ID}.${PUB_BUCKET}/${fbBq.coverImageKey}`;
+  httpsDownloadFailKeys.add(fbBq.coverImageKey);
+  const beforeCloudDl = metrics.cloudDownloads;
+  try {
+    const img = await canvasImgMod.loadCanvasImage(canvas, { url: fbUrl, fileID: fbFileId }, 'cover');
+    assert.ok(img && img.width > 0);
+    assert.equal(metrics.cloudDownloads, beforeCloudDl + 1, 'HTTPS 失败后走一次 cloud.downloadFile 备用通道');
+  } finally {
+    httpsDownloadFailKeys.delete(fbBq.coverImageKey);
+  }
+
+  // 5) 临时目录文件被系统清理后自动重下
+  const beforeHttpsDl = metrics.httpsDownloads;
+  tempFs.clear();
+  const reloadedImg = await canvasImgMod.loadCanvasImage(canvas, jpgUrl, 'cover');
+  assert.ok(reloadedImg && reloadedImg.width > 0);
+  assert.equal(metrics.httpsDownloads, beforeHttpsDl + 1, '临时文件失效后必须自动重新下载');
+
+  // 6) Canvas 解码失败必须终止并报错（禁出白图）
+  const cachedEntryPath = [...tempFs.keys()].at(-1);
+  forceCanvasDecodeErrorSrc = cachedEntryPath;
+  try {
+    await assert.rejects(
+      canvasImgMod.loadCanvasImage(canvas, jpgUrl, 'cover'),
+      /解码失败/,
+      '关键图解码失败必须明确报错禁出白图',
+    );
+  } finally {
+    forceCanvasDecodeErrorSrc = '';
+  }
+
+  // 7) 配方卡与名片端到端导出（远端 JPG + 私有 cloud:// 头像）
+  const recipeCard = {
+    bouquetId: sampleBq.id,
+    shortName: sampleBq.shortName,
+    name: sampleBq.name,
+    sizeSpec: '高约 38cm',
+    coverImageKey: sampleBq.coverImageKey,
+    orb: sampleBq.orb,
+    recipeSummary: { main: '荔枝玫瑰', secondary: '洋桔梗', foliage: '尤加利' },
+    vaseLife: '瓶插 5–7 天',
+    selectedPrefs: ['允许当日同色系微调'],
+    customNote: '',
+    greeting: '愿花常在。',
+    budget: '',
+    pickupTime: '',
+  };
+  const { canvas: rCanvas } = makeFakeCanvas();
+  const rOut = await recipeCanvasMod.renderRecipeCardToTempFile(rCanvas, recipeCard, {
+    pet: { tone: 'success', short: '猫狗友好，仍请避免大量啃食' },
+  });
+  assert.equal(rOut.tempFilePath, 'memory.png');
+
+  const { canvas: nCanvas } = makeFakeCanvas();
+  const { getSeasonMeta } = load('config/seasons');
+  const nOut = await namecardCanvasMod.renderNamecard(
+    nCanvas,
+    { id: 'u1', nickname: '云端花友', avatarKey: cloudAvatarKey, city: '上海 · 静安', bio: '热爱鲜切花', authMode: 'openid_profile' },
+    [{ shortName: sampleBq.shortName, coverUrl: webpUrl, exportCoverUrl: jpgUrl }],
+    3,
+    getSeasonMeta('spring'),
+  );
+  assert.equal(nOut, 'memory.png');
+}
+
+async function testCloudLegalAndCompliance() {
+  // 1) Cloud 模式隐私与服务协议必须如实披露微信 OpenID 跨设备云同步，零假本地表述、零 AI 话术
+  const { buildLegalSections } = load('pkg-wode/pages/legal/index.ts');
+  const terms = buildLegalSections('terms', false);
+  const privacy = buildLegalSections('privacy', false);
+  const allText = [...terms, ...privacy].map((s) => `${s.heading}\n${s.body}`).join('\n');
+  assert.ok(allText.includes('OpenID'), 'Cloud 模式法律文案须如实说明微信 OpenID 同步机制');
+  assert.ok(allText.includes('跨设备同步'), 'Cloud 模式法律文案须披露跨设备同步用途');
+  assert.ok(allText.includes('删除全部云端账号数据') || allText.includes('清除云端名片资料'), 'Cloud 模式须提供清除与删除入口说明');
+  assert.ok(!allText.includes('不上传外部服务器'), 'Cloud 模式严禁宣称不上传外部服务器');
+  assert.ok(!/\bAI\b|人工智能|智能顾问|大模型/.test(allText), 'Cloud 模式法律文案零 AI 话术');
+
+  // 2) 个人主体核心开关与零本地 .webp 复核
+  assert.equal(FEATURES.ENABLE_GUANGHUA, false);
+  assert.equal(FEATURES.ENABLE_UGC_POSTING, false);
+  assert.equal(FEATURES.ENABLE_PHONE_AUTH, false);
+
+  const webpFiles = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === '.DS_Store') continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.webp$/i.test(entry.name)) webpFiles.push(path.relative(ROOT, full));
+    }
+  };
+  walk(MP_ROOT);
+  assert.equal(webpFiles.length, 0, 'miniprogram/ 必须 0 个本地 .webp');
+}
+
+async function main() {
+  try {
+    await testConfigAndSingleInit();
+    console.log('✓ [Cloud] configGuardAndSingleInit');
+
+    const rel24 = await test24And1298PaginationAndParity();
+    console.log('✓ [Cloud] pagination24And1298ParityAnd40903');
+
+    await testDegradedMode(rel24);
+    console.log('✓ [Cloud] degradedReadOnlyMode');
+
+    const { capRel, cloudAvatarKey } = await testIdentitySecurityConcurrencyAndUserFlows(rel24);
+    console.log('✓ [Cloud] identityConcurrency199Plus2AndUserFlows');
+
+    await testMediaAndCanvas2DLoader(capRel, cloudAvatarKey);
+    console.log('✓ [Cloud] mediaSecurityAndCanvas2DLoader');
+
+    await testCloudLegalAndCompliance();
+    console.log('✓ [Cloud] cloudLegalCopyAndPersonalSubjectCompliance');
+  } finally {
+    Date.now = realDateNow;
+  }
+}
+
+main().catch((err) => {
+  console.error('✖ [Cloud] 自检失败:', err);
+  process.exitCode = 1;
+});
