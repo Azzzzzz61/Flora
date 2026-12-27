@@ -3,14 +3,19 @@
  * 芙洛拉 Flora CloudBase 生产裁剪构包与校验脚本（scripts/build-cloud-pack.mjs）
  *
  * 严格遵循 cloudbase-arch-contract.md §5.2：
- * - 不修改仓库源码（保留离线 Mock 开发态）；
+ * - 不修改仓库源码（保留离线 Mock + TS 开发态）；
  * - 输出至独立临时目录或显式 --out 目录：
  *   1. 完整移出 `miniprogram/assets/mock/` 与 `miniprogram/mock/`；
  *   2. 替换 `miniprogram/services/mock-data.ts` 为零依赖空桩（消除所有静态 Mock 导入）；
  *   3. 切换 `config/features.ts` 为 `USE_MOCK_DATA: false` 并注入环境/域名配置；
- *   4. 校验 0 个 `.webp`、0 残余 `mock/` 导入、TypeScript 严格类型通过、
+ *   4. 使用仓库内 TypeScript + miniprogram-api-typings 执行严格类型检查并预编译为
+ *      CommonJS / ES2020 纯 `.js`（无 sourcemap、无 `.d.ts`），移除全部 `.ts` 源码，
+ *      产出零 `node_modules` 依赖的自包含纯 JS 小程序包（`useCompilerPlugins: false`）；
+ *   5. 校验 0 `.webp`、0 `.ts`、0 `.map`、0 残余 `mock/` 导入、所有页面与组件 `.js` 存在、
+ *      全部 `.js` 通过 `node --check` 且相对 `require(...)` 目标完备、
  *      主包 < 1800 KiB、单分包 <= 2 MB、总包 <= 20 MB。
  */
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { withBuildOutput } from './build-output.mjs';
 import { fileURLToPath } from 'node:url';
@@ -116,6 +121,9 @@ function scanBuiltDir(rootDir) {
   const webpFiles = [];
   const mockImportViolations = [];
   const tsFiles = [];
+  const jsFiles = [];
+  const mapFiles = [];
+  const jsonFiles = [];
 
   function walk(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -127,8 +135,11 @@ function scanBuiltDir(rootDir) {
       } else if (entry.isFile()) {
         totalBytes += fs.statSync(full).size;
         if (/\.webp$/i.test(entry.name)) webpFiles.push(rel);
+        if (/\.map$/i.test(entry.name)) mapFiles.push(rel);
+        if (entry.name.endsWith('.json')) jsonFiles.push(full);
         if (/\.(ts|js|wxs)$/.test(entry.name)) {
           if (entry.name.endsWith('.ts')) tsFiles.push(full);
+          if (entry.name.endsWith('.js')) jsFiles.push(full);
           const text = fs.readFileSync(full, 'utf8');
           if (/\b(?:from|require\s*\()\s*['"][^'"]*\/mock(?:\/|['"])/.test(text)) {
             mockImportViolations.push(rel);
@@ -138,7 +149,7 @@ function scanBuiltDir(rootDir) {
     }
   }
   walk(rootDir);
-  return { totalBytes, webpFiles, mockImportViolations, tsFiles };
+  return { totalBytes, webpFiles, mockImportViolations, tsFiles, jsFiles, mapFiles, jsonFiles };
 }
 
 function dirSize(dir) {
@@ -152,50 +163,52 @@ function dirSize(dir) {
   return total;
 }
 
-function typecheckBuiltCloudPack(builtMpDir, tsFiles) {
+function formatDiagnostics(builtMpDir, diagnostics) {
+  return diagnostics.slice(0, 10).map((d) => {
+    const loc = d.file
+      ? `${path.relative(builtMpDir, d.file.fileName)}:${d.file.getLineAndCharacterOfPosition(d.start || 0).line + 1}`
+      : 'global';
+    return `${loc} - ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`;
+  });
+}
+
+function compileAndPruneCloudPack(builtMpDir, tsFiles) {
   const baseTsConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'tsconfig.json'), 'utf8'));
   const parsed = ts.convertCompilerOptionsFromJson(baseTsConfig.compilerOptions, ROOT);
+  if (parsed.errors.length > 0) {
+    throw new Error(`根 tsconfig.json 解析失败:\n  ${formatDiagnostics(builtMpDir, parsed.errors).join('\n  ')}`);
+  }
   const options = {
     ...parsed.options,
-    noEmit: true,
+    noEmit: false,
+    noEmitOnError: true,
+    sourceMap: false,
+    inlineSourceMap: false,
+    inlineSources: false,
+    declaration: false,
+    declarationMap: false,
+    removeComments: true,
+    rootDir: builtMpDir,
+    outDir: builtMpDir,
     typeRoots: [path.join(ROOT, 'node_modules', '@types'), path.join(ROOT, 'node_modules')],
   };
   const program = ts.createProgram(tsFiles, options);
-  const diagnostics = ts.getPreEmitDiagnostics(program);
-  if (diagnostics.length > 0) {
-    const formatted = diagnostics.slice(0, 10).map((d) => {
-      const loc = d.file ? `${path.relative(builtMpDir, d.file.fileName)}:${d.file.getLineAndCharacterOfPosition(d.start || 0).line + 1}` : 'global';
-      return `${loc} - ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`;
-    });
-    throw new Error(`Cloud 裁剪包 TypeScript 检查失败:\n  ${formatted.join('\n  ')}`);
+  const preEmitDiagnostics = ts.getPreEmitDiagnostics(program);
+  if (preEmitDiagnostics.length > 0) {
+    throw new Error(`Cloud 裁剪包 TypeScript 检查失败:\n  ${formatDiagnostics(builtMpDir, preEmitDiagnostics).join('\n  ')}`);
+  }
+  const emitResult = program.emit();
+  if (emitResult.emitSkipped || emitResult.diagnostics.length > 0) {
+    throw new Error(`Cloud 裁剪包 TypeScript 编译失败:\n  ${formatDiagnostics(builtMpDir, emitResult.diagnostics).join('\n  ')}`);
+  }
+  for (const tsFile of tsFiles) {
+    fs.unlinkSync(tsFile);
   }
 }
 
 function fmtKB(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
-
-const ALLOWED_TS_COMPILER_OPTION_KEYS = [
-  'strict',
-  'target',
-  'module',
-  'lib',
-  'moduleResolution',
-  'esModuleInterop',
-  'skipLibCheck',
-  'forceConsistentCasingInFileNames',
-  'noImplicitAny',
-  'noImplicitThis',
-  'noImplicitReturns',
-  'noUnusedLocals',
-  'noUnusedParameters',
-  'noFallthroughCasesInSwitch',
-  'strictNullChecks',
-  'strictFunctionTypes',
-  'strictPropertyInitialization',
-  'alwaysStrict',
-  'resolveJsonModule',
-];
 
 function writeCleanProjectConfig(targetBase) {
   const srcConfigPath = path.join(ROOT, 'project.config.json');
@@ -209,7 +222,7 @@ function writeCleanProjectConfig(targetBase) {
     libVersion: raw.libVersion,
     miniprogramRoot: 'miniprogram/',
     setting: {
-      useCompilerPlugins: ['typescript'],
+      useCompilerPlugins: false,
       es6: true,
       enhance: true,
       postcss: true,
@@ -220,7 +233,7 @@ function writeCleanProjectConfig(targetBase) {
       coverView: rawSetting.coverView !== false,
       newFeature: rawSetting.newFeature !== false,
       uglifyFileName: Boolean(rawSetting.uglifyFileName),
-      uploadWithSourceMap: rawSetting.uploadWithSourceMap !== false,
+      uploadWithSourceMap: false,
       packNpmManually: false,
       packNpmRelationList: [],
       ignoreUploadUnusedFiles: rawSetting.ignoreUploadUnusedFiles !== false,
@@ -234,13 +247,6 @@ function writeCleanProjectConfig(targetBase) {
       disableUseStrict: Boolean(rawSetting.disableUseStrict),
       condition: false,
     },
-    packOptions: {
-      ignore: [
-        { type: 'file', value: '.DS_Store' },
-        { type: 'file', value: 'tsconfig.json' },
-      ],
-      include: [],
-    },
   };
   if (!/^wx[a-f0-9]{16}$/.test(clean.appid) || !/^\d+\.\d+\.\d+$/.test(clean.libVersion)) throw new Error('项目配置不合法');
   const outConfigPath = path.join(targetBase, 'project.config.json');
@@ -248,27 +254,48 @@ function writeCleanProjectConfig(targetBase) {
   return outConfigPath;
 }
 
-function writeCleanTsConfig(targetBase) {
-  const srcTsConfigPath = path.join(ROOT, 'tsconfig.json');
-  const raw = JSON.parse(fs.readFileSync(srcTsConfigPath, 'utf8'));
-  const srcOptions = raw.compilerOptions || {};
-  const compilerOptions = {};
-  for (const key of ALLOWED_TS_COMPILER_OPTION_KEYS) {
-    if (Object.hasOwn(srcOptions, key)) {
-      compilerOptions[key] = srcOptions[key];
-    }
+function isFileInside(rootDir, candidatePath) {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedCandidate = path.resolve(candidatePath);
+  if (resolvedCandidate !== resolvedRoot && !resolvedCandidate.startsWith(resolvedRoot + path.sep)) {
+    return false;
   }
-  const clean = {
-    compilerOptions,
-    include: ['miniprogram/**/*.ts'],
-    exclude: ['node_modules'],
-  };
-  const outTsConfigPath = path.join(targetBase, 'tsconfig.json');
-  fs.writeFileSync(outTsConfigPath, `${JSON.stringify(clean, null, 2)}\n`, 'utf8');
-  return outTsConfigPath;
+  return fs.existsSync(resolvedCandidate) && fs.statSync(resolvedCandidate).isFile();
 }
 
-function verifyCloudBuildConfigs(targetBase, builtMp, tsFiles) {
+function resolveRequireTarget(builtMp, fromJsFile, specifier) {
+  const base = path.resolve(path.dirname(fromJsFile), specifier);
+  const candidates = [base, `${base}.js`, `${base}.json`, path.join(base, 'index.js')];
+  return candidates.find((c) => isFileInside(builtMp, c)) || null;
+}
+
+function collectRelativeRequires(jsFile) {
+  const text = fs.readFileSync(jsFile, 'utf8');
+  const sf = ts.createSourceFile(jsFile, text, ts.ScriptTarget.ES2020, false, ts.ScriptKind.JS);
+  const specs = [];
+  function visit(node) {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'require' &&
+      node.arguments.length >= 1 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      const spec = node.arguments[0].text;
+      if (spec.startsWith('.')) specs.push(spec);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(sf);
+  return specs;
+}
+
+function verifyCompiledCloudPack(targetBase, builtMp, scan) {
+  const topEntries = fs.readdirSync(targetBase).sort();
+  if (topEntries.length !== 2 || topEntries[0] !== 'miniprogram' || topEntries[1] !== 'project.config.json') {
+    throw new Error(`Cloud 裁剪包顶层文件不符合白名单: ${topEntries.join(', ')}`);
+  }
+
   const projectConfig = JSON.parse(fs.readFileSync(path.join(targetBase, 'project.config.json'), 'utf8'));
   const setting = projectConfig.setting || {};
   if (
@@ -277,50 +304,31 @@ function verifyCloudBuildConfigs(targetBase, builtMp, tsFiles) {
     projectConfig.compileType !== 'miniprogram' ||
     !projectConfig.appid ||
     setting.urlCheck !== true ||
+    setting.useCompilerPlugins !== false ||
     setting.es6 !== true ||
     setting.enhance !== true ||
-    !Array.isArray(setting.useCompilerPlugins) ||
-    !setting.useCompilerPlugins.includes('typescript') ||
-    !setting.babelSetting ||
-    !Array.isArray(setting.babelSetting.ignore)
+    setting.uploadWithSourceMap !== false
   ) {
     throw new Error('Cloud 裁剪包 project.config.json 编译配置校验失败');
   }
 
-  const tsConfigPath = path.join(targetBase, 'tsconfig.json');
-  if (!fs.existsSync(tsConfigPath)) {
-    throw new Error('Cloud 裁剪包缺少根目录 tsconfig.json');
+  if (scan.tsFiles.length > 0) {
+    throw new Error(`Cloud 裁剪包仍残留 .ts 源码: ${scan.tsFiles.map((f) => path.relative(builtMp, f)).join(', ')}`);
   }
-  const tsConfig = JSON.parse(fs.readFileSync(tsConfigPath, 'utf8'));
-  const co = tsConfig.compilerOptions || {};
-  if (
-    co.module !== 'CommonJS' ||
-    co.target !== 'ES2020' ||
-    co.noEmit === true ||
-    Object.hasOwn(co, 'types') ||
-    Object.hasOwn(co, 'typeRoots') ||
-    !Array.isArray(tsConfig.include) ||
-    tsConfig.include.length !== 1 ||
-    tsConfig.include[0] !== 'miniprogram/**/*.ts' ||
-    JSON.stringify(tsConfig).includes('docs/design-system')
-  ) {
-    throw new Error('Cloud 裁剪包 tsconfig.json 白名单校验失败');
+  if (scan.mapFiles.length > 0) {
+    throw new Error(`Cloud 裁剪包仍残留 .map 文件: ${scan.mapFiles.join(', ')}`);
+  }
+  if (scan.jsFiles.length === 0) {
+    throw new Error('Cloud 裁剪包未生成任何 .js 文件');
   }
 
-  const parsed = ts.parseJsonConfigFileContent(tsConfig, ts.sys, targetBase);
-  if (parsed.errors.length > 0) {
-    const msgs = parsed.errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
-    throw new Error(`Cloud 裁剪包 tsconfig.json 解析失败: ${msgs.join('; ')}`);
-  }
-  const matchedSet = new Set(parsed.fileNames.map((f) => path.resolve(f)));
-  const expectedSet = new Set(tsFiles.map((f) => path.resolve(f)));
-  if (matchedSet.size !== expectedSet.size || [...expectedSet].some((f) => !matchedSet.has(f))) {
-    throw new Error(`Cloud 裁剪包 tsconfig.json 匹配文件数异常（匹配 ${matchedSet.size}，预期 ${expectedSet.size}）`);
-  }
-
+  // 断言 A：app.js、自定义底栏、app.json 全部页面及全部组件声明对应的 .js 文件真实存在
   const appJson = JSON.parse(fs.readFileSync(path.join(builtMp, 'app.json'), 'utf8'));
-  if (!fs.existsSync(path.join(builtMp, 'app.ts'))) {
-    throw new Error('Cloud 裁剪包缺少 miniprogram/app.ts 入口');
+  if (!isFileInside(builtMp, path.join(builtMp, 'app.js'))) {
+    throw new Error('Cloud 裁剪包缺少 miniprogram/app.js 入口');
+  }
+  if (appJson.tabBar?.custom === true && !isFileInside(builtMp, path.join(builtMp, 'custom-tab-bar', 'index.js'))) {
+    throw new Error('Cloud 裁剪包缺少 custom-tab-bar/index.js 入口');
   }
   const pageEntries = [
     ...(appJson.pages || []),
@@ -329,14 +337,47 @@ function verifyCloudBuildConfigs(targetBase, builtMp, tsFiles) {
     ),
   ];
   for (const page of pageEntries) {
-    const tsEntry = path.join(builtMp, `${page}.ts`);
-    const jsEntry = path.join(builtMp, `${page}.js`);
-    if (!fs.existsSync(tsEntry) && !fs.existsSync(jsEntry)) {
-      throw new Error(`Cloud 裁剪包页面缺少脚本入口: ${page}`);
+    if (!isFileInside(builtMp, path.join(builtMp, `${page}.js`))) {
+      throw new Error(`Cloud 裁剪包页面缺少编译后脚本: ${page}.js`);
+    }
+  }
+  for (const jsonFile of scan.jsonFiles) {
+    const parsed = JSON.parse(fs.readFileSync(jsonFile, 'utf8'));
+    if (parsed.component === true) {
+      const compJs = jsonFile.replace(/\.json$/, '.js');
+      if (!isFileInside(builtMp, compJs)) {
+        throw new Error(`Cloud 裁剪包组件缺少编译后脚本: ${path.relative(builtMp, compJs)}`);
+      }
+    }
+    const using = parsed.usingComponents;
+    if (using && typeof using === 'object') {
+      for (const [compName, compPath] of Object.entries(using)) {
+        if (typeof compPath !== 'string' || /^(?:plugin|ext|weui-miniprogram):\/\//.test(compPath)) continue;
+        const base = compPath.startsWith('/')
+          ? path.join(builtMp, compPath.slice(1))
+          : path.resolve(path.dirname(jsonFile), compPath);
+        if (!isFileInside(builtMp, `${base}.js`) && !isFileInside(builtMp, path.join(base, 'index.js'))) {
+          throw new Error(`Cloud 裁剪包组件引用缺失 (${path.relative(builtMp, jsonFile)} -> ${compName}: ${compPath})`);
+        }
+      }
+    }
+  }
+
+  // 断言 B：全部 .js 通过 node --check 语法校验，且所有相对 require(...) 目标真实存在于输出目录中
+  for (const jsFile of scan.jsFiles) {
+    const rel = path.relative(builtMp, jsFile).replace(/\\/g, '/');
+    try {
+      execFileSync(process.execPath, ['--check', jsFile], { stdio: 'pipe' });
+    } catch (err) {
+      throw new Error(`Cloud 裁剪包 JS 语法校验失败 (${rel}): ${err.stderr?.toString() || err.message}`);
+    }
+    for (const spec of collectRelativeRequires(jsFile)) {
+      if (!resolveRequireTarget(builtMp, jsFile, spec)) {
+        throw new Error(`Cloud 裁剪包相对 require 目标缺失 (${rel} -> ${spec})`);
+      }
     }
   }
 }
-
 
 function scanOutput(dir) {
   for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -344,11 +385,12 @@ function scanOutput(dir) {
     if (item.isSymbolicLink() || item.name.startsWith('.')) throw new Error('非法输出路径');
     if (item.isDirectory()) { scanOutput(full); continue; }
     const content = fs.readFileSync(full, 'latin1');
-    if (/(?:TENCENT_(?:SESSION_TOKEN|SECRET_(?:ID|KEY))|FLORA_PUBLISH_ADMIN_SECRET|PGPASSWORD)\s*[:=]|-----BEGIN [^\n]*PRIVATE KEY-----|AKID[A-Za-z0-9]{16,}|\bsk-[A-Za-z0-9_-]{20,}|(?:secret[_-]?(?:id|key)|appsecret|api[_-]?key|access[_-]?token|password|authorization)["']?\s*[:=]\s*["'`][^"'`\n]{6,}|postgres(?:ql)?:\/\/[^\s]+@|flora-prod-verify|flora-(?:public|private)-bucket|flora-cloud\.tcb\.qcloud\.la/i.test(content)) {
-      throw new Error('输出包含凭据或占位符');
+    if (/(?:TENCENT_(?:SESSION_TOKEN|SECRET_(?:ID|KEY))|FLORA_PUBLISH_ADMIN_SECRET|PGPASSWORD)\s*[:=]|-----BEGIN [^\n]*PRIVATE KEY-----|AKID[A-Za-z0-9]{16,}|\bsk-[A-Za-z0-9_-]{20,}|(?:secret[_-]?(?:id|key)|appsecret|api[_-]?key|access[_-]?token|password|authorization)["']?\s*[:=]\s*["'`][^"'`\n]{6,}|postgres(?:ql)?:\/\/[^\s]+@|flora-prod-verify|flora-(?:public|private)-bucket|flora-cloud\.tcb\.qcloud\.la|\/Users\/[^/\s]+|\/home\/[^/\s]+|[A-Za-z]:\/+Users\/|orca_session_id:/i.test(content)) {
+      throw new Error('输出包含凭据、本机路径或占位符');
     }
   }
 }
+
 function main() {
   const args = process.argv.slice(2);
   const opts = parseArgs(args);
@@ -375,15 +417,21 @@ function main() {
     fs.writeFileSync(userService, fs.readFileSync(userService, 'utf8').replace(/^ +accessToken: `local-(?:profile|phone)-\${Date\.now\(\)\}`,\n/gm, ''));
     patchFeaturesForCloud(path.join(builtMp, 'config', 'features.ts'), opts);
     writeCleanProjectConfig(targetBase);
-    writeCleanTsConfig(targetBase);
 
-    scanOutput(targetBase);
     // 校验 1：mock/ 与 assets/mock/ 已彻底移出
     if (fs.existsSync(path.join(builtMp, 'mock')) || fs.existsSync(path.join(builtMp, 'assets', 'mock'))) {
       throw new Error('Cloud 裁剪包仍残留 mock/ 或 assets/mock/ 目录');
     }
 
-    // 校验 2：扫描体积、0 .webp、0 残余静态 mock 导入
+    // 预编译：严格 TypeScript 校验并输出纯 CommonJS/ES2020 .js，随后清除全部 .ts 源码
+    const preScan = scanBuiltDir(builtMp);
+    if (preScan.tsFiles.length === 0) {
+      throw new Error('Cloud 裁剪包未找到待编译的 .ts 源码');
+    }
+    compileAndPruneCloudPack(builtMp, preScan.tsFiles);
+
+    // 校验 2：全量扫描最终产物（0 密钥/本机路径、0 .webp、0 .ts、0 .map、0 残余静态 mock 导入）
+    scanOutput(targetBase);
     const scan = scanBuiltDir(builtMp);
     if (scan.webpFiles.length > 0) {
       throw new Error(`Cloud 裁剪包存在本地 .webp: ${scan.webpFiles.join(', ')}`);
@@ -392,13 +440,10 @@ function main() {
       throw new Error(`Cloud 裁剪包仍存在静态 mock 导入: ${scan.mockImportViolations.join(', ')}`);
     }
 
-    // 校验 2.5：校验独立输出根目录 project.config.json、tsconfig.json 与页面脚本入口完整性
-    verifyCloudBuildConfigs(targetBase, builtMp, scan.tsFiles);
+    // 校验 3：页面/组件 .js 完整性、node --check 语法校验与相对 require 目标闭环
+    verifyCompiledCloudPack(targetBase, builtMp, scan);
 
-    // 校验 3：对裁剪后的 Cloud 包执行完整 TypeScript 严格类型校验
-    typecheckBuiltCloudPack(builtMp, scan.tsFiles);
-
-    // 校验 4：同口径包体门禁
+    // 校验 4：同口径包体门禁（按最终纯 JS 产物实测）
     const appJson = JSON.parse(fs.readFileSync(path.join(builtMp, 'app.json'), 'utf8'));
     const subRoots = (appJson.subpackages || appJson.subPackages || []).map((s) => s.root.replace(/\/$/, ''));
     let subTotalBytes = 0;
@@ -417,7 +462,7 @@ function main() {
       console.log(`  分包 [${item.root}]: ${fmtKB(item.bytes)} / 2048.0 KB`);
     }
     console.log(`  总包合计: ${fmtKB(scan.totalBytes)} / 20480.0 KB`);
-    console.log(`  本地 .webp: ${scan.webpFiles.length} | 残余 Mock 导入: ${scan.mockImportViolations.length} | TS 文件校验: ${scan.tsFiles.length} 个零错误`);
+    console.log(`  预编译 JS: ${scan.jsFiles.length} 个（均过 node --check 与 require 闭环） | 残留 .ts: ${scan.tsFiles.length} | .map: ${scan.mapFiles.length} | .webp: ${scan.webpFiles.length} | 残余 Mock 导入: ${scan.mockImportViolations.length}`);
 
     if (mainBytes >= MAIN_HARD_LIMIT) {
       throw new Error(`Cloud 主包超限（${fmtKB(mainBytes)} >= 1800 KiB）`);
