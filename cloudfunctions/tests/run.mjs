@@ -1,0 +1,1574 @@
+#!/usr/bin/env node
+/**
+ * Flora CloudBase Phase A 全量离线契约测试与故障注入套件（npm run test:cloudbase）
+ *
+ * 零网络、零真实云端写入、零修改 Studio 运行目录、零硬编码本机路径。
+ * 覆盖：
+ * 1. 共享纯算法核心与小程序 24 束 / 63 单花金样本 100% 逐 ID 对齐；
+ * 2. PostgreSQL schema.sql 安全红线静态审计；
+ * 3. 双引擎 DAL 统一契约测试（memory / document[classic] / document[pgdoc] / postgres[mockPool]）；
+ * 4. 三组独立云函数隔离、199+2 并发上限、幂等重放/冲突、乐观锁、60s 单次撤销、跨账号越权、恶意输入/头像拦截；
+ * 5. sync-cloudbase.mjs 针对真实 Studio 快照只读 --dry-run（精准检出 124 缺 QA 单花 + 相思梅标签错误 + 24 束缺签核）；
+ * 6. 隔离 381+24 干净快照全链路（首传 → 重复 0 上传 → 改文案 0 媒体上传 → 改单图仅传 2 衍生图）与全套故障/攻击注入。
+ */
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+import {
+  buildSimilarBouquetsIndex,
+  buildSpeciesBouquetIndex,
+  filterSpeciesBySeason,
+  matchScenePickerBouquets,
+  pickSimilarBouquets,
+  rankBouquetsForShelf,
+} from '../../workbench/shared/catalog-algo.mjs';
+import { PET_DB_DIGEST, petRevision } from '../../workbench/shared/pet-revision.mjs';
+import { PET_SAFETY_DB } from '../../workbench/shared/pet-safety.mjs';
+import { QA_RULES_DIGEST, runAutoQA, runSpeciesAutoQa } from '../../workbench/server/auto-qa.mjs';
+
+import { ERROR_CODES } from '../_shared/errors.mjs';
+import { createFloraDal } from '../_shared/dal/factory.mjs';
+import { createMockCloudBaseDocClient } from '../_shared/dal/document.mjs';
+import { createMemoryObjectStore } from '../_shared/dal/memory.mjs';
+import { createMockPostgresPool } from '../_shared/dal/postgres.mjs';
+import { createCatalogHandler } from '../flora-catalog/handler.mjs';
+import { createPublishHandler } from '../flora-catalog-publish/handler.mjs';
+import { createUserHandler } from '../flora-user/handler.mjs';
+
+import { resolveRepoRoot, resolveWorkbenchDataDir } from '../../tools/asset-pipeline/lib/paths.mjs';
+import {
+  computeBouquetApprovalFingerprint,
+  recomputeCanonicalQaDigest,
+} from '../../tools/asset-pipeline/lib/cloudbase-pack.mjs';
+import { parseSyncCliArgs, runSyncCloudbase } from '../../tools/asset-pipeline/cli/sync-cloudbase.mjs';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolveRepoRoot();
+const APP_ID = 'wx4b648e2f9b410591';
+const ENV_ID = 'flora-offline-test';
+const PRIVATE_BUCKET = 'flora-private-bucket';
+
+const results = [];
+async function runTest(name, fn) {
+  const t0 = Date.now();
+  try {
+    await fn();
+    const ms = Date.now() - t0;
+    results.push({ name, ok: true, ms });
+    console.log(`✓ ${name} (${ms}ms)`);
+  } catch (error) {
+    results.push({ name, ok: false, error: error.stack || error.message });
+    console.error(`✖ ${name}: ${error.message}`);
+  }
+}
+
+function makeTempDir(prefix) {
+  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `flora-cb-test-${prefix}-`)));
+}
+
+/**
+ * 仅用 TypeScript AST 只读解析本地 Mock 样本（不 import/require 客户端代码，遵循分层守卫）
+ */
+function parseMockGoldenFixtures() {
+  const mockDir = path.join(REPO_ROOT, 'miniprogram', 'mock');
+  const decls = new Map();
+  for (const file of ['species.ts', 'bouquets.ts', 'scene-picker.ts']) {
+    const full = path.join(mockDir, file);
+    const sf = ts.createSourceFile(file, fs.readFileSync(full, 'utf8'), ts.ScriptTarget.Latest);
+    for (const stmt of sf.statements) {
+      if (ts.isVariableStatement(stmt)) {
+        for (const d of stmt.declarationList.declarations) {
+          decls.set(d.name.text, d.initializer);
+        }
+      }
+    }
+  }
+
+  let speciesById = null;
+  function evalExpr(expr) {
+    if (!expr) return undefined;
+    if (ts.isAsExpression(expr) || ts.isSatisfiesExpression?.(expr) || ts.isParenthesizedExpression(expr)) {
+      return evalExpr(expr.expression);
+    }
+    if (ts.isStringLiteralLike(expr)) return expr.text;
+    if (ts.isNumericLiteral(expr)) return Number(expr.text);
+    if (ts.isPrefixUnaryExpression(expr) && expr.operator === ts.SyntaxKind.MinusToken) {
+      return -evalExpr(expr.operand);
+    }
+    if (expr.kind === ts.SyntaxKind.TrueKeyword) return true;
+    if (expr.kind === ts.SyntaxKind.FalseKeyword) return false;
+    if (expr.kind === ts.SyntaxKind.NullKeyword) return null;
+    if (ts.isArrayLiteralExpression(expr)) return expr.elements.map(evalExpr);
+    if (ts.isObjectLiteralExpression(expr)) {
+      const obj = {};
+      for (const prop of expr.properties) {
+        if (ts.isPropertyAssignment(prop)) {
+          const key = ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : prop.name.getText();
+          obj[key] = evalExpr(prop.initializer);
+        }
+      }
+      return obj;
+    }
+    if (ts.isIdentifier(expr) && decls.has(expr.text)) {
+      return evalExpr(decls.get(expr.text));
+    }
+    if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && expr.expression.text === 'buildSpeciesStem') {
+      const spId = evalExpr(expr.arguments[0]);
+      const cfg = evalExpr(expr.arguments[1]);
+      const sp = speciesById.get(spId);
+      return {
+        id: cfg.id,
+        speciesId: sp.id,
+        stepIndex: cfg.stepIndex,
+        role: cfg.role,
+        roleLabel: cfg.roleLabel,
+        isMain: cfg.role === 'main',
+        name: sp.name,
+        latin: sp.latin,
+        imageKey: sp.imageKey,
+        orb: sp.orb,
+        season: sp.season,
+        vaseLife: sp.vaseLife,
+        careDifficulty: sp.careDifficulty,
+        scent: sp.scent,
+        petSafe: sp.petSafe,
+        petLabel: sp.petLabel,
+        meaning: sp.meaning,
+        altText: sp.alternatives.map((a) => a.name).join(' / '),
+        alternatives: sp.alternatives,
+        careSteps: sp.careSteps,
+        relatedBouquetIds: sp.relatedBouquetIds,
+      };
+    }
+    throw new Error(`Unsupported AST node kind=${expr.kind}`);
+  }
+
+  const species = evalExpr(decls.get('MOCK_SPECIES'));
+  speciesById = new Map(species.map((s) => [s.id, s]));
+  const bouquets = evalExpr(decls.get('MOCK_BOUQUETS'));
+  const recipientAffinity = evalExpr(decls.get('RECIPIENT_AFFINITY'));
+  const vibeAffinity = evalExpr(decls.get('VIBE_AFFINITY'));
+  const defaultOrder = evalExpr(decls.get('DEFAULT_PICKER_ORDER'));
+  return { species, bouquets, recipientAffinity, vibeAffinity, defaultOrder };
+}
+
+/**
+ * 构建一份小型合法静态目录对象包用于双引擎 DAL / 云函数测试（含 210 束以满足 199+2 并发上限测试）
+ */
+function buildSyntheticCatalogBundle(bouquetCount = 205, tag = 'v1') {
+  const objectStoreSeed = [];
+  const makeObj = (payload) => {
+    const buf = Buffer.from(JSON.stringify(payload), 'utf8');
+    const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+    const key = `objects/${sha256}.json`;
+    objectStoreSeed.push({ key, sha256, bytes: buf.length, contentType: 'application/json', buffer: buf });
+    return { key, sha256, bytes: buf.length, contentType: 'application/json' };
+  };
+
+  const thumbHash = crypto.createHash('sha256').update(`thumb-${tag}`).digest('hex');
+  const mainHash = crypto.createHash('sha256').update(`main-${tag}`).digest('hex');
+  const thumbKey = `objects/${thumbHash}.webp`;
+  const mainKey = `objects/${mainHash}.jpg`;
+  const thumbBuf = Buffer.from(`RIFF0000WEBP-${tag}`);
+  const mainBuf = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(`JPEG-${tag}`)]);
+  objectStoreSeed.push({
+    key: `objects/${crypto.createHash('sha256').update(thumbBuf).digest('hex')}.webp`,
+    sha256: crypto.createHash('sha256').update(thumbBuf).digest('hex'),
+    bytes: thumbBuf.length,
+    contentType: 'image/webp',
+    buffer: thumbBuf,
+  });
+  objectStoreSeed.push({
+    key: `objects/${crypto.createHash('sha256').update(mainBuf).digest('hex')}.jpg`,
+    sha256: crypto.createHash('sha256').update(mainBuf).digest('hex'),
+    bytes: mainBuf.length,
+    contentType: 'image/jpeg',
+    buffer: mainBuf,
+  });
+  const realThumbKey = objectStoreSeed[0].key;
+  const realMainKey = objectStoreSeed[1].key;
+
+  const speciesDetail = {
+    id: 'rose-pink',
+    category: 'cut-flower',
+    name: '粉玫瑰',
+    latin: 'Rosa hybrida',
+    vibe: '柔粉花瓣',
+    shortMeta: '四季',
+    meaningShort: '温柔偏爱',
+    thumbImageKey: realThumbKey,
+    imageKey: realMainKey,
+    orb: ['#F298B8', '#FCE6ED', '#79AE7A'],
+    season: '四季常供',
+    peakMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    longLasting: true,
+    vaseLife: '7–10天',
+    careDifficulty: '日常照料',
+    scent: '极清淡花香',
+    petSafe: true,
+    petLabel: '对猫狗友好',
+    tags: ['romantic'],
+    genus: 'Rosa',
+    bouquetCount,
+    meaning: '温柔与偏爱',
+    story: '柔和层叠的粉玫瑰适合日常与纪念日。',
+    giftFor: ['恋人', '闺蜜'],
+    careSteps: ['斜剪根部', '每日换水', '避开直晒'],
+    buyingTips: ['选花苞紧实'],
+    rescueTips: ['深水醒花'],
+    vaseStyling: '配白瓷直筒瓶',
+    alternatives: [{ name: '洋桔梗', hex: '#F6CEDB' }],
+    relatedBouquetIds: Array.from({ length: bouquetCount }, (_, i) => `bq-${i + 1}`),
+  };
+  const spObj = makeObj(speciesDetail);
+  const speciesSummary = {
+    id: speciesDetail.id,
+    category: speciesDetail.category,
+    name: speciesDetail.name,
+    latin: speciesDetail.latin,
+    vibe: speciesDetail.vibe,
+    shortMeta: speciesDetail.shortMeta,
+    meaningShort: speciesDetail.meaningShort,
+    thumbImageKey: realThumbKey,
+    imageKey: realMainKey,
+    orb: speciesDetail.orb,
+    season: speciesDetail.season,
+    peakMonths: speciesDetail.peakMonths,
+    longLasting: true,
+    vaseLife: speciesDetail.vaseLife,
+    careDifficulty: speciesDetail.careDifficulty,
+    scent: speciesDetail.scent,
+    petSafe: true,
+    petLabel: speciesDetail.petLabel,
+    tags: speciesDetail.tags,
+    genus: speciesDetail.genus,
+    bouquetCount,
+    detailKey: spObj.key,
+  };
+
+  const bouquetSummaries = [];
+  const bouquetMembers = [];
+  for (let i = 1; i <= bouquetCount; i += 1) {
+    const id = `bq-${i}`;
+    const isDried = i === bouquetCount;
+    const materialType = isDried ? 'dried-preserved' : 'fresh';
+    const petSafe = !isDried && i % 2 === 1;
+    const form = i % 2 === 0 ? 'basket' : 'bouquet';
+    const detail = {
+      id,
+      shortName: `柔粉花束${i}`,
+      name: `柔粉玫瑰花束 ${i} (${tag})`,
+      stemsSummary: '粉玫瑰',
+      thumbImageKey: realThumbKey,
+      coverImageKey: realMainKey,
+      form,
+      materialType,
+      speciesIds: ['rose-pink'],
+      mainSpeciesIds: ['rose-pink'],
+      subFilters: ['gentle', 'gift'],
+      orb: ['#F298B8', '#FCE6ED', '#79AE7A'],
+      toneLabel: '柔粉奶白',
+      badgeText: '经典温柔',
+      badgeTone: 'blush',
+      dailyLight: i % 3 === 0,
+      petSafe,
+      seasonMask: 15,
+      clusterKey: `${form}::rose-pink`,
+      shelfTier: i <= 5 ? 'primary' : 'variant',
+      sizeSpec: '高约38cm',
+      vaseLife: '7天',
+      recipeSummary: { main: '粉玫瑰', secondary: '', foliage: '' },
+      defaultGreeting: '愿今日好心情',
+      stems: [
+        {
+          id: `${id}-rose-1`,
+          speciesId: 'rose-pink',
+          stepIndex: '①',
+          role: 'main',
+          roleLabel: '主花',
+          isMain: true,
+          name: '粉玫瑰',
+          latin: 'Rosa hybrida',
+          thumbImageKey: realThumbKey,
+          imageKey: realMainKey,
+          orb: ['#F298B8', '#FCE6ED', '#79AE7A'],
+          season: '四季',
+          vaseLife: '7天',
+          careDifficulty: '日常照料',
+          scent: '极清淡花香',
+          petSafe: true,
+          petLabel: '对猫狗友好',
+          meaning: '温柔',
+          altText: '洋桔梗',
+          alternatives: [{ name: '洋桔梗', hex: '#F6CEDB' }],
+          careSteps: ['斜剪根部'],
+          relatedBouquetIds: [id],
+        },
+      ],
+    };
+    const bObj = makeObj(detail);
+    bouquetSummaries.push({
+      id: detail.id,
+      shortName: detail.shortName,
+      name: detail.name,
+      stemsSummary: detail.stemsSummary,
+      thumbImageKey: detail.thumbImageKey,
+      coverImageKey: detail.coverImageKey,
+      form: detail.form,
+      materialType: detail.materialType,
+      speciesIds: detail.speciesIds,
+      mainSpeciesIds: detail.mainSpeciesIds,
+      subFilters: detail.subFilters,
+      orb: detail.orb,
+      toneLabel: detail.toneLabel,
+      badgeText: detail.badgeText,
+      badgeTone: detail.badgeTone,
+      dailyLight: detail.dailyLight,
+      petSafe: detail.petSafe,
+      seasonMask: detail.seasonMask,
+      clusterKey: detail.clusterKey,
+      shelfTier: detail.shelfTier,
+      detailKey: bObj.key,
+    });
+    bouquetMembers.push({ id, detailKey: bObj.key, materialType, petSafe });
+  }
+
+  const firstObj = makeObj({ items: bouquetSummaries.slice(0, 12), total: bouquetSummaries.length });
+  const bouquetsIdxObj = makeObj({ items: bouquetSummaries });
+  const speciesIdxObj = makeObj({ items: [speciesSummary] });
+  const similarIdxObj = makeObj(buildSimilarBouquetsIndex(bouquetSummaries, 4));
+  const spBqIdxObj = makeObj(buildSpeciesBouquetIndex(bouquetSummaries));
+  const sceneCfgObj = makeObj({
+    recipientAffinity: { lover: ['bq-1', 'bq-2', 'bq-3'] },
+    vibeAffinity: { fresh: ['bq-1', 'bq-2', 'bq-3'] },
+    defaultOrder: ['bq-1', 'bq-2', 'bq-3'],
+  });
+
+  const manifest = {
+    schemaVersion: 1,
+    algorithmVersion: 1,
+    petDigest: PET_DB_DIGEST,
+    firstKey: firstObj.key,
+    indexes: {
+      bouquetsKey: bouquetsIdxObj.key,
+      speciesKey: speciesIdxObj.key,
+      similarKey: similarIdxObj.key,
+      speciesBouquetKey: spBqIdxObj.key,
+      sceneConfigKey: sceneCfgObj.key,
+    },
+  };
+  const manifestObj = makeObj(manifest);
+  const approvalDigest = crypto.createHash('sha256').update(`approval-${manifestObj.sha256}`).digest('hex');
+
+  return {
+    version: manifestObj.sha256,
+    manifestKey: manifestObj.key,
+    firstKey: firstObj.key,
+    petDigest: PET_DB_DIGEST,
+    approvalDigest,
+    objects: objectStoreSeed,
+    objectMeta: objectStoreSeed.map(({ key, sha256, bytes, contentType }) => ({ key, sha256, bytes, contentType })),
+    members: {
+      bouquets: bouquetMembers,
+      species: [{ id: 'rose-pink', detailKey: spObj.key, petSafe: true }],
+    },
+  };
+}
+
+function makeIamContext() {
+  return { iamAuth: { verifiedByPlatform: true, channel: 'tcb-iam-admin', principal: 'ops-publisher' } };
+}
+
+function makeWxContext(openId, { appId = APP_ID, env = ENV_ID, source = 'wx_client' } = {}) {
+  return () => ({ OPENID: openId, APPID: appId, ENV: env, SOURCE: source });
+}
+
+function makeTestJpegBuffer(width = 64, height = 64, rgb = [246, 246, 248], center = [220, 120, 150]) {
+  const b64 = execFileSync(
+    'python3',
+    [
+      '-c',
+      `
+import base64, io, json, sys
+from PIL import Image, ImageDraw
+cfg = json.loads(sys.argv[1])
+im = Image.new("RGB", (cfg["w"], cfg["h"]), tuple(cfg["bg"]))
+d = ImageDraw.Draw(im)
+d.ellipse([cfg["w"]*0.25, cfg["h"]*0.25, cfg["w"]*0.75, cfg["h"]*0.75], fill=tuple(cfg["center"]))
+buf = io.BytesIO()
+im.save(buf, format="JPEG", quality=90)
+sys.stdout.write(base64.b64encode(buf.getvalue()).decode("ascii"))
+`,
+      JSON.stringify({ w: width, h: height, bg: rgb, center }),
+    ],
+    { encoding: 'utf8' },
+  );
+  return Buffer.from(b64, 'base64');
+}
+
+// =========================================================================
+// 1. 共享纯算法核心与小程序 24 束 / 63 单花金样本 100% 逐 ID 对齐
+// =========================================================================
+await runTest('1. Shared catalog-algo matches miniprogram 24 bouquets & 63 species golden IDs 100%', () => {
+  const { species, bouquets, recipientAffinity, vibeAffinity, defaultOrder } = parseMockGoldenFixtures();
+  assert.equal(bouquets.length, 24);
+  assert.equal(species.length, 63);
+
+  // 货架排序（strict=true & false）确定性、零重复、零漏项
+  const rankedStrict = rankBouquetsForShelf(bouquets, { strictClusterCap: true });
+  const rankedRelaxed = rankBouquetsForShelf(bouquets, { strictClusterCap: false });
+  assert.equal(rankedStrict.length, 24);
+  assert.equal(rankedRelaxed.length, 24);
+  assert.equal(new Set(rankedStrict.map((b) => b.id)).size, 24);
+  assert.deepEqual(
+    rankedStrict.map((b) => b.id),
+    rankBouquetsForShelf(bouquets, { strictClusterCap: true }).map((b) => b.id),
+  );
+  // 仿真花自动隔离
+  const withArtificial = [...bouquets, { ...bouquets[0], id: 'fake-art', materialType: 'artificial' }];
+  assert.equal(rankBouquetsForShelf(withArtificial, { strictClusterCap: true }).length, 24);
+
+  // 相似推荐：全部 24 束无自身、无重复、最多 4 条
+  for (const b of bouquets) {
+    const sims = pickSimilarBouquets(b.id, bouquets, 4);
+    assert.equal(sims.length, 4);
+    assert.ok(!sims.some((s) => s.id === b.id), `similar must exclude self (${b.id})`);
+    assert.equal(new Set(sims.map((s) => s.id)).size, 4);
+  }
+
+  // 场景快选：零 AI 字样 + 养宠硬过滤 + 安全空态
+  const resLoverPet = matchScenePickerBouquets(
+    { recipient: 'lover', vibe: 'fresh', form: 'all', petSafeOnly: true },
+    bouquets,
+    species,
+    { recipientAffinity, vibeAffinity, defaultOrder },
+  );
+  assert.ok(resLoverPet.items.length > 0);
+  for (const rec of resLoverPet.items) {
+    assert.equal(rec.bouquet.petSafe, true);
+    assert.doesNotMatch(rec.matchReason, /AI|人工智能|大模型/i);
+  }
+  // 缺亲和表时不伪造推荐，返回安全空态
+  const emptyRes = matchScenePickerBouquets(
+    { recipient: 'lover', vibe: '', form: 'all', petSafeOnly: false },
+    bouquets,
+    species,
+    { recipientAffinity: {}, vibeAffinity: {}, defaultOrder: [] },
+  );
+  assert.equal(emptyRes.items.length, 0);
+  assert.equal(emptyRes.totalMatched, 0);
+
+  // 反向倒排索引计数与逐束 speciesIds 一致
+  const idx = buildSpeciesBouquetIndex(bouquets);
+  for (const sp of species) {
+    const expected = bouquets.filter((b) => b.speciesIds.includes(sp.id)).map((b) => b.id);
+    assert.deepEqual(idx.speciesToBouquetIds[sp.id] || [], expected);
+    assert.equal(idx.counts[sp.id] || 0, expected.length);
+  }
+
+  // 时令筛选
+  const hot = filterSpeciesBySeason(species, 'hot');
+  assert.ok(hot.length >= 6);
+  const evergreen = filterSpeciesBySeason(species, 'evergreen');
+  assert.ok(evergreen.length > 0);
+});
+
+// =========================================================================
+// 2. PostgreSQL schema.sql 红线静态审计 + 公开函数包物理隔离审计
+// =========================================================================
+await runTest('2. PostgreSQL schema.sql & flora-catalog physical isolation security audit', () => {
+  const sql = fs.readFileSync(path.join(THIS_DIR, '..', '_shared', 'dal', 'schema.sql'), 'utf8');
+  assert.match(sql, /CREATE SCHEMA IF NOT EXISTS flora;/);
+  assert.match(sql, /REVOKE ALL ON SCHEMA flora FROM PUBLIC;/);
+  assert.match(sql, /flora_catalog_reader/);
+  assert.match(sql, /flora_catalog_publisher/);
+  assert.match(sql, /flora_user_app/);
+  assert.match(sql, /NOBYPASSRLS/);
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /FORCE ROW LEVEL SECURITY/);
+  assert.match(sql, /current_setting\('flora\.owner',\s*true\)/);
+  assert.match(sql, /saved_total BETWEEN 0 AND 200/);
+  assert.match(sql, /material_type IN \('fresh', 'dried-preserved'\)/);
+  assert.match(sql, /NOT pet_safe OR material_type = 'fresh'/);
+
+  // 公开云函数包中严禁包含任何写 handler 或 user 服务
+  const publicDir = path.join(THIS_DIR, '..', 'flora-catalog');
+  for (const file of fs.readdirSync(publicDir)) {
+    const text = fs.readFileSync(path.join(publicDir, file), 'utf8');
+    assert.doesNotMatch(text, /publish-service|user-service|catalog\.admin\.|event\.admin/);
+  }
+
+  // 未验证配置必须 fail-closed 返回 CONFIG_UNVERIFIED
+  assert.throws(() => createFloraDal({ driver: 'unknown' }), (err) => err.internalReason?.includes('CONFIG_UNVERIFIED'));
+  assert.throws(
+    () => createFloraDal({ driver: 'postgres', pgPool: createMockPostgresPool({ max: 2 }), pgPoolConfig: { max: 10 } }),
+    (err) => err.internalReason?.includes('CONFIG_UNVERIFIED'),
+  );
+});
+
+// =========================================================================
+// 3. 双引擎 DAL 统一契约测试（memory / document[classic] / document[pgdoc] / postgres）
+// =========================================================================
+const DRIVER_FACTORIES = [
+  {
+    name: 'memory',
+    build: (clock) => createFloraDal({ driver: 'memory', envId: ENV_ID, privateBucket: PRIVATE_BUCKET, clock }),
+  },
+  {
+    name: 'document(classic)',
+    build: (clock) => createFloraDal({
+      driver: 'document',
+      docKind: 'classic',
+      dbClient: createMockCloudBaseDocClient(),
+      appId: APP_ID,
+      envId: ENV_ID,
+      privateBucket: PRIVATE_BUCKET,
+      clock,
+    }),
+  },
+  {
+    name: 'document(pgdoc)',
+    build: (clock) => createFloraDal({
+      driver: 'document',
+      docKind: 'pgdoc',
+      dbClient: createMockCloudBaseDocClient(),
+      appId: APP_ID,
+      envId: ENV_ID,
+      privateBucket: PRIVATE_BUCKET,
+      clock,
+    }),
+  },
+  {
+    name: 'postgres(mockPool max=2)',
+    build: (clock) => {
+      const pgPool = createMockPostgresPool({ max: 2 });
+      const dal = createFloraDal({
+        driver: 'postgres',
+        pgPool,
+        pgPoolConfig: { max: 2 },
+        envId: ENV_ID,
+        privateBucket: PRIVATE_BUCKET,
+        clock,
+      });
+      dal._pgPool = pgPool;
+      return dal;
+    },
+  },
+];
+
+for (const cfg of DRIVER_FACTORIES) {
+  await runTest(`3. Unified DAL & 3-Function Contract Suite [${cfg.name}]`, async () => {
+    let nowMs = Date.parse('2026-12-27T08:00:00.000Z');
+    const clock = () => nowMs;
+    const dal = cfg.build(clock);
+    const safeLogs = [];
+    const logger = (entry) => safeLogs.push(entry);
+
+    const catalogHandler = createCatalogHandler({
+      catalogRepo: dal.catalogRepo,
+      objectStore: dal.objectStore,
+      cursorSecret: 'test-cursor-secret-only',
+      clock,
+      logger,
+    });
+    const publishHandler = createPublishHandler({
+      catalogRepo: dal.catalogRepo,
+      objectStore: dal.objectStore,
+      envId: ENV_ID,
+      logger,
+    });
+    const makeUserFn = (openId, ctxOpts) => createUserHandler({
+      userRepo: dal.userRepo,
+      objectStore: dal.objectStore,
+      rateLimiter: dal.rateLimiter,
+      getWXContext: makeWxContext(openId, ctxOpts),
+      expectedAppId: APP_ID,
+      envId: ENV_ID,
+      privateBucket: PRIVATE_BUCKET,
+      clock,
+      logger,
+    });
+
+    // 3.1 首次无发行版 bootstrap 明确返回空态
+    const emptyBoot = await catalogHandler({ apiVersion: 1, op: 'catalog.bootstrap', input: {} });
+    assert.equal(emptyBoot.code, 0);
+    assert.equal(emptyBoot.data.empty, true);
+    assert.equal(emptyBoot.data.epoch, 0);
+
+    // 3.2 公开入口拒绝 admin 写操作；发布入口拒绝 event.admin 无 IAM 认证
+    const forbidPub = await catalogHandler({ apiVersion: 1, op: 'catalog.admin.plan', input: {} });
+    assert.equal(forbidPub.code, ERROR_CODES.FORBIDDEN);
+    const fakeAdmin = await publishHandler({ apiVersion: 1, op: 'catalog.admin.status', input: { env: ENV_ID }, admin: true }, {});
+    assert.equal(fakeAdmin.code, ERROR_CODES.FORBIDDEN);
+
+    // 3.3 发布 v1（205 束）：plan → staging upload → seal → activate
+    const bundleV1 = buildSyntheticCatalogBundle(205, 'v1');
+    const plan1 = await publishHandler({
+      apiVersion: 1,
+      op: 'catalog.admin.plan',
+      input: {
+        env: ENV_ID,
+        version: bundleV1.version,
+        expectedEpoch: 0,
+        manifestKey: bundleV1.manifestKey,
+        firstKey: bundleV1.firstKey,
+        petDigest: bundleV1.petDigest,
+        approvalDigest: bundleV1.approvalDigest,
+        speciesN: 1,
+        bouquetN: 205,
+        objects: bundleV1.objectMeta,
+        members: bundleV1.members,
+      },
+    }, makeIamContext());
+    assert.equal(plan1.code, 0);
+    assert.equal(plan1.data.noOp, false);
+    assert.equal(plan1.data.missingObjects.length, bundleV1.objects.length);
+
+    // 未 seal 不能 activate
+    const prematureAct = await publishHandler({
+      apiVersion: 1,
+      op: 'catalog.admin.activate',
+      input: { env: ENV_ID, version: bundleV1.version, expectedEpoch: 0, approvalDigest: bundleV1.approvalDigest },
+    }, makeIamContext());
+    assert.equal(prematureAct.code, ERROR_CODES.VERSION_CONFLICT);
+
+    for (const obj of bundleV1.objects) {
+      await dal.objectStore.putStaging(obj.key, obj.buffer, { sha256: obj.sha256, contentType: obj.contentType });
+    }
+    const seal1 = await publishHandler({
+      apiVersion: 1,
+      op: 'catalog.admin.seal',
+      input: { env: ENV_ID, version: bundleV1.version, objects: bundleV1.objectMeta },
+    }, makeIamContext());
+    assert.equal(seal1.code, 0);
+    assert.equal(seal1.data.state, 'ready');
+
+    // 并发 CAS activate：2 个同时用 expectedEpoch=0 竞争，只能成功 1 个，另一个 40901
+    const [actA, actB] = await Promise.all([
+      publishHandler({
+        apiVersion: 1,
+        op: 'catalog.admin.activate',
+        input: { env: ENV_ID, version: bundleV1.version, expectedEpoch: 0, approvalDigest: bundleV1.approvalDigest },
+      }, makeIamContext()),
+      publishHandler({
+        apiVersion: 1,
+        op: 'catalog.admin.activate',
+        input: { env: ENV_ID, version: bundleV1.version, expectedEpoch: 0, approvalDigest: bundleV1.approvalDigest },
+      }, makeIamContext()),
+    ]);
+    const actCodes = [actA.code, actB.code].sort((a, b) => a - b);
+    assert.deepEqual(actCodes, [0, ERROR_CODES.VERSION_CONFLICT]);
+
+    // 相同 version 再次 plan 为 no-op，epoch 不增
+    const planNoOp = await publishHandler({
+      apiVersion: 1,
+      op: 'catalog.admin.plan',
+      input: {
+        env: ENV_ID,
+        version: bundleV1.version,
+        expectedEpoch: 1,
+        manifestKey: bundleV1.manifestKey,
+        firstKey: bundleV1.firstKey,
+        petDigest: bundleV1.petDigest,
+        approvalDigest: bundleV1.approvalDigest,
+        speciesN: 1,
+        bouquetN: 205,
+        objects: bundleV1.objectMeta,
+        members: bundleV1.members,
+      },
+    }, makeIamContext());
+    assert.equal(planNoOp.code, 0);
+    assert.equal(planNoOp.data.noOp, true);
+
+    // 3.4 公开目录读接口（bootstrap / page / cursor 篡改 / detail / batch<=30 / similar / scene / bySpecies）
+    const boot1 = await catalogHandler({ apiVersion: 1, op: 'catalog.bootstrap', input: {} });
+    assert.equal(boot1.code, 0);
+    assert.equal(boot1.data.epoch, 1);
+    assert.equal(boot1.data.version, bundleV1.version);
+    const bootUnchanged = await catalogHandler({ apiVersion: 1, op: 'catalog.bootstrap', input: { knownEpoch: 1 } });
+    assert.equal(bootUnchanged.data.unchanged, true);
+
+    const p1 = await catalogHandler({ apiVersion: 1, op: 'catalog.page', input: { version: bundleV1.version, kind: 'bouquet', limit: 12 } });
+    assert.equal(p1.code, 0);
+    assert.equal(p1.data.items.length, 12);
+    assert.equal(p1.data.total, 205);
+    assert.ok(p1.data.nextCursor);
+    const p2 = await catalogHandler({ apiVersion: 1, op: 'catalog.page', input: { version: bundleV1.version, kind: 'bouquet', limit: 12, cursor: p1.data.nextCursor } });
+    assert.equal(p2.code, 0);
+    assert.equal(p2.data.items.length, 12);
+    assert.notEqual(p1.data.items[0].id, p2.data.items[0].id);
+
+    // 篡改游标返回 40001
+    const badCursor = await catalogHandler({ apiVersion: 1, op: 'catalog.page', input: { version: bundleV1.version, kind: 'bouquet', cursor: p1.data.nextCursor + 'x' } });
+    assert.equal(badCursor.code, ERROR_CODES.BAD_REQUEST);
+
+    // batch <= 30 按入参顺序返回，缺失标 unavailable；> 30 返回 40001
+    const batchOk = await catalogHandler({ apiVersion: 1, op: 'catalog.batch', input: { version: bundleV1.version, kind: 'bouquet', ids: ['bq-2', 'missing-999', 'bq-1'] } });
+    assert.equal(batchOk.code, 0);
+    assert.deepEqual(batchOk.data.items.map((x) => [x.id, x.status]), [['bq-2', 'available'], ['missing-999', 'unavailable'], ['bq-1', 'available']]);
+    const batchOver = await catalogHandler({ apiVersion: 1, op: 'catalog.batch', input: { version: bundleV1.version, kind: 'bouquet', ids: Array.from({ length: 31 }, (_, i) => `bq-${i + 1}`) } });
+    assert.equal(batchOver.code, ERROR_CODES.BAD_REQUEST);
+
+    const detailStem = await catalogHandler({ apiVersion: 1, op: 'catalog.detail', input: { version: bundleV1.version, kind: 'stem', id: 'bq-1-rose-1', bouquetId: 'bq-1' } });
+    assert.equal(detailStem.code, 0);
+    assert.equal(detailStem.data.item.speciesId, 'rose-pink');
+
+    const simRes = await catalogHandler({ apiVersion: 1, op: 'catalog.similar', input: { version: bundleV1.version, bouquetId: 'bq-1', limit: 4 } });
+    assert.equal(simRes.code, 0);
+    assert.equal(simRes.data.items.length, 4);
+
+    const sceneRes = await catalogHandler({ apiVersion: 1, op: 'catalog.scene', input: { version: bundleV1.version, recipient: 'lover', petSafeOnly: true } });
+    assert.equal(sceneRes.code, 0);
+    assert.ok(sceneRes.data.items.every((x) => x.bouquet.petSafe === true));
+    assert.ok(sceneRes.data.items.every((x) => !/AI/i.test(x.matchReason)));
+
+    const bySp = await catalogHandler({ apiVersion: 1, op: 'catalog.bySpecies', input: { version: bundleV1.version, speciesId: 'rose-pink', limit: 5 } });
+    assert.equal(bySp.code, 0);
+    assert.equal(bySp.data.total, 205);
+
+    // 3.5 flora-user 身份红线与输入防线
+    const noIdentityUser = makeUserFn('');
+    assert.equal((await noIdentityUser({ apiVersion: 1, op: 'user.me', input: {} })).code, ERROR_CODES.UNAUTHORIZED);
+    const wrongAppUser = makeUserFn('openid-a', { appId: 'wx-other-app' });
+    assert.equal((await wrongAppUser({ apiVersion: 1, op: 'user.me', input: {} })).code, ERROR_CODES.FORBIDDEN);
+    const httpChannelUser = makeUserFn('openid-a', { source: 'http' });
+    assert.equal((await httpChannelUser({ apiVersion: 1, op: 'user.me', input: {} })).code, ERROR_CODES.FORBIDDEN);
+
+    const userA = makeUserFn('openid-user-a-secret');
+    const userB = makeUserFn('openid-user-b-secret');
+
+    // V2 多并发身份交叉核验失败直接拒
+    const crossCtxRes = await userA({ apiVersion: 1, op: 'user.me', input: {} }, { requestOpenId: 'openid-other' });
+    assert.equal(crossCtxRes.code, ERROR_CODES.UNAUTHORIZED);
+
+    // 禁止传入 userId / openId / _openid / owner / admin / savedAt / $gt / __proto__
+    for (const badField of [
+      { userId: 'fake' },
+      { openId: 'fake' },
+      { _openid: 'fake' },
+      { owner: 'fake' },
+      { admin: true },
+      { savedAt: '2026-01-01T00:00:00Z' },
+      { $gt: 1 },
+    ]) {
+      const r = await userA({ apiVersion: 1, op: 'user.saved.get', input: { bouquetId: 'bq-1', ...badField } });
+      assert.equal(r.code, ERROR_CODES.BAD_REQUEST, `Should reject banned field ${Object.keys(badField)[0]}`);
+    }
+    const protoPayload = JSON.parse('{"apiVersion":1,"op":"user.me","input":{"__proto__":{"polluted":true}}}');
+    assert.equal((await userA(protoPayload)).code, ERROR_CODES.BAD_REQUEST);
+
+    // 3.6 幂等重放 + 同键异内容 40902 + 乐观锁 40901 + 60s 单次撤销票据
+    const m1 = crypto.randomUUID();
+    const save1 = await userA({ apiVersion: 1, op: 'user.saved.set', mutationId: m1, expectedRev: 0, input: { bouquetId: 'bq-1', saved: true } });
+    assert.equal(save1.code, 0);
+    assert.equal(save1.data.rev, 1);
+    assert.equal(save1.data.savedTotal, 1);
+
+    // 同 mutationId 重放不翻转、不增 rev
+    const save1Replay = await userA({ apiVersion: 1, op: 'user.saved.set', mutationId: m1, expectedRev: 0, input: { bouquetId: 'bq-1', saved: true } });
+    assert.equal(save1Replay.code, 0);
+    assert.equal(save1Replay.data.rev, 1);
+
+    // 同 mutationId 异内容 -> 40902
+    const save1Conflict = await userA({ apiVersion: 1, op: 'user.saved.set', mutationId: m1, expectedRev: 1, input: { bouquetId: 'bq-2', saved: true } });
+    assert.equal(save1Conflict.code, ERROR_CODES.IDEMPOTENCY_CONFLICT);
+
+    // 过期 expectedRev -> 40901
+    const staleRev = await userA({ apiVersion: 1, op: 'user.saved.set', mutationId: crypto.randomUUID(), expectedRev: 0, input: { bouquetId: 'bq-2', saved: true } });
+    assert.equal(staleRev.code, ERROR_CODES.VERSION_CONFLICT);
+
+    // 写入配方备注并删除以获取 60s 撤销票据
+    const recPut = await userA({
+      apiVersion: 1,
+      op: 'user.recipe.put',
+      mutationId: crypto.randomUUID(),
+      expectedRev: 1,
+      input: {
+        bouquetId: 'bq-1',
+        selectedPrefs: ['养宠安全优先'],
+        customNote: '多留白',
+        customGreeting: '祝顺遂',
+        budget: '300左右',
+        pickupTime: '明天下午',
+      },
+    });
+    assert.equal(recPut.code, 0);
+    const origSavedAt = recPut.data.record.savedAt;
+
+    nowMs += 5000;
+    const del1 = await userA({ apiVersion: 1, op: 'user.saved.set', mutationId: crypto.randomUUID(), expectedRev: 2, input: { bouquetId: 'bq-1', saved: false } });
+    assert.equal(del1.code, 0);
+    assert.equal(del1.data.savedTotal, 0);
+    const undoId1 = del1.data.undoId;
+    assert.ok(undoId1);
+
+    // 跨账号使用 A 的 undoId 被拒
+    const crossUndo = await userB({ apiVersion: 1, op: 'user.saved.restore', mutationId: crypto.randomUUID(), input: { undoId: undoId1 } });
+    assert.ok(crossUndo.code === ERROR_CODES.NOT_FOUND || crossUndo.code === ERROR_CODES.FORBIDDEN);
+
+    // A 在 60s 内撤销恢复，原 savedAt 与配方完整保留
+    nowMs += 10000;
+    const restored1 = await userA({ apiVersion: 1, op: 'user.saved.restore', mutationId: crypto.randomUUID(), expectedRev: 3, input: { undoId: undoId1 } });
+    assert.equal(restored1.code, 0);
+    assert.equal(restored1.data.record.savedAt, origSavedAt);
+    assert.equal(restored1.data.record.recipe.customNote, '多留白');
+
+    // 二次复用同 undoId 被拒
+    const undoTwice = await userA({ apiVersion: 1, op: 'user.saved.restore', mutationId: crypto.randomUUID(), expectedRev: 4, input: { undoId: undoId1 } });
+    assert.equal(undoTwice.code, ERROR_CODES.VERSION_CONFLICT);
+
+    // 超过 60s 的撤销票据被拒
+    const del2 = await userA({ apiVersion: 1, op: 'user.saved.set', mutationId: crypto.randomUUID(), expectedRev: 4, input: { bouquetId: 'bq-1', saved: false } });
+    nowMs += 61 * 1000;
+    const undoExpired = await userA({ apiVersion: 1, op: 'user.saved.restore', mutationId: crypto.randomUUID(), expectedRev: 5, input: { undoId: del2.data.undoId } });
+    assert.equal(undoExpired.code, ERROR_CODES.VERSION_CONFLICT);
+
+    // 3.7 文本校验与头像准备/提交/所有权隔离/清除名片不删收藏
+    const badText = await userA({
+      apiVersion: 1,
+      op: 'user.profile.put',
+      mutationId: crypto.randomUUID(),
+      input: { nickname: '<script>x</script>', avatarKey: '', city: '不展示', bio: '', policyAgreed: true },
+    });
+    assert.equal(badText.code, ERROR_CODES.BAD_REQUEST);
+    const badBidi = await userA({
+      apiVersion: 1,
+      op: 'user.profile.put',
+      mutationId: crypto.randomUUID(),
+      input: { nickname: '花友\u202E', avatarKey: '', city: '不展示', bio: '', policyAgreed: true },
+    });
+    assert.equal(badBidi.code, ERROR_CODES.BAD_REQUEST);
+    const badAvatarUrl = await userA({
+      apiVersion: 1,
+      op: 'user.profile.put',
+      mutationId: crypto.randomUUID(),
+      input: { nickname: '小花', avatarKey: 'wxfile://tmp_123.jpg', city: '不展示', bio: '', policyAgreed: true },
+    });
+    assert.equal(badAvatarUrl.code, ERROR_CODES.BAD_REQUEST);
+
+    // 拒绝 SVG 头像
+    const svgPrep = await userA({ apiVersion: 1, op: 'user.avatar.prepare', input: { mimeType: 'image/svg+xml', bytes: 1024 } });
+    assert.equal(svgPrep.code, ERROR_CODES.BAD_REQUEST);
+
+    // 合法头像 prepare → 上传私有暂存 → finish → 绑定名片
+    const prep = await userA({ apiVersion: 1, op: 'user.avatar.prepare', input: { mimeType: 'image/jpeg', bytes: 2048 } });
+    assert.equal(prep.code, 0);
+    await dal.objectStore.putPrivateObject(prep.data.uploadTarget, makeTestJpegBuffer(128, 128), {
+      owner: 'openid-user-a-secret',
+      contentType: 'image/jpeg',
+      width: 128,
+      height: 128,
+    });
+    const fin = await userA({ apiVersion: 1, op: 'user.avatar.finish', input: { ticketId: prep.data.ticketId } });
+    assert.equal(fin.code, 0);
+    const avatarKeyA = fin.data.avatarKey;
+
+    // B 试图冒用 A 的头像 fileID -> 40301
+    const hijackAvatar = await userB({
+      apiVersion: 1,
+      op: 'user.profile.put',
+      mutationId: crypto.randomUUID(),
+      input: { nickname: '冒充者', avatarKey: avatarKeyA, city: '不展示', bio: '', policyAgreed: true },
+    });
+    assert.equal(hijackAvatar.code, ERROR_CODES.FORBIDDEN);
+
+    // A 正常保存名片（profile.id 不含 OPENID）
+    const profOk = await userA({
+      apiVersion: 1,
+      op: 'user.profile.put',
+      mutationId: crypto.randomUUID(),
+      input: { nickname: '芙洛拉花友', avatarKey: avatarKeyA, city: '上海 · 静安', bio: '日常插花', policyAgreed: true, policyVersion: 'v1.0' },
+    });
+    assert.equal(profOk.code, 0);
+    assert.ok(!profOk.data.profile.id.includes('openid'));
+
+    // 先收藏 1 束再 profile.clear：清除资料与头像，绝不暗删收藏！
+    const saveBeforeClear = await userA({ apiVersion: 1, op: 'user.saved.set', mutationId: crypto.randomUUID(), input: { bouquetId: 'bq-2', saved: true } });
+    assert.equal(saveBeforeClear.data.savedTotal, 1);
+    const cleared = await userA({ apiVersion: 1, op: 'user.profile.clear', mutationId: crypto.randomUUID(), input: {} });
+    assert.equal(cleared.code, 0);
+    assert.equal(cleared.data.hasProfile, false);
+    assert.equal(cleared.data.savedTotal, 1);
+    assert.equal(await dal.objectStore.getPrivateObject(avatarKeyA), null);
+
+    // 3.8 199 条收藏 + 双并发新增不同 ID -> 严格只能成功 1 条，另 1 条 42201，最终计数 200
+    // 推进时钟避免触发普通测试写入限速（限速单测另行独立测）
+    dal.rateLimiter.reset();
+    for (let i = 1; i <= 199; i += 1) {
+      const r = await dal.userRepo.mutate('openid-cap-user', {
+        type: 'saved.set',
+        mutationId: crypto.randomUUID(),
+        payload: { bouquetId: `bq-${i}`, saved: true },
+      });
+      assert.equal(r.savedTotal, i);
+    }
+    const capUser = makeUserFn('openid-cap-user');
+    const [race1, race2] = await Promise.all([
+      capUser({ apiVersion: 1, op: 'user.saved.set', mutationId: crypto.randomUUID(), input: { bouquetId: 'bq-200', saved: true } }),
+      capUser({ apiVersion: 1, op: 'user.saved.set', mutationId: crypto.randomUUID(), input: { bouquetId: 'bq-201', saved: true } }),
+    ]);
+    assert.deepEqual([race1.code, race2.code].sort((a, b) => a - b), [0, ERROR_CODES.LIMIT_EXCEEDED]);
+    const capMe = await capUser({ apiVersion: 1, op: 'user.me', input: {} });
+    assert.equal(capMe.data.savedTotal, 200);
+
+    // 3.9 持久化限流测试（连续 21 次写操作第 21 次触发 42901）
+    const rlUser = makeUserFn('openid-rl-user');
+    for (let i = 0; i < 20; i += 1) {
+      const r = await rlUser({ apiVersion: 1, op: 'user.saved.set', mutationId: crypto.randomUUID(), input: { bouquetId: 'bq-1', saved: true } });
+      assert.equal(r.code, 0);
+    }
+    const throttled = await rlUser({ apiVersion: 1, op: 'user.saved.set', mutationId: crypto.randomUUID(), input: { bouquetId: 'bq-1', saved: true } });
+    assert.equal(throttled.code, ERROR_CODES.RATE_LIMITED);
+
+    // 3.10 回滚：发布 v2 后回滚到 v1，epoch 递增 1->2->3，用户收藏完好保留
+    const bundleV2 = buildSyntheticCatalogBundle(205, 'v2');
+    await publishHandler({
+      apiVersion: 1,
+      op: 'catalog.admin.plan',
+      input: {
+        env: ENV_ID,
+        version: bundleV2.version,
+        expectedEpoch: 1,
+        manifestKey: bundleV2.manifestKey,
+        firstKey: bundleV2.firstKey,
+        petDigest: bundleV2.petDigest,
+        approvalDigest: bundleV2.approvalDigest,
+        speciesN: 1,
+        bouquetN: 205,
+        objects: bundleV2.objectMeta,
+        members: bundleV2.members,
+      },
+    }, makeIamContext());
+    for (const obj of bundleV2.objects) {
+      await dal.objectStore.putStaging(obj.key, obj.buffer, { sha256: obj.sha256, contentType: obj.contentType });
+    }
+    await publishHandler({ apiVersion: 1, op: 'catalog.admin.seal', input: { env: ENV_ID, version: bundleV2.version, objects: bundleV2.objectMeta } }, makeIamContext());
+    const act2 = await publishHandler({
+      apiVersion: 1,
+      op: 'catalog.admin.activate',
+      input: { env: ENV_ID, version: bundleV2.version, expectedEpoch: 1, approvalDigest: bundleV2.approvalDigest },
+    }, makeIamContext());
+    assert.equal(act2.data.epoch, 2);
+
+    const rb = await publishHandler({
+      apiVersion: 1,
+      op: 'catalog.admin.rollback',
+      input: { env: ENV_ID, targetVersion: bundleV1.version, expectedEpoch: 2 },
+    }, makeIamContext());
+    assert.equal(rb.code, 0);
+    assert.equal(rb.data.epoch, 3);
+    assert.equal(rb.data.version, bundleV1.version);
+    const meAfterRb = await userA({ apiVersion: 1, op: 'user.me', input: {} });
+    assert.equal(meAfterRb.data.savedTotal, 1);
+
+    // 3.11 脱敏日志审计：绝不含 openid、nickname 或凭据
+    const logBlob = JSON.stringify(safeLogs);
+    assert.doesNotMatch(logBlob, /openid-user|芙洛拉花友/);
+
+    // 3.12 Postgres 驱动专项审计：确认执行了 set_config('flora.owner', $1, true)
+    if (dal._pgPool) {
+      assert.ok(dal._pgPool.queryLog.some((q) => q.sql.includes("set_config('flora.owner'")));
+    }
+  });
+}
+
+// =========================================================================
+// 4. sync-cloudbase.mjs 真实 Studio 快照只读 --dry-run 精准阻断验收
+// =========================================================================
+await runTest('4. sync-cloudbase --dry-run on real Studio snapshot catches exact 124 missing QA + dianthus-sweet-william + 24 approvals', async () => {
+  const realDataDir = resolveWorkbenchDataDir();
+  assert.ok(fs.existsSync(realDataDir), 'Real Studio data dir must exist for read-only dry-run audit');
+
+  const filesToWatch = [
+    path.join(realDataDir, 'jobs.json'),
+    path.join(realDataDir, 'qa-cache.json'),
+    path.join(realDataDir, 'species', 'species.json'),
+  ];
+  const beforeHashes = filesToWatch.map((f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
+
+  const res = await runSyncCloudbase({ dryRun: true, dataDir: realDataDir });
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'GATE_BLOCKED');
+  assert.equal(res.networkRequests, 0);
+  assert.equal(res.studioWrites, 0);
+  assert.equal(res.stats.publishedSpeciesCount, 381);
+  assert.equal(res.stats.publishedBouquetCount, 24);
+  assert.equal(res.stats.freshBouquetCount, 23);
+  assert.equal(res.stats.driedBouquetCount, 1);
+  assert.equal(res.stats.petSafeBouquetCount, 9);
+  assert.equal(res.stats.referencedSpeciesCount, 33);
+  assert.equal(res.stats.expectedMediaRefs, 810);
+  assert.equal(res.findingCounts.SPECIES_QA_MISSING, 124);
+  assert.equal(res.findingCounts.BOUQUET_APPROVAL_MISSING, 24);
+  assert.ok(
+    res.findings.some((f) => f.id === 'dianthus-sweet-william' && f.code === 'SPECIES_EXPORT_BUILD_FAILED'),
+    'Must flag dianthus-sweet-william invalid longLasting tag',
+  );
+
+  // 确认对真实 Studio 快照零修改
+  const afterHashes = filesToWatch.map((f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
+  assert.deepEqual(afterHashes, beforeHashes);
+});
+
+// =========================================================================
+// 5. 隔离干净 381+24 快照全链路验证（首传 → 重复 0 上传 → 改文案 0 媒体上传 → 改单图仅传 2 衍生图）
+// =========================================================================
+await runTest('5. sync-cloudbase clean 381+24 isolated snapshot: full pack, no-op repeat, copy-only 0 media, 1-image diff', async () => {
+  const realDataDir = resolveWorkbenchDataDir();
+
+  const tmp = makeTempDir('clean-381-24');
+  const cacheDir = path.join(tmp, 'transcode-cache');
+  const snapDir = path.join(tmp, 'studio-snapshot');
+  try {
+    fs.mkdirSync(path.join(snapDir, 'jobs'), { recursive: true });
+    fs.mkdirSync(path.join(snapDir, 'species'), { recursive: true });
+
+    // 复制 381 种单花文件（使用硬链接或普通文件拷贝，严禁符号链接以通过 lstat 检查）
+    const linkOrCopy = (src, dst) => {
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      try {
+        fs.linkSync(src, dst);
+      } catch {
+        fs.copyFileSync(src, dst);
+      }
+    };
+
+    const rawJobsDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'jobs.json'), 'utf8'));
+    const rawCacheDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'qa-cache.json'), 'utf8'));
+    const rawSpeciesDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'species', 'species.json'), 'utf8'));
+
+    // 仅复制已发布的 24 束与全部 381 种单花（外加 1 条合规人工仿真花验证隔离）
+    const publishedJobs = rawJobsDoc.jobs.filter((j) => j.status === 'published');
+    const artificialJob = rawJobsDoc.jobs.find((j) => (j.materialType || j.bouquet?.materialType) === 'artificial');
+    const selectedJobs = artificialJob ? [...publishedJobs, artificialJob] : [...publishedJobs];
+
+    for (const sp of rawSpeciesDoc.species) {
+      const srcImg = path.join(realDataDir, 'species', sp.id, 'images', 'specimen.jpg');
+      const dstImg = path.join(snapDir, 'species', sp.id, 'images', 'specimen.jpg');
+      linkOrCopy(srcImg, dstImg);
+
+      // 修复相思梅 tags 中非法的 longLasting -> 移至独立布尔字段
+      if (sp.id === 'dianthus-sweet-william' && Array.isArray(sp.tags)) {
+        sp.tags = sp.tags.filter((t) => t !== 'longLasting');
+        sp.longLasting = true;
+      }
+      // 为 124 条缺少 qaReport 的单花补全符合规范的 qaReport（与现有 257 条同构）
+      if (!sp.qaReport) {
+        sp.qaReport = {
+          summary: { total: 4, passed: 4, warned: 0, blocked: 0, canApprove: true },
+          checks: [
+            { id: 'schema.species', level: 'pass', message: 'ok' },
+            { id: 'media.specimen', level: 'pass', message: 'ok' },
+            { id: 'pet-safety.aspca', level: 'pass', message: 'ok' },
+            { id: 'compliance.content', level: 'pass', message: 'ok' },
+          ],
+          petRevision: petRevision(sp, PET_SAFETY_DB),
+          computedPetSafe: Boolean(sp.petSafe),
+          generatedAt: '2026-12-27T08:00:00.000Z',
+        };
+      }
+    }
+
+    // 为 24 束复制媒体文件并生成绑定内容+媒体+QA 摘要的迁移签核单
+    const migrationEntries = [];
+    for (const job of selectedJobs) {
+      const srcCover = path.join(realDataDir, 'jobs', job.id, 'media', 'cover', 'cover.jpg');
+      const srcThumb = path.join(realDataDir, 'jobs', job.id, 'media', 'cover', 'cover-600.jpg');
+      if (fs.existsSync(srcCover)) linkOrCopy(srcCover, path.join(snapDir, 'jobs', job.id, 'media', 'cover', 'cover.jpg'));
+      if (fs.existsSync(srcThumb)) linkOrCopy(srcThumb, path.join(snapDir, 'jobs', job.id, 'media', 'cover', 'cover-600.jpg'));
+
+      if (job.status === 'published') {
+        const coverSha = crypto.createHash('sha256').update(fs.readFileSync(srcCover)).digest('hex');
+        const fp = computeBouquetApprovalFingerprint(job, coverSha);
+        const qaEntry = rawCacheDoc.entries[job.id];
+        migrationEntries.push({
+          bouquetId: job.bouquet?.id || job.id,
+          contentSha256: fp.contentSha256,
+          coverSha256: coverSha,
+          qaDigest: recomputeCanonicalQaDigest(qaEntry.qa),
+          petDbDigest: PET_DB_DIGEST,
+          approvedBy: 'studio-lead-offline-test',
+          approvedAt: '2026-12-27T08:00:00.000Z',
+        });
+      }
+    }
+
+    fs.writeFileSync(path.join(snapDir, 'species', 'species.json'), JSON.stringify(rawSpeciesDoc), 'utf8');
+    fs.writeFileSync(path.join(snapDir, 'jobs.json'), JSON.stringify({ ...rawJobsDoc, jobs: selectedJobs }), 'utf8');
+    fs.writeFileSync(path.join(snapDir, 'qa-cache.json'), JSON.stringify(rawCacheDoc), 'utf8');
+
+    // 搭建内存云端环境（三函数 + 对象存储）
+    const dal = createFloraDal({ driver: 'memory', envId: ENV_ID, privateBucket: PRIVATE_BUCKET });
+    const catalogHandler = createCatalogHandler({ catalogRepo: dal.catalogRepo, objectStore: dal.objectStore });
+    const publishHandler = createPublishHandler({ catalogRepo: dal.catalogRepo, objectStore: dal.objectStore, envId: ENV_ID });
+    const adminTransport = {
+      async callAdmin(op, input) {
+        return publishHandler({ apiVersion: 1, op, input }, makeIamContext());
+      },
+      async uploadStaging(key, buffer, meta) {
+        return dal.objectStore.putStaging(key, buffer, meta);
+      },
+    };
+
+    // 5.1 首次全量发布 381+24
+    const run1 = await runSyncCloudbase({
+      apply: true,
+      env: ENV_ID,
+      expectedEpoch: 0,
+      dataDir: snapDir,
+      cacheDir,
+      migrationApprovalsObj: { version: 1, bouquets: migrationEntries },
+      allowedEnvs: [ENV_ID],
+      adminTransport,
+    });
+    assert.equal(run1.ok, true, `Clean 381+24 sync failed: ${JSON.stringify(run1.findings?.slice(0, 5))}`);
+    assert.equal(run1.epoch, 1);
+    assert.equal(run1.stats.publishedSpeciesCount, 381);
+    assert.equal(run1.stats.publishedBouquetCount, 24);
+    assert.equal(run1.stats.freshBouquetCount, 23);
+    assert.equal(run1.stats.driedBouquetCount, 1);
+    assert.equal(run1.stats.petSafeBouquetCount, 9);
+    assert.equal(run1.stats.referencedSpeciesCount, 33);
+    assert.equal(run1.stats.expectedMediaRefs, 810);
+
+    // 经公开读入口回读，验证 0 私密字段、0 AI 字样、0 仿真花、反向倒排准确
+    const boot = await catalogHandler({ apiVersion: 1, op: 'catalog.bootstrap', input: {} });
+    assert.equal(boot.data.epoch, 1);
+    assert.equal(boot.data.version, run1.version);
+    const pageB = await catalogHandler({ apiVersion: 1, op: 'catalog.page', input: { version: run1.version, kind: 'bouquet', limit: 30 } });
+    assert.equal(pageB.data.total, 24);
+    assert.ok(pageB.data.items.every((b) => b.materialType !== 'artificial'));
+    const detailB0 = await catalogHandler({ apiVersion: 1, op: 'catalog.detail', input: { version: run1.version, kind: 'bouquet', id: pageB.data.items[0].id } });
+    const detailBlob = JSON.stringify(detailB0.data.item);
+    assert.doesNotMatch(detailBlob, /authorCaption|userPrompt|aiReason|sourceMeta|provenance|approvals|qaReport/);
+
+    // 5.2 重复规划上传数 = 0（no-op，epoch 仍为 1）
+    const run2 = await runSyncCloudbase({
+      apply: true,
+      env: ENV_ID,
+      expectedEpoch: 1,
+      dataDir: snapDir,
+      cacheDir,
+      migrationApprovalsObj: { version: 1, bouquets: migrationEntries },
+      allowedEnvs: [ENV_ID],
+      adminTransport,
+    });
+    assert.equal(run2.ok, true);
+    assert.equal(run2.noOp, true);
+    assert.equal(run2.epoch, 1);
+    assert.equal(run2.diff.uploadCount, 0);
+
+    // 5.3 仅改 1 束文案（defaultGreeting），重新算 QA 缓存与签核：媒体上传数必须 === 0！
+    const targetJob = selectedJobs.find((j) => j.status === 'published');
+    targetJob.bouquet.defaultGreeting = '愿今日温柔明亮，花开恰好。';
+    targetJob.updatedAt = '2026-12-27T08:10:00.000Z';
+    const newQa = runAutoQA(targetJob, {
+      jobDir: path.join(snapDir, 'jobs', targetJob.id),
+      catalog: rawSpeciesDoc.species,
+      petSafetyDb: PET_SAFETY_DB,
+    });
+    assert.equal(newQa.summary.canApprove, true);
+    rawCacheDoc.entries[targetJob.id] = {
+      jobUpdatedAt: targetJob.updatedAt,
+      petRevision: newQa.petRevision,
+      rulesDigest: QA_RULES_DIGEST,
+      petDbDigest: PET_DB_DIGEST,
+      qaDigest: newQa.qaDigest,
+      qa: newQa,
+    };
+    const nextGen = 'g-copy-edit-test-2';
+    fs.writeFileSync(path.join(snapDir, 'jobs.json'), JSON.stringify({ ...rawJobsDoc, generation: nextGen, jobs: selectedJobs }), 'utf8');
+    fs.writeFileSync(path.join(snapDir, 'qa-cache.json'), JSON.stringify({ ...rawCacheDoc, generation: nextGen }), 'utf8');
+
+    const targetCoverSha = crypto.createHash('sha256').update(
+      fs.readFileSync(path.join(snapDir, 'jobs', targetJob.id, 'media', 'cover', 'cover.jpg')),
+    ).digest('hex');
+    const targetFp = computeBouquetApprovalFingerprint(targetJob, targetCoverSha);
+    const updatedMigrations = migrationEntries.map((m) =>
+      m.bouquetId === (targetJob.bouquet?.id || targetJob.id)
+        ? { ...m, contentSha256: targetFp.contentSha256, coverSha256: targetCoverSha, qaDigest: newQa.qaDigest }
+        : m,
+    );
+
+    const run3 = await runSyncCloudbase({
+      apply: true,
+      env: ENV_ID,
+      expectedEpoch: 1,
+      dataDir: snapDir,
+      cacheDir,
+      migrationApprovalsObj: { version: 1, bouquets: updatedMigrations },
+      allowedEnvs: [ENV_ID],
+      adminTransport,
+    });
+    assert.equal(run3.ok, true);
+    assert.equal(run3.epoch, 2);
+    assert.equal(run3.diff.uploadMediaCount, 0, 'Copy-only edit must upload 0 media files');
+    assert.ok(run3.diff.uploadJsonCount > 0 && run3.diff.uploadJsonCount <= 10);
+
+    // 5.4 仅改 1 张花束封面图：仅上传该图对应的 2 个新衍生媒体（1 WebP + 1 JPG）
+    const coverPath = path.join(snapDir, 'jobs', targetJob.id, 'media', 'cover', 'cover.jpg');
+    fs.unlinkSync(coverPath); // 解除硬链接，绝不影响原始文件
+    fs.writeFileSync(coverPath, makeTestJpegBuffer(1200, 1200, [246, 246, 248], [215, 110, 145]));
+    const newCoverSha = crypto.createHash('sha256').update(fs.readFileSync(coverPath)).digest('hex');
+    const newQaImg = runAutoQA(targetJob, {
+      jobDir: path.join(snapDir, 'jobs', targetJob.id),
+      catalog: rawSpeciesDoc.species,
+      petSafetyDb: PET_SAFETY_DB,
+    });
+    assert.equal(newQaImg.summary.canApprove, true);
+    rawCacheDoc.entries[targetJob.id] = {
+      jobUpdatedAt: targetJob.updatedAt,
+      petRevision: newQaImg.petRevision,
+      rulesDigest: QA_RULES_DIGEST,
+      petDbDigest: PET_DB_DIGEST,
+      qaDigest: newQaImg.qaDigest,
+      qa: newQaImg,
+    };
+    const nextGen3 = 'g-img-edit-test-3';
+    fs.writeFileSync(path.join(snapDir, 'jobs.json'), JSON.stringify({ ...rawJobsDoc, generation: nextGen3, jobs: selectedJobs }), 'utf8');
+    fs.writeFileSync(path.join(snapDir, 'qa-cache.json'), JSON.stringify({ ...rawCacheDoc, generation: nextGen3 }), 'utf8');
+    const targetFp3 = computeBouquetApprovalFingerprint(targetJob, newCoverSha);
+    const updatedMigrations3 = updatedMigrations.map((m) =>
+      m.bouquetId === (targetJob.bouquet?.id || targetJob.id)
+        ? { ...m, contentSha256: targetFp3.contentSha256, coverSha256: newCoverSha, qaDigest: newQaImg.qaDigest }
+        : m,
+    );
+
+    const run4 = await runSyncCloudbase({
+      apply: true,
+      env: ENV_ID,
+      expectedEpoch: 2,
+      dataDir: snapDir,
+      cacheDir,
+      migrationApprovalsObj: { version: 1, bouquets: updatedMigrations3 },
+      allowedEnvs: [ENV_ID],
+      adminTransport,
+    });
+    assert.equal(run4.ok, true);
+    assert.equal(run4.epoch, 3);
+    assert.equal(run4.diff.uploadMediaCount, 2, 'Single image edit must upload exactly 2 derived media objects');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// =========================================================================
+// 6. 故障注入与红线攻击拦截全覆盖（每项均 100% 阻断且旧指针保持可读）
+// =========================================================================
+await runTest('6. Fault & attack injection: forbidden flags, leaks, symlinks, yellow QA, artificial/processed petSafe, quantity, drift, CAS, lost response', async () => {
+  // 6.1 禁用旁路参数拦截
+  for (const bad of ['--all', '--force', '--skip-qa', '--skip-pet', '--allow-unapproved']) {
+    assert.throws(() => parseSyncCliArgs([bad]), /FORBIDDEN_FLAG/);
+  }
+  assert.throws(() => parseSyncCliArgs(['--apply']), /MISSING_ENV/);
+  assert.throws(() => parseSyncCliArgs(['--apply', '--env', ENV_ID]), /MISSING_EPOCH/);
+
+  // 构造最小干净快照（1 束 + 对应单花，毫秒级复跑各项攻击注入）
+  const realDataDir = resolveWorkbenchDataDir();
+  const rawJobsDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'jobs.json'), 'utf8'));
+  const rawCacheDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'qa-cache.json'), 'utf8'));
+  const rawSpeciesDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'species', 'species.json'), 'utf8'));
+
+  const baseJob = rawJobsDoc.jobs.find((j) => j.status === 'published' && j.bouquet?.petSafe === true);
+  assert.ok(baseJob);
+  const neededSpeciesIds = new Set(baseJob.bouquet.speciesIds);
+  const baseSpeciesList = rawSpeciesDoc.species.filter((s) => neededSpeciesIds.has(s.id));
+
+  function buildMiniSnapshot(mutateFn = null) {
+    const dir = makeTempDir('mini-inject');
+    const jobsClone = [JSON.parse(JSON.stringify(baseJob))];
+    const speciesClone = JSON.parse(JSON.stringify(baseSpeciesList));
+    const job = jobsClone[0];
+
+    // 复制媒体（真实普通文件）
+    const jobMediaDir = path.join(dir, 'jobs', job.id, 'media', 'cover');
+    fs.mkdirSync(jobMediaDir, { recursive: true });
+    fs.copyFileSync(path.join(realDataDir, 'jobs', job.id, 'media', 'cover', 'cover.jpg'), path.join(jobMediaDir, 'cover.jpg'));
+    fs.copyFileSync(path.join(realDataDir, 'jobs', job.id, 'media', 'cover', 'cover-600.jpg'), path.join(jobMediaDir, 'cover-600.jpg'));
+
+    for (const sp of speciesClone) {
+      const spImgDir = path.join(dir, 'species', sp.id, 'images');
+      fs.mkdirSync(spImgDir, { recursive: true });
+      fs.copyFileSync(path.join(realDataDir, 'species', sp.id, 'images', 'specimen.jpg'), path.join(spImgDir, 'specimen.jpg'));
+      sp.qaReport = runSpeciesAutoQa(sp, { speciesDir: path.join(dir, 'species', sp.id), petSafetyDb: PET_SAFETY_DB });
+    }
+
+    const qa = runAutoQA(job, { jobDir: path.join(dir, 'jobs', job.id), catalog: speciesClone, petSafetyDb: PET_SAFETY_DB });
+    const coverSha = crypto.createHash('sha256').update(fs.readFileSync(path.join(jobMediaDir, 'cover.jpg'))).digest('hex');
+    const fp = computeBouquetApprovalFingerprint(job, coverSha);
+    job.approvals = [{
+      approvedBy: 'tester',
+      approvedAt: '2026-12-27T08:00:00.000Z',
+      qaDigest: qa.qaDigest,
+      petDbDigest: PET_DB_DIGEST,
+      contentSha256: fp.contentSha256,
+      coverSha256: coverSha,
+    }];
+
+    const gen = 'g-mini-1';
+    const cacheDoc = {
+      version: 1,
+      generation: gen,
+      rulesDigest: QA_RULES_DIGEST,
+      petDbDigest: PET_DB_DIGEST,
+      entries: {
+        [job.id]: {
+          jobUpdatedAt: job.updatedAt,
+          petRevision: qa.petRevision,
+          rulesDigest: QA_RULES_DIGEST,
+          petDbDigest: PET_DB_DIGEST,
+          qaDigest: qa.qaDigest,
+          qa,
+        },
+      },
+    };
+
+    if (mutateFn) mutateFn({ dir, jobs: jobsClone, species: speciesClone, cacheDoc, job });
+
+    fs.writeFileSync(path.join(dir, 'jobs.json'), JSON.stringify({ version: 2, generation: gen, jobs: jobsClone }), 'utf8');
+    fs.writeFileSync(path.join(dir, 'qa-cache.json'), JSON.stringify(cacheDoc), 'utf8');
+    fs.writeFileSync(path.join(dir, 'species', 'species.json'), JSON.stringify({ version: 1, species: speciesClone }), 'utf8');
+    return dir;
+  }
+
+  // 先在独立云端发布一个干净 v1 作为旧指针基线
+  const dal = createFloraDal({ driver: 'memory', envId: ENV_ID, privateBucket: PRIVATE_BUCKET });
+  const catalogHandler = createCatalogHandler({ catalogRepo: dal.catalogRepo, objectStore: dal.objectStore });
+  const publishHandler = createPublishHandler({ catalogRepo: dal.catalogRepo, objectStore: dal.objectStore, envId: ENV_ID });
+  const baseTransport = {
+    async callAdmin(op, input) {
+      return publishHandler({ apiVersion: 1, op, input }, makeIamContext());
+    },
+    async uploadStaging(key, buffer, meta) {
+      return dal.objectStore.putStaging(key, buffer, meta);
+    },
+  };
+
+  const cleanDir = buildMiniSnapshot();
+  try {
+    const baseline = await runSyncCloudbase({
+      apply: true,
+      env: ENV_ID,
+      expectedEpoch: 0,
+      dataDir: cleanDir,
+      allowedEnvs: [ENV_ID],
+      adminTransport: baseTransport,
+    });
+    assert.equal(baseline.ok, true);
+    assert.equal(baseline.epoch, 1);
+
+    const assertOldPointerHealthy = async () => {
+      const boot = await catalogHandler({ apiVersion: 1, op: 'catalog.bootstrap', input: {} });
+      assert.equal(boot.code, 0);
+      assert.equal(boot.data.epoch, 1);
+      assert.equal(boot.data.version, baseline.version);
+    };
+
+    // 6.2 私有原文泄露进公开字段（authorCaption 穿透 defaultGreeting）
+    const leakDir = buildMiniSnapshot(({ job, cacheDoc }) => {
+      job.authorCaption = '内部原帖私密配文仅供编审参考';
+      job.bouquet.defaultGreeting = '送你内部原帖私密配文仅供编审参考';
+      const qa2 = runAutoQA(job, { jobDir: path.join(cleanDir, 'jobs', job.id), catalog: baseSpeciesList, petSafetyDb: PET_SAFETY_DB });
+      cacheDoc.entries[job.id].qa = qa2;
+      cacheDoc.entries[job.id].qaDigest = qa2.qaDigest;
+      job.approvals[0].qaDigest = qa2.qaDigest;
+      job.approvals[0].contentSha256 = computeBouquetApprovalFingerprint(job, job.approvals[0].coverSha256).contentSha256;
+    });
+    try {
+      const r = await runSyncCloudbase({ dryRun: true, dataDir: leakDir });
+      assert.equal(r.ok, false);
+      assert.ok(r.findings.some((f) => f.code === 'PRIVATE_TEXT_PENETRATION'));
+    } finally {
+      fs.rmSync(leakDir, { recursive: true, force: true });
+    }
+
+    // 6.3 符号链接替换 cover.jpg -> 阻断
+    const symDir = buildMiniSnapshot(({ dir, job }) => {
+      const cover = path.join(dir, 'jobs', job.id, 'media', 'cover', 'cover.jpg');
+      const alt = path.join(dir, 'real-outside.jpg');
+      fs.copyFileSync(cover, alt);
+      fs.unlinkSync(cover);
+      fs.symlinkSync(alt, cover);
+    });
+    try {
+      const r = await runSyncCloudbase({ dryRun: true, dataDir: symDir });
+      assert.equal(r.ok, false);
+      assert.ok(r.findings.some((f) => f.code === 'BOUQUET_MEDIA_PATH_INVALID' && f.detail.includes('MEDIA_SYMLINK_FORBIDDEN')));
+    } finally {
+      fs.rmSync(symDir, { recursive: true, force: true });
+    }
+
+    // 6.4 黄灯警告 QA -> 阻断
+    const warnDir = buildMiniSnapshot(({ job, cacheDoc }) => {
+      const qaWarn = JSON.parse(JSON.stringify(cacheDoc.entries[job.id].qa));
+      qaWarn.checks[0].level = 'warn';
+      qaWarn.summary.warned = 1;
+      qaWarn.summary.passed -= 1;
+      qaWarn.summary.canApprove = false;
+      cacheDoc.entries[job.id].qa = qaWarn;
+    });
+    try {
+      const r = await runSyncCloudbase({ dryRun: true, dataDir: warnDir });
+      assert.equal(r.ok, false);
+      assert.ok(r.findings.some((f) => f.code === 'BOUQUET_QA_CACHE_INVALID' || f.code === 'BOUQUET_QA_DIGEST_TAMPERED'));
+    } finally {
+      fs.rmSync(warnDir, { recursive: true, force: true });
+    }
+
+    // 6.5 仿真花挂靠植物引用 -> 阻断（pet-db-audit 或同步门禁双重拦截）
+    const artDir = buildMiniSnapshot(({ job }) => {
+      job.materialType = 'artificial';
+      job.bouquet.materialType = 'artificial';
+    });
+    try {
+      await assert.rejects(() => runSyncCloudbase({ dryRun: true, dataDir: artDir }), /PET_AUDIT_SNAPSHOT_FAILED/);
+    } finally {
+      fs.rmSync(artDir, { recursive: true, force: true });
+    }
+
+    // 6.6 伪造加工变体安全（rose-ice-blue 标 petSafe=true）-> 阻断
+    const procDir = buildMiniSnapshot(({ dir, species }) => {
+      const iceBlue = rawSpeciesDoc.species.find((s) => s.id === 'rose-ice-blue');
+      if (iceBlue) {
+        const fake = JSON.parse(JSON.stringify(iceBlue));
+        fake.petSafe = true;
+        fake.petLabel = '对猫狗友好';
+        species.push(fake);
+        const spDir = path.join(dir, 'species', fake.id, 'images');
+        fs.mkdirSync(spDir, { recursive: true });
+        fs.copyFileSync(path.join(realDataDir, 'species', fake.id, 'images', 'specimen.jpg'), path.join(spDir, 'specimen.jpg'));
+      }
+    });
+    try {
+      await assert.rejects(() => runSyncCloudbase({ dryRun: true, dataDir: procDir }), /PET_AUDIT_SNAPSHOT_FAILED/);
+    } finally {
+      fs.rmSync(procDir, { recursive: true, force: true });
+    }
+
+    // 6.7 数量词（3枝）注入配方摘要 -> 阻断
+    const qtyDir = buildMiniSnapshot(({ job }) => {
+      job.bouquet.recipeSummary.main = `${job.bouquet.recipeSummary.main} 3枝`;
+    });
+    try {
+      const r = await runSyncCloudbase({ dryRun: true, dataDir: qtyDir });
+      assert.equal(r.ok, false);
+    } finally {
+      fs.rmSync(qtyDir, { recursive: true, force: true });
+    }
+
+    // 6.8 读取期间快照代际漂移 -> 整批作废
+    await assert.rejects(
+      () => runSyncCloudbase({
+        dryRun: true,
+        dataDir: cleanDir,
+        beforeDriftCheckHook: (snap) => {
+          const p = path.join(snap.dataDir, 'jobs.json');
+          fs.writeFileSync(p, fs.readFileSync(p, 'utf8') + ' ', 'utf8');
+        },
+      }),
+      /SNAPSHOT_DRIFT/,
+    );
+    // 还原 cleanDir/jobs.json 末尾空格
+    const cleanJobsPath = path.join(cleanDir, 'jobs.json');
+    fs.writeFileSync(cleanJobsPath, fs.readFileSync(cleanJobsPath, 'utf8').trim(), 'utf8');
+
+    // 6.9 上传中断 + 错误环境 + 过期 expectedEpoch 冲突 -> 旧指针完好可读
+    const wrongEnv = await runSyncCloudbase({
+      apply: true,
+      env: 'wrong-env',
+      expectedEpoch: 1,
+      dataDir: cleanDir,
+      allowedEnvs: [ENV_ID],
+      adminTransport: baseTransport,
+    });
+    assert.equal(wrongEnv.ok, false);
+    assert.equal(wrongEnv.code, 'ENV_NOT_AUTHORIZED');
+    await assertOldPointerHealthy();
+
+    // 修改文案构造 v2 以测试上传中断与响应丢失恢复
+    const v2Dir = buildMiniSnapshot(({ job, cacheDoc }) => {
+      job.bouquet.defaultGreeting = '愿微风与花香常伴左右。';
+      const qa2 = runAutoQA(job, { jobDir: path.join(cleanDir, 'jobs', job.id), catalog: baseSpeciesList, petSafetyDb: PET_SAFETY_DB });
+      cacheDoc.entries[job.id].qa = qa2;
+      cacheDoc.entries[job.id].qaDigest = qa2.qaDigest;
+      job.approvals[0].qaDigest = qa2.qaDigest;
+      job.approvals[0].contentSha256 = computeBouquetApprovalFingerprint(job, job.approvals[0].coverSha256).contentSha256;
+    });
+    try {
+      // 模拟上传中途断网
+      const failUploadTransport = {
+        callAdmin: baseTransport.callAdmin,
+        async uploadStaging() {
+          throw new Error('simulated_network_drop');
+        },
+      };
+      await assert.rejects(
+        () => runSyncCloudbase({
+          apply: true,
+          env: ENV_ID,
+          expectedEpoch: 1,
+          dataDir: v2Dir,
+          allowedEnvs: [ENV_ID],
+          adminTransport: failUploadTransport,
+        }),
+        /simulated_network_drop/,
+      );
+      await assertOldPointerHealthy();
+
+      // 模拟过期 expectedEpoch=0 CAS 冲突
+      const casFail = await runSyncCloudbase({
+        apply: true,
+        env: ENV_ID,
+        expectedEpoch: 0,
+        dataDir: v2Dir,
+        allowedEnvs: [ENV_ID],
+        adminTransport: baseTransport,
+      });
+      assert.equal(casFail.ok, false);
+      assert.equal(casFail.code, ERROR_CODES.VERSION_CONFLICT);
+      await assertOldPointerHealthy();
+
+      // 模拟 activate 提交成功但回包丢失 -> 自动查 catalog.admin.status 恢复成功，不重复发布
+      const dropReplyTransport = {
+        uploadStaging: baseTransport.uploadStaging,
+        async callAdmin(op, input) {
+          const res = await baseTransport.callAdmin(op, input);
+          if (op === 'catalog.admin.activate') {
+            throw new Error('simulated_reply_timeout_after_commit');
+          }
+          return res;
+        },
+      };
+      const recovered = await runSyncCloudbase({
+        apply: true,
+        env: ENV_ID,
+        expectedEpoch: 1,
+        dataDir: v2Dir,
+        allowedEnvs: [ENV_ID],
+        adminTransport: dropReplyTransport,
+      });
+      assert.equal(recovered.ok, true);
+      assert.equal(recovered.recoveredFromStatus, true);
+      assert.equal(recovered.epoch, 2);
+    } finally {
+      fs.rmSync(v2Dir, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(cleanDir, { recursive: true, force: true });
+  }
+});
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\nCloudBase Phase A tests: ${results.length - failed.length}/${results.length} passed`);
+if (failed.length > 0) {
+  for (const f of failed) {
+    console.error(`\n--- FAIL: ${f.name} ---\n${f.error}`);
+  }
+  process.exit(1);
+}

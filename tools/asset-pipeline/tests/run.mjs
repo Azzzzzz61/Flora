@@ -143,9 +143,10 @@ const ALL_NEW_CLIS = [
   'fetch-refs.mjs',
   'import-workbench.mjs',
   'migrate-shop.mjs',
+  'sync-cloudbase.mjs',
 ];
 
-await runTest('1. All 13 new CLIs support --help with exit code 0', () => {
+await runTest('1. All 14 new CLIs support --help with exit code 0', () => {
   for (const cli of ALL_NEW_CLIS) {
     const abs = path.join(CLI_DIR, cli);
     assert.ok(fs.existsSync(abs), `Missing CLI: ${cli}`);

@@ -1,0 +1,433 @@
+#!/usr/bin/env node
+/**
+ * Flora CloudBase 本地零泄露增量同步客户端（tools/asset-pipeline/cli/sync-cloudbase.mjs）
+ *
+ * 严格遵循 cloudbase-arch-contract.md §3：
+ * - 默认 --dry-run（100% 离线，零读云密钥、零网络请求、零修改 Studio/仓库）；
+ * - 显式拒绝任何 --all / --force / --skip-qa / --skip-pet / --allow-unapproved 旁路；
+ * - 真实 --apply 强制校验 --env <envId> 与 --expected-epoch <n>，执行
+ *   plan → upload(staging) → seal → activate 单事务 CAS 状态机；
+ * - 所有本机路径经 lib/paths.mjs 动态解析（优先 --data-dir，其次 resolveDefaultStudioDataDir）。
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveWorkbenchDataDir, safeRealpath } from '../lib/paths.mjs';
+import { buildCloudbaseReleaseBundle, diffBundleAgainstPrevious } from '../lib/cloudbase-pack.mjs';
+
+const FORBIDDEN_FLAGS = new Set([
+  '--all',
+  '--force',
+  '-f',
+  '--skip-qa',
+  '--skip-pet',
+  '--allow-unapproved',
+  '--bypass-qa',
+]);
+
+export function printHelp() {
+  console.log(`Usage: node tools/asset-pipeline/cli/sync-cloudbase.mjs [options]
+
+Flora CloudBase 零泄露增量发布与离线预检 CLI（默认 --dry-run）
+
+Options:
+  --dry-run                       默认安全离线模式：零读密钥、零网络、零写 Studio/仓库
+  --apply                         执行受控发布状态机（必须同时指定 --env 与 --expected-epoch）
+  --env <envId>                   目标 CloudBase 环境 ID（--apply 必填，须命中授权环境）
+  --expected-epoch <n>            预期当前目录代际（--apply 必填，非负整数，用于单事务 CAS）
+  --data-dir <dir>                Studio 只读数据目录（默认经 paths.mjs 自动解析）
+  --manifest-in <file>            上一份已验证对象清单 JSON，用于离线差集对比
+  --migration-approvals <file>    首批既有发布迁移签核单 JSON（逐条绑定内容与媒体 SHA-256）
+  --cache-dir <dir>               本地转码缓存目录（仅复用内容寻址转码产物）
+  --json                          输出脱敏结构化 JSON（仅统计、错误码、公开 ID 与字节差）
+  --help, -h                      打印本帮助信息
+
+Security Guardrails:
+  禁止使用 --all / --force / --skip-qa / --skip-pet / --allow-unapproved 等任何旁路开关。
+`);
+}
+
+export function parseSyncCliArgs(argv) {
+  const opts = {
+    help: false,
+    dryRun: true,
+    apply: false,
+    env: '',
+    expectedEpoch: null,
+    dataDir: '',
+    manifestIn: '',
+    migrationApprovals: '',
+    cacheDir: '',
+    json: false,
+  };
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (FORBIDDEN_FLAGS.has(arg)) {
+      throw new Error(`[FORBIDDEN_FLAG] 严禁使用旁路参数 ${arg}`);
+    }
+    if (arg === '--help' || arg === '-h') {
+      opts.help = true;
+    } else if (arg === '--dry-run') {
+      opts.dryRun = true;
+      opts.apply = false;
+    } else if (arg === '--apply') {
+      opts.apply = true;
+      opts.dryRun = false;
+    } else if (arg === '--json') {
+      opts.json = true;
+    } else if (arg === '--env') {
+      opts.env = String(argv[++i] || '').trim();
+    } else if (arg === '--expected-epoch') {
+      const raw = argv[++i];
+      if (raw === undefined || !/^\d+$/.test(String(raw))) {
+        throw new Error('[INVALID_ARG] --expected-epoch 必须为非负整数');
+      }
+      opts.expectedEpoch = Number(raw);
+    } else if (arg === '--data-dir') {
+      opts.dataDir = String(argv[++i] || '').trim();
+    } else if (arg === '--manifest-in') {
+      opts.manifestIn = String(argv[++i] || '').trim();
+    } else if (arg === '--migration-approvals') {
+      opts.migrationApprovals = String(argv[++i] || '').trim();
+    } else if (arg === '--cache-dir') {
+      opts.cacheDir = String(argv[++i] || '').trim();
+    } else {
+      throw new Error(`[UNKNOWN_ARG] 不支持的参数: ${arg}`);
+    }
+  }
+
+  if (opts.apply) {
+    if (!opts.env) throw new Error('[MISSING_ENV] --apply 模式必须显式提供 --env <envId>');
+    if (!Number.isInteger(opts.expectedEpoch) || opts.expectedEpoch < 0) {
+      throw new Error('[MISSING_EPOCH] --apply 模式必须显式提供 --expected-epoch <n>');
+    }
+  }
+  return opts;
+}
+
+function loadOptionalJsonFile(filePath, label) {
+  if (!filePath) return null;
+  const real = safeRealpath(filePath);
+  if (!fs.existsSync(real) || !fs.statSync(real).isFile()) {
+    throw new Error(`[FILE_MISSING] ${label} 文件不存在`);
+  }
+  return JSON.parse(fs.readFileSync(real, 'utf8'));
+}
+
+function extractPrevObjectKeys(manifestInObj) {
+  if (!manifestInObj || typeof manifestInObj !== 'object') return null;
+  if (Array.isArray(manifestInObj.objectKeys)) return new Set(manifestInObj.objectKeys);
+  if (Array.isArray(manifestInObj.objects)) {
+    return new Set(manifestInObj.objects.map((o) => (typeof o === 'string' ? o : o?.key)).filter(Boolean));
+  }
+  return null;
+}
+
+/**
+ * 核心发布编排入口（支持离线 dry-run 与注入式 adminTransport 执行受控状态机）。
+ */
+export async function runSyncCloudbase(options = {}) {
+  const mode = options.apply ? 'apply' : 'dry-run';
+  const dataDir = resolveWorkbenchDataDir(options.envVars || process.env, {
+    dataDir: options.dataDir || undefined,
+  });
+  const migrationApprovals = options.migrationApprovalsObj
+    || loadOptionalJsonFile(options.migrationApprovals, 'migration-approvals');
+  const prevManifest = options.prevManifestObj
+    || loadOptionalJsonFile(options.manifestIn, 'manifest-in');
+  const prevKeys = extractPrevObjectKeys(prevManifest);
+
+  const networkStats = { requests: 0, uploads: 0 };
+
+  // 1. 构建并校验只读快照产物（dry-run 绝不读取任何云凭据、绝不发网络请求、绝不写 Studio/仓库）
+  const packResult = buildCloudbaseReleaseBundle({
+    dataDir,
+    migrationApprovals,
+    cacheDir: options.cacheDir || null,
+    sceneConfig: options.sceneConfig || null,
+    cwebpBin: options.cwebpBin || 'cwebp',
+    beforeDriftCheckHook: options.beforeDriftCheckHook || null,
+  });
+
+  if (!packResult.ok) {
+    const countsByCode = {};
+    for (const f of packResult.findings) {
+      countsByCode[f.code] = (countsByCode[f.code] || 0) + 1;
+    }
+    return {
+      ok: false,
+      mode,
+      code: 'GATE_BLOCKED',
+      stats: packResult.stats,
+      petAudit: packResult.petAudit,
+      findingCounts: countsByCode,
+      findings: packResult.findings.map(({ code, kind, id, detail }) => ({ code, kind, id, detail })),
+      networkRequests: networkStats.requests,
+      studioWrites: 0,
+    };
+  }
+
+  const { bundle } = packResult;
+  const offlineDiff = diffBundleAgainstPrevious(bundle, prevKeys);
+
+  if (mode === 'dry-run') {
+    return {
+      ok: true,
+      mode: 'dry-run',
+      version: bundle.version,
+      manifestKey: bundle.manifestKey,
+      firstKey: bundle.firstKey,
+      petDigest: bundle.petDigest,
+      approvalDigest: bundle.approvalDigest,
+      stats: packResult.stats,
+      petAudit: packResult.petAudit,
+      diff: {
+        remoteUnknown: offlineDiff.remoteUnknown,
+        uploadCount: offlineDiff.toUpload.length,
+        uploadMediaCount: offlineDiff.uploadMediaCount,
+        uploadJsonCount: offlineDiff.uploadJsonCount,
+        reusedCount: offlineDiff.reusedCount,
+        uploadBytes: offlineDiff.uploadBytes,
+      },
+      objectKeys: bundle.objectList.map((o) => o.key),
+      networkRequests: 0,
+      studioWrites: 0,
+    };
+  }
+
+  // 2. --apply 模式：必须命中授权环境并提供受控 adminTransport
+  const allowedEnvs = options.allowedEnvs || (process.env.FLORA_ALLOWED_ENVS ? process.env.FLORA_ALLOWED_ENVS.split(',').map((s) => s.trim()).filter(Boolean) : []);
+  if (allowedEnvs.length > 0 && !allowedEnvs.includes(options.env)) {
+    return {
+      ok: false,
+      mode: 'apply',
+      code: 'ENV_NOT_AUTHORIZED',
+      findings: [{ code: 'ENV_NOT_AUTHORIZED', kind: 'env', id: options.env, detail: '目标环境未在授权清单中' }],
+      networkRequests: 0,
+      studioWrites: 0,
+    };
+  }
+
+  const transport = options.adminTransport;
+  if (!transport || typeof transport.callAdmin !== 'function' || typeof transport.uploadStaging !== 'function') {
+    throw new Error('[CONFIG_UNVERIFIED] --apply 缺少受控发布通道（adminTransport），拒绝执行远端写入');
+  }
+
+  const objectMetaList = bundle.objectList.map(({ key, sha256, bytes, contentType }) => ({
+    key,
+    sha256,
+    bytes,
+    contentType,
+  }));
+
+  // Step A: catalog.admin.plan
+  networkStats.requests += 1;
+  const planRes = await transport.callAdmin('catalog.admin.plan', {
+    env: options.env,
+    version: bundle.version,
+    expectedEpoch: options.expectedEpoch,
+    manifestKey: bundle.manifestKey,
+    firstKey: bundle.firstKey,
+    petDigest: bundle.petDigest,
+    approvalDigest: bundle.approvalDigest,
+    speciesN: bundle.members.species.length,
+    bouquetN: bundle.members.bouquets.length,
+    minSchema: bundle.minSchema,
+    objects: objectMetaList,
+    members: bundle.members,
+  });
+  if (planRes.code !== 0) {
+    return {
+      ok: false,
+      mode: 'apply',
+      stage: 'plan',
+      code: planRes.code,
+      message: planRes.message,
+      networkRequests: networkStats.requests,
+      studioWrites: 0,
+    };
+  }
+
+  if (planRes.data.noOp) {
+    return {
+      ok: true,
+      mode: 'apply',
+      noOp: true,
+      epoch: planRes.data.epoch,
+      version: bundle.version,
+      stats: packResult.stats,
+      diff: {
+        remoteUnknown: false,
+        uploadCount: 0,
+        uploadMediaCount: 0,
+        uploadJsonCount: 0,
+        reusedCount: objectMetaList.length,
+        uploadBytes: 0,
+      },
+      networkRequests: networkStats.requests,
+      studioWrites: 0,
+    };
+  }
+
+  // Step B: 逐对象上传至私有 staging 区（仅上传 plan 返回的差集）
+  const missingList = planRes.data.missingObjects || [];
+  let uploadMediaCount = 0;
+  let uploadJsonCount = 0;
+  let uploadBytes = 0;
+  for (const target of missingList) {
+    const localObj = bundle.objects.get(target.key);
+    if (!localObj) {
+      throw new Error(`[LOCAL_OBJECT_MISSING] 缺少本地待上传对象: ${target.key}`);
+    }
+    networkStats.requests += 1;
+    networkStats.uploads += 1;
+    await transport.uploadStaging(target.key, localObj.buffer, {
+      sha256: localObj.sha256,
+      bytes: localObj.bytes,
+      contentType: localObj.contentType,
+    });
+    if (target.key.endsWith('.json')) uploadJsonCount += 1;
+    else uploadMediaCount += 1;
+    uploadBytes += localObj.bytes;
+  }
+
+  // Step C: catalog.admin.seal（远端逐件验算真实 SHA-256 与闭包后晋升公开区并保存 ready）
+  networkStats.requests += 1;
+  const sealRes = await transport.callAdmin('catalog.admin.seal', {
+    env: options.env,
+    version: bundle.version,
+    objects: objectMetaList,
+  });
+  if (sealRes.code !== 0) {
+    return {
+      ok: false,
+      mode: 'apply',
+      stage: 'seal',
+      code: sealRes.code,
+      message: sealRes.message,
+      networkRequests: networkStats.requests,
+      studioWrites: 0,
+    };
+  }
+
+  // Step D: catalog.admin.activate（单事务 CAS expectedEpoch）
+  networkStats.requests += 1;
+  let activateRes;
+  try {
+    activateRes = await transport.callAdmin('catalog.admin.activate', {
+      env: options.env,
+      version: bundle.version,
+      expectedEpoch: options.expectedEpoch,
+      approvalDigest: bundle.approvalDigest,
+    });
+  } catch {
+    // 响应丢失时自动调用 catalog.admin.status 核实真实提交态，避免误判或重复发版
+    networkStats.requests += 1;
+    const statusRes = await transport.callAdmin('catalog.admin.status', {
+      env: options.env,
+      version: bundle.version,
+    });
+    if (statusRes.code === 0 && statusRes.data?.head?.version === bundle.version) {
+      return {
+        ok: true,
+        mode: 'apply',
+        recoveredFromStatus: true,
+        noOp: false,
+        epoch: statusRes.data.head.epoch,
+        version: bundle.version,
+        previous: statusRes.data.head.previous,
+        stats: packResult.stats,
+        diff: {
+          remoteUnknown: false,
+          uploadCount: missingList.length,
+          uploadMediaCount,
+          uploadJsonCount,
+          reusedCount: planRes.data.existingCount,
+          uploadBytes,
+        },
+        networkRequests: networkStats.requests,
+        studioWrites: 0,
+      };
+    }
+    return {
+      ok: false,
+      mode: 'apply',
+      stage: 'activate',
+      code: 'ACTIVATE_RESPONSE_LOST',
+      message: '激活响应丢失且远端未提交，旧版本仍保持可读',
+      networkRequests: networkStats.requests,
+      studioWrites: 0,
+    };
+  }
+
+  if (activateRes.code !== 0) {
+    return {
+      ok: false,
+      mode: 'apply',
+      stage: 'activate',
+      code: activateRes.code,
+      message: activateRes.message,
+      networkRequests: networkStats.requests,
+      studioWrites: 0,
+    };
+  }
+
+  return {
+    ok: true,
+    mode: 'apply',
+    noOp: Boolean(activateRes.data.noOp),
+    epoch: activateRes.data.epoch,
+    version: activateRes.data.version,
+    previous: activateRes.data.previous,
+    stats: packResult.stats,
+    diff: {
+      remoteUnknown: false,
+      uploadCount: missingList.length,
+      uploadMediaCount,
+      uploadJsonCount,
+      reusedCount: planRes.data.existingCount,
+      uploadBytes,
+    },
+    networkRequests: networkStats.requests,
+    studioWrites: 0,
+  };
+}
+
+async function main() {
+  const opts = parseSyncCliArgs(process.argv.slice(2));
+  if (opts.help) {
+    printHelp();
+    return;
+  }
+  const result = await runSyncCloudbase(opts);
+  if (opts.json) {
+    console.log(JSON.stringify(result, null, 2));
+  } else if (result.ok) {
+    console.log(
+      `✓ Flora sync-cloudbase [${result.mode}] PASS: version=${result.version.slice(0, 12)} ` +
+      `species=${result.stats.publishedSpeciesCount} bouquets=${result.stats.publishedBouquetCount} ` +
+      `upload=${result.diff.uploadCount} reused=${result.diff.reusedCount} ` +
+      `uploadBytes=${result.diff.uploadBytes} network=${result.networkRequests}`,
+    );
+  } else {
+    console.error(`✖ Flora sync-cloudbase [${result.mode}] BLOCKED (${result.code})`);
+    if (result.findingCounts) {
+      console.error('  Counts:', JSON.stringify(result.findingCounts));
+    }
+    for (const f of (result.findings || []).slice(0, 15)) {
+      console.error(`  - [${f.code}] ${f.kind}:${f.id} — ${f.detail}`);
+    }
+    if ((result.findings || []).length > 15) {
+      console.error(`  ... 共 ${result.findings.length} 项阻断（加 --json 查看全部脱敏错误码）`);
+    }
+  }
+  process.exitCode = result.ok ? 0 : 1;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(`✖ sync-cloudbase 执行失败: ${err.message}`);
+    process.exitCode = 2;
+  });
+}

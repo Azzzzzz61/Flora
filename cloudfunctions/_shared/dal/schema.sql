@@ -1,0 +1,228 @@
+-- Flora CloudBase PostgreSQL 私有 Schema 一次性迁移脚本（v1）
+-- 严格对齐 cloudbase-arch-contract.md §1.3 & §4
+-- 要求：
+--   1. 所有业务表位于私有 schema `flora`，禁止 public schema 自动暴露；
+--   2. 三个最小权限角色（flora_catalog_reader / flora_catalog_publisher / flora_user_app），无 BYPASSRLS；
+--   3. 三张用户私有表启用 ENABLE + FORCE ROW LEVEL SECURITY，USING 与 WITH CHECK 同为
+--      `_openid = nullif(current_setting('flora.owner', true), '')`，未设 owner 默认拒绝；
+--   4. 服务端连接池每实例 max=2，事务内先 `SELECT set_config('flora.owner', $1, true)` 再执行参数化 SQL。
+
+BEGIN;
+
+CREATE SCHEMA IF NOT EXISTS flora;
+REVOKE ALL ON SCHEMA flora FROM PUBLIC;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON SCHEMA flora FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON SCHEMA flora FROM authenticated;
+  END IF;
+END $$;
+
+CREATE TABLE flora.releases (
+  version text PRIMARY KEY CHECK (version ~ '^[0-9a-f]{64}$'),
+  state text NOT NULL CHECK (state IN ('staging', 'ready', 'committed', 'revoked')),
+  manifest_key text NOT NULL CHECK (manifest_key ~ '^objects/[0-9a-f]{64}\.json$'),
+  first_key text NOT NULL CHECK (first_key ~ '^objects/[0-9a-f]{64}\.json$'),
+  pet_digest text NOT NULL CHECK (pet_digest ~ '^[0-9a-f]{64}$'),
+  approval_digest text NOT NULL CHECK (approval_digest ~ '^[0-9a-f]{64}$'),
+  species_n int NOT NULL CHECK (species_n >= 0),
+  bouquet_n int NOT NULL CHECK (bouquet_n >= 0),
+  min_schema int NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX release_gc ON flora.releases (state, created_at);
+
+CREATE TABLE flora.catalog_head (
+  slot text PRIMARY KEY CHECK (slot = 'live'),
+  epoch bigint NOT NULL DEFAULT 0 CHECK (epoch >= 0),
+  version text REFERENCES flora.releases (version),
+  previous text REFERENCES flora.releases (version),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO flora.catalog_head (slot) VALUES ('live') ON CONFLICT (slot) DO NOTHING;
+
+CREATE TABLE flora.bouquets (
+  version text NOT NULL REFERENCES flora.releases (version),
+  id text NOT NULL CHECK (id ~ '^[a-z0-9][a-z0-9-]{0,63}$'),
+  detail_key text NOT NULL CHECK (detail_key ~ '^objects/[0-9a-f]{64}\.json$'),
+  material_type text NOT NULL CHECK (material_type IN ('fresh', 'dried-preserved')),
+  pet_safe boolean NOT NULL CHECK (NOT pet_safe OR material_type = 'fresh'),
+  PRIMARY KEY (version, id)
+);
+
+CREATE TABLE flora.species (
+  version text NOT NULL REFERENCES flora.releases (version),
+  id text NOT NULL CHECK (id ~ '^[a-z0-9][a-z0-9-]{0,63}$'),
+  detail_key text NOT NULL CHECK (detail_key ~ '^objects/[0-9a-f]{64}\.json$'),
+  pet_safe boolean NOT NULL,
+  PRIMARY KEY (version, id)
+);
+
+CREATE TABLE flora.user_profiles (
+  _openid text PRIMARY KEY,
+  profile_id text NOT NULL UNIQUE,
+  profile jsonb,
+  policy_version text,
+  policy_agreed_at timestamptz,
+  rev bigint NOT NULL DEFAULT 0 CHECK (rev >= 0),
+  saved_total int NOT NULL DEFAULT 0 CHECK (saved_total BETWEEN 0 AND 200),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE flora.saved_bouquets (
+  _openid text NOT NULL REFERENCES flora.user_profiles (_openid) ON DELETE CASCADE,
+  bouquet_id text NOT NULL CHECK (bouquet_id ~ '^[a-z0-9][a-z0-9-]{0,63}$'),
+  saved_at timestamptz NOT NULL DEFAULT now(),
+  recipe jsonb NOT NULL DEFAULT '{}'::jsonb,
+  PRIMARY KEY (_openid, bouquet_id)
+);
+CREATE INDEX saved_page ON flora.saved_bouquets (_openid, saved_at DESC, bouquet_id ASC);
+
+CREATE TABLE flora.user_ops (
+  _openid text NOT NULL REFERENCES flora.user_profiles (_openid) ON DELETE CASCADE,
+  mutation_id uuid NOT NULL,
+  request_hash text NOT NULL,
+  result jsonb NOT NULL,
+  expires_at timestamptz NOT NULL,
+  PRIMARY KEY (_openid, mutation_id)
+);
+CREATE INDEX ops_gc ON flora.user_ops (expires_at);
+
+CREATE TABLE flora.user_undos (
+  _openid text NOT NULL REFERENCES flora.user_profiles (_openid) ON DELETE CASCADE,
+  undo_id uuid NOT NULL,
+  bouquet_id text NOT NULL CHECK (bouquet_id ~ '^[a-z0-9][a-z0-9-]{0,63}$'),
+  snapshot jsonb NOT NULL,
+  consumed boolean NOT NULL DEFAULT false,
+  expires_at timestamptz NOT NULL,
+  PRIMARY KEY (_openid, undo_id)
+);
+CREATE INDEX undos_gc ON flora.user_undos (expires_at);
+
+CREATE TABLE flora.user_avatar_tickets (
+  _openid text NOT NULL REFERENCES flora.user_profiles (_openid) ON DELETE CASCADE,
+  ticket_id uuid NOT NULL,
+  file_id text NOT NULL,
+  staging_file_id text NOT NULL,
+  status text NOT NULL CHECK (status IN ('pending', 'committed', 'revoked')),
+  expires_at timestamptz NOT NULL,
+  PRIMARY KEY (_openid, ticket_id)
+);
+
+CREATE TABLE flora.rate_limits (
+  _openid text NOT NULL,
+  bucket text NOT NULL CHECK (bucket IN ('read', 'write', 'avatar')),
+  window_start timestamptz NOT NULL,
+  hits int NOT NULL DEFAULT 0 CHECK (hits >= 0),
+  PRIMARY KEY (_openid, bucket, window_start)
+);
+
+-- 只读视图：flora-catalog 仅可查 committed 且未撤销的发行版
+CREATE OR REPLACE VIEW flora.committed_releases AS
+SELECT version, state, manifest_key, first_key, pet_digest, species_n, bouquet_n, min_schema, created_at, updated_at
+FROM flora.releases
+WHERE state = 'committed';
+
+CREATE OR REPLACE VIEW flora.live_head AS
+SELECT h.slot, h.epoch, h.version, h.previous, h.updated_at,
+       r.manifest_key, r.first_key, r.min_schema
+FROM flora.catalog_head h
+LEFT JOIN flora.releases r ON r.version = h.version AND r.state = 'committed'
+WHERE h.slot = 'live';
+
+-- 撤销所有默认公共访问
+REVOKE ALL ON ALL TABLES IN SCHEMA flora FROM PUBLIC;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON ALL TABLES IN SCHEMA flora FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON ALL TABLES IN SCHEMA flora FROM authenticated;
+  END IF;
+END $$;
+
+-- 创建 3 个最小权限受限应用角色（NOSUPERUSER, NOBYPASSRLS）
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flora_catalog_reader') THEN
+    CREATE ROLE flora_catalog_reader NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flora_catalog_publisher') THEN
+    CREATE ROLE flora_catalog_publisher NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flora_user_app') THEN
+    CREATE ROLE flora_user_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+  END IF;
+END $$;
+
+-- 角色 1：公开只读目录
+GRANT USAGE ON SCHEMA flora TO flora_catalog_reader;
+GRANT SELECT ON flora.committed_releases, flora.live_head, flora.bouquets, flora.species TO flora_catalog_reader;
+
+-- 角色 2：受控发布管理（绝不接触任何用户私表）
+GRANT USAGE ON SCHEMA flora TO flora_catalog_publisher;
+GRANT SELECT, INSERT, UPDATE ON flora.releases, flora.catalog_head TO flora_catalog_publisher;
+GRANT SELECT, INSERT ON flora.bouquets, flora.species TO flora_catalog_publisher;
+
+-- 角色 3：用户私有读写（仅可读 live 目录成员 + 读写受 RLS 保护的用户私表）
+GRANT USAGE ON SCHEMA flora TO flora_user_app;
+GRANT SELECT ON flora.live_head, flora.bouquets TO flora_user_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  flora.user_profiles,
+  flora.saved_bouquets,
+  flora.user_ops,
+  flora.user_undos,
+  flora.user_avatar_tickets,
+  flora.rate_limits
+TO flora_user_app;
+
+-- 强制行级安全（ENABLE + FORCE ROW LEVEL SECURITY）
+ALTER TABLE flora.user_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE flora.user_profiles FORCE ROW LEVEL SECURITY;
+CREATE POLICY flora_user_profiles_owner ON flora.user_profiles
+  FOR ALL TO flora_user_app
+  USING (_openid = nullif(current_setting('flora.owner', true), ''))
+  WITH CHECK (_openid = nullif(current_setting('flora.owner', true), ''));
+
+ALTER TABLE flora.saved_bouquets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE flora.saved_bouquets FORCE ROW LEVEL SECURITY;
+CREATE POLICY flora_saved_bouquets_owner ON flora.saved_bouquets
+  FOR ALL TO flora_user_app
+  USING (_openid = nullif(current_setting('flora.owner', true), ''))
+  WITH CHECK (_openid = nullif(current_setting('flora.owner', true), ''));
+
+ALTER TABLE flora.user_ops ENABLE ROW LEVEL SECURITY;
+ALTER TABLE flora.user_ops FORCE ROW LEVEL SECURITY;
+CREATE POLICY flora_user_ops_owner ON flora.user_ops
+  FOR ALL TO flora_user_app
+  USING (_openid = nullif(current_setting('flora.owner', true), ''))
+  WITH CHECK (_openid = nullif(current_setting('flora.owner', true), ''));
+
+ALTER TABLE flora.user_undos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE flora.user_undos FORCE ROW LEVEL SECURITY;
+CREATE POLICY flora_user_undos_owner ON flora.user_undos
+  FOR ALL TO flora_user_app
+  USING (_openid = nullif(current_setting('flora.owner', true), ''))
+  WITH CHECK (_openid = nullif(current_setting('flora.owner', true), ''));
+
+ALTER TABLE flora.user_avatar_tickets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE flora.user_avatar_tickets FORCE ROW LEVEL SECURITY;
+CREATE POLICY flora_user_avatar_tickets_owner ON flora.user_avatar_tickets
+  FOR ALL TO flora_user_app
+  USING (_openid = nullif(current_setting('flora.owner', true), ''))
+  WITH CHECK (_openid = nullif(current_setting('flora.owner', true), ''));
+
+ALTER TABLE flora.rate_limits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE flora.rate_limits FORCE ROW LEVEL SECURITY;
+CREATE POLICY flora_rate_limits_owner ON flora.rate_limits
+  FOR ALL TO flora_user_app
+  USING (_openid = nullif(current_setting('flora.owner', true), ''))
+  WITH CHECK (_openid = nullif(current_setting('flora.owner', true), ''));
+
+COMMIT;

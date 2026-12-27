@@ -12,7 +12,8 @@
     "verify": "npm run typecheck && npm run check:guard && npm run check:pet && npm run check:size && npm run check:flows",
     "studio": "node workbench/server/start.mjs",
     "studio:launcher": "node workbench/scripts/create-mac-launcher.mjs",
-    "test:workbench": "node workbench/tests/run.mjs"
+    "test:workbench": "node workbench/tests/run.mjs",
+    "test:cloudbase": "node cloudfunctions/tests/run.mjs"
   },
   "devDependencies": {
     "miniprogram-api-typings": "^4.0.1",

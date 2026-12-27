@@ -1,0 +1,11 @@
+{
+  "name": "flora-catalog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.mjs",
+  "description": "芙洛拉 Flora 公开只读目录云函数（绝不打包发布写逻辑与用户私表逻辑）",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

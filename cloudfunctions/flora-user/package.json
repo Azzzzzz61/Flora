@@ -1,0 +1,11 @@
+{
+  "name": "flora-user",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.mjs",
+  "description": "芙洛拉 Flora 私有用户资料、收藏与头像云函数（仅本小程序可信 WXContext 可达）",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
