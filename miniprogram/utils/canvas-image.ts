@@ -157,7 +157,7 @@ async function verifyLocalImageFile(localPath: string, allowPng: boolean): Promi
     throw new Error('Canvas 2D 禁止加载 WebP 图片');
   }
   if (typeof wx === 'undefined' || typeof wx.getImageInfo !== 'function') {
-    return;
+    throw new Error('无法校验图片格式');
   }
   const info = await withTimeout(
     new Promise<WechatMiniprogram.GetImageInfoSuccessCallbackResult>((resolve, reject) => {
@@ -174,13 +174,12 @@ async function verifyLocalImageFile(localPath: string, allowPng: boolean): Promi
     throw new Error('图片尺寸无效');
   }
   const fmt = typeof info.type === 'string' ? info.type.toLowerCase() : '';
-  if (fmt) {
-    if (fmt === 'webp' || !ALLOWED_IMAGE_TYPES.has(fmt)) {
-      throw new Error(`不支持的导出图片格式: ${fmt}`);
-    }
-    if (!allowPng && fmt !== 'jpeg' && fmt !== 'jpg') {
-      throw new Error(`关键照片必须为 JPG 格式: ${fmt}`);
-    }
+  if (!fmt) throw new Error('无法校验图片格式');
+  if (fmt === 'webp' || !ALLOWED_IMAGE_TYPES.has(fmt)) {
+    throw new Error(`不支持的导出图片格式: ${fmt}`);
+  }
+  if (!allowPng && fmt !== 'jpeg' && fmt !== 'jpg') {
+    throw new Error(`关键照片必须为 JPG 格式: ${fmt}`);
   }
 }
 
@@ -228,6 +227,7 @@ async function resolveToLocalPath(ref: CanvasImageRef, purpose: CanvasImagePurpo
     if (WEBP_EXT_PATTERN.test(resolvedUrl)) {
       throw new Error('本地 WebP 禁止用于 Canvas 2D');
     }
+    if (!isBrandAssetPath(resolvedUrl)) await verifyLocalImageFile(resolvedUrl, purpose === 'avatar');
     return resolvedUrl;
   }
 
@@ -293,7 +293,7 @@ export async function verifyExportedCanvasFile(tempFilePath: string): Promise<vo
     throw new Error('导出文件生成失败，请重试');
   }
   if (typeof wx === 'undefined' || typeof wx.getImageInfo !== 'function') {
-    return;
+    throw new Error('无法校验图片格式');
   }
   const info = await new Promise<WechatMiniprogram.GetImageInfoSuccessCallbackResult>((resolve, reject) => {
     wx.getImageInfo({
@@ -302,7 +302,7 @@ export async function verifyExportedCanvasFile(tempFilePath: string): Promise<vo
       fail: () => reject(new Error('导出图片校验失败，请重试')),
     });
   });
-  if (!info || !info.width || !info.height) {
+  if (!info?.type || !ALLOWED_IMAGE_TYPES.has(info.type.toLowerCase()) || !info.width || !info.height) {
     throw new Error('导出图片尺寸异常，请重试');
   }
 }

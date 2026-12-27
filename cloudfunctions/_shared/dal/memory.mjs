@@ -1,3 +1,5 @@
+import { transition } from './avatar-ticket.mjs';
+import { checkPlan, memberDigest } from '../release-integrity.mjs';
 import crypto from 'node:crypto';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import {
@@ -89,7 +91,7 @@ export function createMemoryObjectStore({ publicOrigin = 'https://cdn.flora.inva
       if (typeof expectedBytes === 'number' && entry.bytes.length !== expectedBytes) {
         return { ok: false, reason: 'size_mismatch' };
       }
-      return { ok: true, sha256: recomputed, bytes: entry.bytes.length, contentType: entry.contentType };
+      return { ok: true, data: Buffer.from(entry.bytes), sha256: recomputed, bytes: entry.bytes.length, contentType: entry.contentType };
     },
     async promoteToPublic(key) {
       assertObjectKey(key);
@@ -98,6 +100,7 @@ export function createMemoryObjectStore({ publicOrigin = 'https://cdn.flora.inva
       if (!staged) {
         throw new FloraError(ERROR_CODES.NOT_FOUND, '暂存对象不存在', 'staging_missing');
       }
+      if (sha256Hex(staged.bytes) !== key.slice(8, 72)) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '暂存内容已改变');
       stats.promoteCalls += 1;
       publicObjects.set(key, { ...staged, bytes: Buffer.from(staged.bytes) });
       staging.delete(key);
@@ -126,6 +129,7 @@ export function createMemoryObjectStore({ publicOrigin = 'https://cdn.flora.inva
     // 私有头像桶（独立于公开目录桶）
     async putPrivateObject(fileId, rawBytes, meta = {}) {
       const buf = Buffer.isBuffer(rawBytes) ? Buffer.from(rawBytes) : Buffer.from(rawBytes);
+      if (privateObjects.get(fileId)?.frozen) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '禁止覆盖已冻结文件');
       privateObjects.set(fileId, {
         bytes: buf,
         sha256: sha256Hex(buf),
@@ -137,8 +141,9 @@ export function createMemoryObjectStore({ publicOrigin = 'https://cdn.flora.inva
       });
       return { fileId, bytes: buf.length };
     },
-    async getPrivateObject(fileId) {
+    async getPrivateObject(fileId, limit = Infinity) {
       const entry = privateObjects.get(fileId);
+      if (entry?.bytes.length > limit) throw new FloraError(ERROR_CODES.BAD_REQUEST, '头像文件过大');
       if (!entry) return null;
       return { ...entry, bytes: Buffer.from(entry.bytes) };
     },
@@ -219,12 +224,15 @@ export function createMemoryCatalogRepo({ clock = () => Date.now() } = {}) {
       return queue(async () => {
         const now = normalizeIsoNow(clock);
         const existing = releases.get(batch.version);
-        if (existing && (existing.state === 'committed' || existing.state === 'revoked')) {
+        if (existing) {
+          checkPlan(existing, batch.planDigest);
           return deepClone(existing);
         }
         const record = {
           version: batch.version,
           state: 'staging',
+          planDigest: batch.planDigest, objectDigest: batch.objectDigest, memberDigest: batch.memberDigest,
+          membersReady: true,
           manifestKey: batch.manifestKey,
           firstKey: batch.firstKey,
           petDigest: batch.petDigest,
@@ -259,10 +267,12 @@ export function createMemoryCatalogRepo({ clock = () => Date.now() } = {}) {
         return deepClone(record);
       });
     },
-    async seal(version) {
+    async seal(version, planDigest, members) {
       return queue(async () => {
         const rel = releases.get(version);
         if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '待封存版本不存在', 'release_not_found');
+        checkPlan(rel, planDigest);
+        if (!rel.membersReady || memberDigest(members) !== rel.memberDigest) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '成员索引未就绪');
         if (rel.state === 'revoked') {
           throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '已撤销版本不可重新封存', 'release_revoked');
         }
@@ -642,6 +652,10 @@ export function createMemoryUserRepo({ catalogRepo, clock = () => Date.now() } =
           };
         } else if (mutation.type === 'profile.put') {
           const { nickname, avatarKey, city, bio, policyVersion } = mutation.payload;
+          if (avatarKey.startsWith('cloud://')) {
+            const owned = [...ticketsMap.values()].find(t => t.status === 'committed' && t.fileId === avatarKey);
+            if (!owned) throw new FloraError(ERROR_CODES.FORBIDDEN, '无权使用该头像');
+          }
           if (!root.policyVersion && !policyVersion) {
             throw new FloraError(ERROR_CODES.BAD_REQUEST, '请先阅读并同意用户协议与隐私政策', 'policy_required');
           }
@@ -682,62 +696,22 @@ export function createMemoryUserRepo({ catalogRepo, clock = () => Date.now() } =
             previousAvatarKey: previousAvatar,
           };
         } else if (mutation.type === 'avatar.ticket.create') {
-          const { ticketId, fileId, stagingFileId, expiresAtMs } = mutation.payload;
-          ticketsMap.set(ticketId, {
-            ticketId,
-            owner,
-            fileId,
-            stagingFileId,
-            status: 'pending',
-            expiresAtMs,
-          });
+          const { ticketId, fileId, stagingFileId, expiresAtMs, mimeType, maxBytes } = mutation.payload;
+          const meta = { mimeType, maxBytes };
+          ticketsMap.set(ticketId, { ...meta, ticketId, fileId, stagingFileId, expiresAtMs, status: 'pending' });
           result = { ticketId, fileId, stagingFileId, expiresAt: new Date(expiresAtMs).toISOString() };
-        } else if (mutation.type === 'avatar.ticket.read') {
+        } else if (mutation.type.startsWith('avatar.ticket.')) {
           const { ticketId } = mutation.payload;
-          const ticket = ticketsMap.get(ticketId);
-          if (!ticket) {
-            throw new FloraError(ERROR_CODES.NOT_FOUND, '头像上传票据不存在', 'avatar_ticket_missing');
-          }
-          if (ticket.owner !== owner) {
-            throw new FloraError(ERROR_CODES.FORBIDDEN, '无权访问该头像票据', 'avatar_ticket_wrong_owner');
-          }
-          if (ticket.status !== 'pending') {
-            throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '头像上传票据已失效', 'avatar_ticket_used');
-          }
-          if (ticket.expiresAtMs <= nowMs) {
-            ticket.status = 'revoked';
-            throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '头像上传票据已过期', 'avatar_ticket_expired');
-          }
-          result = { ticketId, fileId: ticket.fileId, stagingFileId: ticket.stagingFileId };
-        } else if (mutation.type === 'avatar.ticket.commit') {
-          const { ticketId } = mutation.payload;
-          const ticket = ticketsMap.get(ticketId);
-          if (!ticket) {
-            throw new FloraError(ERROR_CODES.NOT_FOUND, '头像上传票据不存在', 'avatar_ticket_missing');
-          }
-          if (ticket.owner !== owner) {
-            throw new FloraError(ERROR_CODES.FORBIDDEN, '无权提交该头像票据', 'avatar_ticket_wrong_owner');
-          }
-          if (ticket.status !== 'pending') {
-            throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '头像上传票据已失效', 'avatar_ticket_used');
-          }
-          if (ticket.expiresAtMs <= nowMs) {
-            ticket.status = 'revoked';
-            throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '头像上传票据已过期', 'avatar_ticket_expired');
-          }
-          ticket.status = 'committed';
-          result = { ticketId, fileId: ticket.fileId, stagingFileId: ticket.stagingFileId };
-        } else if (mutation.type === 'avatar.verifyOwner') {
-          const { fileId } = mutation.payload;
-          const owned = [...ticketsMap.values()].some((t) => t.fileId === fileId && t.status === 'committed');
-          if (!owned) {
-            throw new FloraError(ERROR_CODES.FORBIDDEN, '头像不属于当前账号或未完成校验', 'avatar_not_owned');
-          }
-          result = { ok: true };
+          result = transition(ticketsMap.get(ticketId), mutation, clock());
+          ticketsMap.set(ticketId, result);
         } else {
           throw new FloraError(ERROR_CODES.BAD_REQUEST, '不支持的写操作类型', 'unknown_mutation');
         }
 
+        if (result.previousAvatarKey?.startsWith('cloud://')) {
+          const old = [...ticketsMap.values()].find(t => t.fileId === result.previousAvatarKey);
+          if (old) old.status = 'revoked';
+        }
         if (mutationId) {
           opsMap.set(mutationId, {
             mutationId,

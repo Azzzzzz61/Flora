@@ -85,6 +85,7 @@ export function createUserService({
   objectStore,
   rateLimiter,
   requireRateLimiter = false,
+  allowCustomAvatar = false, reencodeAvatar, reviewAvatar,
   envId = 'flora-test',
   privateBucket = 'flora-private',
   privateStagingPrefix = 'private-staging',
@@ -95,6 +96,13 @@ export function createUserService({
   }
   if (requireRateLimiter && (!rateLimiter || typeof rateLimiter.checkAndConsume !== 'function')) {
     throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '限流服务配置未就绪', 'CONFIG_UNVERIFIED:rate_limiter');
+  }
+
+  function requireAvatarPipeline() {
+    if (!allowCustomAvatar || typeof reencodeAvatar !== 'function' || typeof reviewAvatar !== 'function' ||
+        objectStore?.boundedAvatarIO === false || !objectStore?.getPrivateObject || !objectStore?.putPrivateObject) {
+      throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '自定义头像审核暂不可用，请使用预设头像');
+    }
   }
 
   async function consumeRead(owner) {
@@ -242,10 +250,7 @@ export function createUserService({
       }
 
       if (avatarKey && !PRESET_AVATAR_KEYS.includes(avatarKey)) {
-        await userRepo.mutate(owner, {
-          type: 'avatar.verifyOwner',
-          payload: { fileId: avatarKey },
-        });
+        requireAvatarPipeline(); // ownership is checked inside the profile transaction
       }
 
       const res = await userRepo.mutate(owner, {
@@ -292,8 +297,10 @@ export function createUserService({
 
     async avatarPrepare(owner, { input = {} }) {
       assertAllowedKeys(input, ['mimeType', 'bytes'], 'user.avatar.prepare.input');
+      requireAvatarPipeline();
       await consumeAvatar(owner);
-      const ext = AVATAR_STAGING_EXT_BY_MIME[input.mimeType];
+      const ext = typeof input.mimeType === 'string' && Object.hasOwn(AVATAR_STAGING_EXT_BY_MIME, input.mimeType)
+        ? AVATAR_STAGING_EXT_BY_MIME[input.mimeType] : null;
       if (!ext) {
         throw new FloraError(ERROR_CODES.BAD_REQUEST, '头像仅支持 JPEG 或 PNG 格式', 'bad_avatar_mime');
       }
@@ -310,13 +317,13 @@ export function createUserService({
 
       const created = await userRepo.mutate(owner, {
         type: 'avatar.ticket.create',
-        payload: { ticketId, fileId, stagingFileId, expiresAtMs },
+        payload: { ticketId, fileId, stagingFileId, expiresAtMs, maxBytes: bytes, mimeType: input.mimeType },
       });
 
       return {
         ticketId: created.ticketId,
         uploadTarget: created.stagingFileId,
-        maxBytes: MAX_AVATAR_BYTES,
+        maxBytes: bytes,
         allowedMimeTypes: ['image/jpeg', 'image/png'],
         expiresAt: created.expiresAt,
       };
@@ -324,64 +331,55 @@ export function createUserService({
 
     async avatarFinish(owner, { input = {} }) {
       assertAllowedKeys(input, ['ticketId'], 'user.avatar.finish.input');
+      requireAvatarPipeline();
       await consumeAvatar(owner);
       const ticketId = assertUuid(input.ticketId, 'ticketId');
 
-      if (!objectStore?.getPrivateObject || !objectStore?.putPrivateObject) {
-        throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '头像存储服务暂不可用', 'avatar_store_unavailable');
-      }
-
-      // 1. 先以只读方式核验待提交票据（绝不在校验与写正式桶前提前 commit！）
-      const pending = await userRepo.mutate(owner, {
-        type: 'avatar.ticket.read',
-        payload: { ticketId },
+      const attemptId = crypto.randomBytes(16).toString('hex');
+      const ticket = (op, result) => userRepo.mutate(owner, {
+        type: 'avatar.ticket.' + op, payload: { ticketId, attemptId, result },
       });
-
-      // 2. 读取 private-staging 对象并校验所有权、字节上限、真实魔数、真实 JPEG SOF / PNG IHDR 宽高并剥离 EXIF/辅助块
-      const staged = await objectStore.getPrivateObject(pending.stagingFileId);
-      if (!staged) {
-        throw new FloraError(ERROR_CODES.NOT_FOUND, '未找到已上传的头像临时文件', 'avatar_staging_missing');
-      }
-      if (staged.owner && staged.owner !== owner) {
-        throw new FloraError(ERROR_CODES.FORBIDDEN, '无权使用他人上传的头像对象', 'avatar_owner_mismatch');
-      }
-      const sanitized = validateAndSanitizeAvatarImage(staged.bytes);
-
-      // 3. 写入冻结后的正式私有头像对象（失败绝不留下脏 committed 票据）
-      await objectStore.putPrivateObject(pending.fileId, sanitized.bytes, {
-        owner,
-        contentType: sanitized.contentType,
-        width: sanitized.width,
-        height: sanitized.height,
-        frozen: true,
-      });
-
-      // 4. 冻结写入成功后再原子 commit 票据；若 commit 异常则尽力回滚已写入对象
-      let committed;
+      const claimed = await ticket('claim');
+      if (claimed.status === 'committed') return claimed.result;
+      const { stagingFileId, fileId, mimeType, maxBytes } = claimed;
+      let wrote = false;
       try {
-        committed = await userRepo.mutate(owner, {
-          type: 'avatar.ticket.commit',
-          payload: { ticketId },
-        });
-      } catch (err) {
-        if (objectStore.deletePrivateObject) {
-          await objectStore.deletePrivateObject(pending.fileId).catch(() => {});
+        const staged = await objectStore.getPrivateObject(stagingFileId, maxBytes);
+        if (!staged) throw new FloraError(ERROR_CODES.NOT_FOUND, '未找到头像临时文件');
+        if (staged.owner !== owner) throw new FloraError(ERROR_CODES.FORBIDDEN, '头像上传者不匹配');
+        const source = validateAndSanitizeAvatarImage(staged.bytes);
+        if (source.contentType !== mimeType || !stagingFileId.endsWith('.' + AVATAR_STAGING_EXT_BY_MIME[mimeType]) ||
+            staged.bytes.length > maxBytes) throw new FloraError(ERROR_CODES.BAD_REQUEST, '头像声明不匹配');
+        const jpeg = validateAndSanitizeAvatarImage(await reencodeAvatar(source.bytes, {
+          maxPixels: 2048 * 2048, maxEdge: 512, format: 'jpeg', maxBytes: MAX_AVATAR_BYTES,
+        }));
+        if (jpeg.contentType !== 'image/jpeg' || Math.max(jpeg.width, jpeg.height) > 512 ||
+            await reviewAvatar(Buffer.from(jpeg.bytes), owner) !== true) {
+          throw new FloraError(ERROR_CODES.FORBIDDEN, '头像未通过审核');
         }
-        throw err;
+        const result = { avatarKey: fileId, frozen: true, width: jpeg.width, height: jpeg.height, contentType: jpeg.contentType };
+        await objectStore.putPrivateObject(fileId, jpeg.bytes, { ...result, owner });
+        wrote = true;
+        const committed = await ticket('commit', result);
+        if (committed.attemptId !== attemptId) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+        await objectStore.deletePrivateObject?.(stagingFileId).catch(() => {});
+        return committed.result;
+      } catch (error) {
+        // Resolves ambiguous commits under lock. A lost DB connection never authorizes cleanup.
+        const state = await ticket('release').catch(() => null);
+        if (state?.status === 'committed' && state.attemptId === attemptId) {
+          await objectStore.deletePrivateObject?.(stagingFileId).catch(() => {});
+          return state.result;
+        }
+        // A newer lease cannot ever select this attempt's unique key.
+        const released = state?.status === 'pending' && !state.attemptId && state.fileId === fileId;
+        const superseded = state?.attemptId && state.attemptId !== attemptId && state.fileId !== fileId;
+        if (wrote && (released || superseded)) {
+          await objectStore.deletePrivateObject?.(fileId).catch(() => {});
+        }
+        if (state?.status === 'committed') return state.result;
+        throw error;
       }
-
-      // 5. 尽力清理 private-staging 临时对象
-      if (objectStore.deletePrivateObject) {
-        await objectStore.deletePrivateObject(pending.stagingFileId).catch(() => {});
-      }
-
-      return {
-        avatarKey: committed.fileId,
-        frozen: true,
-        width: sanitized.width,
-        height: sanitized.height,
-        contentType: sanitized.contentType,
-      };
     },
   };
 }

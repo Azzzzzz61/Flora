@@ -1,3 +1,4 @@
+import { checkPlan, freezePlan, inspectObject, objectDigest, verifyClosure } from './release-integrity.mjs';
 import { mapWithConcurrency } from './concurrency.mjs';
 import { ERROR_CODES, FloraError } from './errors.mjs';
 import {
@@ -6,7 +7,7 @@ import {
   assertNonNegativeInt,
   assertSafeId,
   assertSha256,
-} from './validation.mjs';
+} from './validation-core.mjs';
 
 /**
  * 受控发布管理领域服务（供 cloudfunctions/flora-catalog-publish 独占调用）
@@ -25,7 +26,7 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
     if (typeof inputEnv !== 'string' || !inputEnv.trim()) {
       throw new FloraError(ERROR_CODES.BAD_REQUEST, '缺少目标环境标识', 'missing_env');
     }
-    if (envId && inputEnv !== envId) {
+    if (!envId?.trim() || inputEnv !== envId) {
       throw new FloraError(ERROR_CODES.FORBIDDEN, '目标环境与当前发布端不匹配', 'env_mismatch');
     }
   }
@@ -55,17 +56,6 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
       const head = await catalogRepo.head();
       if (head.epoch !== expectedEpoch) {
         throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '当前发布代际与预期不符', 'epoch_mismatch');
-      }
-
-      // 业务内容一致且已是 live，直接 no-op
-      if (head.version === version) {
-        return {
-          noOp: true,
-          epoch: head.epoch,
-          version,
-          missingObjects: [],
-          existingCount: input.objects.length,
-        };
       }
 
       const validatedObjects = input.objects.map((obj) => {
@@ -110,19 +100,16 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
         if (typeof s.petSafe !== 'boolean') throw new FloraError(ERROR_CODES.BAD_REQUEST, '单花养宠标记必须为布尔值', 'bad_petsafe');
       }
 
+      const frozen = freezePlan({ version, manifestKey: input.manifestKey, firstKey: input.firstKey,
+        petDigest, approvalDigest, speciesN, bouquetN, minSchema }, validatedObjects, { bouquets, species });
+      const existing = await catalogRepo.release(version);
+      if (existing) checkPlan(existing, frozen.planDigest);
+      if (head.version === version) {
+        checkPlan(existing, frozen.planDigest);
+        return { noOp: true, epoch: head.epoch, version, missingObjects: [], existingCount: validatedObjects.length };
+      }
       const diff = await objectStore.plan(validatedObjects);
-      await catalogRepo.stage({
-        version,
-        manifestKey: input.manifestKey,
-        firstKey: input.firstKey,
-        petDigest,
-        approvalDigest,
-        speciesN,
-        bouquetN,
-        minSchema,
-        bouquets,
-        species,
-      });
+      await catalogRepo.stage({ ...frozen, bouquets, species });
 
       return {
         noOp: false,
@@ -159,29 +146,31 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
         assertNonNegativeInt(obj.bytes, 'seal.object.bytes', 20 * 1024 * 1024);
       }
 
-      // 16 并发有界池：已存在 public 的幂等跳过，剩余逐件回读重算真实 SHA-256 与字节数后晋升 public
-      let skippedObjects = 0;
-      let promotedObjects = 0;
-      await mapWithConcurrency(input.objects, SEAL_CONCURRENCY, async (obj) => {
-        if (await objectStore.hasPublic(obj.key)) {
-          skippedObjects += 1;
-          return;
-        }
-        const check = await objectStore.verifyStaging(obj.key, obj.sha256, obj.bytes);
-        if (!check.ok) {
-          throw new FloraError(ERROR_CODES.BAD_REQUEST, '远端对象完整性校验失败', `seal_verify_failed:${check.reason}`);
-        }
-        await objectStore.promoteToPublic(obj.key);
-        promotedObjects += 1;
-      });
-
-      const manifestReadable = await objectStore.hasPublic(rel.manifestKey);
-      const firstReadable = await objectStore.hasPublic(rel.firstKey);
-      if (!manifestReadable || !firstReadable) {
-        throw new FloraError(ERROR_CODES.BAD_REQUEST, '根清单或首屏分片缺失', 'seal_closure_missing');
+      const objects = input.objects;
+      if (!rel.planDigest || rel.objectDigest !== objectDigest(objects) || !rel.membersReady) {
+        throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '封存清单与冻结计划不一致或成员未就绪');
       }
-
-      const sealed = await catalogRepo.seal(version);
+      // No public writes until every object and reference has passed.
+      const docs = new Map();
+      const missing = [];
+      await mapWithConcurrency(objects, SEAL_CONCURRENCY, async obj => {
+        const present = await objectStore.getPublic(obj.key);
+        const entry = present || await objectStore.verifyStaging(obj.key, obj.sha256, obj.bytes);
+        const doc = inspectObject(obj, entry);
+        if (doc) docs.set(obj.key, doc);
+        if (!present) missing.push(obj);
+      });
+      const members = verifyClosure(rel, objects, docs);
+      let promotedObjects = 0;
+      await mapWithConcurrency(missing, SEAL_CONCURRENCY, async obj => {
+        const result = await objectStore.promoteToPublic(obj.key, obj);
+        if (result.promoted) promotedObjects += 1;
+      });
+      await mapWithConcurrency(objects, SEAL_CONCURRENCY, async obj => {
+        inspectObject(obj, await objectStore.getPublic(obj.key));
+      });
+      const skippedObjects = objects.length - promotedObjects;
+      const sealed = await catalogRepo.seal(version, rel.planDigest, members);
       return {
         version: sealed.version,
         state: sealed.state,
@@ -198,6 +187,10 @@ export function createPublishService({ catalogRepo, objectStore, envId, onHeadCo
       const expectedEpoch = assertNonNegativeInt(input.expectedEpoch, 'expectedEpoch');
       const approvalDigest = assertSha256(input.approvalDigest, 'approvalDigest');
 
+      const release = await catalogRepo.release(version);
+      if (release?.state === 'ready' && (!release.membersReady || !release.planDigest)) {
+        throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '请重新封存发布计划');
+      }
       const result = await catalogRepo.activate(expectedEpoch, version, { approvalDigest });
       if (!result.noOp && typeof onHeadCommitted === 'function') {
         try {

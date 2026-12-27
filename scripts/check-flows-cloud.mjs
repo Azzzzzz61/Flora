@@ -29,6 +29,7 @@ import {
   querySpeciesList,
   rankBouquetsForShelf,
 } from '../workbench/shared/catalog-algo.mjs';
+import { createRuntimeVerifyAdminCaller } from '../cloudfunctions/_shared/runtime/admin-auth.mjs';
 import { createFloraDal } from '../cloudfunctions/_shared/dal/factory.mjs';
 import { createMemoryObjectStore } from '../cloudfunctions/_shared/dal/memory.mjs';
 import { canonicalJson, sha256Hex } from '../cloudfunctions/_shared/validation.mjs';
@@ -86,6 +87,7 @@ const metrics = {
 const dal = createFloraDal({ driver: 'memory', clock });
 const objectStore = createMemoryObjectStore();
 const publishHandler = createPublishHandler({
+  verifyAdminCaller: createRuntimeVerifyAdminCaller({ env: { FLORA_PUBLISH_ALLOWED_PRINCIPALS: 'ops-ci' } }),
   catalogRepo: dal.catalogRepo,
   objectStore,
   envId: ENV_ID,
@@ -97,6 +99,7 @@ const catalogHandler = createCatalogHandler({
   clock,
 });
 const userHandler = createUserHandler({
+  allowCustomAvatar: true, reencodeAvatar: () => VALID_JPEG_BYTES, reviewAvatar: () => true,
   userRepo: dal.userRepo,
   objectStore,
   rateLimiter: null, // 避免 199 压测受单分钟 20 次限流阻塞，限流已在 Phase A 单独验证
@@ -599,7 +602,7 @@ async function publishRelease({ bouquets, species, sceneConfig, expectedEpoch })
 
   for (const miss of planRes.data.missingObjects || []) {
     const obj = objects.get(miss.key);
-    await objectStore.putStaging(obj.key, obj.bytes, obj.contentType);
+    await objectStore.putStaging(obj.key, obj.bytes, { contentType: obj.contentType });
   }
 
   const sealRes = await publishHandler({
@@ -1192,6 +1195,15 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
     '伪装 JPG（实际 WebP 内容）必须被 getImageInfo 拒绝',
   );
 
+  const savedInfo = wx.getImageInfo;
+  try {
+    for (const getter of [undefined, ({ success }) => success({ width: 12, height: 12, type: '' })]) {
+      wx.getImageInfo = getter;
+      canvasImgMod.resetCanvasImageCacheForTest();
+      await assert.rejects(canvasImgMod.loadCanvasImage(canvas, jpgUrl, 'cover'), /格式/);
+      assert.ok(await canvasImgMod.loadCanvasImage(canvas, jpgUrl, 'avatar'));
+    }
+  } finally { wx.getImageInfo = savedInfo; }
   // 头像加载失败自动回退本地品牌预设图
   const fallbackAvatar = await canvasImgMod.loadCanvasImage(
     canvas,

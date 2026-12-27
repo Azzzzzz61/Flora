@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveWorkbenchDataDir, safeRealpath } from '../lib/paths.mjs';
+import { resolveWorkbenchDataDir } from '../lib/paths.mjs';
 import { buildCloudbaseReleaseBundle, diffBundleAgainstPrevious } from '../lib/cloudbase-pack.mjs';
 
 const FORBIDDEN_FLAGS = new Set([
@@ -48,6 +48,7 @@ Security Guardrails:
 }
 
 export function parseSyncCliArgs(argv) {
+  if (argv.includes('--apply') && argv.includes('--dry-run')) throw new Error('[CONFLICTING_MODES]');
   const opts = {
     help: false,
     dryRun: true,
@@ -93,7 +94,7 @@ export function parseSyncCliArgs(argv) {
     } else if (arg === '--cache-dir') {
       opts.cacheDir = String(argv[++i] || '').trim();
     } else {
-      throw new Error(`[UNKNOWN_ARG] 不支持的参数: ${arg}`);
+      throw new Error('[UNKNOWN_ARG] 不支持的参数');
     }
   }
 
@@ -106,13 +107,19 @@ export function parseSyncCliArgs(argv) {
   return opts;
 }
 
-function loadOptionalJsonFile(filePath, label) {
+export function loadOptionalJsonFile(filePath) {
   if (!filePath) return null;
-  const real = safeRealpath(filePath);
-  if (!fs.existsSync(real) || !fs.statSync(real).isFile()) {
-    throw new Error(`[FILE_MISSING] ${label} 文件不存在`);
-  }
-  return JSON.parse(fs.readFileSync(real, 'utf8'));
+  let fd;
+  try {
+    const resolved = path.resolve(filePath);
+    const real = fs.realpathSync(resolved);
+    if (real !== resolved || !/\.json$/i.test(real) || /(?:^|\/)\.env|credential|secret|private[.-]|service[-_]?account|token|password|keyfile/i.test(real)) throw new Error();
+    fd = fs.openSync(real, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > 16 * 1024 * 1024) throw new Error();
+    return JSON.parse(fs.readFileSync(fd, 'utf8'));
+  } catch { throw new Error('[INVALID_JSON_INPUT]'); }
+  finally { if (fd !== undefined) fs.closeSync(fd); }
 }
 
 function extractPrevObjectKeys(manifestInObj) {
@@ -131,27 +138,30 @@ async function uploadWithConcurrency(items, concurrency, worker) {
   const maxWorkers = Math.max(1, Math.min(concurrency, items.length));
   let cursor = 0;
   let firstError = null;
+  let failed = false;
   async function runWorker() {
-    while (!firstError) {
+    while (!failed) {
       const idx = cursor;
       cursor += 1;
       if (idx >= items.length) return;
       try {
         await worker(items[idx], idx);
       } catch (err) {
-        if (!firstError) firstError = err;
+        if (!failed) firstError = err;
+        failed = true;
         return;
       }
     }
   }
   await Promise.all(Array.from({ length: maxWorkers }, () => runWorker()));
-  if (firstError) throw firstError;
+  if (failed) throw firstError;
 }
 
 /**
  * 核心发布编排入口（支持离线 dry-run 与注入式 adminTransport 执行受控状态机）。
  */
 export async function runSyncCloudbase(options = {}) {
+  if (options.apply && options.dryRun) throw new Error('[CONFLICTING_MODES]');
   const mode = options.apply ? 'apply' : 'dry-run';
   const dataDir = resolveWorkbenchDataDir(options.envVars || process.env, {
     dataDir: options.dataDir || undefined,
@@ -233,8 +243,8 @@ export async function runSyncCloudbase(options = {}) {
     };
   }
 
-  const transport = options.adminTransport;
-  if (!transport || typeof transport.callAdmin !== 'function' || typeof transport.uploadStaging !== 'function') {
+  const client = options.adminTransport;
+  if (!client || typeof client.callAdmin !== 'function' || typeof client.uploadStaging !== 'function') {
     throw new Error('[CONFIG_UNVERIFIED] --apply 缺少受控发布通道（adminTransport），拒绝执行远端写入');
   }
 
@@ -247,6 +257,29 @@ export async function runSyncCloudbase(options = {}) {
 
   // Step A: catalog.admin.plan
   networkStats.requests += 1;
+  const transport = {
+    async callAdmin(op, input) {
+      try {
+        const { code, data } = await client.callAdmin(op, input);
+        if (!Number.isInteger(code)) throw new Error();
+        if (code !== 0) return { code, message: '发布请求失败' };
+        const head = op.endsWith('.status') ? data.head : data;
+        if (op.endsWith('.plan')) {
+          if (data.version !== input.version || !Array.isArray(data.missingObjects) ||
+              !Number.isSafeInteger(data.existingCount) || typeof data.noOp !== 'boolean') throw new Error();
+        }
+        if (op.endsWith('.activate') || op.endsWith('.status') || op.endsWith('.plan')) {
+          if (!Number.isSafeInteger(head.epoch) || (head.previous != null && !/^[0-9a-f]{64}$/.test(head.previous))) throw new Error();
+        }
+        if (!op.endsWith('.status') && data.version !== input.version) throw new Error();
+        return { code, data };
+      } catch { throw new Error('[ADMIN_CALL_FAILED]'); }
+    },
+    async uploadStaging(...args) {
+      try { return await client.uploadStaging(...args); }
+      catch { throw new Error('[STAGING_UPLOAD_FAILED]'); }
+    },
+  };
   const planRes = await transport.callAdmin('catalog.admin.plan', {
     env: options.env,
     version: bundle.version,
@@ -305,7 +338,7 @@ export async function runSyncCloudbase(options = {}) {
   await uploadWithConcurrency(missingList, uploadConcurrency, async (target) => {
     const localObj = bundle.objects.get(target.key);
     if (!localObj) {
-      throw new Error(`[LOCAL_OBJECT_MISSING] 缺少本地待上传对象: ${target.key}`);
+      throw new Error(`[LOCAL_OBJECT_MISSING] 缺少本地待上传对象`);
     }
     networkStats.requests += 1;
     networkStats.uploads += 1;
@@ -434,8 +467,10 @@ async function main() {
     opts.adminTransport = createCloudbaseAdminTransport({ env: opts.env });
   }
   const result = await runSyncCloudbase(opts);
+  // Findings may contain arbitrary local parser diagnostics. Only emit counters and codes.
+  const { findings, petAudit, ...safe } = result;
   if (opts.json) {
-    console.log(JSON.stringify(result, null, 2));
+    console.log(JSON.stringify(safe, null, 2));
   } else if (result.ok) {
     console.log(
       `✓ Flora sync-cloudbase [${result.mode}] PASS: version=${result.version.slice(0, 12)} ` +
@@ -448,19 +483,15 @@ async function main() {
     if (result.findingCounts) {
       console.error('  Counts:', JSON.stringify(result.findingCounts));
     }
-    for (const f of (result.findings || []).slice(0, 15)) {
-      console.error(`  - [${f.code}] ${f.kind}:${f.id} — ${f.detail}`);
-    }
-    if ((result.findings || []).length > 15) {
-      console.error(`  ... 共 ${result.findings.length} 项阻断（加 --json 查看全部脱敏错误码）`);
-    }
+
   }
   process.exitCode = result.ok ? 0 : 1;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((err) => {
-    console.error(`✖ sync-cloudbase 执行失败: ${err.message}`);
+    const code = /^\[(CONFLICTING_MODES|INVALID_JSON_INPUT|ADMIN_CALL_FAILED|STAGING_UPLOAD_FAILED|CONFIG_UNVERIFIED|ENV_NOT_AUTHORIZED)\]/.exec(err?.message)?.[1];
+    console.error('✖ sync-cloudbase ' + (code || 'SYNC_FAILED'));
     process.exitCode = 2;
   });
 }

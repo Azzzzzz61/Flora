@@ -17,7 +17,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
+import { withBuildOutput } from './build-output.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,22 +26,14 @@ const ROOT = path.resolve(path.dirname(THIS_FILE), '..');
 const CF_ROOT = path.join(ROOT, 'cloudfunctions');
 const VENDOR_ALGO_SRC = path.join(ROOT, 'workbench', 'shared', 'catalog-algo.mjs');
 
-const SHARED_CORE = [
-  'errors.mjs',
-  'validation.mjs',
-  'concurrency.mjs',
-  'dal/interface.mjs',
-  'dal/postgres.mjs',
-  'dal/document.mjs',
-  'runtime/cloudbase-storage.mjs',
-  'runtime/bootstrap.mjs',
-];
-
 const FUNCTION_SPECS = Object.freeze([
   {
     name: 'flora-catalog',
-    sharedFiles: [...SHARED_CORE, 'catalog-service.mjs'],
     forbiddenPatterns: [
+      /\b(?:INSERT|UPDATE|DELETE)\s+(?:INTO\s+|FROM\s+)?[a-z_"`]/i,
+      /\b(?:user_profiles|saved_bouquets|user_ops|user_undos|user_avatar_tickets|rate_limits)\b/i,
+      /create(?:Postgres|Document|Memory|Pg|Doc)?(?:Publish|User|Mock)|bootstrap(?:User|Publish)|verifyAdminCaller|verifyStaging|promoteToPublic|putPrivateObject|putStaging|avatar\.ticket|approval_digest|pg-publish|doc-publish|storage-write/i,
+      /\b(?:INSERT|UPDATE|DELETE)\b(?!\s*\()/,
       /publish-service/i,
       /user-service/i,
       /\bmemory\.mjs\b/i,
@@ -51,7 +43,6 @@ const FUNCTION_SPECS = Object.freeze([
   },
   {
     name: 'flora-catalog-publish',
-    sharedFiles: [...SHARED_CORE, 'publish-service.mjs'],
     forbiddenPatterns: [
       /user-service/i,
       /catalog-service/i,
@@ -61,7 +52,6 @@ const FUNCTION_SPECS = Object.freeze([
   },
   {
     name: 'flora-user',
-    sharedFiles: [...SHARED_CORE, 'user-service.mjs', 'image-sanitize.mjs', 'runtime/rate-limiter.mjs'],
     forbiddenPatterns: [
       /publish-service/i,
       /catalog-service/i,
@@ -131,9 +121,6 @@ function listFilesRecursive(dir) {
 function buildOneFunction(spec, outBaseDir) {
   const srcFnDir = path.join(CF_ROOT, spec.name);
   const dstFnDir = path.join(outBaseDir, spec.name);
-  if (fs.existsSync(dstFnDir)) {
-    fs.rmSync(dstFnDir, { recursive: true, force: true });
-  }
   fs.mkdirSync(dstFnDir, { recursive: true });
 
   // 1. 拷贝函数自身入口与 package.json（确定性重写 ../_shared/ -> ./_shared/）
@@ -142,25 +129,34 @@ function buildOneFunction(spec, outBaseDir) {
     if (!fs.existsSync(src)) {
       throw new Error(`缺少云函数核心文件: ${path.relative(ROOT, src)}`);
     }
+    if (fs.realpathSync(src) !== src) throw new Error('禁止入口文件使用链接');
     const raw = fs.readFileSync(src, 'utf8');
     const content = entryName.endsWith('.mjs') ? rewriteRootFileImports(raw) : raw;
     writeFileEnsureDir(path.join(dstFnDir, entryName), content);
   }
 
-  // 2. 拷贝最小闭包 _shared 文件（确定性重写 workbench/shared/catalog-algo.mjs -> _vendor/catalog-algo.mjs）
-  for (const relShared of spec.sharedFiles) {
-    const src = path.join(CF_ROOT, '_shared', relShared);
-    if (!fs.existsSync(src)) {
-      throw new Error(`缺少共享依赖文件: ${path.relative(ROOT, src)}`);
+  // Walk the actual module graph. Only the approved algorithm may leave _shared.
+  const visited = new Set();
+  function visit(file) {
+    if (visited.has(file)) return;
+    visited.add(file);
+    const content = fs.readFileSync(file, 'utf8');
+    for (const [, , name] of content.matchAll(IMPORT_SPECIFIER_REGEX)) {
+      if (!name.startsWith('.')) continue;
+      const dest = path.resolve(path.dirname(file), name);
+      const rel = path.relative(dstFnDir, dest);
+      if (rel === '_vendor/catalog-algo.mjs') {
+        if (fs.realpathSync(VENDOR_ALGO_SRC) !== VENDOR_ALGO_SRC) throw new Error('禁止算法文件使用链接');
+        writeFileEnsureDir(dest, fs.readFileSync(VENDOR_ALGO_SRC, 'utf8'));
+      } else if (rel.startsWith('_shared/')) {
+        const source = path.join(CF_ROOT, rel);
+        if (fs.realpathSync(source) !== source) throw new Error('非法共享模块链接');
+        writeFileEnsureDir(dest, rewriteSharedFileImports(fs.readFileSync(source, 'utf8'), rel.slice(8)));
+      } else if (rel !== 'handler.mjs') throw new Error('未授权模块依赖');
+      visit(dest);
     }
-    const raw = fs.readFileSync(src, 'utf8');
-    const content = rewriteSharedFileImports(raw, relShared);
-    writeFileEnsureDir(path.join(dstFnDir, '_shared', relShared), content);
   }
-
-  // 3. 拷贝零依赖纯算法 _vendor/catalog-algo.mjs
-  const algoContent = fs.readFileSync(VENDOR_ALGO_SRC, 'utf8');
-  writeFileEnsureDir(path.join(dstFnDir, '_vendor', 'catalog-algo.mjs'), algoContent);
+  visit(path.join(dstFnDir, 'index.mjs'));
 
   return dstFnDir;
 }
@@ -168,6 +164,7 @@ function buildOneFunction(spec, outBaseDir) {
 function verifyBuiltFunction(spec, fnDir) {
   const realFnDir = fs.realpathSync(fnDir);
   const files = listFilesRecursive(realFnDir);
+  const { dependencies } = JSON.parse(fs.readFileSync(path.join(realFnDir, 'package.json'), 'utf8'));
   const errors = [];
   let mjsCount = 0;
 
@@ -181,6 +178,7 @@ function verifyBuiltFunction(spec, fnDir) {
     }
 
     const content = fs.readFileSync(file, 'utf8');
+    if (/createMock|createMemory|(?:pg|doc)-mock/.test(content)) errors.push('测试驱动泄漏 ' + rel);
     const normalized = content.replace(/\\/g, '/');
 
     if (LOCAL_PATH_PATTERN.test(normalized)) {
@@ -208,6 +206,11 @@ function verifyBuiltFunction(spec, fnDir) {
         errors.push(`[${spec.name}] node --check 失败 (${rel}): ${err.stderr?.toString() || err.message}`);
       }
 
+      for (const [, , name] of content.matchAll(/(?:from\s+|(?:require|import)\s*\(\s*|import\s+)(['"])([^'"]+)\1/g)) {
+        if (!name.startsWith('.') && !name.startsWith('node:') && !Object.hasOwn(dependencies, name)) {
+          errors.push(`[${spec.name}] 未声明模块依赖 ${rel}`);
+        }
+      }
       // 2) 解析全部相对 import/export，确保 0 越界且目标文件存在
       IMPORT_SPECIFIER_REGEX.lastIndex = 0;
       let match;
@@ -230,13 +233,7 @@ function verifyBuiltFunction(spec, fnDir) {
 }
 
 export function buildAllCloudFunctions({ outDir } = {}) {
-  const useTemp = !outDir;
-  const targetDir = useTemp
-    ? fs.mkdtempSync(path.join(os.tmpdir(), 'flora-cf-dist-'))
-    : path.resolve(outDir);
-
-  try {
-    fs.mkdirSync(targetDir, { recursive: true });
+  return withBuildOutput(outDir, 'functions', targetDir => {
     const reports = [];
     const allErrors = [];
     for (const spec of FUNCTION_SPECS) {
@@ -248,12 +245,9 @@ export function buildAllCloudFunctions({ outDir } = {}) {
     if (allErrors.length > 0) {
       throw new Error(`云函数打包校验失败:\n  - ${allErrors.join('\n  - ')}`);
     }
-    return { targetDir, reports };
-  } finally {
-    if (useTemp) {
-      fs.rmSync(targetDir, { recursive: true, force: true });
-    }
-  }
+    const finalDir = outDir ? path.resolve(outDir) : targetDir;
+    return { targetDir: finalDir, reports: reports.map(r => ({ ...r, dir: path.join(finalDir, r.name) })) };
+  });
 }
 
 function main() {

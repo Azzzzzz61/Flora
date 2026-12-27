@@ -1,51 +1,26 @@
-import { bootstrapUserRuntime } from '../_shared/runtime/bootstrap.mjs';
-import { createPersistentRateLimiter } from '../_shared/runtime/rate-limiter.mjs';
+import { config } from '../_shared/runtime/base.mjs';
+import { bootstrapUserRuntime } from '../_shared/runtime/user.mjs';
+import { errorEnvelope } from '../_shared/errors.mjs';
 import { createUserHandler } from './handler.mjs';
+import { createPersistentRateLimiter } from '../_shared/runtime/rate-limiter.mjs';
+import { createRuntimeWXContextResolver } from '../_shared/runtime/identity.mjs';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+let resolver;
 
-let cachedHandler = null;
-
-function hasInjectedDeps(context) {
-  return Boolean(
-    context &&
-    (context.pgPool || context.dbClient || context.objectStore || context.storageClient || context.cosClient || context.rateLimiter || context.getWXContext || context.wxServerSdk),
-  );
-}
-
+let pending;
 export async function main(event, context = {}) {
-  if (hasInjectedDeps(context)) {
-    const runtime = await bootstrapUserRuntime(context, process.env, { createPersistentRateLimiter });
-    const handler = createUserHandler({
-      userRepo: runtime.userRepo,
-      objectStore: runtime.objectStore,
-      rateLimiter: runtime.rateLimiter,
-      requireRateLimiter: runtime.requireRateLimiter,
-      getWXContext: runtime.getWXContext,
-      expectedAppId: runtime.expectedAppId,
-      envId: runtime.envId,
-      privateBucket: runtime.privateBucket,
-      privateStagingPrefix: runtime.privateStagingPrefix,
-      allowDevtoolsChannel: runtime.allowDevtoolsChannel,
-      clock: runtime.clock,
-    });
-    return handler(event, context);
+  try {
+    config(process.env, true);
+    resolver ??= createRuntimeWXContextResolver({ wxServerSdk: require('wx-server-sdk'), envId: process.env.FLORA_ENV_ID });
+    const identity = resolver(context);
+    pending ??= bootstrapUserRuntime({}, process.env, { createPersistentRateLimiter })
+      .then(runtime => createUserHandler({ ...runtime, getWXContext: ctx => ctx.identity }))
+      .catch(error => { pending = undefined; throw error; });
+    const handler = await pending;
+    return await handler(event, { identity });
+  } catch (error) {
+    return errorEnvelope(error);
   }
-  if (!cachedHandler) {
-    const runtime = await bootstrapUserRuntime(context, process.env, { createPersistentRateLimiter });
-    cachedHandler = createUserHandler({
-      userRepo: runtime.userRepo,
-      objectStore: runtime.objectStore,
-      rateLimiter: runtime.rateLimiter,
-      requireRateLimiter: runtime.requireRateLimiter,
-      getWXContext: runtime.getWXContext,
-      expectedAppId: runtime.expectedAppId,
-      envId: runtime.envId,
-      privateBucket: runtime.privateBucket,
-      privateStagingPrefix: runtime.privateStagingPrefix,
-      allowDevtoolsChannel: runtime.allowDevtoolsChannel,
-      clock: runtime.clock,
-    });
-  }
-  return cachedHandler(event, context);
 }
-
 export { createUserHandler };

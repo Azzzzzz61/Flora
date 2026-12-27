@@ -1,6 +1,6 @@
 import { createCatalogService } from '../_shared/catalog-service.mjs';
 import { ERROR_CODES, FloraError, buildSafeLogEntry, createRequestId, errorEnvelope, okEnvelope } from '../_shared/errors.mjs';
-import { parseRequestEnvelope } from '../_shared/validation.mjs';
+import { parseRequestEnvelope } from '../_shared/validation-core.mjs';
 
 /**
  * 公开只读目录云函数 Handler（cloudfunctions/flora-catalog）

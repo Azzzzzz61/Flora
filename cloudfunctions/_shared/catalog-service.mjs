@@ -17,7 +17,7 @@ import {
   canonicalJson,
   sha256Hex,
   validateKeyword,
-} from './validation.mjs';
+} from './validation-core.mjs';
 
 /**
  * 公开只读目录领域服务（供 cloudfunctions/flora-catalog 独占调用）

@@ -13,6 +13,8 @@ import { MAX_AVATAR_BYTES, MAX_AVATAR_DIM } from './validation.mjs';
  * - 零 native binary 依赖，保证跨平台云函数打包 100% 确定性。
  */
 
+// Keep tiny malformed chunks from allocating hundreds of thousands of Buffer views.
+const MAX_IMAGE_PARTS = 4096;
 const JPEG_SOF_MARKERS = new Set([
   0xc0, 0xc1, 0xc2, 0xc3,
   0xc5, 0xc6, 0xc7,
@@ -67,7 +69,9 @@ function parseAndStripJpeg(buf) {
   let foundEoi = false;
   let strippedSegments = 0;
 
+  let segments = 0;
   while (offset < buf.length) {
+    if (++segments > MAX_IMAGE_PARTS) throw new FloraError(ERROR_CODES.BAD_REQUEST, 'JPEG 段过多');
     if (buf[offset] !== 0xff) {
       throw new FloraError(ERROR_CODES.BAD_REQUEST, 'JPEG 文件结构损坏', 'jpeg_expected_marker');
     }
@@ -87,6 +91,7 @@ function parseAndStripJpeg(buf) {
       break;
     }
 
+    if (marker === 0xd8) throw new FloraError(ERROR_CODES.BAD_REQUEST, 'JPEG 图片头重复');
     if (isStandaloneJpegMarker(marker)) {
       outParts.push(Buffer.from([0xff, marker]));
       continue;
@@ -104,12 +109,13 @@ function parseAndStripJpeg(buf) {
     const segEnd = offset + segLen;
 
     if (JPEG_SOF_MARKERS.has(marker)) {
-      if (segLen < 7) {
+      if (width || height || segLen < 7) {
         throw new FloraError(ERROR_CODES.BAD_REQUEST, 'JPEG SOF 头不完整', 'jpeg_bad_sof');
       }
       // payload: [len(2), precision(1), height(2), width(2), ...]
       height = buf.readUInt16BE(segBodyStart + 3);
       width = buf.readUInt16BE(segBodyStart + 5);
+      assertValidDimensions(width, height);
     }
 
     if (marker === 0xda) {
@@ -198,9 +204,11 @@ function parseAndStripPng(buf) {
   let sawIend = false;
   let strippedChunks = 0;
 
+  let chunks = 0;
   while (offset + 12 <= buf.length) {
+    if (++chunks > MAX_IMAGE_PARTS) throw new FloraError(ERROR_CODES.BAD_REQUEST, 'PNG 块过多');
     const length = buf.readUInt32BE(offset);
-    const type = buf.subarray(offset + 4, offset + 8).toString('ascii');
+    const type = buf.subarray(offset + 4, offset + 8).toString('latin1');
     if (!/^[A-Za-z]{4}$/.test(type)) {
       throw new FloraError(ERROR_CODES.BAD_REQUEST, 'PNG 块标识不合法', 'png_bad_chunk_type');
     }
@@ -209,6 +217,7 @@ function parseAndStripPng(buf) {
       throw new FloraError(ERROR_CODES.BAD_REQUEST, 'PNG 块长度越界或已截断', 'png_chunk_oob');
     }
 
+    if (sawIhdr && type === 'IHDR') throw new FloraError(ERROR_CODES.BAD_REQUEST, 'PNG 图片头重复');
     if (!sawIhdr) {
       if (type !== 'IHDR' || length !== 13) {
         throw new FloraError(ERROR_CODES.BAD_REQUEST, 'PNG 缺少合法的 IHDR 头块', 'png_missing_ihdr');
@@ -259,10 +268,11 @@ function parseAndStripPng(buf) {
  * 检测、校验并剥离 JPEG / PNG 头像元数据（EXIF / APP1-APP15 / COM / PNG 辅助文本块）
  */
 export function validateAndSanitizeAvatarImage(rawBytes) {
-  const buf = Buffer.isBuffer(rawBytes)
-    ? rawBytes
-    : (rawBytes instanceof Uint8Array ? Buffer.from(rawBytes) : null);
-  if (!buf || buf.length < 16 || buf.length > MAX_AVATAR_BYTES) {
+  if (!(rawBytes instanceof Uint8Array) || rawBytes.byteLength > MAX_AVATAR_BYTES) {
+    throw new FloraError(ERROR_CODES.BAD_REQUEST, '头像文件大小超出限制');
+  }
+  const buf = Buffer.isBuffer(rawBytes) ? rawBytes : Buffer.from(rawBytes);
+  if (buf.length < 16) {
     throw new FloraError(ERROR_CODES.BAD_REQUEST, '头像文件大小超出限制', 'avatar_bytes_invalid');
   }
 

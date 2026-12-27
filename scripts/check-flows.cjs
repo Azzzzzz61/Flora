@@ -45,6 +45,7 @@ global.wx = {
   enableAlertBeforeUnload: () => { alertEnabled = true; },
   disableAlertBeforeUnload: () => { alertEnabled = false; },
   showModal: async () => ({ confirm: keepDraft, cancel: !keepDraft }),
+  getImageInfo: ({ src, success }) => success({ width: 480, height: 720, type: src.endsWith('.png') ? 'png' : 'jpeg' }),
   canvasToTempFilePath: ({ success }) => success({ tempFilePath: 'memory.png' }),
   // 离线 Mock 进程严禁触发任何 wx.cloud 调用
   cloud: {

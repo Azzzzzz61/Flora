@@ -12,11 +12,12 @@
  *      主包 < 1800 KiB、单分包 <= 2 MB、总包 <= 20 MB。
  */
 import fs from 'node:fs';
-import os from 'node:os';
+import { withBuildOutput } from './build-output.mjs';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import ts from 'typescript';
 
-const ROOT = process.cwd();
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SRC_MP = path.join(ROOT, 'miniprogram');
 const MAIN_HARD_LIMIT = 1800 * 1024;
 const SUB_HARD_LIMIT = 2 * 1024 * 1024;
@@ -26,10 +27,7 @@ function parseArgs(argv) {
   const opts = {
     check: false,
     out: '',
-    env: 'flora-prod-verify',
-    manifestOrigin: 'https://catalog.flora-cloud.tcb.qcloud.la',
-    mediaOrigin: 'https://media.flora-cloud.tcb.qcloud.la',
-    buckets: ['flora-public-bucket', 'flora-private-bucket'],
+    env: '', manifestOrigin: '', mediaOrigin: '', buckets: [],
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -56,7 +54,8 @@ function parseArgs(argv) {
 function copyFilteredMiniprogram(srcDir, dstDir) {
   fs.mkdirSync(dstDir, { recursive: true });
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
-    if (entry.name === '.DS_Store') continue;
+    if (entry.name.startsWith('.') || /(?:credential|secret|private\.config|service[-_]?account|\.env(?:\.|$)|\.pem$|\.key$|\.p12$)/i.test(entry.name)) continue;
+    if (entry.isSymbolicLink()) throw new Error('禁止打包符号链接');
     const srcPath = path.join(srcDir, entry.name);
     const rel = path.relative(SRC_MP, srcPath).replace(/\\/g, '/');
     // 生产裁剪：移出 mock/ 与 assets/mock/
@@ -180,31 +179,59 @@ function writeCleanProjectConfig(targetBase) {
   const srcConfigPath = path.join(ROOT, 'project.config.json');
   const raw = JSON.parse(fs.readFileSync(srcConfigPath, 'utf8'));
   const clean = {
-    ...raw,
+    appid: raw.appid,
+    projectname: 'flora-miniprogram',
+    compileType: 'miniprogram',
+    libVersion: raw.libVersion,
     miniprogramRoot: 'miniprogram/',
     setting: {
-      ...(raw.setting || {}),
+      useCompilerPlugins: ['typescript'], es6: true, enhance: true, postcss: true,
+      minified: true, minifyWXSS: true, minifyWXML: true,
       urlCheck: true,
     },
   };
-  delete clean.cloudfunctionRoot;
+  if (!/^wx[a-f0-9]{16}$/.test(clean.appid) || !/^\d+\.\d+\.\d+$/.test(clean.libVersion)) throw new Error('项目配置不合法');
   const outConfigPath = path.join(targetBase, 'project.config.json');
   fs.writeFileSync(outConfigPath, `${JSON.stringify(clean, null, 2)}\n`, 'utf8');
   return outConfigPath;
 }
 
-function main() {
-  const opts = parseArgs(process.argv.slice(2));
-  const useTemp = !opts.out;
-  const targetBase = useTemp ? fs.mkdtempSync(path.join(os.tmpdir(), 'flora-cloud-pack-')) : path.resolve(opts.out);
-  const builtMp = path.join(targetBase, 'miniprogram');
 
-  try {
-    if (fs.existsSync(builtMp)) {
-      fs.rmSync(builtMp, { recursive: true, force: true });
+function scanOutput(dir) {
+  for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, item.name);
+    if (item.isSymbolicLink() || item.name.startsWith('.')) throw new Error('非法输出路径');
+    if (item.isDirectory()) { scanOutput(full); continue; }
+    const content = fs.readFileSync(full, 'latin1');
+    if (/(?:TENCENT_(?:SESSION_TOKEN|SECRET_(?:ID|KEY))|FLORA_PUBLISH_ADMIN_SECRET|PGPASSWORD)\s*[:=]|-----BEGIN [^\n]*PRIVATE KEY-----|AKID[A-Za-z0-9]{16,}|\bsk-[A-Za-z0-9_-]{20,}|(?:secret[_-]?(?:id|key)|appsecret|api[_-]?key|access[_-]?token|password|authorization)["']?\s*[:=]\s*["'`][^"'`\n]{6,}|postgres(?:ql)?:\/\/[^\s]+@|flora-prod-verify|flora-(?:public|private)-bucket|flora-cloud\.tcb\.qcloud\.la/i.test(content)) {
+      throw new Error('输出包含凭据或占位符');
     }
+  }
+}
+function main() {
+  const args = process.argv.slice(2);
+  const opts = parseArgs(args);
+  if (!opts.out) {
+    if (args.includes('--out')) throw new Error('缺少输出目录');
+    Object.assign(opts, { env: 'flora-offline-check', manifestOrigin: 'https://catalog.invalid',
+      mediaOrigin: 'https://media.invalid', buckets: ['offline-only'] });
+  } else {
+    if (!['--env','--manifest-origin','--media-origin','--buckets'].every(k => args.includes(k)) ||
+        !/^[a-z0-9][a-z0-9-]{2,63}$/.test(opts.env) || !opts.buckets.length ||
+        opts.buckets.some(b => !/^[a-z0-9][a-z0-9-]{2,63}$/.test(b)) ||
+        [opts.env, opts.manifestOrigin, opts.mediaOrigin, ...opts.buckets].some(value =>
+          /(?:example|placeholder|verify|localhost|\.invalid|offline|dummy|changeme|(?:^|[./_-])test\b|^https:\/\/\d+\.)/i.test(value)) ||
+        [opts.mediaOrigin,opts.manifestOrigin].some(u => !/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[a-z0-9_-]+)*\/?$/i.test(u))) {
+      throw new Error('必须提供完整的生产环境、域名和桶配置');
+    }
+  }
+  withBuildOutput(opts.out, 'mini', targetBase => {
+    const builtMp = path.join(targetBase, 'miniprogram');
     copyFilteredMiniprogram(SRC_MP, builtMp);
     fs.writeFileSync(path.join(builtMp, 'services', 'mock-data.ts'), PROD_MOCK_STUB, 'utf8');
+    const userService = path.join(builtMp, 'services', 'user.ts');
+    // Remove locally fabricated session tokens from the production-only copy.
+    fs.writeFileSync(userService, fs.readFileSync(userService, 'utf8').replace(/^ +accessToken: `local-(?:profile|phone)-\${Date\.now\(\)\}`,\n/gm, ''));
     patchFeaturesForCloud(path.join(builtMp, 'config', 'features.ts'), opts);
     const outProjectConfigPath = writeCleanProjectConfig(targetBase);
     const writtenProjectConfig = JSON.parse(fs.readFileSync(outProjectConfigPath, 'utf8'));
@@ -212,6 +239,7 @@ function main() {
       throw new Error('Cloud 裁剪包 project.config.json 校验失败');
     }
 
+    scanOutput(targetBase);
     // 校验 1：mock/ 与 assets/mock/ 已彻底移出
     if (fs.existsSync(path.join(builtMp, 'mock')) || fs.existsSync(path.join(builtMp, 'assets', 'mock'))) {
       throw new Error('Cloud 裁剪包仍残留 mock/ 或 assets/mock/ 目录');
@@ -262,11 +290,7 @@ function main() {
       throw new Error(`Cloud 总包超限（${fmtKB(scan.totalBytes)} > 20480.0 KB）`);
     }
     console.log('✓ CloudBase 生产裁剪包构建与校验全部通过');
-  } finally {
-    if (useTemp) {
-      fs.rmSync(targetBase, { recursive: true, force: true });
-    }
-  }
+  });
 }
 
 main();

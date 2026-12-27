@@ -37,7 +37,7 @@ function parseAndValidateSourceChannel(rawSource, allowDevtoolsChannel) {
     throw new FloraError(ERROR_CODES.FORBIDDEN, '仅允许小程序官方通道访问用户数据', `bad_channel:${rawSource}`);
   }
   const tokens = parts.map((p) => p.trim());
-  const allowed = allowDevtoolsChannel !== false
+  const allowed = allowDevtoolsChannel === true
     ? new Set([...BASE_ALLOWED_CHANNELS, DEVTOOLS_CHANNEL])
     : BASE_ALLOWED_CHANNELS;
   if (!tokens.every((t) => allowed.has(t))) {
@@ -49,7 +49,7 @@ function parseAndValidateSourceChannel(rawSource, allowDevtoolsChannel) {
 function extractTrustedWxIdentity(
   getWXContext,
   runtimeContext,
-  { expectedAppId, expectedEnvId, allowDevtoolsChannel = true },
+  { expectedAppId, expectedEnvId, allowDevtoolsChannel = false },
 ) {
   if (typeof getWXContext !== 'function') {
     throw new FloraError(ERROR_CODES.UNAUTHORIZED, '平台身份上下文不可用', 'missing_wx_context_fn');
@@ -66,15 +66,15 @@ function extractTrustedWxIdentity(
   if (!openId || !appId) {
     throw new FloraError(ERROR_CODES.UNAUTHORIZED, '未获取到可信微信用户身份', 'missing_openid_or_appid');
   }
-  if (expectedAppId && appId !== expectedAppId) {
+  if (!expectedAppId || appId !== expectedAppId) {
     throw new FloraError(ERROR_CODES.FORBIDDEN, '小程序来源身份不匹配', 'appid_mismatch');
   }
-  if (expectedEnvId && env !== expectedEnvId) {
+  if (!expectedEnvId || env !== expectedEnvId) {
     throw new FloraError(ERROR_CODES.FORBIDDEN, '运行环境不匹配', 'env_mismatch');
   }
   parseAndValidateSourceChannel(source, allowDevtoolsChannel);
   // V2 多并发交叉核验：若运行时同时携带逐请求绑定身份，必须 100% 一致
-  if (runtimeContext?.requestOpenId && runtimeContext.requestOpenId !== openId) {
+  if (runtimeContext && 'requestOpenId' in runtimeContext && runtimeContext.requestOpenId !== openId) {
     throw new FloraError(ERROR_CODES.UNAUTHORIZED, '请求身份隔离校验失败', 'cross_request_identity_mismatch');
   }
   return { owner: openId, appId };
@@ -85,12 +85,13 @@ export function createUserHandler({
   objectStore,
   rateLimiter,
   requireRateLimiter = false,
+  allowCustomAvatar = false, reencodeAvatar, reviewAvatar,
   getWXContext,
   expectedAppId = 'wx4b648e2f9b410591',
   envId = 'flora-test',
   privateBucket = 'flora-private',
   privateStagingPrefix = 'private-staging',
-  allowDevtoolsChannel = true,
+  allowDevtoolsChannel = false,
   clock = () => Date.now(),
   logger,
 } = {}) {
@@ -98,7 +99,7 @@ export function createUserHandler({
     userRepo,
     objectStore,
     rateLimiter,
-    requireRateLimiter,
+    requireRateLimiter, allowCustomAvatar, reencodeAvatar, reviewAvatar,
     envId,
     privateBucket,
     privateStagingPrefix,

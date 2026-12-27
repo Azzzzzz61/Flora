@@ -1,6 +1,7 @@
+import { createRuntimeVerifyAdminCaller } from '../_shared/runtime/admin-auth.mjs';
 import { ERROR_CODES, FloraError, buildSafeLogEntry, createRequestId, errorEnvelope, okEnvelope } from '../_shared/errors.mjs';
 import { createPublishService } from '../_shared/publish-service.mjs';
-import { parseRequestEnvelope } from '../_shared/validation.mjs';
+import { parseRequestEnvelope } from '../_shared/validation-core.mjs';
 
 /**
  * 受控发布管理云函数 Handler（cloudfunctions/flora-catalog-publish）
@@ -20,20 +21,11 @@ const ALLOWED_OPS = new Set([
   'catalog.admin.status',
 ]);
 
-function defaultVerifyAdminCaller(runtimeContext) {
-  const auth = runtimeContext?.iamAuth;
-  if (!auth || typeof auth !== 'object') return false;
-  if (auth.verifiedByPlatform !== true) return false;
-  if (auth.channel !== 'tcb-iam-admin') return false;
-  if (typeof auth.principal !== 'string' || !auth.principal.trim()) return false;
-  return true;
-}
-
 export function createPublishHandler({
   catalogRepo,
   objectStore,
   envId,
-  verifyAdminCaller = defaultVerifyAdminCaller,
+  verifyAdminCaller = createRuntimeVerifyAdminCaller(),
   onHeadCommitted,
   logger,
 } = {}) {
@@ -46,13 +38,13 @@ export function createPublishHandler({
 
     try {
       // 身份校验先于一切业务与 DAL 访问；绝不读取 event.admin 或 event.token
-      const callerOk = await Promise.resolve(verifyAdminCaller(runtimeContext));
+      const callerOk = await Promise.resolve(verifyAdminCaller(runtimeContext, event));
       if (!callerOk) {
         throw new FloraError(ERROR_CODES.FORBIDDEN, '仅限授权运维通道调用发布入口', 'iam_auth_required');
       }
 
       const req = parseRequestEnvelope(event, {
-        allowedTopKeys: ['apiVersion', 'op', 'input', 'expectedEpoch'],
+        allowedTopKeys: ['apiVersion', 'op', 'input', 'expectedEpoch', 'proof'],
         maxBytes: 2 * 1024 * 1024, // plan 可能携带首批对象元数据清单
         maxDepth: 6,
       });

@@ -7,23 +7,25 @@ export async function mapWithConcurrency(items, concurrency, worker) {
   const limit = Math.max(1, Math.min(Number.isInteger(concurrency) ? concurrency : 1, list.length));
   const results = new Array(list.length);
   let nextIndex = 0;
-  let firstError = null;
+  let firstError;
+  let failed = false;
 
   async function runWorker() {
-    while (!firstError) {
+    while (!failed) {
       const idx = nextIndex;
       nextIndex += 1;
       if (idx >= list.length) return;
       try {
         results[idx] = await worker(list[idx], idx);
       } catch (err) {
-        if (!firstError) firstError = err;
+        if (!failed) firstError = err;
+        failed = true;
         return;
       }
     }
   }
 
   await Promise.all(Array.from({ length: limit }, () => runWorker()));
-  if (firstError) throw firstError;
+  if (failed) throw firstError;
   return results;
 }

@@ -13,7 +13,18 @@
 BEGIN;
 
 -- 收回 public schema 默认建表与匿名访问权限，防止意外暴露
+-- 共享库先核对其他角色对 public 的依赖，必要时预先显式回授。历史同名角色需核对
+-- pg_roles、pg_auth_members、对象所有权和既有 ACL，禁止超权、跨角色继承或 BYPASSRLS。
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN
+    ('flora_reader_login','flora_publisher_login','flora_user_login','flora_catalog_reader','flora_catalog_publisher','flora_user_app')
+    AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)) THEN
+    RAISE EXCEPTION 'unsafe existing Flora role';
+  END IF;
+END $$;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE USAGE ON SCHEMA public FROM PUBLIC;
 
 -- 1) 公开只读目录登录账号（供 flora-catalog 使用）
 DO $$

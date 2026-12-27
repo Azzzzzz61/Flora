@@ -13,7 +13,7 @@ import {
 } from './postgres.mjs';
 
 /**
- * Composition Root：唯一允许根据配置选择数据库驱动的工厂。
+ * 离线契约测试组合工厂。部署入口只加载对应角色的运行时模块。
  * 配置未核验时直接拒绝（CONFIG_UNVERIFIED），严禁自动建库、跨库回退或双写。
  */
 export function createFloraDal(config = {}) {

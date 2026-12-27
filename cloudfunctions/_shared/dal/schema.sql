@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS flora.releases (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- Legacy releases remain readable, but cannot be sealed without a frozen plan.
+ALTER TABLE flora.releases
+  ADD COLUMN IF NOT EXISTS plan_digest text CHECK (plan_digest ~ '^[0-9a-f]{64}$'),
+  ADD COLUMN IF NOT EXISTS object_digest text CHECK (object_digest ~ '^[0-9a-f]{64}$'),
+  ADD COLUMN IF NOT EXISTS member_digest text CHECK (member_digest ~ '^[0-9a-f]{64}$');
 CREATE INDEX IF NOT EXISTS release_gc ON flora.releases (state, created_at);
 
 CREATE TABLE IF NOT EXISTS flora.catalog_head (
@@ -114,6 +119,7 @@ CREATE TABLE IF NOT EXISTS flora.user_avatar_tickets (
   PRIMARY KEY (_openid, ticket_id)
 );
 
+ALTER TABLE flora.user_avatar_tickets ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS flora.rate_limits (
   _openid text NOT NULL,
   bucket text NOT NULL CHECK (bucket IN ('read', 'write', 'avatar')),
@@ -134,6 +140,46 @@ SELECT h.slot, h.epoch, h.version, h.previous, h.updated_at,
 FROM flora.catalog_head h
 LEFT JOIN flora.releases r ON r.version = h.version AND r.state = 'committed'
 WHERE h.slot = 'live';
+
+CREATE OR REPLACE VIEW flora.committed_bouquets AS
+SELECT b.version, b.id, b.detail_key, b.material_type, b.pet_safe FROM flora.bouquets b JOIN flora.committed_releases r USING(version);
+CREATE OR REPLACE VIEW flora.committed_species AS
+SELECT s.version, s.id, s.detail_key, s.pet_safe FROM flora.species s JOIN flora.committed_releases r USING(version);
+CREATE OR REPLACE VIEW flora.live_bouquets AS
+SELECT b.id FROM flora.committed_bouquets b JOIN flora.live_head h USING(version);
+
+CREATE OR REPLACE FUNCTION flora.protect_release() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.state <> 'staging' OR NEW.plan_digest IS NULL OR NEW.object_digest IS NULL OR NEW.member_digest IS NULL THEN
+      RAISE EXCEPTION 'missing plan';
+    END IF;
+  ELSIF NOT ((OLD.state = 'staging' AND NEW.state = 'ready' AND OLD.plan_digest IS NOT NULL)
+          OR (OLD.state = 'ready' AND OLD.plan_digest IS NOT NULL AND NEW.state = 'committed')
+          OR (OLD.state = 'committed' AND NEW.state = 'committed')
+          OR NEW.state = 'revoked') THEN
+    RAISE EXCEPTION 'invalid release transition';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION flora.protect_release() FROM PUBLIC;
+DROP TRIGGER IF EXISTS protect_release ON flora.releases;
+CREATE TRIGGER protect_release BEFORE INSERT OR UPDATE ON flora.releases
+FOR EACH ROW EXECUTE FUNCTION flora.protect_release();
+
+CREATE OR REPLACE FUNCTION flora.require_staging() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  PERFORM 1 FROM flora.releases WHERE version = NEW.version AND state = 'staging' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'immutable release'; END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION flora.require_staging() FROM PUBLIC;
+DROP TRIGGER IF EXISTS freeze_members ON flora.bouquets;
+CREATE TRIGGER freeze_members BEFORE INSERT ON flora.bouquets FOR EACH ROW EXECUTE FUNCTION flora.require_staging();
+DROP TRIGGER IF EXISTS freeze_members ON flora.species;
+CREATE TRIGGER freeze_members BEFORE INSERT ON flora.species FOR EACH ROW EXECUTE FUNCTION flora.require_staging();
 
 -- 撤销所有默认公共访问
 REVOKE ALL ON ALL TABLES IN SCHEMA flora FROM PUBLIC;
@@ -161,26 +207,23 @@ BEGIN
   END IF;
 END $$;
 
--- 角色 1：公开只读目录
-GRANT USAGE ON SCHEMA flora TO flora_catalog_reader;
-GRANT SELECT ON flora.committed_releases, flora.live_head, flora.bouquets, flora.species TO flora_catalog_reader;
-
--- 角色 2：受控发布管理（绝不接触任何用户私表）
-GRANT USAGE ON SCHEMA flora TO flora_catalog_publisher;
-GRANT SELECT, INSERT, UPDATE ON flora.releases, flora.catalog_head TO flora_catalog_publisher;
-GRANT SELECT, INSERT ON flora.bouquets, flora.species TO flora_catalog_publisher;
-
--- 角色 3：用户私有读写（仅可读 live 目录成员 + 读写受 RLS 保护的用户私表）
-GRANT USAGE ON SCHEMA flora TO flora_user_app;
-GRANT SELECT ON flora.live_head, flora.bouquets TO flora_user_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON
-  flora.user_profiles,
-  flora.saved_bouquets,
-  flora.user_ops,
-  flora.user_undos,
-  flora.user_avatar_tickets,
-  flora.rate_limits
-TO flora_user_app;
+REVOKE ALL ON ALL TABLES IN SCHEMA flora FROM flora_catalog_reader, flora_catalog_publisher, flora_user_app;
+GRANT USAGE ON SCHEMA flora TO flora_catalog_reader, flora_catalog_publisher, flora_user_app;
+GRANT SELECT ON flora.committed_releases, flora.live_head, flora.committed_bouquets, flora.committed_species TO flora_catalog_reader;
+GRANT SELECT ON flora.live_head, flora.committed_bouquets, flora.committed_species, flora.catalog_head TO flora_catalog_publisher;
+GRANT SELECT, INSERT ON flora.releases, flora.bouquets, flora.species TO flora_catalog_publisher;
+GRANT UPDATE (state, updated_at) ON flora.releases TO flora_catalog_publisher;
+GRANT UPDATE (version, previous, epoch, updated_at) ON flora.catalog_head TO flora_catalog_publisher;
+GRANT SELECT ON flora.live_bouquets TO flora_user_app;
+GRANT SELECT, INSERT ON flora.user_profiles, flora.saved_bouquets, flora.user_ops,
+  flora.user_undos, flora.user_avatar_tickets, flora.rate_limits TO flora_user_app;
+GRANT UPDATE (profile, policy_version, policy_agreed_at, rev, saved_total, updated_at) ON flora.user_profiles TO flora_user_app;
+GRANT UPDATE (recipe) ON flora.saved_bouquets TO flora_user_app;
+GRANT UPDATE (request_hash, result, expires_at) ON flora.user_ops TO flora_user_app;
+GRANT UPDATE (consumed) ON flora.user_undos TO flora_user_app;
+GRANT UPDATE (file_id, metadata, status) ON flora.user_avatar_tickets TO flora_user_app;
+GRANT UPDATE (hits) ON flora.rate_limits TO flora_user_app;
+GRANT DELETE ON flora.saved_bouquets, flora.user_undos TO flora_user_app;
 
 -- 强制行级安全（ENABLE + FORCE ROW LEVEL SECURITY）
 ALTER TABLE flora.user_profiles ENABLE ROW LEVEL SECURITY;

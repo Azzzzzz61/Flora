@@ -58,6 +58,7 @@ export function createPostgresRateLimiter({ pgPool, clock = () => Date.now() } =
 
       const client = await pgPool.connect();
       let hits;
+      let discard;
       try {
         await client.query('BEGIN', []);
         await client.query("SELECT set_config('flora.owner', $1, true)", [owner]);
@@ -69,18 +70,21 @@ export function createPostgresRateLimiter({ pgPool, clock = () => Date.now() } =
            RETURNING hits`,
           [owner, bucket, windowStartIso],
         );
+        hits = res.rows?.[0]?.hits;
+        if (res.rows?.length !== 1 || res.rowCount !== 1 || !Number.isSafeInteger(hits) || hits < 1) {
+          throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '限流计数无效');
+        }
         await client.query('COMMIT', []);
-        hits = Number(res.rows?.[0]?.hits ?? 1);
       } catch (err) {
         try {
           await client.query('ROLLBACK', []);
-        } catch {
-          // 保留原错误
+        } catch (rollbackErr) {
+          discard = rollbackErr || new Error("Rollback failed");
         }
         if (err instanceof FloraError) throw err;
         throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '限流服务暂时不可用', 'pg_rate_limit_error');
       } finally {
-        client.release();
+        client.release(discard);
       }
 
       if (hits > limit) {
@@ -120,7 +124,11 @@ export function createDocumentRateLimiter({ dbClient, clock = () => Date.now() }
           } catch (err) {
             if (!isDocNotFoundError(err)) throw err;
           }
-          const nextHits = (Number(existing?.hits) || 0) + 1;
+          if (existing && (!Number.isSafeInteger(existing.hits) || existing.hits < 1 || existing._openid !== owner)) {
+            throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '限流计数无效');
+          }
+          const nextHits = (existing?.hits ?? 0) + 1;
+          if (!Number.isSafeInteger(nextHits)) throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE);
           await col.doc(docId).set({
             _id: docId,
             _keyParts: keyParts,
@@ -137,6 +145,7 @@ export function createDocumentRateLimiter({ dbClient, clock = () => Date.now() }
         throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '限流服务暂时不可用', 'doc_rate_limit_error');
       }
 
+      if (!Number.isSafeInteger(hits) || hits < 1) throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE);
       if (hits > limit) {
         throw new FloraError(ERROR_CODES.RATE_LIMITED, '操作过于频繁，请稍后再试', `rate_limit:${bucket}`);
       }
