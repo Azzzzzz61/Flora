@@ -24,6 +24,8 @@ import {
   resolveWorkbenchDataDir,
   safeRealpath,
 } from '../lib/paths.mjs';
+import { createCloudbaseAdminTransport, loadRepoDotEnv } from '../lib/cloudbase-transport.mjs';
+import { parseSyncCliArgs } from '../cli/sync-cloudbase.mjs';
 import { createOrcaClient, isTransientOrcaError } from '../lib/orca.mjs';
 import {
   EXIT_CODES,
@@ -1297,6 +1299,92 @@ await runTest('16. resolveWorkbenchDataDir 3-level priority & import-workbench.m
     if (prevWorkbenchEnv === undefined) delete process.env.FLORA_WORKBENCH_DATA_DIR;
     else process.env.FLORA_WORKBENCH_DATA_DIR = prevWorkbenchEnv;
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('CloudBase V2 CLI selects one profile only on apply and rejects links or missing files', () => {
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-v2-profile-'));
+  try {
+    const local = path.join(repoRoot, '.env.cloudbase.local');
+    const named = path.join(repoRoot, 'named');
+    const opts = parseSyncCliArgs(['--apply', '--env', 'offline', '--env-file', named, '--expected-epoch', '0']);
+    assert.equal(opts.envFilePath, named);
+    assert.equal(parseSyncCliArgs(['--dry-run', '--env-file', named]).dryRun, true);
+    assert.throws(() => parseSyncCliArgs(['--env-file', '--apply']));
+    assert.throws(() => parseSyncCliArgs(['--env-file', named, '--env-file', local]));
+    const load = envFilePath => loadRepoDotEnv({ repoRoot, baseEnv: { OVERRIDE: 'base' }, envFilePath });
+    assert.throws(() => load(named), /CONFIG_UNVERIFIED/);
+    fs.writeFileSync(path.join(repoRoot, '.env'), 'ID=default\nEXTRA=ignored');
+    assert.equal(load().ID, 'default');
+    fs.writeFileSync(local, 'ID=local\nOVERRIDE=file');
+    assert.deepEqual(load(), { ID: 'local', OVERRIDE: 'base' });
+    fs.writeFileSync(named, 'ID=named');
+    assert.equal(load(opts.envFilePath).ID, 'named');
+    fs.symlinkSync(named, named + '.link');
+    assert.throws(() => load(named + '.link'), /CONFIG_UNVERIFIED/);
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
+await runTest('CloudBase V2 transport pins both hosts, rejects redirects, skips only storage duplicates and redacts failures', async () => {
+  const env = 'flora-offline';
+  const envVars = {
+    FLORA_ENV_ID: env, FLORA_ALLOWED_ENVS: env, FLORA_STAGING_BUCKET: 'staging',
+    FLORA_PUBLISH_FUNCTION: 'flora-catalog-publish', CLOUDBASE_APIKEY: crypto.randomUUID(),
+    FLORA_PUBLISH_ADMIN_SECRET: crypto.randomUUID(),
+  };
+  const calls = [];
+  const replies = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, ...init });
+    const response = replies.shift();
+    if (!response) throw new Error(envVars.CLOUDBASE_APIKEY);
+    return response;
+  };
+  const client = createCloudbaseAdminTransport({ envVars, fetchImpl });
+  const bytes = Buffer.from('{"flora":1}');
+  const key = `objects/${crypto.createHash('sha256').update(bytes).digest('hex')}.json`;
+  const upload = () => client.uploadStaging(key, bytes, { uploadUrl: 'https://evil.invalid/file' });
+  const invoke = () => client.callAdmin('catalog.admin.status', { env });
+  for (const patch of [{ FLORA_PUBLISH_ADMIN_SECRET: '' }, { FLORA_PUBLISH_ADMIN_SECRET: 'x'.repeat(31) },
+    { FLORA_ALLOWED_ENVS: '' }, { FLORA_ENV_ID: 'evil.example' }, { FLORA_STAGING_BUCKET: 'public' },
+    { FLORA_PUBLISH_FUNCTION: '../other' }]) {
+    assert.throws(() => createCloudbaseAdminTransport({ envVars: { ...envVars, ...patch }, fetchImpl }));
+  }
+  await assert.rejects(client.callAdmin('catalog.admin.plan', { env: 'other' }));
+  await assert.rejects(client.uploadStaging(key, Buffer.from('wrong')));
+  assert.equal(calls.length, 0);
+  replies.push(Response.json({ code: 0, data: { head: {} } }), new Response(null),
+    Response.json({ code: 'STORAGE_KEY_ALREADY_EXISTS' }, { status: 409 }),
+    Response.json({ code: 'UNKNOWN' }, { status: 409 }));
+  assert.equal((await invoke()).code, 0);
+  assert.equal((await upload()).created, true);
+  assert.equal((await upload()).created, false);
+  await assert.rejects(upload(), /STAGING_UPLOAD_FAILED/);
+  const base = `https://${env}.api.tcloudbasegateway.com/v1`;
+  assert.equal(calls[0].url, base + '/functions/flora-catalog-publish');
+  assert.equal(calls[0].headers['X-Flora-Admin-Secret'], envVars.FLORA_PUBLISH_ADMIN_SECRET);
+  assert.deepEqual(JSON.parse(calls[0].body), { apiVersion: 1, op: 'catalog.admin.status', input: { env } });
+  assert.equal(calls[1].url, base + '/storages/object/staging/' + key);
+  assert.equal(calls[1].headers['X-Flora-Admin-Secret'], undefined);
+  assert.equal(calls[1].headers['Content-Type'], 'application/json');
+  assert.equal(calls[1].headers['Cache-Control'], 'no-store');
+  for (const status of [301, 302, 307, 308, 401, 500]) {
+    replies.push(new Response(null, { status }), new Response(null, { status }));
+    await assert.rejects(invoke(), /ADMIN_CALL_FAILED/);
+    await assert.rejects(upload(), /STAGING_UPLOAD_FAILED/);
+  }
+  await assert.rejects(invoke(), e => e.message === '[ADMIN_CALL_FAILED]');
+  await assert.rejects(upload(), e => e.message === '[STAGING_UPLOAD_FAILED]');
+  for (const call of calls) {
+    assert.equal(call.method, 'POST');
+    assert.equal(call.redirect, 'manual');
+    assert.equal(call.headers.Authorization, 'Bearer ' + envVars.CLOUDBASE_APIKEY);
+    assert.equal(new Headers(call.headers).has('x-upsert'), false);
+  }
+  for (const secret of [envVars.CLOUDBASE_APIKEY, envVars.FLORA_PUBLISH_ADMIN_SECRET]) {
+    assert.ok(!JSON.stringify(client.config).includes(secret));
   }
 });
 

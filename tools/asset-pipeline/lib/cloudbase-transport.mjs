@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { canonicalJson } from '../../../cloudfunctions/_shared/validation-core.mjs';
+import { writableStorageV2 } from '../../../cloudfunctions/_shared/runtime/storage-v2-write.mjs';
 import { resolveRepoRoot } from './paths.mjs';
 
 /**
@@ -9,11 +10,11 @@ import { resolveRepoRoot } from './paths.mjs';
  *
  * 严格遵循 Phase C G3 与 cloudbase-arch-contract.md §3：
  * - 仅在 `sync-cloudbase.mjs --apply` 路径中按需加载（`--dry-run` 零加载、零读 `.env`、零网络）；
- * - 轻量零依赖 `.env` 读取器（仅读仓库根 `.env`，绝不覆盖已有 process.env，绝不打印密钥）；
+ * - 轻量零依赖 `.env` 读取器（显式文件或仓库根 `.env.cloudbase.local` / `.env`，绝不覆盖已有 process.env，绝不打印密钥）；
  * - 发任何请求前强制校验目标 envId 命中 FLORA_ALLOWED_ENVS 白名单；
- * - callAdmin(op, input)：通过 @cloudbase/node-sdk 或标准 TC3-HMAC-SHA256 签名调用 `flora-catalog-publish`
+ * - callAdmin(op, input)：通过 Function V2、@cloudbase/node-sdk 或标准 TC3-HMAC-SHA256 签名调用 `flora-catalog-publish`
  *   （绝不走公网匿名 HTTP）；
- * - uploadStaging(key, buffer, meta)：优先走 plan 返回的单对象预签名 HTTPS PUT，
+ * - uploadStaging(key, buffer, meta)：API Key 走 Storage V2，CAM 优先走 plan 返回的单对象预签名 HTTPS PUT，
  *   否则走最小权限 COS PutObject 至 `staging/${key}`，带精确 Content-Type 与本地字节 SHA-256 校验。
  */
 
@@ -47,16 +48,20 @@ export function parseDotEnvText(text) {
 
 export function loadRepoDotEnv({ repoRoot = resolveRepoRoot(), baseEnv = process.env, envFilePath = '' } = {}) {
   const merged = { ...baseEnv };
-  const targetFile = envFilePath || path.join(repoRoot, '.env');
-  if (fs.lstatSync(targetFile, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('[CONFIG_UNVERIFIED]');
-  if (fs.existsSync(targetFile) && fs.statSync(targetFile).isFile()) {
-    const parsed = parseDotEnvText(fs.readFileSync(targetFile, 'utf8'));
-    for (const [k, v] of Object.entries(parsed)) {
-      if (merged[k] === undefined) {
-        merged[k] = v;
+  // Select one credentials profile. Never fill gaps from a second deployment.
+  const files = envFilePath ? [envFilePath] : ['.env.cloudbase.local', '.env'].map(name => path.join(repoRoot, name));
+  try {
+    for (const file of files) {
+      const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+      if (!stat && !envFilePath) continue;
+      if (!stat?.isFile()) throw new Error();
+      const parsed = parseDotEnvText(fs.readFileSync(file, 'utf8'));
+      for (const [k, v] of Object.entries(parsed)) {
+        if (merged[k] === undefined) merged[k] = v;
       }
+      break;
     }
-  }
+  } catch { throw new Error('[CONFIG_UNVERIFIED]'); }
   return merged;
 }
 
@@ -206,9 +211,10 @@ export function resolveCloudbaseTransportConfig(options = {}) {
   const cosBucket = env.FLORA_COS_BUCKET?.trim();
   const cosRegion = env.FLORA_COS_REGION?.trim();
   const publishFunctionName = env.FLORA_PUBLISH_FUNCTION?.trim();
-  if (envId !== env.FLORA_ENV_ID?.trim() || !cosBucket || !SAFE_COS_BUCKET_REGEX.test(cosBucket) ||
-      !cosRegion || !SAFE_REGION_REGEX.test(cosRegion) || stagingBucket !== 'staging' ||
-      publishFunctionName !== 'flora-catalog-publish' || env.FLORA_COS_VERSIONING !== 'disabled' ||
+  const apiKey = env.CLOUDBASE_APIKEY?.trim();
+  if (envId !== env.FLORA_ENV_ID?.trim() || stagingBucket !== 'staging' || publishFunctionName !== 'flora-catalog-publish' ||
+      (!apiKey && (!cosBucket || !SAFE_COS_BUCKET_REGEX.test(cosBucket) ||
+        !cosRegion || !SAFE_REGION_REGEX.test(cosRegion) || env.FLORA_COS_VERSIONING !== 'disabled')) ||
       Object.entries({ cosBucket, cosRegion, stagingBucket, publishFunctionName }).some(([k,v]) => k in options && options[k] !== v)) {
     throw new Error('[CONFIG_UNVERIFIED] 未授权的发布目标');
   }
@@ -223,7 +229,10 @@ export function resolveCloudbaseTransportConfig(options = {}) {
   }
   const sessionToken = env.TENCENT_SESSION_TOKEN?.trim();
 
-  if (!options.allowMissingCredentials) {
+  if (apiKey && (adminSecret.length < 32 || /[\r\n]/.test(adminSecret) || /\s/.test(apiKey))) {
+    throw new Error('[CONFIG_UNVERIFIED]');
+  }
+  if (!apiKey && !options.allowMissingCredentials) {
     if (!secretId || !secretKey) {
       throw new Error('[CONFIG_UNVERIFIED] 缺少腾讯云最小权限 CAM 凭据（请配置根 .env 中的 TENCENT_SECRET_ID 与 TENCENT_SECRET_KEY）');
     }
@@ -231,7 +240,7 @@ export function resolveCloudbaseTransportConfig(options = {}) {
 
   return {
     envId,
-    allowedEnvs, sessionToken,
+    allowedEnvs, sessionToken, apiKey,
     cosBucket,
     cosRegion,
     stagingBucket,
@@ -293,6 +302,7 @@ export function createCloudbaseAdminTransport(options = {}) {
     ...options,
     allowMissingCredentials: Boolean(options.tcbClient || options.fetchImpl),
   });
+  const storage = cfg.apiKey && writableStorageV2({ envId: cfg.envId, apiKey: cfg.apiKey, fetchImpl: options.fetchImpl });
   async function fetchFn(url, init) {
     try {
       const resp = await (options.fetchImpl || globalThis.fetch)(url, {
@@ -327,6 +337,21 @@ export function createCloudbaseAdminTransport(options = {}) {
       };
 
       if (input?.env !== cfg.envId) throw new Error('[ENV_NOT_AUTHORIZED]');
+      if (cfg.apiKey) {
+        const url = `https://${cfg.envId}.api.tcloudbasegateway.com/v1/functions/${cfg.publishFunctionName}`;
+        try {
+          const resp = await fetchFn(url, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${cfg.apiKey}`, 'X-Flora-Admin-Secret': cfg.adminSecret,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(envelope),
+          });
+          const result = await resp.json();
+          return safeResponse(result?.result ?? result);
+        } catch { throw new Error('[ADMIN_CALL_FAILED]'); }
+      }
       if (cfg.adminSecret) {
         const timestamp = Date.now();
         const mac = crypto.createHmac('sha256', cfg.adminSecret)
@@ -411,6 +436,12 @@ export function createCloudbaseAdminTransport(options = {}) {
         throw new Error('[RUNTIME_ERROR] 当前 Node 运行时缺少 fetch 支持');
       }
 
+      if (storage) {
+        try {
+          const { created } = await storage.putObjectIfAbsent(storagePath, buf, { contentType, cacheControl: 'no-store' });
+          return { key, storagePath, sha256: actualSha, bytes: buf.length, mode: 'storage-v2', created };
+        } catch { throw new Error('[STAGING_UPLOAD_FAILED]'); }
+      }
       // 优先走远端 plan 签发的单对象预签名 HTTPS PUT URL
       if (typeof meta.uploadUrl === 'string' && meta.uploadUrl.trim()) {
         const safeUrl = assertSafePresignedUrl(meta.uploadUrl, cfg, storagePath);

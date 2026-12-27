@@ -1,3 +1,4 @@
+import { readStorageV2 } from './storage-v2-read.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import { OBJECT_KEY_REGEX, SAFE_LOGICAL_BUCKET_REGEX, sha256Hex } from '../validation-core.mjs';
 const UNSAFE_PATH_PATTERN = /\.\.|%2f|%5c|%2e|%00|\\|[\u0000-\u001F\u007F]/i;
@@ -234,4 +235,4 @@ export function readStore(config = {}) {
 
   };
 }
-export const adapters = { cos: createCosStorageClientAdapter, tcb: createTcbStorageClientAdapter, store: readStore };
+export const adapters = { v2: readStorageV2, cos: createCosStorageClientAdapter, tcb: createTcbStorageClientAdapter, store: readStore };

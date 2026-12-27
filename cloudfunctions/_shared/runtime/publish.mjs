@@ -6,7 +6,7 @@ import { createRuntimeVerifyAdminCaller } from './admin-auth.mjs';
 import { wrapWritableDb as wrap } from './doc-write.mjs';
 export async function bootstrapPublishRuntime(context = {}, env = process.env, loaders = {}) {
   config(env);
-  if (!context.objectStore && !context.storageClient && env.FLORA_COS_VERSIONING !== 'disabled') {
+  if (!context.objectStore && !context.storageClient && !env.CLOUDBASE_APIKEY?.trim() && env.FLORA_COS_VERSIONING !== 'disabled') {
     throw new Error('存储覆盖策略未确认');
   }
   const clock = context.clock || (() => Date.now());

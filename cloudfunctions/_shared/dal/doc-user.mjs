@@ -1,3 +1,4 @@
+import { getDocOrNull } from './doc-get.mjs';
 import { transition } from './avatar-ticket.mjs';
 import crypto from 'node:crypto';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
@@ -22,42 +23,6 @@ const COLLECTIONS = Object.freeze({
   userAvatarTickets: 'user_avatar_tickets',
   rateLimits: 'rate_limits',
 });
-function assertKeyMatch(doc, expectedParts) {
-  if (!doc) return;
-  if (Array.isArray(doc._keyParts) && canonicalJson(doc._keyParts) !== canonicalJson(expectedParts)) {
-    throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '文档主键哈希冲突', 'doc_key_collision');
-  }
-}
-
-function isDocNotFoundError(err) {
-  if (!err || typeof err !== 'object') return false;
-  const code = String(err.errCode ?? err.code ?? '').toUpperCase();
-  const msg = String(err.errMsg ?? err.message ?? '').toLowerCase();
-  if (code === 'DOCUMENT_NOT_FOUND' || code === 'DATABASE_DOCUMENT_NOT_FOUND' || code === '-502005') {
-    return true;
-  }
-  if (msg.includes('document.get:fail') && (msg.includes('does not exist') || msg.includes('not exist') || msg.includes('not found'))) {
-    return true;
-  }
-  if (msg.includes('cannot find document') || msg.includes('document does not exist') || msg.includes('doc not found')) {
-    return true;
-  }
-  return false;
-}
-
-async function getDocOrNull(collection, id, expectedParts = null) {
-  let res;
-  try {
-    res = await collection.doc(id).get();
-  } catch (err) {
-    if (isDocNotFoundError(err)) return null;
-    throw err;
-  }
-  const data = Array.isArray(res?.data) ? res.data[0] : res?.data;
-  if (!data) return null;
-  if (expectedParts) assertKeyMatch(data, expectedParts);
-  return data;
-}
 
 export function createDocumentUserRepo({ dbClient, appId = 'wx4b648e2f9b410591', docKind = 'classic', clock = () => Date.now() }) {
   if (!dbClient || typeof dbClient.runTransaction !== 'function') {

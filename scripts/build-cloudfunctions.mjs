@@ -18,6 +18,7 @@
  *   4. 断言 0 个 `.env` 文件、0 个本机 `/Users/` 或会话标识、0 个疑似硬编码密钥；
  *   5. 断言 0 个跨职责代码或引用泄漏。
  */
+import { createRequire, isBuiltin } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { withBuildOutput } from './build-output.mjs';
@@ -103,9 +104,10 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--check') opts.check = true;
+    else if (arg === '--bundle-v2') opts.bundleV2 = true;
     else if (arg === '--out') opts.out = String(argv[++i] || '').trim();
     else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: node scripts/build-cloudfunctions.mjs [--check] [--out <dir>]');
+      console.log('Usage: node scripts/build-cloudfunctions.mjs [--bundle-v2] [--check] [--out <dir>]');
       process.exit(0);
     } else {
       throw new Error(`未知参数: ${arg}`);
@@ -326,13 +328,74 @@ function verifyBuiltFunction(spec, fnDir) {
   return { name: spec.name, fileCount: files.length, mjsCount, cjsSmokeCode: cjsProbe.code ?? null, errors };
 }
 
-export function buildAllCloudFunctions({ outDir } = {}) {
+// The full Flora source closure passes verifyBuiltFunction before SDK code is added.
+// The SDK has its own HTTP verbs and JS delete statements. Check SQL and Flora
+// capabilities separately on the final bytes and check the actual graph as well.
+export function assertV2Bundle(name, code, zipBytes) {
+  if (!Number.isSafeInteger(zipBytes) || zipBytes < 1 || zipBytes >= 1_400_000) {
+    throw new Error(`[${name}] ZIP 必须小于 1400000 字节`);
+  }
+  if (LOCAL_PATH_PATTERN.test(code) || /(?:cos-nodejs-sdk-v5|wx-server-sdk)/.test(code)) {
+    throw new Error(`[${name}] V2 包包含非法路径或旧版依赖`);
+  }
+  if (name === 'flora-catalog' && (
+    /\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+[\w."`]+\s+SET)\b/i.test(code) ||
+    /\b(?:user_profiles|saved_bouquets|user_ops|user_undos|user_avatar_tickets|rate_limits)\b/i.test(code) ||
+    /catalog\.admin\.|verifyAdminCaller|promoteToPublic|verifyStaging|putStaging|putPrivateObject|copyObjectIfAbsent|putObjectIfAbsent|avatar\.ticket|approval_digest/i.test(code)
+  )) throw new Error('只读目录包跨职责泄漏');
+}
+
+function bundleFunction(spec, dir) {
+  const { buildSync } = createRequire(import.meta.url)('esbuild');
+  // No legacy DB/COS drivers or optional node-fetch charset converter on Node 24.
+  const unsupported = path.join(dir, 'unsupported.cjs');
+  fs.writeFileSync(unsupported, "throw new Error('Unsupported V2 driver');");
+  const { outputFiles, metafile } = buildSync({
+    absWorkingDir: dir, entryPoints: ['index.mjs'], write: false, metafile: true, bundle: true,
+    platform: 'node', target: 'node24', format: 'cjs', minify: true, charset: 'utf8',
+    nodePaths: [path.join(ROOT, 'node_modules')],
+    alias: { pg: unsupported, 'cos-nodejs-sdk-v5': unsupported, encoding: unsupported },
+  });
+  const inputs = Object.keys(metafile.inputs);
+  if (!inputs.some(file => file.includes('node_modules/@cloudbase/node-sdk/')) ||
+      Object.values(metafile.outputs).some(out => out.imports.some(dep => !isBuiltin(dep.path)))) {
+    throw new Error('V2 包缺少内置 SDK 或有未打包依赖');
+  }
+  for (const file of inputs) {
+    if (file.includes('node_modules/')) continue;
+    if (file.startsWith('../') || spec.forbiddenPatterns.some(re => re.test(file)) ||
+        (spec.name === 'flora-catalog' && /(?:publish|user|admin-auth|storage-v2-write|rate-limiter|identity)/i.test(file))) {
+      throw new Error(`[${spec.name}] V2 模块越界`);
+    }
+  }
+  const code = outputFiles[0].text;
+  // dir belongs exclusively to withBuildOutput's fresh temporary directory.
+  fs.rmSync(dir, { recursive: true });
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'index.js'), code);
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: spec.name, private: true, main: 'index.js' }));
+  execFileSync(process.execPath, ['--check', 'index.js'], { cwd: dir, stdio: 'pipe' });
+  const smoke = verifyCjsEntryRuntime(spec, dir);
+  if (!smoke.ok || smoke.code !== 50301) throw new Error(smoke.error || 'V2 空配置未返回 50301');
+  const zip = path.join(path.dirname(dir), spec.name + '.zip');
+  const files = ['index.js', 'package.json'];
+  for (const file of files) fs.utimesSync(path.join(dir, file), 946684800, 946684800);
+  execFileSync('zip', ['-X', '-9', '-q', zip, ...files], {
+    cwd: dir, env: { PATH: process.env.PATH, TZ: 'UTC' }, stdio: 'pipe',
+  });
+  const zipBytes = fs.statSync(zip).size;
+  assertV2Bundle(spec.name, code, zipBytes);
+  return { fileCount: files.length, mjsCount: 0, cjsSmokeCode: smoke.code, zipBytes };
+}
+
+export function buildAllCloudFunctions({ outDir, bundleV2 = false } = {}) {
   return withBuildOutput(outDir, 'functions', targetDir => {
     const reports = [];
     const allErrors = [];
     for (const spec of FUNCTION_SPECS) {
       const fnDir = buildOneFunction(spec, targetDir);
       const report = verifyBuiltFunction(spec, fnDir);
+      if (bundleV2 && !report.errors.length) Object.assign(report, bundleFunction(spec, fnDir));
       reports.push({ ...report, dir: fnDir });
       allErrors.push(...report.errors);
     }
@@ -347,10 +410,10 @@ export function buildAllCloudFunctions({ outDir } = {}) {
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const outDir = opts.check ? '' : opts.out;
-  const { targetDir, reports } = buildAllCloudFunctions({ outDir });
+  const { targetDir, reports } = buildAllCloudFunctions({ outDir, bundleV2: opts.bundleV2 });
   console.log('Flora CloudBase 云函数独立打包与物理隔离校验：');
   for (const r of reports) {
-    console.log(`  ✓ ${r.name}: ${r.fileCount} files (${r.mjsCount} .mjs + CJS index.js 均过 node --check，CJS require 实测 code=${r.cjsSmokeCode}，0 越界、0 跨职责泄漏、0 密钥/本机路径)`);
+    console.log(`  ✓ ${r.name}: ${r.zipBytes ? 'ZIP ' + r.zipBytes + ' bytes, ' : ''}${r.fileCount} files (${r.mjsCount} .mjs + CJS index.js 均过 node --check，CJS require 实测 code=${r.cjsSmokeCode}，0 越界、0 跨职责泄漏、0 密钥/本机路径)`);
   }
   if (!opts.check && outDir) {
     console.log(`输出目录: ${targetDir}`);

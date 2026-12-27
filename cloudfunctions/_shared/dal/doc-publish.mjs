@@ -3,7 +3,8 @@ import { ERROR_CODES, FloraError } from '../errors.mjs';
 import { canonicalJson, deterministicDocKey } from '../validation-core.mjs';
 import { normalizeIsoNow } from './time.mjs';
 import { mapWithConcurrency } from '../concurrency.mjs';
-import { getDocOrNull, createDocReader } from './doc-read.mjs';
+import { getDocOrNull } from './doc-get.mjs';
+import { createDocReader } from './doc-read.mjs';
 const COLLECTIONS = Object.freeze({
   catalogHead: 'catalog_head',
   releases: 'releases',

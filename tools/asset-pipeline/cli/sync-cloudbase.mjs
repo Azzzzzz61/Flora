@@ -33,6 +33,7 @@ Flora CloudBase 零泄露增量发布与离线预检 CLI（默认 --dry-run）
 Options:
   --dry-run                       默认安全离线模式：零读密钥、零网络、零写 Studio/仓库
   --apply                         执行受控发布状态机（必须同时指定 --env 与 --expected-epoch）
+  --env-file <path>               仅 --apply 读取，默认依次查找 .env.cloudbase.local 或 .env
   --env <envId>                   目标 CloudBase 环境 ID（--apply 必填，须命中授权环境）
   --expected-epoch <n>            预期当前目录代际（--apply 必填，非负整数，用于单事务 CAS）
   --data-dir <dir>                Studio 只读数据目录（默认经 paths.mjs 自动解析）
@@ -77,6 +78,9 @@ export function parseSyncCliArgs(argv) {
       opts.dryRun = false;
     } else if (arg === '--json') {
       opts.json = true;
+    } else if (arg === '--env-file') {
+      if (opts.envFilePath || !argv[i + 1]?.trim() || argv[i + 1].startsWith('-')) throw new Error('[INVALID_ARG]');
+      opts.envFilePath = path.resolve(argv[++i]);
     } else if (arg === '--env') {
       opts.env = String(argv[++i] || '').trim();
     } else if (arg === '--expected-epoch') {
@@ -464,7 +468,7 @@ async function main() {
   // 仅在 --apply 模式下懒加载真实传输层与根 .env；--dry-run 保持 100% 离线零读凭据
   if (opts.apply) {
     const { createCloudbaseAdminTransport } = await import('../lib/cloudbase-transport.mjs');
-    opts.adminTransport = createCloudbaseAdminTransport({ env: opts.env });
+    opts.adminTransport = createCloudbaseAdminTransport({ env: opts.env, envFilePath: opts.envFilePath });
   }
   const result = await runSyncCloudbase(opts);
   // Findings may contain arbitrary local parser diagnostics. Only emit counters and codes.

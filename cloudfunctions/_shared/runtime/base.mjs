@@ -95,11 +95,31 @@ async function openPool(opts, pgModuleLoader) {
   }
   return new PoolCtor(opts);
 }
+function isContainer(env) {
+  return ['CBF', 'SCF'].includes(env.TENCENTCLOUD_RUNENV);
+}
+
 async function getOrCreateTcbApp({ envId, env, tcbModuleLoader }) {
-  if (!envId) {
+  if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(envId)) {
     throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '缺少 CloudBase 环境标识', 'CONFIG_UNVERIFIED:envId');
   }
-  const cacheKey = `${envId}|${env.TENCENT_SECRET_ID ? 'cam' : 'runtime'}`;
+  const initOpts = { env: envId };
+  const internal = isContainer(env);
+  const accessKey = env.CLOUDBASE_APIKEY?.trim();
+  if (accessKey) {
+    initOpts.accessKey = accessKey;
+  } else {
+    const legacy = env.TENCENT_SECRET_ID && env.TENCENT_SECRET_KEY;
+    const secretId = legacy ? env.TENCENT_SECRET_ID : env.TENCENTCLOUD_SECRETID;
+    const secretKey = legacy ? env.TENCENT_SECRET_KEY : env.TENCENTCLOUD_SECRETKEY;
+    const token = legacy ? env.TENCENT_SESSION_TOKEN : env.TENCENTCLOUD_SESSIONTOKEN;
+    if (secretId && secretKey) {
+      Object.assign(initOpts, { secretId, secretKey });
+      if (token) initOpts.sessionToken = token;
+    }
+  }
+  const fingerprint = crypto.createHash('sha256').update(JSON.stringify(initOpts)).digest('hex').slice(0, 32);
+  const cacheKey = `${envId}|${internal}|${accessKey?.length ?? 0}|${fingerprint}`;
   if (tcbAppCache.has(cacheKey)) return tcbAppCache.get(cacheKey);
   let tcbMod;
   try {
@@ -108,13 +128,13 @@ async function getOrCreateTcbApp({ envId, env, tcbModuleLoader }) {
     throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, 'CloudBase SDK 未安装', 'CONFIG_UNVERIFIED:tcb_module');
   }
   const sdk = tcbMod.default || tcbMod;
-  const initOpts = { env: envId };
-  if (env.TENCENT_SECRET_ID && env.TENCENT_SECRET_KEY) {
-    initOpts.secretId = env.TENCENT_SECRET_ID;
-    initOpts.secretKey = env.TENCENT_SECRET_KEY;
-    if (env.TENCENT_SESSION_TOKEN) initOpts.sessionToken = env.TENCENT_SESSION_TOKEN;
-  }
+  if (tcbAppCache.has(cacheKey)) return tcbAppCache.get(cacheKey);
   const app = sdk.init(initOpts);
+  if (accessKey && internal && typeof app.registerEndPointWithKey === 'function') {
+    app.registerEndPointWithKey({
+      key: 'GATEWAY', url: `//${envId}.api-vpc.tcloudbasegateway.com/v1`, protocol: 'https:',
+    });
+  }
   tcbAppCache.set(cacheKey, app);
   return app;
 }
@@ -147,7 +167,7 @@ export function resetRuntimeCachesForTest() {
 export function config(env, requireApp = false) {
   const envId = env.FLORA_ENV_ID?.trim();
   const appId = env.FLORA_APP_ID?.trim();
-  const cosBucket = (env.FLORA_COS_BUCKET ?? env.FLORA_PRIVATE_BUCKET)?.trim();
+  const cosBucket = (env.FLORA_COS_BUCKET ?? env.FLORA_PRIVATE_BUCKET ?? (env.CLOUDBASE_APIKEY?.trim() ? 'private' : undefined))?.trim();
   const region = (env.FLORA_COS_REGION ?? 'ap-shanghai').trim();
   const prefixes = [env.FLORA_PUBLIC_PREFIX ?? 'public', env.FLORA_STAGING_PREFIX ?? 'staging',
     env.FLORA_PRIVATE_PREFIX ?? 'private', env.FLORA_PRIVATE_STAGING_PREFIX ?? 'private-staging'];
@@ -166,6 +186,11 @@ export async function storageDeps(context, env, db, loaders, adapters) {
   const cfg = config(env);
   if (context.objectStore) return context.objectStore;
   let storageClient = context.storageClient;
+  if (!storageClient && env.CLOUDBASE_APIKEY?.trim()) {
+    storageClient = adapters.v2({
+      envId: cfg.envId, apiKey: env.CLOUDBASE_APIKEY.trim(), internal: isContainer(env), fetchImpl: loaders.fetchImpl,
+    });
+  }
   if (!storageClient) {
     const secretId = env.TENCENT_SECRET_ID || env.TENCENTCLOUD_SECRETID;
     const secretKey = env.TENCENT_SECRET_KEY || env.TENCENTCLOUD_SECRETKEY;

@@ -1,3 +1,4 @@
+import { writableStorageV2 } from './storage-v2-write.mjs';
 import { mapWithConcurrency } from '../concurrency.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import { sha256Hex } from '../validation-core.mjs';
@@ -38,7 +39,8 @@ export function publishStore(config) {
       await mapWithConcurrency(objects, PLAN_CONCURRENCY, async (obj) => {
         const head = await headPublic(obj.key);
         if (head && head.exists) {
-          if (typeof head.contentLength === 'number' && typeof obj.bytes === 'number' && head.contentLength !== obj.bytes) {
+          const size = head.contentLength ?? head.size;
+          if (typeof size === 'number' && typeof obj.bytes === 'number' && size !== obj.bytes) {
             throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '远端对象内容长度冲突', 'object_hash_collision');
           }
           existing.push(obj.key);
@@ -112,11 +114,15 @@ export function publishStore(config) {
       if (!existing) {
         const source = await this.verifyStaging(key, digest, expected?.bytes);
         if (!source.ok || source.contentType !== type) throw new FloraError(ERROR_CODES.BAD_REQUEST, '暂存内容已改变');
-        try {
-          await storageClient.createObject(pubPath, source.data, { contentType: type, cacheControl: 'public, max-age=31536000, immutable' });
-          promoted = true;
-        } catch (error) {
-          if (![409, 412].includes(error?.statusCode)) throw error;
+        if (storageClient.copyObjectIfAbsent) {
+          promoted = (await storageClient.copyObjectIfAbsent(stgPath, pubPath)).created;
+        } else {
+          try {
+            await storageClient.createObject(pubPath, source.data, { contentType: type, cacheControl: 'public, max-age=31536000, immutable' });
+            promoted = true;
+          } catch (error) {
+            if (![409, 412].includes(error?.statusCode)) throw error;
+          }
         }
       }
       const result = existing || await this.getPublic(key);
@@ -128,4 +134,4 @@ export function publishStore(config) {
     },
   };
 }
-export const adapters = { cos: writableCos, tcb: unavailable, store: publishStore };
+export const adapters = { v2: writableStorageV2, cos: writableCos, tcb: unavailable, store: publishStore };

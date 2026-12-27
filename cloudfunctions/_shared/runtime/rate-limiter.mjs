@@ -1,3 +1,4 @@
+import { getDocOrNull } from '../dal/doc-get.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import { deterministicDocKey } from '../validation.mjs';
 
@@ -24,20 +25,6 @@ function assertLimiterArgs(owner, bucket, limit, windowMs) {
   if (!Number.isInteger(limit) || limit < 1 || !Number.isInteger(windowMs) || windowMs < 1000) {
     throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '限流配置参数非法', 'CONFIG_UNVERIFIED:rate_limit_args');
   }
-}
-
-function isDocNotFoundError(err) {
-  if (!err || typeof err !== 'object') return false;
-  const code = String(err.errCode ?? err.code ?? '').toUpperCase();
-  const msg = String(err.errMsg ?? err.message ?? '').toLowerCase();
-  return (
-    code === 'DOCUMENT_NOT_FOUND' ||
-    code === 'DATABASE_DOCUMENT_NOT_FOUND' ||
-    code === '-502005' ||
-    msg.includes('does not exist') ||
-    msg.includes('cannot find document') ||
-    msg.includes('doc not found')
-  );
 }
 
 /**
@@ -117,13 +104,7 @@ export function createDocumentRateLimiter({ dbClient, clock = () => Date.now() }
       try {
         hits = await dbClient.runTransaction(async (tx) => {
           const col = tx.collection(RATE_LIMIT_COLLECTION);
-          let existing = null;
-          try {
-            const res = await col.doc(docId).get();
-            existing = Array.isArray(res?.data) ? res.data[0] : res?.data;
-          } catch (err) {
-            if (!isDocNotFoundError(err)) throw err;
-          }
+          const existing = await getDocOrNull(col, docId, keyParts);
           if (existing && (!Number.isSafeInteger(existing.hits) || existing.hits < 1 || existing._openid !== owner)) {
             throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '限流计数无效');
           }

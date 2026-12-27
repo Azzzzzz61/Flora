@@ -61,7 +61,12 @@ import { createCatalogHandler } from '../flora-catalog/handler.mjs';
 import { createPublishHandler } from '../flora-catalog-publish/handler.mjs';
 import { createUserHandler } from '../flora-user/handler.mjs';
 
-import { buildAllCloudFunctions } from '../../scripts/build-cloudfunctions.mjs';
+import { resolveDatabaseDeps, resetRuntimeCachesForTest } from '../_shared/runtime/base.mjs';
+import { bootstrapCatalogRuntime, bootstrapPublishRuntime } from '../_shared/runtime/bootstrap.mjs';
+import { createDocReader } from '../_shared/dal/doc-read.mjs';
+import { readDocument } from '../_shared/dal/doc-get.mjs';
+import { writableStorageV2 } from '../_shared/runtime/storage-v2-write.mjs';
+import { assertV2Bundle, buildAllCloudFunctions } from '../../scripts/build-cloudfunctions.mjs';
 import { resolveRepoRoot, resolveWorkbenchDataDir } from '../../tools/asset-pipeline/lib/paths.mjs';
 import {
   computeBouquetApprovalFingerprint,
@@ -2720,6 +2725,263 @@ await runTest('11. G3: cloudbase-transport dot-env reader, env whitelist guard, 
   assert.match(envExample, /^TENCENT_SECRET_ID=$/m);
   assert.match(envExample, /^TENCENT_SECRET_KEY=$/m);
   assert.match(envExample, /^FLORA_ALLOWED_ENVS=$/m);
+});
+
+const v2Env = {
+  FLORA_ENV_ID: ENV_ID, FLORA_APP_ID: APP_ID, TENCENTCLOUD_RUNENV: 'CBF',
+  CLOUDBASE_APIKEY: crypto.randomUUID(), DB_DRIVER: 'document', DOC_KIND: 'pgdoc',
+};
+
+await runTest('V2 SDK endpoint, credential rotation, concurrent init and CAM fallback', async () => {
+  resetRuntimeCachesForTest();
+  const apps = [];
+  const load = env => resolveDatabaseDeps({ env, tcbModuleLoader: async () => ({
+    init(opts) {
+      const app = {
+        opts, database: () => ({}),
+        registerEndPointWithKey(endpoint) { this.endpoint = endpoint; },
+      };
+      apps.push(app);
+      return app;
+    },
+  }) });
+  const first = await Promise.all([load(v2Env), load(v2Env)]);
+  assert.equal(apps.length, 1);
+  assert.equal(first[0].tcbApp, first[1].tcbApp);
+  assert.deepEqual(apps[0].opts, { env: ENV_ID, accessKey: v2Env.CLOUDBASE_APIKEY });
+  const gateway = { key: 'GATEWAY', url: `//${ENV_ID}.api-vpc.tcloudbasegateway.com/v1`, protocol: 'https:' };
+  assert.deepEqual(apps[0].endpoint, gateway);
+  assert.notEqual((await load({ ...v2Env, CLOUDBASE_APIKEY: crypto.randomUUID() })).tcbApp, apps[0]);
+  assert.deepEqual((await load({ ...v2Env, TENCENTCLOUD_RUNENV: 'SCF' })).tcbApp.endpoint, gateway);
+  assert.equal((await load({ ...v2Env, TENCENTCLOUD_RUNENV: '' })).tcbApp.endpoint, undefined);
+  const cam = { ...v2Env, CLOUDBASE_APIKEY: undefined, TENCENTCLOUD_SECRETID: 'id',
+    TENCENTCLOUD_SECRETKEY: crypto.randomUUID(), TENCENTCLOUD_SESSIONTOKEN: crypto.randomUUID() };
+  const { tcbApp } = await load(cam);
+  assert.deepEqual(tcbApp.opts, { env: ENV_ID, secretId: 'id', secretKey: cam.TENCENTCLOUD_SECRETKEY, sessionToken: cam.TENCENTCLOUD_SESSIONTOKEN });
+  assert.equal(tcbApp.endpoint, undefined);
+  await assert.rejects(load({ ...v2Env, FLORA_ENV_ID: 'bad.host' }), { code: 50301 });
+  resetRuntimeCachesForTest();
+});
+
+await runTest('V2 pgdoc point reads normalize both shapes and fail closed on real faults', async () => {
+  let doc;
+  let fault;
+  let writes = 0;
+  const raw = inTx => ({
+    collection: () => ({ doc: () => ({
+      async get() {
+        if (fault) throw fault;
+        if (!doc) throw Object.assign(new Error(), { code: 'DOCUMENT_NOT_FOUND' });
+        return { data: inTx ? doc : [doc] };
+      },
+      async set(value) { doc = value; writes++; },
+    }) }),
+    runTransaction: fn => fn(raw(true)),
+  });
+  const dbClient = wrapRealDocumentDbClient(raw(false));
+  const reader = createDocReader({ dbClient: raw(false), docKind: 'pgdoc' });
+  assert.equal((await reader.head()).epoch, 0);
+  assert.equal(await createDocumentCatalogRepo({ dbClient }).release('absent'), null);
+  const limiter = createDocumentRateLimiter({ dbClient, clock: () => 500 });
+  const hit = () => limiter.checkAndConsume('test', 'read', 5, 1000);
+  assert.equal((await hit()).hits, 1);
+  assert.equal((await hit()).hits, 2);
+  assert.ok(!Object.hasOwn(doc, '_id'));
+  doc = { epoch: 7 };
+  assert.equal((await reader.head()).epoch, 7);
+  assert.deepEqual(await dbClient.runTransaction(tx => tx.collection('c').doc('x').get()), { data: doc });
+  assert.equal(await readDocument({ get: () => ({ data: [] }) }), null);
+  for (const info of [{ code: 'NETWORK_ERROR' }, { status: 403 }, { statusCode: 503, code: 'DOCUMENT_NOT_FOUND' }]) {
+    fault = Object.assign(new Error('document does not exist'), info);
+    await assert.rejects(reader.head(), e => e === fault);
+    await assert.rejects(hit(), { code: 50301 });
+  }
+  assert.equal(writes, 2);
+});
+
+await runTest('V2 admin requires platform headers, principal, environment, server origin and secret together', async () => {
+  const secret = crypto.randomUUID();
+  const env = { ...v2Env, FLORA_PUBLISH_ALLOWED_PRINCIPALS: '100,200', FLORA_PUBLISH_ADMIN_SECRET: secret };
+  const verify = createRuntimeVerifyAdminCaller({ env });
+  const headers = { 'x-administrator': 'true', 'x-usertype': 'B_SIDE_USER', 'x-flora-admin-secret': secret };
+  const environment = { WX_APPID: APP_ID, TCB_ENV: ENV_ID, TCB_SOURCE: 'tcbgw', TRIGGER_SRC: 'tcbgw' };
+  const ext = { uin: '100', namespace: ENV_ID, environment };
+  const ctx = { httpContext: { headers }, extendedContext: ext, environment };
+  const logs = [];
+  const handler = createPublishHandler({ ...createFloraDal({ driver: 'memory', envId: ENV_ID }),
+    envId: ENV_ID, verifyAdminCaller: verify, logger: entry => logs.push(entry) });
+  const event = { apiVersion: 1, op: 'catalog.admin.status', input: { env: ENV_ID } };
+  assert.equal((await handler(event, ctx)).code, 0);
+  assert.equal(verify({ ...ctx, extendedContext: { ...ext, namespace: undefined } }), true);
+  for (const value of [undefined, '', ' ', secret.slice(0, 31)]) {
+    const check = createRuntimeVerifyAdminCaller({ env: { ...env, FLORA_PUBLISH_ADMIN_SECRET: value } });
+    assert.equal(check({ ...ctx, httpContext: { headers: { ...headers, 'x-flora-admin-secret': value } } }), false);
+  }
+  const bad = [{}, { ...ctx, extendedContext: undefined }, { ...ctx, httpContext: undefined }];
+  for (const patch of [{ uin: '' }, { uin: '101' }, { namespace: 'other' }]) {
+    bad.push({ ...ctx, extendedContext: { ...ext, ...patch } });
+  }
+  for (const patch of [{ 'x-administrator': true }, { 'x-usertype': 'USER' },
+    { 'x-flora-admin-secret': undefined }, { 'x-flora-admin-secret': crypto.randomUUID() }]) {
+    bad.push({ ...ctx, httpContext: { headers: { ...headers, ...patch } } });
+  }
+  for (const patch of [{ WX_OPENID: '' }, { OPENID: 'abc' }, { 'X-WX-OpenId': 'id' },
+    { TCB_SOURCE: 'wx_client' }, { WX_SOURCE: 'wx_devtools' }, { 'x-wx-source': 'tcbgw,wx_http' }]) {
+    bad.push({ ...ctx, httpContext: { headers: { ...headers, ...patch } } },
+      { ...ctx, environment: { ...environment, ...patch } },
+      { ...ctx, extendedContext: { ...ext, environment: { ...environment, ...patch } } });
+  }
+  for (const invalid of bad) {
+    assert.equal((await handler({ ...event, adminSecret: secret }, { ...makeIamContext(), ...invalid })).code, 40301);
+  }
+  assert.ok(!JSON.stringify(logs).includes(secret));
+});
+
+await runTest('V2 identities stay per invocation even under concurrent requests and forged headers', async () => {
+  const env = { ...v2Env, WX_OPENID: 'global', FLORA_ALLOW_DEVTOOLS_CHANNEL: 'false' };
+  const resolve = createRuntimeWXContextResolver({ env, wxServerSdk: { init: () => assert.fail('global SDK') } });
+  const base = { WX_OPENID: 'alice', WX_APPID: APP_ID, TCB_ENV: ENV_ID, WX_SOURCE: 'wx_client', TCB_SOURCE: 'tcbgw' };
+  const ctx = environment => ({ environment, extendedContext: { environment: { ...base } } });
+  assert.equal(resolve(ctx(base)).OPENID, 'alice');
+  assert.equal(resolve({ environment: { OPENID: 'bob', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' } }).OPENID, 'bob');
+  for (const field of Object.keys(base)) {
+    for (const value of [undefined, 'different']) assert.throws(() => resolve(ctx({ ...base, [field]: value })), { code: 40101 });
+  }
+  for (const patch of [{ WX_OPENID: ' ' }, { OPENID: 'bob' }, { WX_APPID: 'bad' }, { TCB_ENV: 'bad' },
+    { WX_SOURCE: undefined }, { WX_SOURCE: 'wx_http' }, { WX_SOURCE: 'wx_devtools' }]) {
+    assert.throws(() => resolve({ environment: { ...base, ...patch } }), { code: 40101 });
+  }
+  assert.throws(() => resolve({ ...base, httpContext: { headers: base }, requestWxContext: base }), { code: 40101 });
+  const dev = createRuntimeWXContextResolver({ env: { ...env, FLORA_ALLOW_DEVTOOLS_CHANNEL: 'true' } });
+  assert.equal(dev({ environment: { ...base, WX_SOURCE: 'wx_devtools' } }).SOURCE, 'wx_devtools');
+  const ids = ['alice', 'bob', 'carol'];
+  assert.deepEqual(await Promise.all(ids.map(async id => {
+    const identity = resolve({ extendedContext: { environment: { ...base, WX_OPENID: id } } });
+    await Promise.resolve();
+    return identity.OPENID;
+  })), ids);
+});
+
+await runTest('V2 HTTP storage locks routes, rejects redirects and cancels oversized streams', async () => {
+  const replies = [];
+  const calls = [];
+  const options = { envId: ENV_ID, apiKey: v2Env.CLOUDBASE_APIKEY, internal: true, fetchImpl: async (url, init) => {
+    calls.push({ url, ...init });
+    return replies.shift();
+  } };
+  const client = writableStorageV2(options);
+  const path = 'public/objects/a b.json';
+  const headers = { 'content-length': '3', 'content-type': 'application/json', etag: 'tag' };
+  replies.push(new Response(null, { headers }));
+  assert.deepEqual(await client.headObject(path), { exists: true, size: 3, contentType: 'application/json', etag: 'tag' });
+  assert.equal(calls[0].url, `https://${ENV_ID}.api-vpc.tcloudbasegateway.com/v1/storages/object/public/objects/a%20b.json`);
+  for (const status of [400, 404]) {
+    replies.push(new Response(null, { status }));
+    assert.deepEqual(await client.headObject(path), { exists: false });
+  }
+  for (const status of [300, 301, 302, 307, 308, 399, 401, 403, 500]) {
+    replies.push(new Response(null, { status }));
+    await assert.rejects(client.headObject(path), { code: 50301 });
+  }
+  for (const bad of ['../key', 'public/../key', 'public/%2e', '/external/key', 'public//key']) {
+    await assert.rejects(client.getObject(bad));
+  }
+  assert.throws(() => writableStorageV2({ ...options, envId: 'other.example' }));
+  for (const highLength of [true, false]) {
+    let cancelled = false;
+    const body = new ReadableStream({
+      pull(controller) { controller.enqueue(Buffer.from('xx')); },
+      cancel() { cancelled = true; },
+    });
+    replies.push(new Response(body, { headers: highLength ? headers : {} }));
+    await assert.rejects(client.getObject(path, 2), { code: 50301 });
+    assert.equal(cancelled, true);
+  }
+  replies.push(new Response('abc', { headers }));
+  assert.equal((await client.getObject(path, 3)).bytes.toString(), 'abc');
+  const meta = { contentType: 'application/json', cacheControl: 'no-store' };
+  replies.push(new Response(null), Response.json({ code: 'STORAGE_KEY_ALREADY_EXISTS' }, { status: 409 }),
+    Response.json({ code: 'OTHER' }, { status: 409 }));
+  assert.equal((await client.putObjectIfAbsent(path, Buffer.from('abc'), meta)).created, true);
+  assert.equal((await client.putObjectIfAbsent(path, Buffer.from('abc'), meta)).created, false);
+  await assert.rejects(client.putObjectIfAbsent(path, Buffer.from('abc'), meta));
+  assert.equal(calls.at(-1).headers['Cache-Control'], 'no-store');
+  for (const status of [200, 404]) {
+    replies.push(new Response(null, { status }));
+    assert.equal(await client.deleteObject(path), true);
+  }
+  for (const call of calls) {
+    assert.equal(call.redirect, 'manual');
+    assert.equal(call.headers.Authorization, 'Bearer ' + options.apiKey);
+    assert.equal(new Headers(call.headers).has('x-upsert'), false);
+  }
+});
+
+await runTest('V2 runtime uses logical buckets, rechecks all copy races and keeps avatars disabled', async () => {
+  const dbClient = createMockCloudBaseDocClient();
+  const bytes = Buffer.from('{"test":1}');
+  const key = `objects/${crypto.createHash('sha256').update(bytes).digest('hex')}.json`;
+  const headers = { 'content-type': 'application/json', etag: key.slice(8, 72) };
+  for (const race of ['created', 'same', 'corrupt']) {
+    let published = false;
+    let deleted = false;
+    const calls = [];
+    const loaders = { createPersistentRateLimiter, fetchImpl: async (url, init) => {
+      calls.push({ url, ...init });
+      if (init.method === 'DELETE') { deleted = true; return new Response(null); }
+      if (init.method === 'POST') {
+        published = true;
+        return race === 'created' ? new Response(null) :
+          Response.json({ code: 'STORAGE_KEY_ALREADY_EXISTS' }, { status: 409 });
+      }
+      if (url.includes('/public/') && !published) return new Response(null, { status: 404 });
+      return new Response(published && race === 'corrupt' ? Buffer.alloc(bytes.length) : bytes, { headers });
+    } };
+    const runtime = await bootstrapPublishRuntime({ dbClient }, v2Env, loaders);
+    const promote = runtime.objectStore.promoteToPublic(key, { bytes: bytes.length });
+    if (race === 'corrupt') await assert.rejects(promote, { code: 40901 });
+    else assert.equal((await promote).promoted, race === 'created');
+    assert.equal(deleted, race !== 'corrupt');
+    assert.deepEqual(calls.slice(0,4).map(c => c.method), ['GET', 'GET', 'POST', 'GET']);
+    assert.ok(calls[2].url.endsWith('/storages/object/copy'));
+    assert.deepEqual(JSON.parse(calls[2].body), { bucketId: 'staging', sourceKey: key, destinationBucket: 'public', destinationKey: key });
+    assert.equal(new Headers(calls[2].headers).has('x-upsert'), false);
+    const catalog = await bootstrapCatalogRuntime({ dbClient }, v2Env, loaders);
+    assert.equal(catalog.objectStore.putStaging, undefined);
+    assert.equal((await catalog.objectStore.getPublic(key)).bytes.length, bytes.length);
+    const user = await bootstrapUserRuntime({ dbClient }, v2Env, loaders);
+    assert.equal(user.allowCustomAvatar, false);
+    const file = `cloud://${ENV_ID}.private/private/avatars/${'a'.repeat(32)}/${'b'.repeat(32)}.jpg`;
+    await assert.rejects(user.objectStore.getPrivateObject(file, 1), { code: 50301 });
+    assert.ok(calls.at(-1).url.includes('.api-vpc.tcloudbasegateway.com/v1/storages/object/private/avatars/'));
+  }
+});
+
+await runTest('V2 ZIP artifacts load with no installed dependencies and reject catalog leaks', () => {
+  const outDir = fs.realpathSync(makeTempDir('cf-v2'));
+  try {
+    const { reports } = buildAllCloudFunctions({ outDir, bundleV2: true });
+    assert.equal(reports.length, 3);
+    for (const report of reports) {
+      const zip = path.join(outDir, report.name + '.zip');
+      assert.deepEqual(fs.readdirSync(report.dir).sort(), ['index.js', 'package.json']);
+      assert.equal(report.zipBytes, fs.statSync(zip).size);
+      assert.ok(report.zipBytes < 1_400_000);
+      assert.equal(report.cjsSmokeCode, 50301);
+      assert.equal(execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }), 'index.js\npackage.json\n');
+      const entry = fs.readFileSync(path.join(report.dir, 'index.js'));
+      assert.deepEqual(execFileSync('unzip', ['-p', zip, 'index.js'], { maxBuffer: 4_000_000 }), entry);
+      const pkg = JSON.parse(fs.readFileSync(path.join(report.dir, 'package.json')));
+      assert.equal(pkg.dependencies, undefined);
+    }
+    assert.throws(() => assertV2Bundle('flora-user', '', 1_400_000));
+    for (const leak of ['INSERT INTO t', 'UPDATE t SET x=2', 'DELETE FROM t', 'rate_limits',
+      'user_profiles', 'catalog.admin.plan', 'putObjectIfAbsent', 'wx-server-sdk']) {
+      assert.throws(() => assertV2Bundle('flora-catalog', leak, 500));
+    }
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
 });
 
 const failed = results.filter((r) => !r.ok);

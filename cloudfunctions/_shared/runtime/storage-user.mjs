@@ -1,3 +1,4 @@
+import { writableStorageV2 } from './storage-v2-write.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import { sha256Hex, isValidCloudAvatarFileId, isValidCloudAvatarStagingFileId, MAX_AVATAR_BYTES } from '../validation.mjs';
 import { logicalBuckets, assertSafeStoragePath, toBuffer, inferContentType } from './storage-catalog.mjs';
@@ -67,4 +68,4 @@ export function privateStore(config) {
 }
 
 // No SDK fallback to an unbounded download. An audited adapter must supply owner + bounded streaming.
-export const adapters = { cos: writableCos, tcb: () => ({ getObject: unavailable }), store: privateStore };
+export const adapters = { v2: writableStorageV2, cos: writableCos, tcb: () => ({ getObject: unavailable }), store: privateStore };
