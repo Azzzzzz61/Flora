@@ -208,5 +208,5 @@ export async function storageDeps(context, env, db, loaders, adapters) {
       storageClient = adapters.tcb({ tcbApp, ...cfg });
     }
   }
-  return adapters.store({ ...cfg, storageClient });
+  return adapters.store({ ...cfg, storageClient, storageConcurrency: env.FLORA_STORAGE_CONCURRENCY });
 }

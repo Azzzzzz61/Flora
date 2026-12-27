@@ -101,6 +101,12 @@ export function createMockPostgresPool({ max = 2 } = {}) {
       });
       return { rows: [], rowCount: 1 };
     }
+    if (norm.startsWith("UPDATE flora.releases SET promotion = $2")) {
+      const row = state.releases.get(params[0]);
+      if (row?.state !== 'staging') return { rows: [], rowCount: 0 };
+      row.promotion = structuredClone(params[1]);
+      return { rows: [], rowCount: 1 };
+    }
     if (norm.startsWith("UPDATE flora.releases SET state = 'ready'")) {
       const r = state.releases.get(params[0]);
       if (r?.plan_digest !== params[2] || r?.state !== 'staging') return { rows: [], rowCount: 0 };

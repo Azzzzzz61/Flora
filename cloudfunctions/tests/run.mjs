@@ -40,7 +40,7 @@ import { createMockPostgresPool } from '../_shared/dal/postgres.mjs';
 import { createPostgresUserRepo } from '../_shared/dal/pg-user.mjs';
 import { getOrCreatePgPool, config as runtimeConfig } from '../_shared/runtime/base.mjs';
 import { withPgTransaction } from '../_shared/dal/transaction.mjs';
-import { mapWithConcurrency } from '../_shared/concurrency.mjs';
+import { mapWithConcurrency, storageConcurrency } from '../_shared/concurrency.mjs';
 import { withBuildOutput } from '../../scripts/build-output.mjs';
 import { createPublishService } from '../_shared/publish-service.mjs';
 import { validateAndSanitizeAvatarImage } from '../_shared/image-sanitize.mjs';
@@ -1155,6 +1155,70 @@ await runTest('C2. RLS rollback quarantine, malformed counts, pool single-flight
 });
 
 for (const cfg of DRIVER_FACTORIES) {
+  await runTest(`C3. Frozen slice retries, skipped ranges and atomic seal [${cfg.name}]`, async () => {
+    const dal = cfg.build(Date.now);
+    const b = buildSyntheticCatalogBundle(205);
+    const plan = planFor(b);
+    const common = { version: b.version, env: ENV_ID, expectedEpoch: 0 };
+    const seal = { ...common, objects: plan.objects, approvalDigest: plan.approvalDigest };
+    const svc = createPublishService({ ...dal, envId: ENV_ID });
+    const store = dal.objectStore;
+    const sorted = [...b.objects].sort((a,b) => a.key < b.key ? -1 : 1);
+    const args = { ...common, offset: 0 };
+    const handler = createPublishHandler({ ...dal, envId: ENV_ID, verifyAdminCaller });
+    const event = { apiVersion: 1, op: 'catalog.admin.promote', input: args };
+    assert.equal((await handler(event, {})).code, ERROR_CODES.FORBIDDEN);
+    await assert.rejects(svc.promote(args));
+    assert.equal((await svc.plan(plan)).promoteOffset, 0);
+    for (const patch of [{ offset: -1 }, { offset: 1.5 }, { offset: sorted.length }, { limit: '2' },
+      { expectedEpoch: 1 }, { objects: plan.objects }, { env: 'other' }]) {
+      await assert.rejects(svc.promote({ ...args, ...patch }));
+    }
+    for (const o of b.objects) await store.putStaging(o.key, o.buffer, o);
+    const first = await handler(event, makeIamContext());
+    assert.equal(first.code, 0);
+    assert.deepEqual(first.data, { version: b.version, offset: 0, processed: 120, promoted: 120,
+      reused: 0, nextOffset: 120, totalObjects: sorted.length, done: false });
+    assert.equal((await svc.promote(args)).reused, 120);
+    assert.equal((await svc.promote({ ...args, limit: 0 })).processed, 1);
+    assert.equal((await svc.plan({ ...plan, objects: [...plan.objects].reverse() })).promoteOffset, 120);
+    const tail = await svc.promote({ ...args, offset: 180 });
+    assert.equal(tail.done, false);
+    assert.equal(tail.nextOffset, 120);
+    const withStore = overrides => createPublishService({ ...dal, envId: ENV_ID, objectStore: { ...store, ...overrides } });
+    const gap = withStore({ verifyStaging: async (key, ...rest) =>
+      key === sorted[125].key ? { ok: false } : store.verifyStaging(key, ...rest) });
+    await assert.rejects(gap.seal(seal));
+    assert.equal((await dal.catalogRepo.head()).epoch, 0);
+    const complete = await svc.promote({ ...args, offset: 120, limit: 60 });
+    assert.equal(complete.nextOffset, sorted.length);
+    assert.equal(complete.done, true);
+    assert.equal((await svc.promote({ ...args, limit: 999 })).processed, 200);
+    const corrupt = withStore({ async getPublic(key) {
+      const entry = await store.getPublic(key);
+      if (key === sorted[0].key) entry.bytes[0] ^= 1;
+      return entry;
+    } });
+    await assert.rejects(corrupt.promote(args));
+    await assert.rejects(corrupt.seal(seal));
+    await assert.rejects(svc.seal({ ...seal, approvalDigest: '0'.repeat(64) }));
+    const badRepo = { ...dal.catalogRepo, async release(version) {
+      const row = await dal.catalogRepo.release(version);
+      row.promotion.digest = '0'.repeat(64);
+      return row;
+    } };
+    await assert.rejects(createPublishService({ ...dal, envId: ENV_ID, catalogRepo: badRepo }).seal(seal));
+    assert.equal((await dal.catalogRepo.release(b.version)).state, 'staging');
+    const results = await Promise.allSettled([svc.seal(seal), svc.seal(seal)]);
+    assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+    const committed = results.find(r => r.status === 'fulfilled').value;
+    assert.equal(committed.epoch, 1);
+    assert.equal(committed.promotedObjects, 0);
+    assert.equal((await dal.catalogRepo.head()).version, b.version);
+    assert.equal((await dal.catalogRepo.release(b.version)).state, 'committed');
+    await assert.rejects(svc.promote({ ...args, expectedEpoch: 1 }));
+  });
+
   await runTest(`C2. Frozen plan, bad public bytes, source races and idempotent seal [${cfg.name}]`, async () => {
     const dal = cfg.build(Date.now);
     const store = dal.objectStore;
@@ -1883,12 +1947,12 @@ await runTest('6. Fault & attack injection: forbidden flags, leaks, symlinks, ye
       assert.equal(casFail.code, ERROR_CODES.VERSION_CONFLICT);
       await assertOldPointerHealthy();
 
-      // 模拟 activate 提交成功但回包丢失 -> 自动查 catalog.admin.status 恢复成功，不重复发布
+      // 模拟 seal 与激活同事务提交成功但回包丢失 -> 自动查 catalog.admin.status 恢复成功，不重复发布
       const dropReplyTransport = {
         uploadStaging: baseTransport.uploadStaging,
         async callAdmin(op, input) {
           const res = await baseTransport.callAdmin(op, input);
-          if (op === 'catalog.admin.activate') {
+          if (op === 'catalog.admin.seal') {
             throw new Error('simulated_reply_timeout_after_commit');
           }
           return res;
@@ -1990,9 +2054,9 @@ await runTest('7. G1/G7: build-cloudfunctions isolated bundles boot via real ESM
 });
 
 // =========================================================================
-// 8. G2/G4/G7: 四逻辑桶 ObjectStore + 16 并发 seal() 幂等跳过 + document 健壮性
+// 8. G2/G4/G7: 四逻辑桶 ObjectStore + 低并发 seal() 幂等跳过 + document 健壮性
 // =========================================================================
-await runTest('8. G2/G4/G7: CloudBase 4-bucket ObjectStore SHA-256 verification, 16-concurrency seal() + skip existing, document SDK wrapper', async () => {
+await runTest('8. G2/G4/G7: CloudBase 4-bucket ObjectStore SHA-256 verification, low-concurrency seal() + skip existing, document SDK wrapper', async () => {
   // 8.1 CloudBase ObjectStore 4 逻辑桶前缀隔离与真字节 SHA-256 校验（绝不信 ETag）
   const rawBucket = new Map();
   const mockStorageClient = {
@@ -2076,7 +2140,7 @@ await runTest('8. G2/G4/G7: CloudBase 4-bucket ObjectStore SHA-256 verification,
     await assert.rejects(() => cbStore.getPublic(evil), (err) => err.code === ERROR_CODES.BAD_REQUEST);
   }
 
-  // 8.2 G4: 16 并发 seal() + 已存在 public 对象幂等跳过（零多余 verifyStaging/promoteToPublic）
+  // 8.2 G4: 低并发 seal() + 已存在 public 对象幂等跳过（零多余 verifyStaging/promoteToPublic）
   const file = `cloud://${ENV_ID}.${PRIVATE_BUCKET}/private-staging/avatars-staging/${'a'.repeat(32)}/${crypto.randomUUID()}.jpg`;
   await assert.rejects(cbStore.getPrivateObject(file, 200), e => e.code === 50301);
   const bounded = createCloudBaseObjectStore({ envId: ENV_ID, cosBucket: PRIVATE_BUCKET,
@@ -2131,7 +2195,7 @@ await runTest('8. G2/G4/G7: CloudBase 4-bucket ObjectStore SHA-256 verification,
   assert.equal(sealRes.skippedObjects, 10, '已存在的 10 个 public 对象必须幂等跳过');
   assert.equal(sealRes.promotedObjects, 30, '仅需校验并晋升剩余 30 个对象');
   assert.equal(verifiedKeys.some((k) => preExistingKeys.has(k)), false, '已存在对象严禁重复 verifyStaging');
-  assert.ok(maxInFlight > 1 && maxInFlight <= 16, `seal() 必须在 2..16 有界并发内运行，实测 ${maxInFlight}`);
+  assert.ok(maxInFlight > 1 && maxInFlight <= 3, `seal() 必须在 2..3 有界并发内运行，实测 ${maxInFlight}`);
 
   // 8.3 G7: document.mjs getDocOrNull 异常归一化 + wrapRealDocumentDbClient 100 条分页拉全上限 200 条 + stage() 并发写入
   const rawDocs = new Map();
@@ -2662,7 +2726,7 @@ await runTest('11. G3: cloudbase-transport dot-env reader, env whitelist guard, 
   const rejectSdk = createCloudbaseAdminTransport({ envVars, tcbClient: { async callFunction() { throw new Error(dummyKey); } } });
   await assert.rejects(rejectSdk.callAdmin('catalog.admin.status',{ env: envVars.FLORA_ENV_ID }), e => e.message === '[ADMIN_CALL_FAILED]');
   for (const status of [301,302,307,308,500]) {
-    const client = createCloudbaseAdminTransport({ envVars, fetchImpl: async () => ({ status, ok: false, statusText: dummyKey }) });
+    const client = createCloudbaseAdminTransport({ envVars, sleep: async () => {}, fetchImpl: async () => ({ status, ok: false, statusText: dummyKey }) });
     await assert.rejects(client.uploadStaging(sampleKey, sampleBytes), e => e.message === '[TRANSPORT_FAILED]');
     await assert.rejects(client.callAdmin('catalog.admin.status',{ env: envVars.FLORA_ENV_ID }), e => e.message === '[TRANSPORT_FAILED]');
   }
@@ -2862,10 +2926,52 @@ await runTest('V2 identities stay per invocation even under concurrent requests 
   })), ids);
 });
 
+await runTest('C3. V2 bounded retry delays, transient sockets, status allowlist and concurrency limits', async () => {
+  assert.deepEqual(['', 'bad', '1.5', '-2', '0', '2', '8', '99'].map(storageConcurrency), [3,3,3,1,1,2,8,8]);
+  const path = 'public/objects/offline.json';
+  const delays = [];
+  const replies = [];
+  let calls = 0;
+  const client = writableStorageV2({ envId: ENV_ID, apiKey: crypto.randomUUID(),
+    sleep: async ms => delays.push(ms), random: () => 0.5, fetchImpl: async () => {
+      calls++;
+      const reply = replies.shift();
+      if (reply instanceof Error) throw reply;
+      return reply;
+    } });
+  replies.push(Response.json({ code: 'STORAGE_SLOW_DOWN' }, { status: 429, headers: { 'retry-after': '60' } }),
+    new Response(null, { status: 429 }), new Response(null, { status: 503, headers: { 'retry-after': '-1' } }),
+    new Response('abc'));
+  assert.equal((await client.getObject(path)).bytes.toString(), 'abc');
+  assert.deepEqual(delays, [15000, 300, 600]);
+  for (const code of ['ECONNRESET', 'ETIMEDOUT', 'UND_ERR_SOCKET']) {
+    replies.push(new Error('reset', { cause: { code } }), new Response(null));
+    assert.equal((await client.headObject(path)).exists, true);
+  }
+  replies.push(new Response(new ReadableStream({ start(controller) {
+    controller.error(Object.assign(new Error(), { code: 'ECONNRESET' }));
+  } })), new Response('restored'));
+  assert.equal((await client.getObject(path)).bytes.toString(), 'restored');
+  for (const status of [429, 500, 502, 503, 504]) {
+    calls = 0;
+    delays.length = 0;
+    replies.push(...Array.from({ length: 6 }, () => new Response(null, { status })));
+    await assert.rejects(client.headObject(path), { code: 50301 });
+    assert.equal(calls, 6);
+    assert.deepEqual(delays, [150, 300, 600, 1200, 2400]);
+  }
+  for (const status of [400, 401, 403, 404, 409, 302, 501]) {
+    calls = 0;
+    replies.push(new Response(null, { status }));
+    await assert.rejects(client.putObjectIfAbsent(path, Buffer.from('a'), {}));
+    assert.equal(calls, 1);
+  }
+});
+
 await runTest('V2 HTTP storage locks routes, rejects redirects and cancels oversized streams', async () => {
   const replies = [];
   const calls = [];
-  const options = { envId: ENV_ID, apiKey: v2Env.CLOUDBASE_APIKEY, internal: true, fetchImpl: async (url, init) => {
+  const options = { envId: ENV_ID, apiKey: v2Env.CLOUDBASE_APIKEY, sleep: async () => {}, internal: true, fetchImpl: async (url, init) => {
     calls.push({ url, ...init });
     return replies.shift();
   } };

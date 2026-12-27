@@ -6,10 +6,11 @@
  * - 默认 --dry-run（100% 离线，零读云密钥、零网络请求、零修改 Studio/仓库）；
  * - 显式拒绝任何 --all / --force / --skip-qa / --skip-pet / --allow-unapproved 旁路；
  * - 真实 --apply 强制校验 --env <envId> 与 --expected-epoch <n>，执行
- *   plan → upload(staging) → seal → activate 单事务 CAS 状态机；
+ *   plan → upload(staging) → promote → seal 单事务 CAS 状态机；
  * - 所有本机路径经 lib/paths.mjs 动态解析（优先 --data-dir，其次 resolveDefaultStudioDataDir）。
  */
 import fs from 'node:fs';
+import { mapWithConcurrency } from '../../../cloudfunctions/_shared/concurrency.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveWorkbenchDataDir } from '../lib/paths.mjs';
@@ -36,6 +37,7 @@ Options:
   --env-file <path>               仅 --apply 读取，默认依次查找 .env.cloudbase.local 或 .env
   --env <envId>                   目标 CloudBase 环境 ID（--apply 必填，须命中授权环境）
   --expected-epoch <n>            预期当前目录代际（--apply 必填，非负整数，用于单事务 CAS）
+  --concurrency <n>               暂存上传并发数（1..8，默认 2）
   --data-dir <dir>                Studio 只读数据目录（默认经 paths.mjs 自动解析）
   --manifest-in <file>            上一份已验证对象清单 JSON，用于离线差集对比
   --migration-approvals <file>    首批既有发布迁移签核单 JSON（逐条绑定内容与媒体 SHA-256）
@@ -89,6 +91,9 @@ export function parseSyncCliArgs(argv) {
         throw new Error('[INVALID_ARG] --expected-epoch 必须为非负整数');
       }
       opts.expectedEpoch = Number(raw);
+    } else if (arg === '--concurrency') {
+      if (opts.uploadConcurrency !== undefined || !/^[1-8]$/.test(argv[i + 1])) throw new Error('[INVALID_ARG]');
+      opts.uploadConcurrency = Number(argv[++i]);
     } else if (arg === '--data-dir') {
       opts.dataDir = String(argv[++i] || '').trim();
     } else if (arg === '--manifest-in') {
@@ -108,6 +113,7 @@ export function parseSyncCliArgs(argv) {
       throw new Error('[MISSING_EPOCH] --apply 模式必须显式提供 --expected-epoch <n>');
     }
   }
+  opts.uploadConcurrency ??= 2;
   return opts;
 }
 
@@ -135,37 +141,15 @@ function extractPrevObjectKeys(manifestInObj) {
   return null;
 }
 
-const UPLOAD_STAGING_CONCURRENCY = 8;
-
-async function uploadWithConcurrency(items, concurrency, worker) {
-  if (!Array.isArray(items) || items.length === 0) return;
-  const maxWorkers = Math.max(1, Math.min(concurrency, items.length));
-  let cursor = 0;
-  let firstError = null;
-  let failed = false;
-  async function runWorker() {
-    while (!failed) {
-      const idx = cursor;
-      cursor += 1;
-      if (idx >= items.length) return;
-      try {
-        await worker(items[idx], idx);
-      } catch (err) {
-        if (!failed) firstError = err;
-        failed = true;
-        return;
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: maxWorkers }, () => runWorker()));
-  if (failed) throw firstError;
-}
+const PROMOTE_BATCH = 100;
 
 /**
  * 核心发布编排入口（支持离线 dry-run 与注入式 adminTransport 执行受控状态机）。
  */
 export async function runSyncCloudbase(options = {}) {
   if (options.apply && options.dryRun) throw new Error('[CONFLICTING_MODES]');
+  const uploadConcurrency = options.uploadConcurrency === undefined ? 2 : options.uploadConcurrency;
+  if (!Number.isInteger(uploadConcurrency) || uploadConcurrency < 1 || uploadConcurrency > 8) throw new Error('[INVALID_ARG]');
   const mode = options.apply ? 'apply' : 'dry-run';
   const dataDir = resolveWorkbenchDataDir(options.envVars || process.env, {
     dataDir: options.dataDir || undefined,
@@ -259,6 +243,15 @@ export async function runSyncCloudbase(options = {}) {
     contentType,
   }));
 
+  const initialRetries = client.retryCount ?? 0;
+  const progress = () => ({
+    uploaded: networkStats.uploads, retries: (client.retryCount ?? 0) - initialRetries,
+  });
+  const failed = (stage, code) => ({
+    ok: false, mode, stage, code, message: '发布请求失败', ...progress(),
+    networkRequests: networkStats.requests, studioWrites: 0,
+  });
+
   // Step A: catalog.admin.plan
   networkStats.requests += 1;
   const transport = {
@@ -272,7 +265,7 @@ export async function runSyncCloudbase(options = {}) {
           if (data.version !== input.version || !Array.isArray(data.missingObjects) ||
               !Number.isSafeInteger(data.existingCount) || typeof data.noOp !== 'boolean') throw new Error();
         }
-        if (op.endsWith('.activate') || op.endsWith('.status') || op.endsWith('.plan')) {
+        if (op.endsWith('.seal') || op.endsWith('.status') || op.endsWith('.plan')) {
           if (!Number.isSafeInteger(head.epoch) || (head.previous != null && !/^[0-9a-f]{64}$/.test(head.previous))) throw new Error();
         }
         if (!op.endsWith('.status') && data.version !== input.version) throw new Error();
@@ -298,23 +291,15 @@ export async function runSyncCloudbase(options = {}) {
     objects: objectMetaList,
     members: bundle.members,
   });
-  if (planRes.code !== 0) {
-    return {
-      ok: false,
-      mode: 'apply',
-      stage: 'plan',
-      code: planRes.code,
-      message: planRes.message,
-      networkRequests: networkStats.requests,
-      studioWrites: 0,
-    };
-  }
+  if (planRes.code !== 0) return failed('plan', planRes.code);
+  if (planRes.data.epoch !== options.expectedEpoch) throw new Error('[ADMIN_CALL_FAILED]');
 
   if (planRes.data.noOp) {
     return {
       ok: true,
       mode: 'apply',
       noOp: true,
+      ...progress(),
       epoch: planRes.data.epoch,
       version: bundle.version,
       stats: packResult.stats,
@@ -331,131 +316,80 @@ export async function runSyncCloudbase(options = {}) {
     };
   }
 
-  // Step B: 8 并发有界上传至私有 staging 区（仅上传 plan 返回的差集）
+  // Step B: 低并发有界上传至私有 staging 区（仅上传 plan 返回的差集）
   const missingList = planRes.data.missingObjects || [];
   let uploadMediaCount = 0;
   let uploadJsonCount = 0;
   let uploadBytes = 0;
-  const uploadConcurrency = Number.isInteger(options.uploadConcurrency) && options.uploadConcurrency > 0
-    ? options.uploadConcurrency
-    : UPLOAD_STAGING_CONCURRENCY;
-  await uploadWithConcurrency(missingList, uploadConcurrency, async (target) => {
+  let stagingReused = 0;
+  await mapWithConcurrency(missingList, uploadConcurrency, async (target) => {
     const localObj = bundle.objects.get(target.key);
     if (!localObj) {
       throw new Error(`[LOCAL_OBJECT_MISSING] 缺少本地待上传对象`);
     }
     networkStats.requests += 1;
-    networkStats.uploads += 1;
-    await transport.uploadStaging(target.key, localObj.buffer, {
+    const receipt = await transport.uploadStaging(target.key, localObj.buffer, {
       sha256: localObj.sha256,
       bytes: localObj.bytes,
       contentType: localObj.contentType,
       ...(target.uploadUrl ? { uploadUrl: target.uploadUrl } : {}),
     });
+    // Only the V2 adapter maps the exact STORAGE_KEY_ALREADY_EXISTS response to false.
+    if (receipt?.created === false) stagingReused++;
+    else networkStats.uploads++;
+    options.onProgress?.(progress());
+    if (receipt?.created === false) return;
     if (target.key.endsWith('.json')) uploadJsonCount += 1;
     else uploadMediaCount += 1;
     uploadBytes += localObj.bytes;
   });
 
-  // Step C: catalog.admin.seal（远端逐件验算真实 SHA-256 与闭包后晋升公开区并保存 ready）
-  networkStats.requests += 1;
-  const sealRes = await transport.callAdmin('catalog.admin.seal', {
-    env: options.env,
-    version: bundle.version,
-    objects: objectMetaList,
-  });
-  if (sealRes.code !== 0) {
-    return {
-      ok: false,
-      mode: 'apply',
-      stage: 'seal',
-      code: sealRes.code,
-      message: sealRes.message,
-      networkRequests: networkStats.requests,
-      studioWrites: 0,
-    };
-  }
-
-  // Step D: catalog.admin.activate（单事务 CAS expectedEpoch）
-  networkStats.requests += 1;
-  let activateRes;
-  try {
-    activateRes = await transport.callAdmin('catalog.admin.activate', {
-      env: options.env,
-      version: bundle.version,
-      expectedEpoch: options.expectedEpoch,
-      approvalDigest: bundle.approvalDigest,
-    });
-  } catch {
-    // 响应丢失时自动调用 catalog.admin.status 核实真实提交态，避免误判或重复发版
-    networkStats.requests += 1;
-    const statusRes = await transport.callAdmin('catalog.admin.status', {
-      env: options.env,
-      version: bundle.version,
-    });
-    if (statusRes.code === 0 && statusRes.data?.head?.version === bundle.version) {
-      return {
-        ok: true,
-        mode: 'apply',
-        recoveredFromStatus: true,
-        noOp: false,
-        epoch: statusRes.data.head.epoch,
-        version: bundle.version,
-        previous: statusRes.data.head.previous,
-        stats: packResult.stats,
-        diff: {
-          remoteUnknown: false,
-          uploadCount: missingList.length,
-          uploadMediaCount,
-          uploadJsonCount,
-          reusedCount: planRes.data.existingCount,
-          uploadBytes,
-        },
-        networkRequests: networkStats.requests,
-        studioWrites: 0,
-      };
+  const common = { env: options.env, version: bundle.version, expectedEpoch: options.expectedEpoch };
+  const total = objectMetaList.length;
+  let offset = planRes.data.promoteOffset === undefined ? 0 : planRes.data.promoteOffset;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > total) throw new Error('[ADMIN_CALL_FAILED]');
+  while (offset < total) {
+    networkStats.requests++;
+    const { code, data } = await transport.callAdmin('catalog.admin.promote', { ...common, offset, limit: PROMOTE_BATCH });
+    if (code !== 0) return failed('promote', code);
+    if (data.totalObjects !== total || data.offset !== offset || data.processed !== Math.min(PROMOTE_BATCH, total - offset) ||
+        !Number.isSafeInteger(data.promoted) || data.promoted < 0 || !Number.isSafeInteger(data.reused) || data.reused < 0 ||
+        data.promoted + data.reused !== data.processed || !Number.isSafeInteger(data.nextOffset) ||
+        data.nextOffset < offset + data.processed || data.nextOffset > total || data.done !== (data.nextOffset === total)) {
+      throw new Error('[ADMIN_CALL_FAILED]');
     }
-    return {
-      ok: false,
-      mode: 'apply',
-      stage: 'activate',
-      code: 'ACTIVATE_RESPONSE_LOST',
-      message: '激活响应丢失且远端未提交，旧版本仍保持可读',
-      networkRequests: networkStats.requests,
-      studioWrites: 0,
-    };
+    offset = data.nextOffset;
+    options.onProgress?.({ ...progress(), promotedThrough: offset, total });
   }
 
-  if (activateRes.code !== 0) {
-    return {
-      ok: false,
-      mode: 'apply',
-      stage: 'activate',
-      code: activateRes.code,
-      message: activateRes.message,
-      networkRequests: networkStats.requests,
-      studioWrites: 0,
-    };
+  // The expected epoch and approval digest opt into a single seal + head CAS transaction.
+  networkStats.requests++;
+  let result;
+  let recoveredFromStatus = false;
+  try {
+    const sealed = await transport.callAdmin('catalog.admin.seal', {
+      ...common, objects: objectMetaList, approvalDigest: bundle.approvalDigest,
+    });
+    if (sealed.code !== 0) return failed('seal', sealed.code);
+    result = sealed.data;
+    if (result.epoch !== options.expectedEpoch + 1 || result.verifiedObjects !== total) throw new Error();
+  } catch {
+    networkStats.requests++;
+    const status = await transport.callAdmin('catalog.admin.status', { env: options.env, version: bundle.version });
+    result = status.data?.head;
+    if (status.code !== 0 || result?.version !== bundle.version || result.epoch !== options.expectedEpoch + 1) {
+      return failed('seal', 'SEAL_RESPONSE_LOST');
+    }
+    recoveredFromStatus = true;
   }
-
   return {
-    ok: true,
-    mode: 'apply',
-    noOp: Boolean(activateRes.data.noOp),
-    epoch: activateRes.data.epoch,
-    version: activateRes.data.version,
-    previous: activateRes.data.previous,
-    stats: packResult.stats,
+    ok: true, mode, noOp: Boolean(result.noOp), recoveredFromStatus, ...progress(),
+    epoch: result.epoch, version: result.version, previous: result.previous, stats: packResult.stats,
     diff: {
-      remoteUnknown: false,
-      uploadCount: missingList.length,
-      uploadMediaCount,
-      uploadJsonCount,
-      reusedCount: planRes.data.existingCount,
-      uploadBytes,
+      remoteUnknown: false, uploadCount: networkStats.uploads, uploadMediaCount, uploadJsonCount,
+      reusedCount: planRes.data.existingCount + stagingReused, uploadBytes,
     },
-    networkRequests: networkStats.requests,
-    studioWrites: 0,
+    networkRequests: networkStats.requests, studioWrites: 0,
   };
 }
 
@@ -470,7 +404,19 @@ async function main() {
     const { createCloudbaseAdminTransport } = await import('../lib/cloudbase-transport.mjs');
     opts.adminTransport = createCloudbaseAdminTransport({ env: opts.env, envFilePath: opts.envFilePath });
   }
-  const result = await runSyncCloudbase(opts);
+  let uploaded = 0;
+  opts.onProgress = p => {
+    uploaded = p.uploaded;
+    if (!opts.json && (p.promotedThrough || (uploaded > 0 && uploaded % 50 === 0))) {
+      console.error(`已上传 ${uploaded}，重试 ${p.retries}` + (p.promotedThrough ? `，晋升进度 ${p.promotedThrough}/${p.total}` : ''));
+    }
+  };
+  let result;
+  try { result = await runSyncCloudbase(opts); }
+  catch (error) {
+    if (opts.apply) console.error(`已上传 ${uploaded}，重试 ${opts.adminTransport.retryCount}`);
+    throw error;
+  }
   // Findings may contain arbitrary local parser diagnostics. Only emit counters and codes.
   const { findings, petAudit, ...safe } = result;
   if (opts.json) {
@@ -480,10 +426,10 @@ async function main() {
       `✓ Flora sync-cloudbase [${result.mode}] PASS: version=${result.version.slice(0, 12)} ` +
       `species=${result.stats.publishedSpeciesCount} bouquets=${result.stats.publishedBouquetCount} ` +
       `upload=${result.diff.uploadCount} reused=${result.diff.reusedCount} ` +
-      `uploadBytes=${result.diff.uploadBytes} network=${result.networkRequests}`,
+      `uploadBytes=${result.diff.uploadBytes} network=${result.networkRequests} retries=${result.retries ?? 0}`,
     );
   } else {
-    console.error(`✖ Flora sync-cloudbase [${result.mode}] BLOCKED (${result.code})`);
+    console.error(`✖ Flora sync-cloudbase [${result.mode}] BLOCKED (${result.code}) 已上传 ${result.uploaded ?? 0}，重试 ${result.retries ?? 0}`);
     if (result.findingCounts) {
       console.error('  Counts:', JSON.stringify(result.findingCounts));
     }
@@ -494,7 +440,7 @@ async function main() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((err) => {
-    const code = /^\[(CONFLICTING_MODES|INVALID_JSON_INPUT|ADMIN_CALL_FAILED|STAGING_UPLOAD_FAILED|CONFIG_UNVERIFIED|ENV_NOT_AUTHORIZED)\]/.exec(err?.message)?.[1];
+    const code = /^\[(CONFLICTING_MODES|INVALID_ARG|INVALID_JSON_INPUT|ADMIN_CALL_FAILED|STAGING_UPLOAD_FAILED|CONFIG_UNVERIFIED|ENV_NOT_AUTHORIZED)\]/.exec(err?.message)?.[1];
     console.error('✖ sync-cloudbase ' + (code || 'SYNC_FAILED'));
     process.exitCode = 2;
   });

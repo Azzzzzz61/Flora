@@ -1,6 +1,6 @@
 import { checkPlan, memberDigest } from '../release-integrity.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
-import { canonicalJson, deterministicDocKey } from '../validation-core.mjs';
+import { deterministicDocKey } from '../validation-core.mjs';
 import { normalizeIsoNow } from './time.mjs';
 import { mapWithConcurrency } from '../concurrency.mjs';
 import { getDocOrNull } from './doc-get.mjs';
@@ -15,6 +15,48 @@ const STAGE_WRITE_CONCURRENCY = 16;
 export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock = () => Date.now() }) {
   if (!dbClient || typeof dbClient.runTransaction !== 'function') {
     throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '服务配置未就绪', 'CONFIG_UNVERIFIED:document_tx');
+  }
+
+  async function activateTx(tx, expectedEpoch, version, approvalDigest, sealed) {
+    const headCol = tx.collection(COLLECTIONS.catalogHead);
+    const relCol = tx.collection(COLLECTIONS.releases);
+    const headDoc = (await getDocOrNull(headCol, 'live')) || {
+      _id: 'live',
+      slot: 'live',
+      epoch: 0,
+      version: null,
+      previous: null,
+      updatedAt: normalizeIsoNow(clock),
+    };
+    if (headDoc.epoch !== expectedEpoch) {
+      throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '发布代际已变更，请重新检查状态', 'epoch_conflict');
+    }
+    const rel = sealed ?? await getDocOrNull(relCol, version);
+    if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '目标发布版本不存在', 'release_not_found');
+    if (rel.state === 'revoked') {
+      throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本已被撤销', 'release_revoked');
+    }
+    if (approvalDigest && rel.approvalDigest !== approvalDigest) {
+      throw new FloraError(ERROR_CODES.BAD_REQUEST, '签核摘要不匹配', 'approval_digest_mismatch');
+    }
+    if (headDoc.version === version && rel.state === 'committed') {
+      return { noOp: true, epoch: headDoc.epoch, version: headDoc.version, previous: headDoc.previous };
+    }
+    if (rel.state !== 'ready' && rel.state !== 'committed') {
+      throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本尚未完成封存', 'release_not_ready');
+    }
+    const now = normalizeIsoNow(clock);
+    await relCol.doc(version).set({ ...rel, state: 'committed', updatedAt: now });
+    const nextHead = {
+      _id: 'live',
+      slot: 'live',
+      epoch: headDoc.epoch + 1,
+      version,
+      previous: headDoc.version,
+      updatedAt: now,
+    };
+    await headCol.doc('live').set(nextHead);
+    return { noOp: false, epoch: nextHead.epoch, version: nextHead.version, previous: nextHead.previous };
   }
 
   return {
@@ -104,7 +146,17 @@ export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock
         return updated;
       });
     },
-    async seal(version, planDigest, members) {
+    async updatePromotion(version, update) {
+      return dbClient.runTransaction(async (tx) => {
+        const head = await getDocOrNull(tx.collection(COLLECTIONS.catalogHead), 'live');
+        const col = tx.collection(COLLECTIONS.releases);
+        const rel = await getDocOrNull(col, version);
+        const promotion = update(rel, head?.epoch ?? 0);
+        await col.doc(version).set({ ...rel, promotion });
+        return promotion;
+      });
+    },
+    async seal(version, planDigest, members, activation) {
       for (const [kind, rows] of Object.entries(members)) {
         await mapWithConcurrency(rows, STAGE_WRITE_CONCURRENCY, async row => {
           const doc = await getDocOrNull(dbClient.collection(COLLECTIONS[kind]), deterministicDocKey(version, row.id), [version,row.id]);
@@ -120,53 +172,15 @@ export function createDocumentCatalogRepo({ dbClient, docKind = 'classic', clock
         if (rel.state === 'revoked') {
           throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '已撤销版本不可重新封存', 'release_revoked');
         }
-        if (rel.state === 'committed' || rel.state === 'ready') return rel;
-        const updated = { ...rel, state: 'ready', updatedAt: normalizeIsoNow(clock) };
-        await relCol.doc(version).set(updated);
+        const updated = rel.state === 'staging' ? { ...rel, state: 'ready', updatedAt: normalizeIsoNow(clock) } : rel;
+        if (activation) return { state: 'ready', ...await activateTx(tx, activation.expectedEpoch, version, activation.approvalDigest, updated) };
+        if (rel.state === 'staging') await relCol.doc(version).set(updated);
         return updated;
       });
     },
     async activate(expectedEpoch, version, { approvalDigest } = {}) {
       return dbClient.runTransaction(async (tx) => {
-        const headCol = tx.collection(COLLECTIONS.catalogHead);
-        const relCol = tx.collection(COLLECTIONS.releases);
-        const headDoc = (await getDocOrNull(headCol, 'live')) || {
-          _id: 'live',
-          slot: 'live',
-          epoch: 0,
-          version: null,
-          previous: null,
-          updatedAt: normalizeIsoNow(clock),
-        };
-        if (headDoc.epoch !== expectedEpoch) {
-          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '发布代际已变更，请重新检查状态', 'epoch_conflict');
-        }
-        const rel = await getDocOrNull(relCol, version);
-        if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '目标发布版本不存在', 'release_not_found');
-        if (rel.state === 'revoked') {
-          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本已被撤销', 'release_revoked');
-        }
-        if (approvalDigest && rel.approvalDigest !== approvalDigest) {
-          throw new FloraError(ERROR_CODES.BAD_REQUEST, '签核摘要不匹配', 'approval_digest_mismatch');
-        }
-        if (headDoc.version === version && rel.state === 'committed') {
-          return { noOp: true, epoch: headDoc.epoch, version: headDoc.version, previous: headDoc.previous };
-        }
-        if (rel.state !== 'ready' && rel.state !== 'committed') {
-          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本尚未完成封存', 'release_not_ready');
-        }
-        const now = normalizeIsoNow(clock);
-        await relCol.doc(version).set({ ...rel, state: 'committed', updatedAt: now });
-        const nextHead = {
-          _id: 'live',
-          slot: 'live',
-          epoch: headDoc.epoch + 1,
-          version,
-          previous: headDoc.version,
-          updatedAt: now,
-        };
-        await headCol.doc('live').set(nextHead);
-        return { noOp: false, epoch: nextHead.epoch, version: nextHead.version, previous: nextHead.previous };
+        return activateTx(tx, expectedEpoch, version, approvalDigest);
       });
     },
     async rollback(expectedEpoch, targetVersion) {

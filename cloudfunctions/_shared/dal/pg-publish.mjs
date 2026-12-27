@@ -8,12 +8,52 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
     throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '服务配置未就绪', 'CONFIG_UNVERIFIED:pgPool');
   }
 
+  async function activateTx(client, expectedEpoch, version, approvalDigest) {
+    const headRes = await client.query(
+      "SELECT slot, epoch, version, previous FROM flora.catalog_head WHERE slot = 'live' FOR UPDATE",
+      [],
+    );
+    const headRow = headRes.rows[0] || { slot: 'live', epoch: 0, version: null, previous: null };
+    if (Number(headRow.epoch) !== expectedEpoch) {
+      throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '发布代际已变更，请重新检查状态', 'epoch_conflict');
+    }
+    const relRes = await client.query(
+      'SELECT version, state, approval_digest FROM flora.releases WHERE version = $1 FOR UPDATE',
+      [version],
+    );
+    const rel = relRes.rows[0];
+    if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '目标发布版本不存在', 'release_not_found');
+    if (rel.state === 'revoked') {
+      throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本已被撤销', 'release_revoked');
+    }
+    if (approvalDigest && rel.approval_digest !== approvalDigest) {
+      throw new FloraError(ERROR_CODES.BAD_REQUEST, '签核摘要不匹配', 'approval_digest_mismatch');
+    }
+    if (headRow.version === version && rel.state === 'committed') {
+      return { noOp: true, epoch: Number(headRow.epoch), version: headRow.version, previous: headRow.previous };
+    }
+    if (rel.state !== 'ready' && rel.state !== 'committed') {
+      throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本尚未完成封存', 'release_not_ready');
+    }
+    const now = normalizeIsoNow(clock);
+    await client.query("UPDATE flora.releases SET state = 'committed', updated_at = $2 WHERE version = $1", [version, now]);
+    const nextEpoch = Number(headRow.epoch) + 1;
+    const upd = await client.query(
+      "UPDATE flora.catalog_head SET epoch = $1, version = $2, previous = $3, updated_at = $4 WHERE slot = 'live' AND epoch = $5",
+      [nextEpoch, version, headRow.version, now, expectedEpoch],
+    );
+    if (upd.rowCount !== 1) {
+      throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '并发发布冲突', 'cas_failed');
+    }
+    return { noOp: false, epoch: nextEpoch, version, previous: headRow.version };
+  }
+
   return {
     driver: 'postgres',
     ...createPgReader({ pgPool, clock }),
     async release(version) {
       const res = await pgPool.query(
-        'SELECT version, state, manifest_key, first_key, pet_digest, approval_digest, species_n, bouquet_n, min_schema, created_at, updated_at, plan_digest, object_digest, member_digest FROM flora.releases WHERE version = $1',
+        'SELECT version, state, manifest_key, first_key, pet_digest, approval_digest, species_n, bouquet_n, min_schema, created_at, updated_at, plan_digest, object_digest, member_digest, promotion FROM flora.releases WHERE version = $1',
         [version],
       );
       const row = res.rows[0];
@@ -21,7 +61,7 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
       return {
         version: row.version,
         state: row.state, planDigest: row.plan_digest, objectDigest: row.object_digest,
-        memberDigest: row.member_digest, membersReady: Boolean(row.plan_digest),
+        memberDigest: row.member_digest, promotion: row.promotion, membersReady: Boolean(row.plan_digest),
         manifestKey: row.manifest_key,
         firstKey: row.first_key,
         petDigest: row.pet_digest,
@@ -106,8 +146,24 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
         };
       });
     },
-    async seal(version, planDigest, members) {
+    async updatePromotion(version, update) {
       return withPgTransaction(pgPool, null, async (client) => {
+        const head = await client.query("SELECT epoch FROM flora.catalog_head WHERE slot = 'live' FOR UPDATE", []);
+        const { rows: [row] } = await client.query(
+          'SELECT version, state, manifest_key, plan_digest, object_digest, promotion FROM flora.releases WHERE version = $1 FOR UPDATE', [version]);
+        const promotion = update(row && {
+          state: row.state, planDigest: row.plan_digest, objectDigest: row.object_digest,
+          membersReady: Boolean(row.plan_digest), promotion: row.promotion,
+        }, Number(head.rows[0]?.epoch ?? 0));
+        const result = await client.query("UPDATE flora.releases SET promotion = $2 WHERE version = $1 AND state = 'staging'",
+          [version, promotion]);
+        if (result.rowCount !== 1) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+        return promotion;
+      });
+    },
+    async seal(version, planDigest, members, activation) {
+      return withPgTransaction(pgPool, null, async (client) => {
+        if (activation) await client.query("SELECT epoch FROM flora.catalog_head WHERE slot = 'live' FOR UPDATE", []);
         const res = await client.query(
           'SELECT version, state, manifest_key, first_key, pet_digest, approval_digest, species_n, bouquet_n, min_schema, created_at, updated_at, plan_digest, object_digest, member_digest FROM flora.releases WHERE version = $1 FOR UPDATE',
           [version],
@@ -128,6 +184,7 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
           const cas = await client.query("UPDATE flora.releases SET state = 'ready', updated_at = $2 WHERE version = $1 AND plan_digest = $3 AND state = 'staging'", [version, now, planDigest]);
           if (cas.rowCount !== 1) throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
         }
+        if (activation) return { state: 'ready', ...await activateTx(client, activation.expectedEpoch, version, activation.approvalDigest) };
         return {
           version: rel.version,
           state: rel.state === 'staging' ? 'ready' : rel.state,
@@ -145,43 +202,7 @@ export function createPostgresCatalogRepo({ pgPool, clock = () => Date.now() }) 
     },
     async activate(expectedEpoch, version, { approvalDigest } = {}) {
       return withPgTransaction(pgPool, null, async (client) => {
-        const headRes = await client.query(
-          "SELECT slot, epoch, version, previous FROM flora.catalog_head WHERE slot = 'live' FOR UPDATE",
-          [],
-        );
-        const headRow = headRes.rows[0] || { slot: 'live', epoch: 0, version: null, previous: null };
-        if (Number(headRow.epoch) !== expectedEpoch) {
-          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '发布代际已变更，请重新检查状态', 'epoch_conflict');
-        }
-        const relRes = await client.query(
-          'SELECT version, state, approval_digest FROM flora.releases WHERE version = $1 FOR UPDATE',
-          [version],
-        );
-        const rel = relRes.rows[0];
-        if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '目标发布版本不存在', 'release_not_found');
-        if (rel.state === 'revoked') {
-          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本已被撤销', 'release_revoked');
-        }
-        if (approvalDigest && rel.approval_digest !== approvalDigest) {
-          throw new FloraError(ERROR_CODES.BAD_REQUEST, '签核摘要不匹配', 'approval_digest_mismatch');
-        }
-        if (headRow.version === version && rel.state === 'committed') {
-          return { noOp: true, epoch: Number(headRow.epoch), version: headRow.version, previous: headRow.previous };
-        }
-        if (rel.state !== 'ready' && rel.state !== 'committed') {
-          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本尚未完成封存', 'release_not_ready');
-        }
-        const now = normalizeIsoNow(clock);
-        await client.query("UPDATE flora.releases SET state = 'committed', updated_at = $2 WHERE version = $1", [version, now]);
-        const nextEpoch = Number(headRow.epoch) + 1;
-        const upd = await client.query(
-          "UPDATE flora.catalog_head SET epoch = $1, version = $2, previous = $3, updated_at = $4 WHERE slot = 'live' AND epoch = $5",
-          [nextEpoch, version, headRow.version, now, expectedEpoch],
-        );
-        if (upd.rowCount !== 1) {
-          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '并发发布冲突', 'cas_failed');
-        }
-        return { noOp: false, epoch: nextEpoch, version, previous: headRow.version };
+        return activateTx(client, expectedEpoch, version, approvalDigest);
       });
     },
     async rollback(expectedEpoch, targetVersion) {

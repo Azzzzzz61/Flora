@@ -43,6 +43,35 @@ export function checkPlan(row, planDigest) {
   }
 }
 
+// Keep one compact, sorted inventory in the administrator-only release. A bit
+// refers to a position in that exact inventory, never to a client-supplied key.
+export function promotionRecord(rel, objects, epoch, offset = 0, length = 0) {
+  const sortedObjects = sorted(objects, 'key');
+  ensure(objects.length && objectDigest(sortedObjects) === rel.objectDigest);
+  const inventory = sortedObjects.map(o => [o.key.slice(8), o.bytes]);
+  let bits = '0'.repeat(objects.length);
+  const summary = mask => digest([rel.planDigest, rel.objectDigest, epoch, mask]);
+  const prior = rel.promotion;
+  if (prior?.epoch === epoch) {
+    ensure(typeof prior.bits === 'string' && prior.bits.length === objects.length &&
+      /^[01]+$/.test(prior.bits) && prior.digest === summary(prior.bits) &&
+      canonicalJson(prior.inventory) === canonicalJson(inventory));
+    bits = prior.bits;
+  }
+  ensure(offset + length <= bits.length);
+  bits = bits.slice(0, offset) + '1'.repeat(length) + bits.slice(offset + length);
+  return { epoch, inventory, bits, digest: summary(bits) };
+}
+
+export function promotionObjects(rel, epoch) {
+  ensure(rel.promotion?.epoch === epoch && Array.isArray(rel.promotion.inventory));
+  const objects = rel.promotion.inventory.map(([suffix, bytes]) => ({
+    key: 'objects/' + suffix, bytes, sha256: suffix.slice(0, 64), contentType: mime[suffix.split('.')[1]],
+  }));
+  promotionRecord(rel, objects, epoch);
+  return objects;
+}
+
 export function inspectObject(obj, entry) {
   const data = entry?.data ?? entry?.bytes;
   ensure(Buffer.isBuffer(data) && data.length === obj.bytes && entry.contentType === obj.contentType &&

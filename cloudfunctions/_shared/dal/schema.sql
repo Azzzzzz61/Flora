@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS flora.releases (
 );
 -- Legacy releases remain readable, but cannot be sealed without a frozen plan.
 ALTER TABLE flora.releases
+  ADD COLUMN IF NOT EXISTS promotion jsonb,
   ADD COLUMN IF NOT EXISTS plan_digest text CHECK (plan_digest ~ '^[0-9a-f]{64}$'),
   ADD COLUMN IF NOT EXISTS object_digest text CHECK (object_digest ~ '^[0-9a-f]{64}$'),
   ADD COLUMN IF NOT EXISTS member_digest text CHECK (member_digest ~ '^[0-9a-f]{64}$');
@@ -155,6 +156,9 @@ BEGIN
     IF NEW.state <> 'staging' OR NEW.plan_digest IS NULL OR NEW.object_digest IS NULL OR NEW.member_digest IS NULL THEN
       RAISE EXCEPTION 'missing plan';
     END IF;
+  ELSIF OLD.state = 'staging' AND NEW.state = 'staging' AND OLD.plan_digest IS NOT NULL
+        AND (to_jsonb(OLD) - 'promotion') = (to_jsonb(NEW) - 'promotion') THEN
+    RETURN NEW;
   ELSIF NOT ((OLD.state = 'staging' AND NEW.state = 'ready' AND OLD.plan_digest IS NOT NULL)
           OR (OLD.state = 'ready' AND OLD.plan_digest IS NOT NULL AND NEW.state = 'committed')
           OR (OLD.state = 'committed' AND NEW.state = 'committed')
@@ -212,7 +216,7 @@ GRANT USAGE ON SCHEMA flora TO flora_catalog_reader, flora_catalog_publisher, fl
 GRANT SELECT ON flora.committed_releases, flora.live_head, flora.committed_bouquets, flora.committed_species TO flora_catalog_reader;
 GRANT SELECT ON flora.live_head, flora.committed_bouquets, flora.committed_species, flora.catalog_head TO flora_catalog_publisher;
 GRANT SELECT, INSERT ON flora.releases, flora.bouquets, flora.species TO flora_catalog_publisher;
-GRANT UPDATE (state, updated_at) ON flora.releases TO flora_catalog_publisher;
+GRANT UPDATE (state, updated_at, promotion) ON flora.releases TO flora_catalog_publisher;
 GRANT UPDATE (version, previous, epoch, updated_at) ON flora.catalog_head TO flora_catalog_publisher;
 GRANT SELECT ON flora.live_bouquets TO flora_user_app;
 GRANT SELECT, INSERT ON flora.user_profiles, flora.saved_bouquets, flora.user_ops,

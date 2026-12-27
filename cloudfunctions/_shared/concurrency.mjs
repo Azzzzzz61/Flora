@@ -29,3 +29,8 @@ export async function mapWithConcurrency(items, concurrency, worker) {
   if (failed) throw firstError;
   return results;
 }
+
+export function storageConcurrency(value = process.env.FLORA_STORAGE_CONCURRENCY) {
+  if (!/^-?\d+$/.test(value ?? '')) return 3;
+  return Math.min(8, Math.max(1, Number(value)));
+}

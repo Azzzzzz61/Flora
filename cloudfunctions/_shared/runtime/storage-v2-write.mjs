@@ -22,9 +22,9 @@ export function writableStorageV2(options) {
     ...read,
     getBoundedObject: read.getObject,
     async putObjectIfAbsent(path, bytes, { contentType, cacheControl }) {
-      return creationResult(await request(objectTarget(path).route, 'POST', {
+      return request(objectTarget(path).route, 'POST', {
         'Content-Type': contentType, 'Cache-Control': cacheControl,
-      }, bytes));
+      }, bytes, creationResult);
     },
     async createObject(path, bytes, meta) {
       const { created } = await this.putObjectIfAbsent(path, bytes, meta);
@@ -34,9 +34,9 @@ export function writableStorageV2(options) {
     async copyObjectIfAbsent(source, destination) {
       const from = objectTarget(source);
       const to = objectTarget(destination);
-      return creationResult(await request('/copy', 'POST', { 'Content-Type': 'application/json' }, JSON.stringify({
+      return request('/copy', 'POST', { 'Content-Type': 'application/json' }, JSON.stringify({
         bucketId: from.bucket, sourceKey: from.key, destinationBucket: to.bucket, destinationKey: to.key,
-      })));
+      }), creationResult);
     },
     async deleteObject(path) {
       const res = await request(objectTarget(path).route, 'DELETE');

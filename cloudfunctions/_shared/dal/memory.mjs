@@ -192,6 +192,38 @@ export function createMemoryCatalogRepo({ clock = () => Date.now() } = {}) {
   const bouquetsByVersion = new Map();
   const speciesByVersion = new Map();
 
+  async function activateTx(expectedEpoch, version, approvalDigest) {
+    if (head.epoch !== expectedEpoch) {
+      throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '发布代际已变更，请重新检查状态', 'epoch_conflict');
+    }
+    const rel = releases.get(version);
+    if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '目标发布版本不存在', 'release_not_found');
+    if (rel.state === 'revoked') {
+      throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本已被撤销', 'release_revoked');
+    }
+    if (approvalDigest && rel.approvalDigest !== approvalDigest) {
+      throw new FloraError(ERROR_CODES.BAD_REQUEST, '签核摘要不匹配', 'approval_digest_mismatch');
+    }
+    if (head.version === version && rel.state === 'committed') {
+      return { noOp: true, epoch: head.epoch, version: head.version, previous: head.previous };
+    }
+    if (rel.state !== 'ready' && rel.state !== 'committed') {
+      throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本尚未完成封存', 'release_not_ready');
+    }
+    const now = normalizeIsoNow(clock);
+    rel.state = 'committed';
+    rel.updatedAt = now;
+    const prev = head.version;
+    head = {
+      slot: 'live',
+      epoch: head.epoch + 1,
+      version,
+      previous: prev,
+      updatedAt: now,
+    };
+    return { noOp: false, epoch: head.epoch, version: head.version, previous: head.previous };
+  }
+
   return {
     driver: 'memory',
     async head() {
@@ -267,7 +299,15 @@ export function createMemoryCatalogRepo({ clock = () => Date.now() } = {}) {
         return deepClone(record);
       });
     },
-    async seal(version, planDigest, members) {
+    async updatePromotion(version, update) {
+      return queue(async () => {
+        const rel = releases.get(version);
+        const promotion = update(deepClone(rel), head.epoch);
+        rel.promotion = deepClone(promotion);
+        return promotion;
+      });
+    },
+    async seal(version, planDigest, members, activation) {
       return queue(async () => {
         const rel = releases.get(version);
         if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '待封存版本不存在', 'release_not_found');
@@ -276,7 +316,11 @@ export function createMemoryCatalogRepo({ clock = () => Date.now() } = {}) {
         if (rel.state === 'revoked') {
           throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '已撤销版本不可重新封存', 'release_revoked');
         }
+        if (activation && (head.epoch !== activation.expectedEpoch || rel.approvalDigest !== activation.approvalDigest)) {
+          throw new FloraError(ERROR_CODES.VERSION_CONFLICT);
+        }
         if (rel.state === 'committed' || rel.state === 'ready') {
+          if (activation) return { state: 'ready', ...await activateTx(activation.expectedEpoch, version, activation.approvalDigest) };
           return deepClone(rel);
         }
         const bCount = bouquetsByVersion.get(version)?.size ?? 0;
@@ -286,40 +330,13 @@ export function createMemoryCatalogRepo({ clock = () => Date.now() } = {}) {
         }
         rel.state = 'ready';
         rel.updatedAt = normalizeIsoNow(clock);
+        if (activation) return { state: 'ready', ...await activateTx(activation.expectedEpoch, version, activation.approvalDigest) };
         return deepClone(rel);
       });
     },
     async activate(expectedEpoch, version, { approvalDigest } = {}) {
       return queue(async () => {
-        if (head.epoch !== expectedEpoch) {
-          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '发布代际已变更，请重新检查状态', 'epoch_conflict');
-        }
-        const rel = releases.get(version);
-        if (!rel) throw new FloraError(ERROR_CODES.NOT_FOUND, '目标发布版本不存在', 'release_not_found');
-        if (rel.state === 'revoked') {
-          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本已被撤销', 'release_revoked');
-        }
-        if (approvalDigest && rel.approvalDigest !== approvalDigest) {
-          throw new FloraError(ERROR_CODES.BAD_REQUEST, '签核摘要不匹配', 'approval_digest_mismatch');
-        }
-        if (head.version === version && rel.state === 'committed') {
-          return { noOp: true, epoch: head.epoch, version: head.version, previous: head.previous };
-        }
-        if (rel.state !== 'ready' && rel.state !== 'committed') {
-          throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '目标版本尚未完成封存', 'release_not_ready');
-        }
-        const now = normalizeIsoNow(clock);
-        rel.state = 'committed';
-        rel.updatedAt = now;
-        const prev = head.version;
-        head = {
-          slot: 'live',
-          epoch: head.epoch + 1,
-          version,
-          previous: prev,
-          updatedAt: now,
-        };
-        return { noOp: false, epoch: head.epoch, version: head.version, previous: head.previous };
+        return activateTx(expectedEpoch, version, approvalDigest);
       });
     },
     async rollback(expectedEpoch, targetVersion) {

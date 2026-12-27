@@ -1,3 +1,4 @@
+import { retryHttp, transientConnection } from './http-retry.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import { SAFE_LOGICAL_BUCKET_REGEX } from '../validation-core.mjs';
 
@@ -14,21 +15,22 @@ export function objectTarget(path) {
   return { bucket, key: parts.join('/'), route: `/${bucket}/${parts.map(encodeURIComponent).join('/')}` };
 }
 
-export function storageRequest({ envId, apiKey, internal = false, fetchImpl = globalThis.fetch }) {
+export function storageRequest({ envId, apiKey, internal = false, fetchImpl = globalThis.fetch, ...retry }) {
   if (typeof envId !== 'string' || !/^[a-z0-9][a-z0-9-]{1,62}$/.test(envId) ||
       typeof apiKey !== 'string' || !apiKey.trim() || /\s/.test(apiKey)) storageFailure();
   const base = `https://${envId}.${internal ? 'api-vpc' : 'api'}.tcloudbasegateway.com/v1/storages/object`;
-  return async (route, method, headers, body) => {
+  return async (route, method, headers, body, consume) => {
     try {
-      const res = await fetchImpl(base + route, {
+      return await retryHttp(() => fetchImpl(base + route, {
         method, headers: { ...headers, Authorization: `Bearer ${apiKey}` }, body,
         redirect: 'manual', signal: AbortSignal.timeout(30000),
+      }), retry, async res => {
+        if (res.redirected || (res.status >= 300 && res.status < 400)) {
+          await res.body?.cancel();
+          storageFailure();
+        }
+        return consume ? consume(res) : res;
       });
-      if (res.redirected || (res.status >= 300 && res.status < 400)) {
-        await res.body?.cancel();
-        storageFailure();
-      }
-      return res;
     } catch { storageFailure(); }
   };
 }
@@ -47,8 +49,9 @@ export async function boundedBytes(response, limit) {
       if (total > limit) storageFailure();
       chunks.push(value);
     }
-  } catch {
+  } catch (error) {
     await reader.cancel().catch(() => {});
+    if (transientConnection(error)) throw error;
     storageFailure();
   } finally {
     reader.releaseLock();
@@ -68,13 +71,14 @@ export function readStorageV2(options) {
     },
     async getObject(path, maxBytes = MAX_BYTES) {
       if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_BYTES) storageFailure();
-      const res = await request(objectTarget(path).route, 'GET');
-      if (res.status !== 200) {
-        await res.body?.cancel();
-        if (res.status === 404) return null;
-        storageFailure();
-      }
-      return { bytes: await boundedBytes(res, maxBytes), contentType: res.headers.get('content-type') };
+      return request(objectTarget(path).route, 'GET', undefined, undefined, async res => {
+        if (res.status !== 200) {
+          await res.body?.cancel();
+          if (res.status === 404) return null;
+          storageFailure();
+        }
+        return { bytes: await boundedBytes(res, maxBytes), contentType: res.headers.get('content-type') };
+      });
     },
   };
 }

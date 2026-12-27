@@ -1327,6 +1327,55 @@ await runTest('CloudBase V2 CLI selects one profile only on apply and rejects li
   }
 });
 
+await runTest('CloudBase sync bounds upload concurrency and retries only replayable V2 requests', async () => {
+  assert.equal(parseSyncCliArgs([]).uploadConcurrency, 2);
+  for (const n of [1, 8]) assert.equal(parseSyncCliArgs(['--concurrency', String(n)]).uploadConcurrency, n);
+  for (const bad of [[], ['0'], ['9'], ['-1'], ['2.5'], ['3e0'], ['2', '--concurrency', '2']]) {
+    assert.throws(() => parseSyncCliArgs(['--concurrency', ...bad]), /INVALID_ARG/);
+  }
+  const env = 'flora-offline';
+  const envVars = {
+    FLORA_ENV_ID: env, FLORA_ALLOWED_ENVS: env, FLORA_STAGING_BUCKET: 'staging',
+    FLORA_PUBLISH_FUNCTION: 'flora-catalog-publish', CLOUDBASE_APIKEY: crypto.randomUUID(),
+    FLORA_PUBLISH_ADMIN_SECRET: crypto.randomUUID(),
+  };
+  const waits = [];
+  const replies = [];
+  const calls = [];
+  const client = createCloudbaseAdminTransport({ envVars, random: () => 0.5,
+    sleep: async ms => waits.push(ms), fetchImpl: async (url, init) => {
+      calls.push(init);
+      return replies.shift();
+    } });
+  const bytes = Buffer.from('{}');
+  const key = 'objects/' + crypto.createHash('sha256').update(bytes).digest('hex') + '.json';
+  replies.push(Response.json({ code: 'STORAGE_SLOW_DOWN' }, { status: 429, headers: { 'Retry-After': '2' } }),
+    new Response(null, { status: 503 }), Response.json({ code: 'STORAGE_KEY_ALREADY_EXISTS' }, { status: 409 }));
+  assert.equal((await client.uploadStaging(key, bytes)).created, false);
+  assert.deepEqual(waits, [2000, 300]);
+  assert.equal(client.retryCount, 2);
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every(c => c.redirect === 'manual' && c.body === bytes && !new Headers(c.headers).has('x-upsert')));
+  const promote = () => client.callAdmin('catalog.admin.promote', { env, offset: 100, limit: 100, expectedEpoch: 0 });
+  replies.push(...[502, 503, 429].map(status => new Response(null, { status })), Response.json({ code: 0, data: {} }));
+  assert.equal((await promote()).code, 0);
+  assert.equal(client.retryCount, 5);
+  assert.equal(new Set(calls.slice(3).map(c => c.body)).size, 1);
+  for (const status of [400, 401, 403, 404, 409, 302]) {
+    const before = calls.length;
+    replies.push(new Response(null, { status }));
+    await assert.rejects(promote(), /ADMIN_CALL_FAILED/);
+    assert.equal(calls.length - before, 1);
+  }
+  replies.push(new Response(null, { status: 503 }));
+  await assert.rejects(client.callAdmin('catalog.admin.seal', { env }), /ADMIN_CALL_FAILED/);
+  assert.equal(client.retryCount, 5);
+  replies.push(...Array.from({ length: 6 }, () => new Response(null, { status: 429 })));
+  await assert.rejects(client.uploadStaging(key, bytes), err => err.message === '[STAGING_UPLOAD_FAILED]');
+  assert.equal(client.retryCount, 10);
+  assert.equal(replies.length, 0);
+});
+
 await runTest('CloudBase V2 transport pins both hosts, rejects redirects, skips only storage duplicates and redacts failures', async () => {
   const env = 'flora-offline';
   const envVars = {
@@ -1342,7 +1391,7 @@ await runTest('CloudBase V2 transport pins both hosts, rejects redirects, skips 
     if (!response) throw new Error(envVars.CLOUDBASE_APIKEY);
     return response;
   };
-  const client = createCloudbaseAdminTransport({ envVars, fetchImpl });
+  const client = createCloudbaseAdminTransport({ envVars, fetchImpl, sleep: async () => {} });
   const bytes = Buffer.from('{"flora":1}');
   const key = `objects/${crypto.createHash('sha256').update(bytes).digest('hex')}.json`;
   const upload = () => client.uploadStaging(key, bytes, { uploadUrl: 'https://evil.invalid/file' });

@@ -1,13 +1,14 @@
 import { writableStorageV2 } from './storage-v2-write.mjs';
-import { mapWithConcurrency } from '../concurrency.mjs';
+import { mapWithConcurrency, storageConcurrency } from '../concurrency.mjs';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
 import { sha256Hex } from '../validation-core.mjs';
 import { adapters as read, assertSafeObjectKey, inferContentType, toBuffer } from './storage-catalog.mjs';
 import { writableCos, unavailable } from './storage-write.mjs';
-const PLAN_CONCURRENCY = 16;
+
 
 export function publishStore(config) {
   const store = read.store(config);
+  const concurrency = storageConcurrency(config.storageConcurrency);
   const { storageClient } = config;
   const { public: pubPrefix, staging: stgPrefix } = store.logicalBuckets;
   function publicStoragePath(key) {
@@ -30,13 +31,14 @@ export function publishStore(config) {
 
   return {
     ...store,
+    storageConcurrency: concurrency,
     async plan(objects = []) {
       const missing = [];
       const existing = [];
       for (const obj of objects) {
         assertSafeObjectKey(obj.key);
       }
-      await mapWithConcurrency(objects, PLAN_CONCURRENCY, async (obj) => {
+      await mapWithConcurrency(objects, concurrency, async (obj) => {
         const head = await headPublic(obj.key);
         if (head && head.exists) {
           const size = head.contentLength ?? head.size;
@@ -103,13 +105,13 @@ export function publishStore(config) {
       };
     },
 
-    async promoteToPublic(key, expected) {
+    async promoteToPublic(key, expected, { knownMissing = false } = {}) {
       const pubPath = publicStoragePath(key);
       const stgPath = stagingStoragePath(key);
       const type = inferContentType(key);
       const digest = key.slice(8, 72);
       if (!storageClient.createObject) unavailable();
-      const existing = await this.getPublic(key);
+      const existing = knownMissing ? null : await this.getPublic(key);
       let promoted = false;
       if (!existing) {
         const source = await this.verifyStaging(key, digest, expected?.bytes);
@@ -130,7 +132,7 @@ export function publishStore(config) {
         throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '公开对象冲突');
       }
       await storageClient.deleteObject?.(stgPath).catch(() => {});
-      return { key, promoted };
+      return { key, promoted, entry: result };
     },
   };
 }

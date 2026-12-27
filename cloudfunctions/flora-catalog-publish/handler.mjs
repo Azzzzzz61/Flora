@@ -7,14 +7,15 @@ import { parseRequestEnvelope } from '../_shared/validation-core.mjs';
  * 受控发布管理云函数 Handler（cloudfunctions/flora-catalog-publish）
  *
  * 严格遵循 cloudbase-arch-contract.md §1.2：
- * - 物理独立入口，仅允许 5 个发布操作：
- *   catalog.admin.plan | catalog.admin.seal | catalog.admin.activate | catalog.admin.rollback | catalog.admin.status
+ * - 物理独立入口，仅允许 6 个发布操作：
+ *   catalog.admin.plan | catalog.admin.promote | catalog.admin.seal | catalog.admin.activate | catalog.admin.rollback | catalog.admin.status
  * - 仅接受平台认证的运维 IAM 调用方身份（verifyAdminCaller(context)）；
  *   严禁靠 event.admin、固定口令或客户端自报来源字符串提权。
  */
 
 const ALLOWED_OPS = new Set([
   'catalog.admin.plan',
+  'catalog.admin.promote',
   'catalog.admin.seal',
   'catalog.admin.activate',
   'catalog.admin.rollback',
@@ -61,6 +62,9 @@ export function createPublishHandler({
       switch (op) {
         case 'catalog.admin.plan':
           data = await service.plan(mergedInput);
+          break;
+        case 'catalog.admin.promote':
+          data = await service.promote(mergedInput);
           break;
         case 'catalog.admin.seal':
           data = await service.seal(mergedInput);

@@ -1,3 +1,4 @@
+import { retryHttp } from '../../../cloudfunctions/_shared/runtime/http-retry.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -302,14 +303,29 @@ export function createCloudbaseAdminTransport(options = {}) {
     ...options,
     allowMissingCredentials: Boolean(options.tcbClient || options.fetchImpl),
   });
-  const storage = cfg.apiKey && writableStorageV2({ envId: cfg.envId, apiKey: cfg.apiKey, fetchImpl: options.fetchImpl });
-  async function fetchFn(url, init) {
+  let retries = 0;
+  const retry = {
+    sleep: options.sleep, random: options.random,
+    onRetry() { retries++; options.onRetry?.(); },
+  };
+  const storage = cfg.apiKey && writableStorageV2({
+    envId: cfg.envId, apiKey: cfg.apiKey, fetchImpl: options.fetchImpl, ...retry,
+  });
+  async function fetchFn(url, init, op, consume = response => response) {
+    const send = () => (options.fetchImpl || globalThis.fetch)(url, {
+      ...init, redirect: 'manual', signal: AbortSignal.timeout(op ? 125000 : 30000),
+    });
+    async function accept(resp) {
+      if (!Number.isInteger(resp.status) || !resp.ok || resp.redirected || resp.status < 200 || resp.status >= 300) {
+        await resp.body?.cancel();
+        throw new Error();
+      }
+      return consume(resp);
+    }
     try {
-      const resp = await (options.fetchImpl || globalThis.fetch)(url, {
-        ...init, redirect: 'manual', signal: AbortSignal.timeout(30000),
-      });
-      if (!Number.isInteger(resp.status) || !resp.ok || resp.redirected || resp.status < 200 || resp.status >= 300) throw new Error();
-      return resp;
+      // Never blindly replay an ambiguous head mutation. The CLI reconciles it via status.
+      return ['catalog.admin.plan', 'catalog.admin.promote', 'catalog.admin.status'].includes(op)
+        ? await retryHttp(send, retry, accept) : await accept(await send());
     } catch { throw new Error('[TRANSPORT_FAILED]'); }
   }
 
@@ -320,6 +336,7 @@ export function createCloudbaseAdminTransport(options = {}) {
   }
 
   return {
+    get retryCount() { return retries; },
     config: Object.freeze({
       envId: cfg.envId,
       cosBucket: cfg.cosBucket,
@@ -340,15 +357,14 @@ export function createCloudbaseAdminTransport(options = {}) {
       if (cfg.apiKey) {
         const url = `https://${cfg.envId}.api.tcloudbasegateway.com/v1/functions/${cfg.publishFunctionName}`;
         try {
-          const resp = await fetchFn(url, {
+          const result = await fetchFn(url, {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${cfg.apiKey}`, 'X-Flora-Admin-Secret': cfg.adminSecret,
               'Content-Type': 'application/json',
             },
             body: JSON.stringify(envelope),
-          });
-          const result = await resp.json();
+          }, op, resp => resp.json());
           return safeResponse(result?.result ?? result);
         } catch { throw new Error('[ADMIN_CALL_FAILED]'); }
       }
@@ -419,7 +435,7 @@ export function createCloudbaseAdminTransport(options = {}) {
         method: 'POST',
         headers: signed.headers,
         body: signed.body,
-      });
+      }, op);
       try {
         const { Response } = await resp.json();
         if (Response?.Error || Response?.Result?.FunctionError) throw new Error();
