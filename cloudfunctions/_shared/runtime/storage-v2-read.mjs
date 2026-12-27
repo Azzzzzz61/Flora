@@ -7,19 +7,22 @@ export function storageFailure() {
   throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '存储请求失败');
 }
 
-export function objectTarget(path) {
+function objectRoute(path, method) {
   if (typeof path !== 'string' || /[\\%\u0000-\u001f\u007f]/.test(path)) storageFailure();
   const [bucket, ...parts] = path.split('/');
   if (!SAFE_LOGICAL_BUCKET_REGEX.test(bucket) || !parts.length ||
       parts.some(s => !s || s === '.' || s === '..')) storageFailure();
-  return { bucket, key: parts.join('/'), route: `/${bucket}/${parts.map(encodeURIComponent).join('/')}` };
+  // On reads, /public is a download prefix and would consume the bucket name.
+  const prefix = method === 'GET' || method === 'HEAD' ? '/authenticated' : '';
+  return `${prefix}/${encodeURIComponent(bucket)}/${parts.map(encodeURIComponent).join('/')}`;
 }
 
 export function storageRequest({ envId, apiKey, internal = false, fetchImpl = globalThis.fetch, ...retry }) {
   if (typeof envId !== 'string' || !/^[a-z0-9][a-z0-9-]{1,62}$/.test(envId) ||
       typeof apiKey !== 'string' || !apiKey.trim() || /\s/.test(apiKey)) storageFailure();
   const base = `https://${envId}.${internal ? 'api-vpc' : 'api'}.tcloudbasegateway.com/v1/storages/object`;
-  return async (route, method, headers, body, consume) => {
+  return async (path, method, headers, body, consume) => {
+    const route = objectRoute(path, method);
     try {
       return await retryHttp(() => fetchImpl(base + route, {
         method, headers: { ...headers, Authorization: `Bearer ${apiKey}` }, body,
@@ -62,7 +65,7 @@ export function readStorageV2(options) {
   const request = storageRequest(options);
   return {
     async headObject(path) {
-      const { status, headers } = await request(objectTarget(path).route, 'HEAD');
+      const { status, headers } = await request(path, 'HEAD');
       if (status === 400 || status === 404) return { exists: false };
       if (status !== 200) storageFailure();
       const length = headers.get('content-length');
@@ -71,7 +74,7 @@ export function readStorageV2(options) {
     },
     async getObject(path, maxBytes = MAX_BYTES) {
       if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_BYTES) storageFailure();
-      return request(objectTarget(path).route, 'GET', undefined, undefined, async res => {
+      return request(path, 'GET', undefined, undefined, async res => {
         if (res.status !== 200) {
           await res.body?.cancel();
           if (res.status === 404) return null;

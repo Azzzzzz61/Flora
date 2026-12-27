@@ -1,5 +1,5 @@
 import { ERROR_CODES, FloraError } from '../errors.mjs';
-import { boundedBytes, objectTarget, readStorageV2, storageFailure, storageRequest } from './storage-v2-read.mjs';
+import { boundedBytes, readStorageV2, storageFailure, storageRequest } from './storage-v2-read.mjs';
 
 async function creationResult(response) {
   if (response.status === 409) {
@@ -22,7 +22,7 @@ export function writableStorageV2(options) {
     ...read,
     getBoundedObject: read.getObject,
     async putObjectIfAbsent(path, bytes, { contentType, cacheControl }) {
-      return request(objectTarget(path).route, 'POST', {
+      return request(path, 'POST', {
         'Content-Type': contentType, 'Cache-Control': cacheControl,
       }, bytes, creationResult);
     },
@@ -31,15 +31,8 @@ export function writableStorageV2(options) {
       // A private avatar must never silently adopt another object's bytes.
       if (!created) throw new FloraError(ERROR_CODES.VERSION_CONFLICT, '存储对象已存在');
     },
-    async copyObjectIfAbsent(source, destination) {
-      const from = objectTarget(source);
-      const to = objectTarget(destination);
-      return request('/copy', 'POST', { 'Content-Type': 'application/json' }, JSON.stringify({
-        bucketId: from.bucket, sourceKey: from.key, destinationBucket: to.bucket, destinationKey: to.key,
-      }), creationResult);
-    },
     async deleteObject(path) {
-      const res = await request(objectTarget(path).route, 'DELETE');
+      const res = await request(path, 'DELETE');
       await res.body?.cancel();
       if (res.status !== 200 && res.status !== 404) storageFailure();
       return true;

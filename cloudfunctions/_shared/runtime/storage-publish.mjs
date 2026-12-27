@@ -110,17 +110,19 @@ export function publishStore(config) {
       const stgPath = stagingStoragePath(key);
       const type = inferContentType(key);
       const digest = key.slice(8, 72);
-      if (!storageClient.createObject) unavailable();
+      if (!storageClient.putObjectIfAbsent && !storageClient.createObject) unavailable();
       const existing = knownMissing ? null : await this.getPublic(key);
       let promoted = false;
       if (!existing) {
         const source = await this.verifyStaging(key, digest, expected?.bytes);
         if (!source.ok || source.contentType !== type) throw new FloraError(ERROR_CODES.BAD_REQUEST, '暂存内容已改变');
-        if (storageClient.copyObjectIfAbsent) {
-          promoted = (await storageClient.copyObjectIfAbsent(stgPath, pubPath)).created;
+        // V2 /copy inherits staging's no-store. Publish the exact bytes just verified.
+        const meta = { contentType: type, cacheControl: 'public, max-age=31536000, immutable' };
+        if (storageClient.putObjectIfAbsent) {
+          promoted = (await storageClient.putObjectIfAbsent(pubPath, source.data, meta)).created;
         } else {
           try {
-            await storageClient.createObject(pubPath, source.data, { contentType: type, cacheControl: 'public, max-age=31536000, immutable' });
+            await storageClient.createObject(pubPath, source.data, meta);
             promoted = true;
           } catch (error) {
             if (![409, 412].includes(error?.statusCode)) throw error;

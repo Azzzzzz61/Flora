@@ -2980,7 +2980,8 @@ await runTest('V2 HTTP storage locks routes, rejects redirects and cancels overs
   const headers = { 'content-length': '3', 'content-type': 'application/json', etag: 'tag' };
   replies.push(new Response(null, { headers }));
   assert.deepEqual(await client.headObject(path), { exists: true, size: 3, contentType: 'application/json', etag: 'tag' });
-  assert.equal(calls[0].url, `https://${ENV_ID}.api-vpc.tcloudbasegateway.com/v1/storages/object/public/objects/a%20b.json`);
+  const base = `https://${ENV_ID}.api-vpc.tcloudbasegateway.com/v1/storages/object`;
+  assert.equal(calls[0].url, base + '/authenticated/public/objects/a%20b.json');
   for (const status of [400, 404]) {
     replies.push(new Response(null, { status }));
     assert.deepEqual(await client.headObject(path), { exists: false });
@@ -3005,16 +3006,27 @@ await runTest('V2 HTTP storage locks routes, rejects redirects and cancels overs
   }
   replies.push(new Response('abc', { headers }));
   assert.equal((await client.getObject(path, 3)).bytes.toString(), 'abc');
+  assert.equal(calls.at(-1).url, base + '/authenticated/public/objects/a%20b.json');
+  const staged = 'staging/objects/a b.json';
+  replies.push(new Response(null, { headers }), new Response('abc', { headers }));
+  await client.headObject(staged);
+  await client.getObject(staged);
+  assert.deepEqual(calls.slice(-2).map(c => [c.method, c.url]), [
+    ['HEAD', base + '/authenticated/staging/objects/a%20b.json'],
+    ['GET', base + '/authenticated/staging/objects/a%20b.json'],
+  ]);
   const meta = { contentType: 'application/json', cacheControl: 'no-store' };
   replies.push(new Response(null), Response.json({ code: 'STORAGE_KEY_ALREADY_EXISTS' }, { status: 409 }),
     Response.json({ code: 'OTHER' }, { status: 409 }));
-  assert.equal((await client.putObjectIfAbsent(path, Buffer.from('abc'), meta)).created, true);
-  assert.equal((await client.putObjectIfAbsent(path, Buffer.from('abc'), meta)).created, false);
-  await assert.rejects(client.putObjectIfAbsent(path, Buffer.from('abc'), meta));
+  assert.equal((await client.putObjectIfAbsent(staged, Buffer.from('abc'), meta)).created, true);
+  assert.equal((await client.putObjectIfAbsent(staged, Buffer.from('abc'), meta)).created, false);
+  await assert.rejects(client.putObjectIfAbsent(staged, Buffer.from('abc'), meta));
+  assert.equal(calls.at(-1).url, base + '/staging/objects/a%20b.json');
   assert.equal(calls.at(-1).headers['Cache-Control'], 'no-store');
   for (const status of [200, 404]) {
     replies.push(new Response(null, { status }));
     assert.equal(await client.deleteObject(path), true);
+    assert.equal(calls.at(-1).url, base + '/public/objects/a%20b.json');
   }
   for (const call of calls) {
     assert.equal(call.redirect, 'manual');
@@ -3023,7 +3035,7 @@ await runTest('V2 HTTP storage locks routes, rejects redirects and cancels overs
   }
 });
 
-await runTest('V2 runtime uses logical buckets, rechecks all copy races and keeps avatars disabled', async () => {
+await runTest('V2 runtime rechecks public bytes after create or conflict and keeps avatars disabled', async () => {
   const dbClient = createMockCloudBaseDocClient();
   const bytes = Buffer.from('{"test":1}');
   const key = `objects/${crypto.createHash('sha256').update(bytes).digest('hex')}.json`;
@@ -3049,8 +3061,14 @@ await runTest('V2 runtime uses logical buckets, rechecks all copy races and keep
     else assert.equal((await promote).promoted, race === 'created');
     assert.equal(deleted, race !== 'corrupt');
     assert.deepEqual(calls.slice(0,4).map(c => c.method), ['GET', 'GET', 'POST', 'GET']);
-    assert.ok(calls[2].url.endsWith('/storages/object/copy'));
-    assert.deepEqual(JSON.parse(calls[2].body), { bucketId: 'staging', sourceKey: key, destinationBucket: 'public', destinationKey: key });
+    const base = `https://${ENV_ID}.api-vpc.tcloudbasegateway.com/v1/storages/object`;
+    assert.deepEqual(calls.slice(0, 4).map(c => c.url), [
+      `${base}/authenticated/public/${key}`, `${base}/authenticated/staging/${key}`,
+      `${base}/public/${key}`, `${base}/authenticated/public/${key}`,
+    ]);
+    assert.deepEqual(calls[2].body, bytes);
+    assert.equal(calls[2].headers['Cache-Control'], 'public, max-age=31536000, immutable');
+    assert.equal(calls[2].headers['Content-Type'], 'application/json');
     assert.equal(new Headers(calls[2].headers).has('x-upsert'), false);
     const catalog = await bootstrapCatalogRuntime({ dbClient }, v2Env, loaders);
     assert.equal(catalog.objectStore.putStaging, undefined);
@@ -3059,7 +3077,50 @@ await runTest('V2 runtime uses logical buckets, rechecks all copy races and keep
     assert.equal(user.allowCustomAvatar, false);
     const file = `cloud://${ENV_ID}.private/private/avatars/${'a'.repeat(32)}/${'b'.repeat(32)}.jpg`;
     await assert.rejects(user.objectStore.getPrivateObject(file, 1), { code: 50301 });
-    assert.ok(calls.at(-1).url.includes('.api-vpc.tcloudbasegateway.com/v1/storages/object/private/avatars/'));
+    assert.ok(calls.at(-1).url.startsWith(base + '/authenticated/private/avatars/'));
+  }
+});
+
+await runTest('V2 promote and seal create immutable public JSON, JPEG and WebP from verified staging bytes', async () => {
+  const bundle = buildSyntheticCatalogBundle(3);
+  const objects = new Map();
+  const writes = [];
+  const storageClient = writableStorageV2({ envId: ENV_ID, apiKey: crypto.randomUUID(), fetchImpl: async (url, init) => {
+    const path = new URL(url).pathname;
+    if (init.method === 'POST') {
+      const headers = new Headers(init.headers);
+      writes.push({ path, headers, body: init.body });
+      objects.set(path, { body: init.body, headers });
+      return new Response(null);
+    }
+    if (init.method === 'DELETE') {
+      objects.delete(path);
+      return new Response(null);
+    }
+    const obj = objects.get(path.replace('/authenticated/', '/'));
+    if (!obj) return new Response(null, { status: 404 });
+    return new Response(init.method === 'HEAD' ? null : obj.body, { headers: obj.headers });
+  } });
+  const objectStore = createCloudBaseObjectStore({ storageClient });
+  const { catalogRepo } = createFloraDal({ driver: 'memory', envId: ENV_ID });
+  const svc = createPublishService({ catalogRepo, objectStore, envId: ENV_ID });
+  await svc.plan(planFor(bundle));
+  for (const obj of bundle.objects) await objectStore.putStaging(obj.key, obj.buffer, obj);
+  const common = { env: ENV_ID, version: bundle.version };
+  const batch = await svc.promote({ ...common, expectedEpoch: 0, offset: 0, limit: 1 });
+  assert.equal(batch.promoted, 1);
+  const sealed = await svc.seal({ ...common, objects: bundle.objectMeta });
+  assert.equal(sealed.promotedObjects, bundle.objects.length - 1);
+  assert.equal(writes.length, bundle.objects.length * 2);
+  for (const obj of bundle.objects) {
+    for (const bucket of ['staging', 'public']) {
+      const write = writes.find(w => w.path === `/v1/storages/object/${bucket}/${obj.key}`);
+      assert.ok(write, `missing ${bucket} POST for ${obj.key}`);
+      assert.deepEqual(write.body, obj.buffer);
+      assert.equal(write.headers.has('x-upsert'), false);
+      assert.equal(write.headers.get('content-type'), obj.contentType);
+      assert.equal(write.headers.get('cache-control'), bucket === 'staging' ? 'no-store' : 'public, max-age=31536000, immutable');
+    }
   }
 });
 
