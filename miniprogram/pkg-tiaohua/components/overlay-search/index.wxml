@@ -50,11 +50,38 @@
 </template>
 
 <view class="flora-page search-shell {{overlayMode ? 'overlay-mode' : 'page-mode'}}">
+  <!-- 浮层模式：移除冗余大标题栏，搜索胶囊直接对齐首页 .unified-search-bar 垂直基线原地展开 -->
+  <view wx:if="{{overlayMode}}" class="search-inplace-header {{scrolled ? 'scrolled' : ''}}"
+    style="height: {{header.searchRowHeight}}px; padding-top: {{header.statusBarHeight}}px; padding-right: {{header.searchRight}}px;">
+    <view class="search-inplace-back" bindtap="onBack" aria-role="button" aria-label="返回">
+      <view class="search-back-circle">
+        <view class="flora-ico flora-ico-back" aria-hidden="true"></view>
+      </view>
+    </view>
+    <view class="search-box search-box--inplace">
+      <view class="search-inplace-ico" aria-hidden="true"></view>
+      <input
+        class="search-input search-input--inplace"
+        value="{{keyword}}"
+        placeholder="{{placeholder}}"
+        focus="{{focus}}" bindblur="onBlur" aria-label="{{title}}"
+        confirm-type="search"
+        bindinput="onInput"
+        bindconfirm="onSearch"
+      />
+      <view wx:if="{{keyword}}" class="clear-btn clear-btn--inplace" aria-role="button" bindtap="onClear" aria-label="清除搜索词">
+        <view class="flora-ico flora-ico-close" aria-hidden="true"></view>
+      </view>
+      <view class="go-btn go-btn--inplace" aria-role="button" bindtap="onSearch">搜索</view>
+    </view>
+  </view>
+
   <top-nav
+    wx:else
     title="{{title}}"
     showBack="{{true}}"
     bordered="{{scrolled}}"
-    overlayMode="{{overlayMode}}"
+    overlayMode="{{false}}"
     inlineLayout="{{true}}"
     bind:back="onBack"
   />
@@ -67,8 +94,8 @@
     scroll-top="{{scrollTarget}}"
     bindscroll="onScroll"
   >
-    <view class="search-pad">
-      <view class="search-box">
+    <view class="search-pad {{overlayMode ? 'search-pad--inplace' : ''}}">
+      <view wx:if="{{!overlayMode}}" class="search-box">
         <input
           class="search-input"
           value="{{keyword}}"

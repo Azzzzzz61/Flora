@@ -13,7 +13,7 @@ import {
 } from '../../../services/user';
 import type { BouquetRecipeCard } from '../../../types/bouquet';
 import type { SavedBouquetRecord } from '../../../types/user';
-import { updateOverlayScrollTop } from '../../../utils/overlay-stack';
+import { updateOverlayScrollTop, type OverlaySeed } from '../../../utils/overlay-stack';
 import { queryRecipeExportCanvas, renderRecipeCardToTempFile } from '../../utils/recipe-canvas';
 import { getBouquetPetNote, PET_UNVERIFIED, type PetNote } from '../../utils/pet-safety';
 
@@ -99,6 +99,7 @@ Component({
     overlayKey: { type: String, value: '' },
     bouquetId: { type: String, value: '' },
     source: { type: String, value: '' },
+    seed: { type: Object, value: {} as OverlaySeed },
     initialScrollTop: { type: Number, value: 0 },
     refreshTick: { type: Number, value: 0 },
     isTop: { type: Boolean, value: true },
@@ -120,6 +121,10 @@ Component({
       wordmarkEn: resolveMediaUrl(BRAND_ASSETS.wordmarkEn),
     },
     recipe: null as BouquetRecipeCard | null,
+    seedCoverUrl: '',
+    seedName: '',
+    seedSizeSpec: '',
+    hdCoverReady: false,
     coverUrl: '',
     coverError: false,
     coverRetryTick: 0,
@@ -142,9 +147,21 @@ Component({
     attached() {
       this.data._cardCache = new Map<string, BouquetRecipeCard>();
       this.data._petNotes = {};
+      const seed = (this.properties.seed || {}) as OverlaySeed;
       const restoreTop = Math.max(0, Number(this.properties.initialScrollTop) || 0);
+      const initPatch: Record<string, unknown> = {};
       if (restoreTop > 0) {
-        this.setData({ scrollTarget: restoreTop, scrolled: restoreTop > 8 });
+        initPatch.scrollTarget = restoreTop;
+        initPatch.scrolled = restoreTop > 8;
+      }
+      if (seed.coverUrl || seed.name || seed.shortName || seed.subtitle) {
+        initPatch.seedCoverUrl = seed.coverUrl || '';
+        initPatch.seedName = seed.name || seed.shortName || '';
+        initPatch.seedSizeSpec = seed.subtitle || '';
+      }
+      if (Object.keys(initPatch).length) this.setData(initPatch);
+      if (this.properties.overlayMode && this.properties.overlayKey) {
+        this.triggerEvent('ready', { key: this.properties.overlayKey });
       }
       this.initRecipe({
         bouquetId: this.properties.bouquetId,
@@ -244,32 +261,62 @@ Component({
           return;
         }
 
-        const [session, saved] = await Promise.all([getUserSession(), listSavedBouquets()]);
-        if (this.data._closed) return;
+        // 拆分 fromSaved 的 4 轮串行 await：当前花束卡与顶部收藏切换条完全并行，当前卡优先上屏，绝不阻塞入场
+        let fastDisplayedId = '';
+        const fastCurrentTask = (async () => {
+          if (!this.data._requestedId) return;
+          const [savedRecord, bouquet] = await Promise.all([
+            getSavedBouquetRecord(id).catch(() => null),
+            getBouquetById(id).catch(() => null),
+          ]);
+          if (this.data._closed || !savedRecord || !bouquet) return;
+          const current = await this.ensureCardLoaded(id, savedRecord);
+          if (this.data._closed || !current) return;
+          await this.loadPetNoteForBouquet(current.bouquetId, bouquet);
+          if (this.data._closed) return;
+          fastDisplayedId = current.bouquetId;
+          this.setData({ ready: true });
+          this.display(current);
+        })();
 
-        // 仅批量取摘要构建顶部切换条，按需加载当前花束详情（绝不 Promise.all 逐条拉全详情）
-        const summaryMap = saved.length
-          ? await getBouquetSummaries(saved.map((r) => r.bouquetId))
-          : new Map();
+        const historyTask = (async () => {
+          const [session, saved] = await Promise.all([getUserSession(), listSavedBouquets()]);
+          if (this.data._closed) return;
+          // 仅批量取摘要构建顶部切换条，按需加载当前花束详情（绝不 Promise.all 逐条拉全详情）
+          const summaryMap = saved.length
+            ? await getBouquetSummaries(saved.map((r) => r.bouquetId))
+            : new Map();
+          if (this.data._closed) return;
 
-        this.data._historyItems = saved
-          .map((record) => {
-            const sum = summaryMap.get(record.bouquetId);
-            return sum ? { id: sum.id, label: sum.shortName, record } : null;
-          })
-          .filter((x): x is HistoryItem => Boolean(x));
+          this.data._historyItems = saved
+            .map((record) => {
+              const sum = summaryMap.get(record.bouquetId);
+              return sum ? { id: sum.id, label: sum.shortName, record } : null;
+            })
+            .filter((x): x is HistoryItem => Boolean(x));
 
-        const targetHistory = this.data._historyItems.find((item) => item.id === id) || this.data._historyItems[0];
-        const current = targetHistory
-          ? await this.ensureCardLoaded(targetHistory.id, targetHistory.record)
-          : null;
+          await fastCurrentTask;
+          if (this.data._closed) return;
 
-        if (current) {
-          await this.loadPetNoteForBouquet(current.bouquetId);
-        }
-        if (this.data._closed) return;
-        this.setData({ loggedIn: session.isLoggedIn, ready: true });
-        this.display(current || null);
+          const historyList = this.data._historyItems.map((item) => ({ id: item.id, label: item.label }));
+          if (fastDisplayedId && this.data._historyItems.some((item) => item.id === fastDisplayedId)) {
+            this.setData({ loggedIn: session.isLoggedIn, history: historyList, ready: true });
+            return;
+          }
+
+          const targetHistory = this.data._historyItems.find((item) => item.id === id) || this.data._historyItems[0];
+          const current = targetHistory
+            ? await this.ensureCardLoaded(targetHistory.id, targetHistory.record)
+            : null;
+          if (current) {
+            await this.loadPetNoteForBouquet(current.bouquetId);
+          }
+          if (this.data._closed) return;
+          this.setData({ loggedIn: session.isLoggedIn, ready: true });
+          this.display(current || null);
+        })();
+
+        await Promise.all([fastCurrentTask, historyTask]);
       } catch {
         if (!this.data._closed) this.setData({ loadError: true });
       }
@@ -294,6 +341,13 @@ Component({
     },
 
     display(recipe: BouquetRecipeCard | null) {
+      const hdCoverUrl = recipe ? resolveMediaUrl(recipe.coverImageKey) : '';
+      const isInitialForSeed = Boolean(
+        recipe &&
+        this.data.seedCoverUrl &&
+        (!this.data.recipe || this.data.recipe.bouquetId === recipe.bouquetId),
+      );
+      const sameAsSeed = isInitialForSeed && hdCoverUrl === this.data.seedCoverUrl;
       this.setData({
         recipe,
         retryAction: '',
@@ -301,8 +355,10 @@ Component({
         coverError: false,
         pet: recipe ? this.data._petNotes[recipe.bouquetId] || PET_UNVERIFIED : null,
         history: this.data._historyItems.map((item) => ({ id: item.id, label: item.label })),
-        // 花束卡展示与导出强制使用高清 coverImageKey JPG
-        coverUrl: recipe ? resolveMediaUrl(recipe.coverImageKey) : '',
+        // 花束卡展示与导出强制使用高清 coverImageKey JPG；若与缓存 seed 不同源则静默叠层替换
+        coverUrl: hdCoverUrl,
+        ...(isInitialForSeed ? {} : { seedCoverUrl: '' }),
+        hdCoverReady: !isInitialForSeed || sameAsSeed || !hdCoverUrl,
       });
     },
 
@@ -340,6 +396,12 @@ Component({
     onRetrySwitch() {
       if (!this.data.switchFailedId) return Promise.resolve();
       return this.switchToSavedId(this.data.switchFailedId);
+    },
+
+    onCoverImageLoad() {
+      if (!this.data.hdCoverReady || this.data.seedCoverUrl) {
+        this.setData({ hdCoverReady: true, seedCoverUrl: '' });
+      }
     },
 
     onCoverImageError() {

@@ -86,6 +86,9 @@ Component({
       if (restoreTop > 0) {
         this.setData({ scrollTarget: restoreTop, scrolled: restoreTop > 8 });
       }
+      if (this.properties.overlayMode && this.properties.overlayKey) {
+        this.triggerEvent('ready', { key: this.properties.overlayKey });
+      }
       this.loadCatalog();
     },
 
@@ -284,13 +287,31 @@ Component({
     onOpenDetail(e: WechatMiniprogram.BaseEvent) {
       const id = (e.currentTarget.dataset as { id?: string }).id;
       if (!id) return;
-      openFloraRoute('bouquet-detail', { id });
+      const rec = this.data.recommendations.find((item) => item.id === id);
+      openFloraRoute(
+        'bouquet-detail',
+        { id },
+        rec
+          ? {
+              coverUrl: rec.coverUrl,
+              name: rec.name,
+              shortName: rec.shortName,
+              badgeText: rec.formLabel,
+              badgeTone: 'neutral',
+            }
+          : undefined,
+      );
     },
 
     onOpenRecipeCard(e: WechatMiniprogram.BaseEvent) {
       const id = (e.currentTarget.dataset as { id?: string }).id;
       if (!id) return;
-      openFloraRoute('recipe-card', { bouquetId: id });
+      const rec = this.data.recommendations.find((item) => item.id === id);
+      openFloraRoute(
+        'recipe-card',
+        { bouquetId: id },
+        rec ? { coverUrl: rec.coverUrl, name: rec.name, shortName: rec.shortName } : undefined,
+      );
     },
   },
 });

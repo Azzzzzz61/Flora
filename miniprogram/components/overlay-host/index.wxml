@@ -1,19 +1,68 @@
-<view wx:if="{{visibleWindow.length}}" class="overlay-host {{seasonClass}}" style="--sheet-top:{{sheetTop}}px;">
-  <view class="overlay-scrim scrim--{{topMotion}} {{hasActive ? 'is-visible' : 'is-leaving'}} {{draggingKey ? 'is-dragging' : ''}}" style="{{scrimDragStyle}}" bindtap="onScrimTap" aria-hidden="true"></view>
+<wxs module="drag" src="./overlay-drag.wxs" />
+<view wx:if="{{visibleWindow.length}}" class="overlay-host {{seasonClass}}" style="--sheet-top:{{sheetTop}}px;" revision="{{dragSyncTick}}" change:revision="{{drag.sync}}">
+  <view class="overlay-scrim scrim--{{topMotion}} {{hasActive ? 'is-visible' : 'is-leaving'}}" bindtap="onScrimTap" aria-hidden="true"></view>
   <view
     wx:for="{{visibleWindow}}" wx:key="key"
-    class="overlay-layer overlay-motion--{{item.motionType}} phase-{{item.phase}} {{index === visibleWindow.length - 1 ? 'is-top' : 'is-under'}} {{draggingKey === item.key ? 'is-dragging' : ''}}"
-    style="{{draggingKey === item.key ? dragStyle : ''}}"
-    data-key="{{item.key}}" data-motion="{{item.motionType}}"
+    id="overlay-layer-{{item.key}}"
+    class="overlay-layer overlay-motion--{{item.motionType}} phase-{{item.phase}} {{item.isTop ? 'is-top' : ''}} {{item.isUnder ? 'is-under' : ''}} {{item.isDragLeaving ? 'leaving--drag' : ''}}"
+    data-key="{{item.key}}"
+    data-motion="{{item.motionType}}"
+    data-is-top="{{item.isTop ? 1 : 0}}"
+    data-leaving="{{item.isLeaving ? 1 : 0}}"
+    data-at-top="{{topAtScrollTop ? 1 : 0}}"
     bindanimationend="onLayerAnimationEnd"
-    bindtouchstart="onLayerTouchStart" bindtouchmove="onLayerTouchMove"
-    bindtouchend="onLayerTouchEnd" bindtouchcancel="onLayerTouchCancel"
+    bindtouchstart="{{drag.start}}"
+    bindtouchmove="{{drag.move}}"
+    bindtouchend="{{drag.finish}}"
+    bindtouchcancel="{{drag.cancel}}"
   >
-    <view wx:if="{{item.motionType === 'bottom-sheet'}}" class="sheet-drag-bar" aria-hidden="true"></view>
-    <overlay-search wx:if="{{item.kind === 'search'}}" overlay-mode="{{true}}" overlay-key="{{item.key}}" scope="{{item.params.scope || 'tiaohua'}}" initial-keyword="{{item.params.keyword || ''}}" initial-scroll-top="{{item.scrollTop}}" refresh-tick="{{refreshTick}}" bind:close="onOverlayClose" bind:scrolltop="onOverlayScrollTop" />
-    <overlay-scene-picker wx:elif="{{item.kind === 'scene-picker'}}" overlay-mode="{{true}}" overlay-key="{{item.key}}" season-class="{{seasonClass}}" initial-scroll-top="{{item.scrollTop}}" refresh-tick="{{refreshTick}}" bind:close="onOverlayClose" bind:scrolltop="onOverlayScrollTop" />
-    <overlay-bouquet-detail wx:elif="{{item.kind === 'bouquet-detail'}}" overlay-mode="{{true}}" overlay-key="{{item.key}}" bouquet-id="{{item.params.id || ''}}" initial-scroll-top="{{item.scrollTop}}" refresh-tick="{{refreshTick}}" is-top="{{index === visibleWindow.length - 1}}" bind:close="onOverlayClose" bind:scrolltop="onOverlayScrollTop" />
-    <overlay-species-detail wx:elif="{{item.kind === 'species-detail'}}" overlay-mode="{{true}}" overlay-key="{{item.key}}" species-id="{{item.params.id || item.params.speciesId || ''}}" mode="{{item.params.mode || ''}}" bouquet-id="{{item.params.bouquetId || ''}}" stem-id="{{item.params.stemId || ''}}" initial-scroll-top="{{item.scrollTop}}" refresh-tick="{{refreshTick}}" is-top="{{index === visibleWindow.length - 1}}" bind:close="onOverlayClose" bind:scrolltop="onOverlayScrollTop" />
-    <overlay-recipe-card wx:elif="{{item.kind === 'recipe-card'}}" overlay-mode="{{true}}" overlay-key="{{item.key}}" bouquet-id="{{item.params.bouquetId || ''}}" source="{{item.params.source || ''}}" initial-scroll-top="{{item.scrollTop}}" refresh-tick="{{refreshTick}}" is-top="{{index === visibleWindow.length - 1}}" bind:close="onOverlayClose" bind:scrolltop="onOverlayScrollTop" />
+    <view wx:if="{{item.motionType === 'stacked-card'}}" class="sheet-drag-bar {{item.kind === 'bouquet-detail' ? 'sheet-drag-bar--media' : ''}}" aria-hidden="true"></view>
+
+    <!-- 主包轻型垫底壳：跨分包异步占位尚未就绪时立即展示圆角白卡与 seed 封面/标题，彻底消灭裸 view 白闪 -->
+    <view wx:if="{{!readyMap[item.key]}}" class="overlay-seed-shell overlay-seed--{{item.kind}}" aria-hidden="true">
+      <block wx:if="{{item.kind === 'bouquet-detail'}}">
+        <view class="seed-hero-box">
+          <image wx:if="{{item.seed && item.seed.coverUrl}}" class="seed-hero-img" src="{{item.seed.coverUrl}}" mode="aspectFill" />
+        </view>
+        <view class="seed-detail-sheet">
+          <text wx:if="{{item.seed && (item.seed.name || item.seed.shortName)}}" class="seed-title">{{item.seed.name || item.seed.shortName}}</text>
+          <view wx:else class="seed-line seed-line--lg"></view>
+          <view class="seed-meta-row">
+            <text wx:if="{{item.seed && item.seed.badgeText}}" class="flora-badge flora-badge--{{item.seed.badgeTone || 'soft'}}">{{item.seed.badgeText}}</text>
+            <view class="seed-line seed-line--sm"></view>
+          </view>
+        </view>
+      </block>
+      <block wx:elif="{{item.kind === 'species-detail'}}">
+        <view class="seed-species-body">
+          <view class="seed-specimen-box">
+            <image wx:if="{{item.seed && item.seed.coverUrl}}" class="seed-specimen-img" src="{{item.seed.coverUrl}}" mode="aspectFit" />
+          </view>
+          <text wx:if="{{item.seed && item.seed.name}}" class="seed-title">{{item.seed.name}}</text>
+          <view wx:else class="seed-line seed-line--lg"></view>
+          <text wx:if="{{item.seed && item.seed.meaningShort}}" class="seed-sub">{{item.seed.meaningShort}}</text>
+        </view>
+      </block>
+      <block wx:elif="{{item.kind === 'recipe-card'}}">
+        <view class="seed-recipe-body">
+          <view class="seed-recipe-ticket">
+            <view class="seed-recipe-photo">
+              <image wx:if="{{item.seed && item.seed.coverUrl}}" class="seed-recipe-img" src="{{item.seed.coverUrl}}" mode="aspectFit" />
+            </view>
+            <text wx:if="{{item.seed && (item.seed.name || item.seed.shortName)}}" class="seed-title">{{item.seed.name || item.seed.shortName}}</text>
+            <view wx:else class="seed-line seed-line--lg"></view>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <overlay-search wx:if="{{item.kind === 'search'}}" class="overlay-content" overlay-mode="{{true}}" overlay-key="{{item.key}}" scope="{{item.params.scope || 'tiaohua'}}" initial-keyword="{{item.params.keyword || ''}}" initial-scroll-top="{{item.scrollTop}}" refresh-tick="{{refreshTick}}" bind:ready="onOverlayReady" bind:close="onOverlayClose" bind:scrolltop="onOverlayScrollTop" />
+    <overlay-scene-picker wx:elif="{{item.kind === 'scene-picker'}}" class="overlay-content" overlay-mode="{{true}}" overlay-key="{{item.key}}" season-class="{{seasonClass}}" initial-scroll-top="{{item.scrollTop}}" refresh-tick="{{refreshTick}}" bind:ready="onOverlayReady" bind:close="onOverlayClose" bind:scrolltop="onOverlayScrollTop" />
+    <overlay-bouquet-detail wx:elif="{{item.kind === 'bouquet-detail'}}" class="overlay-content" overlay-mode="{{true}}" overlay-key="{{item.key}}" bouquet-id="{{item.params.id || ''}}" seed="{{item.seed}}" initial-scroll-top="{{item.scrollTop}}" refresh-tick="{{refreshTick}}" is-top="{{item.isTop}}" bind:ready="onOverlayReady" bind:close="onOverlayClose" bind:scrolltop="onOverlayScrollTop" />
+    <overlay-species-detail wx:elif="{{item.kind === 'species-detail'}}" class="overlay-content" overlay-mode="{{true}}" overlay-key="{{item.key}}" species-id="{{item.params.id || item.params.speciesId || ''}}" mode="{{item.params.mode || ''}}" bouquet-id="{{item.params.bouquetId || ''}}" stem-id="{{item.params.stemId || ''}}" seed="{{item.seed}}" initial-scroll-top="{{item.scrollTop}}" refresh-tick="{{refreshTick}}" is-top="{{item.isTop}}" bind:ready="onOverlayReady" bind:close="onOverlayClose" bind:scrolltop="onOverlayScrollTop" />
+    <overlay-recipe-card wx:elif="{{item.kind === 'recipe-card'}}" class="overlay-content" overlay-mode="{{true}}" overlay-key="{{item.key}}" bouquet-id="{{item.params.bouquetId || ''}}" source="{{item.params.source || ''}}" seed="{{item.seed}}" initial-scroll-top="{{item.scrollTop}}" refresh-tick="{{refreshTick}}" is-top="{{item.isTop}}" bind:ready="onOverlayReady" bind:close="onOverlayClose" bind:scrolltop="onOverlayScrollTop" />
+
+    <!-- 多层堆叠下层纯 GPU 透明压暗遮罩（零 filter 动画开销） -->
+    <view class="overlay-under-veil" aria-hidden="true"></view>
   </view>
 </view>

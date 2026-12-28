@@ -9,7 +9,7 @@ import { isCatalogDegraded } from '../../services/catalog-client';
 import { ERROR_CODES, FloraApiError } from '../../services/request';
 import type { BouquetFormFilter } from '../../types/bouquet';
 import { getHeaderLayout } from '../../utils/catalog-header';
-import { openFloraRoute } from '../../utils/overlay-stack';
+import { openFloraRoute, type OverlaySeed } from '../../utils/overlay-stack';
 
 interface KingTabView {
   readonly key: TiaohuaKingKey;
@@ -271,10 +271,24 @@ Component({
       openFloraRoute('search', { scope: 'tiaohua' });
     },
 
-    onOpenBouquet(e: WechatMiniprogram.CustomEvent<{ id: string }>) {
-      const { id } = e.detail;
+    onOpenBouquet(e: WechatMiniprogram.CustomEvent<{ id: string; seed?: OverlaySeed }>) {
+      const { id, seed } = e.detail;
       if (!id) return;
-      openFloraRoute('bouquet-detail', { id });
+      let resolvedSeed = seed;
+      if (!resolvedSeed) {
+        const card = this.data.bouquets.find((b) => b.id === id);
+        if (card) {
+          resolvedSeed = {
+            coverUrl: card.coverUrl,
+            name: card.name,
+            shortName: card.shortName,
+            badgeText: card.badgeText,
+            badgeTone: card.badgeTone,
+            subtitle: card.stemsBrief,
+          };
+        }
+      }
+      openFloraRoute('bouquet-detail', { id }, resolvedSeed);
     },
   },
 });

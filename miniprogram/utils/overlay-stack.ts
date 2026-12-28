@@ -1,14 +1,27 @@
 export type OverlayKind = 'search' | 'scene-picker' | 'bouquet-detail' | 'species-detail' | 'recipe-card';
-export type MotionType = 'in-place' | 'gallery-zoom' | 'bottom-sheet';
+export type MotionType = 'in-place' | 'stacked-card';
 export type OverlayPhase = 'entering' | 'open' | 'leaving';
+export type OverlayLeavingMode = 'default' | 'drag';
 export type OverlayParams = Readonly<Record<string, string | undefined>>;
+
+export interface OverlaySeed {
+  readonly coverUrl?: string;
+  readonly name?: string;
+  readonly shortName?: string;
+  readonly badgeText?: string;
+  readonly badgeTone?: string;
+  readonly meaningShort?: string;
+  readonly subtitle?: string;
+}
 
 export interface OverlayEntry {
   readonly key: string;
   readonly kind: OverlayKind;
   readonly params: Readonly<Record<string, string>>;
+  readonly seed?: OverlaySeed;
   readonly motionType: MotionType;
   readonly phase: OverlayPhase;
+  readonly leavingMode?: OverlayLeavingMode;
   readonly scrollTop: number;
 }
 
@@ -16,6 +29,8 @@ export interface OverlayStackSnapshot {
   readonly stack: readonly OverlayEntry[];
   readonly visibleWindow: readonly OverlayEntry[];
   readonly activeCount: number;
+  readonly activeCardCount: number;
+  readonly hasCardInStack: boolean;
   readonly top: OverlayEntry | null;
   readonly lazyFallback: boolean;
   readonly refreshTick: number;
@@ -30,8 +45,11 @@ interface MutableEntry {
   readonly key: string;
   readonly kind: OverlayKind;
   readonly params: Readonly<Record<string, string>>;
+  readonly seed?: OverlaySeed;
   readonly motionType: MotionType;
+  readonly openedAt: number;
   phase: OverlayPhase;
+  leavingMode?: OverlayLeavingMode;
   scrollTop: number;
 }
 
@@ -41,26 +59,28 @@ const HOST_ROUTE = 'pages/tiaohua/index';
 export const MAX_OVERLAY_DEPTH = 6;
 export const VISIBLE_WINDOW_SIZE = 2;
 export const NATIVE_PAGE_STACK_REDIRECT_THRESHOLD = 8;
+const RAPID_DEDUP_WINDOW_MS = 260;
 
 export const DEFAULT_OVERLAY_MOTION: Readonly<Record<OverlayKind, MotionType>> = {
   search: 'in-place',
-  'scene-picker': 'bottom-sheet',
-  'bouquet-detail': 'gallery-zoom',
-  'species-detail': 'gallery-zoom',
-  'recipe-card': 'bottom-sheet',
+  'scene-picker': 'stacked-card',
+  'bouquet-detail': 'stacked-card',
+  'species-detail': 'stacked-card',
+  'recipe-card': 'stacked-card',
 };
 
 export const OVERLAY_ENTER_DURATION_MS: Readonly<Record<MotionType, number>> = {
-  'in-place': 200,
-  'gallery-zoom': 240,
-  'bottom-sheet': 280,
+  'in-place': 260,
+  'stacked-card': 380,
 };
 
 export const OVERLAY_LEAVE_DURATION_MS: Readonly<Record<MotionType, number>> = {
-  'in-place': 180,
-  'gallery-zoom': 200,
-  'bottom-sheet': 220,
+  'in-place': 200,
+  'stacked-card': 300,
 };
+
+export const OVERLAY_DRAG_LEAVE_MS = 240;
+export const OVERLAY_LEAVE_BUFFER_MS = 60;
 
 // 路线 B2 全量开放 5 类高频主体验浮层。
 export const OVERLAY_ENABLED_KINDS: Readonly<Record<OverlayKind, boolean>> = {
@@ -93,41 +113,105 @@ function cleanParams(params?: OverlayParams): Readonly<Record<string, string>> {
   return out;
 }
 
-const clone = (e: MutableEntry): OverlayEntry => ({ ...e, params: { ...e.params } });
+function cleanSeed(seed?: OverlaySeed): OverlaySeed | undefined {
+  if (!seed || typeof seed !== 'object') return undefined;
+  const out: Record<string, string> = {};
+  const keys: ReadonlyArray<keyof OverlaySeed> = [
+    'coverUrl', 'name', 'shortName', 'badgeText', 'badgeTone', 'meaningShort', 'subtitle',
+  ];
+  for (const k of keys) {
+    const v = seed[k];
+    if (typeof v === 'string' && v.trim()) out[k] = v.trim();
+  }
+  return Object.keys(out).length ? (out as OverlaySeed) : undefined;
+}
 
-function pruneLeaving() {
-  for (let i = stack.length - 1; i >= 0; i--) if (stack[i].phase === 'leaving') stack.splice(i, 1);
+function sameParams(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+const clone = (e: MutableEntry): OverlayEntry => ({
+  key: e.key,
+  kind: e.kind,
+  params: { ...e.params },
+  ...(e.seed ? { seed: { ...e.seed } } : {}),
+  motionType: e.motionType,
+  phase: e.phase,
+  ...(e.leavingMode ? { leavingMode: e.leavingMode } : {}),
+  scrollTop: e.scrollTop,
+});
+
+function pruneLeaving(keepLatest = 0) {
+  let kept = 0;
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (stack[i].phase === 'leaving') {
+      if (kept < keepLatest) {
+        kept += 1;
+      } else {
+        stack.splice(i, 1);
+      }
+    }
+  }
 }
 
 function evictIfFull(kind: OverlayKind) {
-  if (stack.length < MAX_OVERLAY_DEPTH) return;
-  const same = stack.findIndex((e) => e.kind === kind);
-  if (same >= 0) { stack.splice(same, 1); return; }
+  const activeIndices: number[] = [];
+  for (let i = 0; i < stack.length; i++) {
+    if (stack[i].phase !== 'leaving') activeIndices.push(i);
+  }
+  if (activeIndices.length < MAX_OVERLAY_DEPTH) return;
+  const same = activeIndices.find((idx) => stack[idx].kind === kind);
+  if (same !== undefined) { stack.splice(same, 1); return; }
   const counts = new Map<OverlayKind, number>();
-  for (const e of stack) counts.set(e.kind, (counts.get(e.kind) || 0) + 1);
-  const dup = stack.findIndex((e) => (counts.get(e.kind) || 0) > 1);
-  stack.splice(dup >= 0 ? dup : 0, 1);
+  for (const idx of activeIndices) {
+    const k = stack[idx].kind;
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const dup = activeIndices.find((idx) => (counts.get(stack[idx].kind) || 0) > 1);
+  stack.splice(dup !== undefined ? dup : activeIndices[0], 1);
 }
 
-const makeEntry = (kind: OverlayKind, params?: OverlayParams): MutableEntry => ({
+const makeEntry = (kind: OverlayKind, params?: OverlayParams, seed?: OverlaySeed): MutableEntry => ({
   key: `${kind}-${++seq}`,
   kind,
   params: cleanParams(params),
+  seed: cleanSeed(seed),
   motionType: DEFAULT_OVERLAY_MOTION[kind],
+  openedAt: Date.now(),
   phase: 'entering',
   scrollTop: 0,
 });
 
+function computeVisibleWindow(all: readonly OverlayEntry[]): readonly OverlayEntry[] {
+  const active = all.filter((e) => e.phase !== 'leaving');
+  const leaving = all.filter((e) => e.phase === 'leaving');
+  if (!leaving.length) return active.slice(-VISIBLE_WINDOW_SIZE);
+  // 保持活动窗口不提前卸载，同时保留最多 1 层正在退场的浮层播完尾帧
+  const activeWindow = active.slice(-VISIBLE_WINDOW_SIZE);
+  const tailLeaving = leaving[leaving.length - 1];
+  const keepKeys = new Set(activeWindow.map((e) => e.key));
+  keepKeys.add(tailLeaving.key);
+  return all.filter((e) => keepKeys.has(e.key));
+}
+
 export function getOverlayStack(): readonly OverlayEntry[] { return stack.map(clone); }
-export function getVisibleOverlayWindow(): readonly OverlayEntry[] { return stack.slice(-VISIBLE_WINDOW_SIZE).map(clone); }
+export function getVisibleOverlayWindow(): readonly OverlayEntry[] { return computeVisibleWindow(stack.map(clone)); }
 
 export function getOverlayStackSnapshot(): OverlayStackSnapshot {
   const all = stack.map(clone);
   const active = all.filter((e) => e.phase !== 'leaving');
+  const activeCardCount = active.filter((e) => e.motionType === 'stacked-card').length;
+  const hasCardInStack = all.some((e) => e.motionType === 'stacked-card');
   return {
     stack: all,
-    visibleWindow: all.slice(-VISIBLE_WINDOW_SIZE),
+    visibleWindow: computeVisibleWindow(all),
     activeCount: active.length,
+    activeCardCount,
+    hasCardInStack,
     top: active.length ? active[active.length - 1] : null,
     lazyFallback,
     refreshTick,
@@ -145,18 +229,35 @@ export function subscribeOverlayStack(fn: Listener): () => void {
   return () => { listeners.delete(fn); };
 }
 
-export function openOverlay(kind: OverlayKind, params?: OverlayParams): OverlayEntry {
-  pruneLeaving();
+export function openOverlay(kind: OverlayKind, params?: OverlayParams, seed?: OverlaySeed): OverlayEntry {
+  const cleanedParams = cleanParams(params);
+  // 防连点防重：若栈顶刚在 260ms 内打开完全相同的浮层并仍在入场中，直接复用
+  let topActive: MutableEntry | null = null;
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (stack[i].phase !== 'leaving') { topActive = stack[i]; break; }
+  }
+  if (
+    topActive &&
+    topActive.phase === 'entering' &&
+    topActive.kind === kind &&
+    sameParams(topActive.params, cleanedParams) &&
+    Date.now() - topActive.openedAt < RAPID_DEDUP_WINDOW_MS
+  ) {
+    return clone(topActive);
+  }
+  // 无活动层时保留 1 层退场中节点平滑播完退场，避免暴力闪消；多出旧退场层及时清理
+  const activeCount = stack.reduce((n, e) => n + (e.phase !== 'leaving' ? 1 : 0), 0);
+  pruneLeaving(activeCount === 0 ? 1 : 0);
   evictIfFull(kind);
-  const entry = makeEntry(kind, params);
+  const entry = makeEntry(kind, cleanedParams, seed);
   stack.push(entry);
   emit();
   return clone(entry);
 }
 
-export function replaceTopOverlay(kind: OverlayKind, params?: OverlayParams): OverlayEntry {
-  pruneLeaving();
-  const entry = makeEntry(kind, params);
+export function replaceTopOverlay(kind: OverlayKind, params?: OverlayParams, seed?: OverlaySeed): OverlayEntry {
+  pruneLeaving(0);
+  const entry = makeEntry(kind, params, seed);
   if (stack.length) stack[stack.length - 1] = entry;
   else stack.push(entry);
   emit();
@@ -170,12 +271,13 @@ export function settleOverlay(key: string) {
   emit();
 }
 
-export function beginPopOverlay(key?: string): OverlayEntry | null {
+export function beginPopOverlay(key?: string, mode: OverlayLeavingMode = 'default'): OverlayEntry | null {
   let idx = -1;
   if (key) idx = stack.findIndex((e) => e.key === key && e.phase !== 'leaving');
   else for (let i = stack.length - 1; i >= 0; i--) if (stack[i].phase !== 'leaving') { idx = i; break; }
   if (idx < 0) return null;
   stack[idx].phase = 'leaving';
+  stack[idx].leavingMode = mode;
   const snap = clone(stack[idx]);
   emit();
   return snap;
@@ -199,7 +301,7 @@ export function popOverlay(): OverlayEntry | null {
     return tail ? clone(tail) : null;
   }
   const [removed] = stack.splice(idx, 1);
-  pruneLeaving();
+  pruneLeaving(0);
   emit();
   return clone(removed);
 }
@@ -243,11 +345,11 @@ export function buildOverlayRouteUrl(kind: OverlayKind, params?: OverlayParams):
   return q ? `${OVERLAY_ROUTE_MAP[kind]}?${q}` : OVERLAY_ROUTE_MAP[kind];
 }
 
-export function openFloraRoute(kind: OverlayKind, params?: OverlayParams): OverlayRouteResult {
+export function openFloraRoute(kind: OverlayKind, params?: OverlayParams, seed?: OverlaySeed): OverlayRouteResult {
   const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
   const top = pages.length ? pages[pages.length - 1] : null;
   if (OVERLAY_ENABLED_KINDS[kind] && !lazyFallback && top?.route === HOST_ROUTE) {
-    return { mode: 'overlay', entry: openOverlay(kind, params) };
+    return { mode: 'overlay', entry: openOverlay(kind, params, seed) };
   }
   const url = buildOverlayRouteUrl(kind, params);
   if (pages.length >= NATIVE_PAGE_STACK_REDIRECT_THRESHOLD) {

@@ -1,25 +1,19 @@
 import { getNavMetrics } from '../../utils/nav';
 import {
-  beginPopOverlay, finishPopOverlay, getOverlayScrollTop, getOverlayStackSnapshot,
-  OVERLAY_ENTER_DURATION_MS, OVERLAY_LEAVE_DURATION_MS, settleOverlay,
-  subscribeOverlayStack, updateOverlayScrollTop,
-  type MotionType, type OverlayEntry, type OverlayStackSnapshot,
+  beginPopOverlay, finishPopOverlay, getOverlayStackSnapshot,
+  OVERLAY_DRAG_LEAVE_MS, OVERLAY_ENTER_DURATION_MS, OVERLAY_LEAVE_BUFFER_MS, OVERLAY_LEAVE_DURATION_MS,
+  settleOverlay, subscribeOverlayStack, updateOverlayScrollTop,
+  type MotionType, type OverlayEntry, type OverlayLeavingMode, type OverlayStackSnapshot,
 } from '../../utils/overlay-stack';
 
-interface Gesture {
-  active: boolean;
-  decided: 'none' | 'drag' | 'scroll';
-  key: string;
-  motion: MotionType;
-  startX: number;
-  startY: number;
-  startTime: number;
-  dy: number;
+interface LayerView extends OverlayEntry {
+  readonly isTop: boolean;
+  readonly isUnder: boolean;
+  readonly isLeaving: boolean;
+  readonly isDragLeaving: boolean;
 }
 
-const idleGesture = (): Gesture => ({
-  active: false, decided: 'none', key: '', motion: 'bottom-sheet', startX: 0, startY: 0, startTime: 0, dy: 0,
-});
+const VALID_ENTER_ANIMS = new Set(['overlayInPlaceEnter', 'overlayStackedCardEnter']);
 
 Component({
   options: { pureDataPattern: /^_/ },
@@ -29,16 +23,17 @@ Component({
   },
   data: {
     _unsub: null as (() => void) | null,
-    _g: idleGesture() as Gesture,
     _enterT: {} as Record<string, ReturnType<typeof setTimeout>>,
     _leaveT: {} as Record<string, ReturnType<typeof setTimeout>>,
-    sheetTop: 44,
-    visibleWindow: [] as OverlayEntry[],
+    _topKey: '',
+    _lastActiveKeys: '',
+    sheetTop: 52,
+    visibleWindow: [] as LayerView[],
+    readyMap: {} as Record<string, boolean>,
     hasActive: false,
     topMotion: 'in-place' as MotionType,
-    draggingKey: '',
-    dragStyle: '',
-    scrimDragStyle: '',
+    topAtScrollTop: true,
+    dragSyncTick: 0,
   },
 
   lifetimes: {
@@ -59,13 +54,29 @@ Component({
 
   methods: {
     syncLayout() {
-      const top = getNavMetrics().statusBarHeight;
+      const top = getNavMetrics().statusBarHeight + 8;
       if (top !== this.data.sheetTop) this.setData({ sheetTop: top });
     },
 
     applySnapshot(s: OverlayStackSnapshot) {
-      const win = [...s.visibleWindow];
-      const top = s.top || win[win.length - 1] || null;
+      const topActive = s.top;
+      const topActiveKey = topActive?.key || '';
+      const topActiveMotion: MotionType = topActive?.motionType || (s.visibleWindow[s.visibleWindow.length - 1]?.motionType ?? 'in-place');
+      const hasActiveStackedCard = Boolean(topActive && topActive.motionType === 'stacked-card');
+
+      const win: LayerView[] = s.visibleWindow.map((item) => {
+        const isLeaving = item.phase === 'leaving';
+        const isTop = !isLeaving && item.key === topActiveKey;
+        const isUnder = !isLeaving && !isTop && hasActiveStackedCard;
+        return {
+          ...item,
+          isTop,
+          isUnder,
+          isLeaving,
+          isDragLeaving: isLeaving && item.leavingMode === 'drag',
+        };
+      });
+
       const present = new Set(win.map((x) => x.key));
       for (const map of [this.data._enterT, this.data._leaveT]) {
         for (const k of Object.keys(map)) if (!present.has(k)) { clearTimeout(map[k]); delete map[k]; }
@@ -75,103 +86,102 @@ Component({
           this.data._enterT[item.key] = setTimeout(() => {
             delete this.data._enterT[item.key];
             settleOverlay(item.key);
-          }, OVERLAY_ENTER_DURATION_MS[item.motionType] + 30);
+          }, OVERLAY_ENTER_DURATION_MS[item.motionType] + 40);
         }
       }
-      const clearDrag = Boolean(this.data.draggingKey && !present.has(this.data.draggingKey));
-      this.setData({
+
+      // 清理已卸载层的 ready 标记，避免对象无限增长
+      let nextReadyMap: Record<string, boolean> | null = null;
+      for (const k of Object.keys(this.data.readyMap)) {
+        if (!present.has(k)) {
+          if (!nextReadyMap) nextReadyMap = { ...this.data.readyMap };
+          delete nextReadyMap[k];
+        }
+      }
+
+      // 仅在无正在 drag 退场的层时，栈顶变更或退场完成后同步重置 WXS 拖拽状态
+      const hasDragLeaving = win.some((x) => x.isDragLeaving);
+      const activeKeysSig = win.map((x) => `${x.key}:${x.phase}`).join('|');
+      const shouldSyncDrag = !hasDragLeaving && activeKeysSig !== this.data._lastActiveKeys;
+      this.data._lastActiveKeys = activeKeysSig;
+      this.data._topKey = topActiveKey;
+
+      const patch: Record<string, unknown> = {
         visibleWindow: win,
         hasActive: s.activeCount > 0,
-        topMotion: top ? top.motionType : 'in-place',
-        ...(clearDrag ? { draggingKey: '', dragStyle: '', scrimDragStyle: '' } : {}),
-      });
+        topMotion: topActiveMotion,
+        topAtScrollTop: topActive ? topActive.scrollTop <= 2 : true,
+      };
+      if (nextReadyMap) patch.readyMap = nextReadyMap;
+      if (shouldSyncDrag) patch.dragSyncTick = this.data.dragSyncTick + 1;
+      this.setData(patch);
     },
 
-    dismissOverlay(key?: string) {
-      const leaving = beginPopOverlay(key);
+    dismissOverlay(key?: string, mode: OverlayLeavingMode = 'default') {
+      const leaving = beginPopOverlay(key, mode);
       if (!leaving) return;
       if (this.data._enterT[leaving.key]) { clearTimeout(this.data._enterT[leaving.key]); delete this.data._enterT[leaving.key]; }
       if (this.data._leaveT[leaving.key]) clearTimeout(this.data._leaveT[leaving.key]);
+      const baseMs = mode === 'drag' ? OVERLAY_DRAG_LEAVE_MS : OVERLAY_LEAVE_DURATION_MS[leaving.motionType];
+      // 退场定时器在 CSS/WXS 动画时长之上增加 +60ms 安全余量，杜绝提前卸载砍断动画尾帧
       this.data._leaveT[leaving.key] = setTimeout(() => {
         delete this.data._leaveT[leaving.key];
         finishPopOverlay(leaving.key);
-      }, OVERLAY_LEAVE_DURATION_MS[leaving.motionType]);
+      }, baseMs + OVERLAY_LEAVE_BUFFER_MS);
     },
 
-    onOverlayClose(e: WechatMiniprogram.CustomEvent<{ key?: string }>) { this.dismissOverlay(e?.detail?.key); },
+    onOverlayClose(e: WechatMiniprogram.CustomEvent<{ key?: string }>) { this.dismissOverlay(e?.detail?.key, 'default'); },
+
+    onOverlayReady(e: WechatMiniprogram.CustomEvent<{ key?: string }>) {
+      const key = e?.detail?.key;
+      if (!key || this.data.readyMap[key]) return;
+      this.setData({ readyMap: { ...this.data.readyMap, [key]: true } });
+    },
+
     onOverlayScrollTop(e: WechatMiniprogram.CustomEvent<{ key?: string; scrollTop?: number }>) {
-      if (e?.detail?.key) updateOverlayScrollTop(e.detail.key, Number(e.detail.scrollTop) || 0);
+      const key = e?.detail?.key;
+      if (!key) return;
+      const top = Number(e.detail.scrollTop) || 0;
+      updateOverlayScrollTop(key, top);
+      // 仅在是否位于顶部边界翻转时做一次轻量 setData，滚动中零高频桥接开销
+      if (key === this.data._topKey) {
+        const atTop = top <= 2;
+        if (atTop !== this.data.topAtScrollTop) this.setData({ topAtScrollTop: atTop });
+      }
     },
+
     onScrimTap() {
-      const top = this.data.visibleWindow[this.data.visibleWindow.length - 1];
-      if (top && top.phase !== 'leaving' && top.motionType === 'bottom-sheet') this.dismissOverlay(top.key);
+      const top = this.data.visibleWindow.find((item) => item.isTop);
+      if (top && !top.isLeaving && top.motionType === 'stacked-card') this.dismissOverlay(top.key, 'default');
     },
-    onLayerAnimationEnd(e: WechatMiniprogram.BaseEvent) {
-      const key = (e.currentTarget.dataset as { key?: string }).key;
+
+    onLayerAnimationEnd(e: WechatMiniprogram.CustomEvent<{ animationName?: string }>) {
+      const key = (e.currentTarget?.dataset as { key?: string } | undefined)?.key;
+      if (!key) return;
+      // 严格校验事件来源仅为当前 .overlay-layer 自身及对应入场动画名，杜绝子组件动画冒泡误杀
+      const currentId = e.currentTarget?.id || '';
+      const targetId = e.target?.id || '';
+      if (currentId && targetId !== currentId) return;
+      const animName = e.detail?.animationName;
+      if (animName && !VALID_ENTER_ANIMS.has(animName)) return;
+      if (this.data._enterT[key]) { clearTimeout(this.data._enterT[key]); delete this.data._enterT[key]; }
+      settleOverlay(key);
+    },
+
+    // WXS 视图层开始下拉拖拽时通知逻辑层结算入场态
+    onWxsDragStart(detail?: { key?: string }) {
+      const key = detail?.key;
       if (!key) return;
       if (this.data._enterT[key]) { clearTimeout(this.data._enterT[key]); delete this.data._enterT[key]; }
       settleOverlay(key);
     },
 
-    onLayerTouchStart(e: WechatMiniprogram.TouchEvent) {
-      if (!e.touches || e.touches.length !== 1) { this.resetDragState(); return; }
-      const { key = '', motion = 'in-place' } = e.currentTarget.dataset as { key?: string; motion?: MotionType };
-      const top = this.data.visibleWindow[this.data.visibleWindow.length - 1];
-      if (!top || top.key !== key || top.phase === 'leaving' || (motion !== 'bottom-sheet' && motion !== 'gallery-zoom') || getOverlayScrollTop(key) > 2) {
-        this.data._g = idleGesture();
-        return;
-      }
-      const t = e.touches[0];
-      this.data._g = { active: true, decided: 'none', key, motion, startX: t.clientX, startY: t.clientY, startTime: Date.now(), dy: 0 };
-    },
-
-    onLayerTouchMove(e: WechatMiniprogram.TouchEvent) {
-      const g = this.data._g;
-      if (!g.active) return;
-      if (!e.touches || e.touches.length !== 1) { this.resetDragState(); return; }
-      const dx = e.touches[0].clientX - g.startX;
-      const dy = e.touches[0].clientY - g.startY;
-      if (g.decided === 'scroll') return;
-      if (g.decided === 'none') {
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        if (getOverlayScrollTop(g.key) <= 2 && dy > 8 && dy > Math.abs(dx) * 1.25) {
-          g.decided = 'drag';
-          settleOverlay(g.key);
-        } else {
-          g.decided = 'scroll';
-          return;
-        }
-      }
-      const raw = Math.max(0, dy);
-      g.dy = raw;
-      const y = raw <= 120 ? Math.round(raw * 0.88) : Math.round(105.6 + (raw - 120) * 0.45);
-      const s = g.motion === 'gallery-zoom' ? Math.max(0.92, Number((1 - y / 1400).toFixed(4))) : Math.max(0.97, Number((1 - y / 3200).toFixed(4)));
-      this.setData({
-        draggingKey: g.key,
-        dragStyle: `transform:translate3d(0,${y}px,0) scale(${s});`,
-        scrimDragStyle: `opacity:${Math.max(0.15, Number((1 - y / 360).toFixed(3)))};`,
-      });
-    },
-
-    onLayerTouchEnd() {
-      const g = this.data._g;
-      if (!g.active || g.decided !== 'drag') { this.data._g = idleGesture(); return; }
-      const velocity = g.dy / Math.max(1, Date.now() - g.startTime);
-      const dismiss = g.dy >= 90 || (g.dy >= 42 && velocity >= 0.55);
-      const key = g.key;
-      this.resetDragState();
-      if (dismiss) {
-        try { wx.vibrateShort?.({ type: 'light' }); } catch { /* noop */ }
-        this.dismissOverlay(key);
-      }
-    },
-
-    onLayerTouchCancel() { this.resetDragState(); },
-    resetDragState() {
-      this.data._g = idleGesture();
-      if (this.data.draggingKey || this.data.dragStyle || this.data.scrimDragStyle) {
-        this.setData({ draggingKey: '', dragStyle: '', scrimDragStyle: '' });
-      }
+    // WXS 视图层已顺滑从当前 y 续滑出屏，逻辑层触发轻震动并静默收尾出栈（零二次动画、零回弹）
+    onWxsDragDismiss(detail?: { key?: string }) {
+      const key = detail?.key;
+      if (!key) return;
+      try { wx.vibrateShort?.({ type: 'light' }); } catch { /* noop */ }
+      this.dismissOverlay(key, 'drag');
     },
   },
 });

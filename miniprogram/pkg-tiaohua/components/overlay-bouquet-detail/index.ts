@@ -7,7 +7,7 @@ import { getSpeciesSummaries } from '../../../services/species';
 import { isBouquetSaved, setBouquetSaved } from '../../../services/user';
 import type { BouquetItem } from '../../../types/bouquet';
 import { getNavMetrics } from '../../../utils/nav';
-import { openFloraRoute, updateOverlayScrollTop } from '../../../utils/overlay-stack';
+import { openFloraRoute, updateOverlayScrollTop, type OverlaySeed } from '../../../utils/overlay-stack';
 import { getBouquetPetNote, PET_UNVERIFIED, type PetNote } from '../../utils/pet-safety';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -50,6 +50,7 @@ Component({
     overlayMode: { type: Boolean, value: false },
     overlayKey: { type: String, value: '' },
     bouquetId: { type: String, value: '' },
+    seed: { type: Object, value: {} as OverlaySeed },
     initialScrollTop: { type: Number, value: 0 },
     refreshTick: { type: Number, value: 0 },
     isTop: { type: Boolean, value: true },
@@ -61,6 +62,11 @@ Component({
     _similarSeq: 0,
     _favPopTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     bouquet: null as BouquetItem | null,
+    seedCoverUrl: '',
+    seedName: '',
+    seedBadgeText: '',
+    seedBadgeTone: 'soft',
+    hdCoverReady: false,
     coverUrl: '',
     coverError: false,
     coverRetryTick: 0,
@@ -82,9 +88,24 @@ Component({
 
   lifetimes: {
     attached() {
+      const seed = (this.properties.seed || {}) as OverlaySeed;
       const restoreTop = Math.max(0, Number(this.properties.initialScrollTop) || 0);
+      const initPatch: Record<string, unknown> = {};
       if (restoreTop > 0) {
-        this.setData({ scrollTarget: restoreTop, scrolled: restoreTop > 200 });
+        initPatch.scrollTarget = restoreTop;
+        initPatch.scrolled = restoreTop > 200;
+      }
+      if (seed.coverUrl || seed.name || seed.shortName || seed.badgeText) {
+        const seedName = seed.name || seed.shortName || '';
+        initPatch.seedCoverUrl = seed.coverUrl || '';
+        initPatch.seedName = seedName;
+        initPatch.seedBadgeText = seed.badgeText || '';
+        initPatch.seedBadgeTone = seed.badgeTone || 'soft';
+        initPatch.nameLong = seedName.length >= 15;
+      }
+      if (Object.keys(initPatch).length) this.setData(initPatch);
+      if (this.properties.overlayMode && this.properties.overlayKey) {
+        this.triggerEvent('ready', { key: this.properties.overlayKey });
       }
       this.loadBouquet(this.properties.bouquetId || 'marigold-sculpture');
     },
@@ -126,7 +147,7 @@ Component({
         const bouquet = await getBouquetById(bouquetId);
         if (seq !== this.data._loadSeq) return;
         if (!bouquet) {
-          this.setData({ message: '未找到这款花束' });
+          this.setData({ message: '未找到这款花束', seedCoverUrl: '', seedName: '', seedBadgeText: '' });
           return;
         }
 
@@ -147,10 +168,13 @@ Component({
           ? []
           : buildCraftMaterials(bouquet);
 
+        const hdCoverUrl = resolveMediaUrl(bouquet.coverImageKey);
+        const sameAsSeed = Boolean(this.data.seedCoverUrl && hdCoverUrl === this.data.seedCoverUrl);
         this.setData({
           bouquet,
-          // 详情大图与预览强制高清 coverImageKey JPG
-          coverUrl: resolveMediaUrl(bouquet.coverImageKey),
+          // 详情大图与预览强制高清 coverImageKey JPG；若与缓存 seed 不同源则静默叠层加载，零解码黑/白闪
+          coverUrl: hdCoverUrl,
+          hdCoverReady: !this.data.seedCoverUrl || sameAsSeed,
           coverError: false,
           nameLong: bouquet.name.length >= 15,
           pet: PET_UNVERIFIED,
@@ -203,7 +227,7 @@ Component({
         await Promise.allSettled([stemsAndPetTask, similarTask]);
       } catch {
         if (seq === this.data._loadSeq) {
-          this.setData({ message: '花束加载失败，请返回重试' });
+          this.setData({ message: '花束加载失败，请返回重试', seedCoverUrl: '', seedName: '', seedBadgeText: '' });
         }
       }
     },
@@ -297,9 +321,15 @@ Component({
     },
 
     onPreview() {
-      const url = this.data.coverUrl;
+      const url = this.data.coverUrl || this.data.seedCoverUrl;
       if (!url || this.data.coverError) return;
       wx.previewImage({ urls: [url], current: url });
+    },
+
+    onCoverImageLoad() {
+      if (!this.data.hdCoverReady || this.data.seedCoverUrl) {
+        this.setData({ hdCoverReady: true, seedCoverUrl: '' });
+      }
     },
 
     onCoverImageError() {
@@ -345,21 +375,29 @@ Component({
     onOpenStemSpecies(e: WechatMiniprogram.BaseEvent) {
       const bouquet = this.data.bouquet;
       if (bouquet?.materialType === 'artificial') return;
+      const targetId = String((e.currentTarget.dataset as { id?: string }).id || '');
+      const stemView = this.data.stems.find((s) => s.id === targetId);
+      const seed: OverlaySeed | undefined = stemView
+        ? { coverUrl: stemView.imageUrl, name: stemView.name, subtitle: stemView.caption }
+        : undefined;
       if (bouquet && !bouquet.stems.length) {
-        const id = String((e.currentTarget.dataset as { id?: string }).id || '');
-        if (id && bouquet.speciesIds.includes(id)) {
-          openFloraRoute('species-detail', { id });
+        if (targetId && bouquet.speciesIds.includes(targetId)) {
+          openFloraRoute('species-detail', { id: targetId }, seed);
         }
         return;
       }
-      const stem = bouquet?.stems.find((item) => item.id === e.currentTarget.dataset.id);
+      const stem = bouquet?.stems.find((item) => item.id === targetId);
       if (!bouquet || !stem) return;
-      openFloraRoute('species-detail', {
-        mode: 'stem',
-        bouquetId: bouquet.id,
-        stemId: stem.id,
-        ...(stem.speciesId ? { speciesId: stem.speciesId } : {}),
-      });
+      openFloraRoute(
+        'species-detail',
+        {
+          mode: 'stem',
+          bouquetId: bouquet.id,
+          stemId: stem.id,
+          ...(stem.speciesId ? { speciesId: stem.speciesId } : {}),
+        },
+        seed,
+      );
     },
 
     onTapPetPill() {
@@ -382,15 +420,34 @@ Component({
       openFloraRoute('species-detail', { id });
     },
 
-    onOpenSimilarBouquet(e: WechatMiniprogram.CustomEvent<{ id: string }>) {
+    onOpenSimilarBouquet(e: WechatMiniprogram.CustomEvent<{ id: string; seed?: OverlaySeed }>) {
       const id = e.detail?.id;
       if (!id || id === this.data.bouquet?.id) return;
-      openFloraRoute('bouquet-detail', { id });
+      let seed = e.detail?.seed;
+      if (!seed) {
+        const card = this.data.similarBouquets.find((b) => b.id === id);
+        if (card) {
+          seed = {
+            coverUrl: card.coverUrl,
+            name: card.name,
+            shortName: card.shortName,
+            badgeText: card.badgeText,
+            badgeTone: card.badgeTone,
+          };
+        }
+      }
+      openFloraRoute('bouquet-detail', { id }, seed);
     },
 
     onOpenRecipeCard() {
-      if (!this.data.bouquet) return;
-      openFloraRoute('recipe-card', { bouquetId: this.data.bouquet.id });
+      const bouquet = this.data.bouquet;
+      if (!bouquet) return;
+      openFloraRoute('recipe-card', { bouquetId: bouquet.id }, {
+        coverUrl: this.data.coverUrl || this.data.seedCoverUrl,
+        name: bouquet.name,
+        shortName: bouquet.shortName,
+        subtitle: bouquet.sizeSpec,
+      });
     },
   },
 });

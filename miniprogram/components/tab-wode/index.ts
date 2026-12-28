@@ -368,7 +368,14 @@ Component({
     onOpenRecipeCard(e: WechatMiniprogram.BaseEvent) {
       const id = (e.currentTarget.dataset as { id?: string }).id;
       if (!id) return;
-      openFloraRoute('recipe-card', { source: 'saved', bouquetId: id });
+      const card = this.data.savedCards.find((c) => c.bouquetId === id);
+      openFloraRoute(
+        'recipe-card',
+        { source: 'saved', bouquetId: id },
+        card
+          ? { coverUrl: card.coverUrl, name: card.name, shortName: card.shortName, subtitle: card.stemsBrief }
+          : undefined,
+      );
     },
 
     onOpenProfileEdit(e: WechatMiniprogram.BaseEvent) {

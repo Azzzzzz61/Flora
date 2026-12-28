@@ -48,12 +48,27 @@
   width: 228px;
   height: 228px;
   mix-blend-mode: multiply;
+  transition: opacity 160ms var(--ease-standard);
 }
 
-/* 同属品种圆图切换器：2–5 款居中静排，6 款及以上横滑 + 左右白雾渐隐 */
+.specimen-img--hd-pending {
+  position: absolute;
+  top: 8px;
+  left: 22px;
+  opacity: 0;
+}
+
+/* 同属品种圆图切换器：2–5 款居中静排，6 款及以上横滑 + 左右白雾渐隐；异步回填柔和展开避免 52px 生硬下顶 */
 .cultivar-switcher {
   width: 100%;
   margin: -2px 0 2px;
+  overflow: hidden;
+  animation: cultivarReveal 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes cultivarReveal {
+  0% { max-height: 0; opacity: 0; transform: translate3d(0, -6px, 0); }
+  100% { max-height: 56px; opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 .cultivar-row--centered {
@@ -284,6 +299,11 @@
   border-radius: 50%;
   will-change: transform, opacity;
   pointer-events: none;
+}
+
+/* 被压入非栈顶下层时暂停无限背景花雾动画，省电防掉帧 */
+.species-shell.is-under .story-mist-blob {
+  animation-play-state: paused;
 }
 
 .story-mist-a {
@@ -716,5 +736,6 @@
   .cultivar-item--pressed,
   .related-row .related-card:active,
   .related-row .related-card.is-pressed { transform: none; opacity: 0.85; }
+  .cultivar-switcher,
   .story-mist-blob { animation: none !important; }
 }

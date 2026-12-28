@@ -1,7 +1,7 @@
 <view wx:if="{{showBack && !overlayMode && !inlineLayout}}" style="height: {{statusBarHeight + navBarHeight + 1}}px;" aria-hidden="true"></view>
 <view
   class="top-nav-shell {{showBack && !overlayMode && !inlineLayout ? 'pinned' : ''}} {{overlayMode || inlineLayout ? 'inline' : ''}} {{bordered ? 'bordered' : ''}}"
-  style="padding-top: {{compactTop ? 0 : statusBarHeight}}px;"
+  style="padding-top: {{compactTop ? 10 : statusBarHeight}}px;"
 >
   <view
     class="top-nav-row"

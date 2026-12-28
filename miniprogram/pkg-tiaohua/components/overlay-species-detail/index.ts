@@ -7,7 +7,7 @@ import {
   listSpeciesPage,
 } from '../../../services/species';
 import type { FlowerSpecies, SpeciesSummary, StemSpec } from '../../../types/species';
-import { openFloraRoute, updateOverlayScrollTop } from '../../../utils/overlay-stack';
+import { openFloraRoute, updateOverlayScrollTop, type OverlaySeed } from '../../../utils/overlay-stack';
 import { buildCultivarSwitcherItems, type CultivarSwitcherItem } from '../../utils/cultivar-group';
 import { getSpeciesPetDetail, petPillLabelOf, petToneOf, resolveSpeciesPet, type PetTone } from '../../utils/pet-safety';
 import { buildStoryMistStyle, type StoryMistStyle } from '../../utils/story-mist';
@@ -98,6 +98,7 @@ Component({
     mode: { type: String, value: '' },
     bouquetId: { type: String, value: '' },
     stemId: { type: String, value: '' },
+    seed: { type: Object, value: {} as OverlaySeed },
     initialScrollTop: { type: Number, value: 0 },
     refreshTick: { type: Number, value: 0 },
     isTop: { type: Boolean, value: true },
@@ -112,6 +113,10 @@ Component({
     _siblings: [] as SpeciesSummary[],
     _petFlashTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     species: null as Entry | null,
+    seedCoverUrl: '',
+    seedName: '',
+    seedMeaningShort: '',
+    hdImageReady: false,
     activeTab: 'story' as DetailTab,
     scrolled: false,
     scrollTarget: 0,
@@ -159,9 +164,22 @@ Component({
     attached() {
       this.data._speciesMap = new Map<string, FlowerSpecies>();
       this.data._detailCache = new Map<string, FlowerSpecies>();
+      const seed = (this.properties.seed || {}) as OverlaySeed;
       const restoreTop = Math.max(0, Number(this.properties.initialScrollTop) || 0);
+      const initPatch: Record<string, unknown> = {};
       if (restoreTop > 0) {
-        this.setData({ scrollTarget: restoreTop, scrolled: restoreTop > 8 });
+        initPatch.scrollTarget = restoreTop;
+        initPatch.scrolled = restoreTop > 8;
+      }
+      if (seed.coverUrl || seed.name || seed.shortName || seed.meaningShort || seed.subtitle) {
+        initPatch.seedCoverUrl = seed.coverUrl || '';
+        initPatch.seedName = seed.name || seed.shortName || '';
+        initPatch.seedMeaningShort = seed.meaningShort || seed.subtitle || '';
+        if (seed.meaningShort) initPatch.storyQuote = seed.meaningShort;
+      }
+      if (Object.keys(initPatch).length) this.setData(initPatch);
+      if (this.properties.overlayMode && this.properties.overlayKey) {
+        this.triggerEvent('ready', { key: this.properties.overlayKey });
       }
       this.loadSpecies({
         id: this.properties.speciesId,
@@ -203,7 +221,7 @@ Component({
               ? entries.find((item) => item.speciesId === options.speciesId)
               : entries[0];
           if (!selected) {
-            this.setData({ message: '未找到这份花材图鉴' });
+            this.setData({ message: '未找到这份花材图鉴', seedCoverUrl: '', seedName: '', seedMeaningShort: '' });
             return;
           }
           const baseSpeciesId = selected.speciesId || options.speciesId || '';
@@ -234,14 +252,14 @@ Component({
           targetId = firstPage.items[0]?.id || '';
         }
         if (!targetId) {
-          this.setData({ message: '未找到这份花材图鉴' });
+          this.setData({ message: '未找到这份花材图鉴', seedCoverUrl: '', seedName: '', seedMeaningShort: '' });
           return;
         }
         // 阶段 1：核心单花档案优先上屏
         const detail = await getSpeciesById(targetId);
         if (seq !== this.data._requestSeq) return;
         if (!detail) {
-          this.setData({ message: '未找到这份花材图鉴' });
+          this.setData({ message: '未找到这份花材图鉴', seedCoverUrl: '', seedName: '', seedMeaningShort: '' });
           return;
         }
         this.data._detailCache?.set(detail.id, detail);
@@ -260,7 +278,7 @@ Component({
         await Promise.allSettled([siblingsTask, relatedTask]);
       } catch {
         if (seq === this.data._requestSeq) {
-          this.setData({ message: '图鉴加载失败，请返回重试' });
+          this.setData({ message: '图鉴加载失败，请返回重试', seedCoverUrl: '', seedName: '', seedMeaningShort: '' });
         }
       }
     },
@@ -405,6 +423,9 @@ Component({
           }
         : null;
       const orbSource = entry.orb && entry.orb.length ? entry.orb : resolvedBase?.orb || null;
+      const hdImageUrl = resolveMediaUrl(entry.imageKey);
+      const isInitialForSeed = Boolean(this.data.seedCoverUrl && (!this.data.species || this.data.species.id === entry.id));
+      const sameAsSeed = isInitialForSeed && hdImageUrl === this.data.seedCoverUrl;
       this.setData({
         species: entry,
         expanded: false,
@@ -423,8 +444,10 @@ Component({
               current: currentMonth === index + 1,
             }))
           : [],
-        // 单花标本主图与预览强制高清 960px JPG
-        imageUrl: resolveMediaUrl(entry.imageKey),
+        // 单花标本主图与预览强制高清 960px JPG；不同源时静默叠层替换，零解码闪烁
+        imageUrl: hdImageUrl,
+        ...(isInitialForSeed ? {} : { seedCoverUrl: '' }),
+        hdImageReady: !isInitialForSeed || sameAsSeed,
         related,
         storyQuote: flower ? flower.meaningShort : stem ? stem.meaning : '',
         storyBody: flower ? flower.story : resolvedBase ? resolvedBase.story : '',
@@ -490,9 +513,15 @@ Component({
     },
 
     onPreviewSpecimen() {
-      const url = this.data.imageUrl;
+      const url = this.data.imageUrl || this.data.seedCoverUrl;
       if (!url || this.data.specimenError) return;
       wx.previewImage({ urls: [url], current: url });
+    },
+
+    onSpecimenImageLoad() {
+      if (!this.data.hdImageReady || this.data.seedCoverUrl) {
+        this.setData({ hdImageReady: true, seedCoverUrl: '' });
+      }
     },
 
     onSpecimenImageError() {
@@ -585,7 +614,12 @@ Component({
     onOpenBouquet(e: WechatMiniprogram.BaseEvent) {
       const id = String((e.currentTarget.dataset as { id?: string }).id || '');
       if (!id) return;
-      openFloraRoute('bouquet-detail', { id });
+      const tile = this.data.related.find((r) => r.id === id);
+      openFloraRoute(
+        'bouquet-detail',
+        { id },
+        tile ? { coverUrl: tile.imageUrl, name: tile.name, shortName: tile.shortName } : undefined,
+      );
     },
 
     onSeeAll() {

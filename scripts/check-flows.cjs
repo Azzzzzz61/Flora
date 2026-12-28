@@ -263,7 +263,7 @@ async function shellContracts() {
   for (const token of ['<page-meta', '<settings-sheet', '<flora-splash', '<floating-dock', '<overlay-host', 'class="flora-top-wash']) {
     assert.equal(host.split(token).length, 2, token + ' 仅存在一份');
   }
-  assert.ok(style.includes('opacity 140ms ease-out') && style.includes('pointer-events: none') && style.includes('--tab-motion: paused'));
+  assert.ok(style.includes('opacity 220ms var(--ease-standard)') && style.includes('pointer-events: none') && style.includes('--tab-motion: paused'));
   assert.ok(host.includes('selected="{{activeTab}}"') && host.includes('bind:scrolltop="onDockIntent"'));
   assert.equal(load('pages/tiaohua/index.json').disableScroll, true);
   for (const [index, name] of ['huajian', 'tiaohua', 'wode'].entries()) {
@@ -3766,14 +3766,18 @@ async function overlayTransitionsStage2() {
     wx.navigateBack = () => { localBackCount += 1; };
     wx.vibrateShort = opts => vibCalls.push(opts);
 
-    // 1) 全部 5 类高频主体验浮层全开 + 三套动效映射
+    // 1) 全部 5 类高频主体验浮层全开 + 方案 A 流体卡片与原位搜索动效映射
     assert.deepEqual(stackApi.DEFAULT_OVERLAY_MOTION, {
       search: 'in-place',
-      'scene-picker': 'bottom-sheet',
-      'bouquet-detail': 'gallery-zoom',
-      'species-detail': 'gallery-zoom',
-      'recipe-card': 'bottom-sheet',
+      'scene-picker': 'stacked-card',
+      'bouquet-detail': 'stacked-card',
+      'species-detail': 'stacked-card',
+      'recipe-card': 'stacked-card',
     });
+    assert.deepEqual(stackApi.OVERLAY_ENTER_DURATION_MS, { 'in-place': 260, 'stacked-card': 380 });
+    assert.deepEqual(stackApi.OVERLAY_LEAVE_DURATION_MS, { 'in-place': 200, 'stacked-card': 300 });
+    assert.equal(stackApi.OVERLAY_LEAVE_BUFFER_MS, 60);
+    assert.equal(stackApi.OVERLAY_DRAG_LEAVE_MS, 240);
     assert.deepEqual(stackApi.OVERLAY_ENABLED_KINDS, {
       search: true,
       'scene-picker': true,
@@ -3782,7 +3786,7 @@ async function overlayTransitionsStage2() {
       'recipe-card': true,
     });
 
-    // 2) 全链路 6 层深跳：挑花 → 搜索 → 花束详情 → 单花详情 → 相关花束 → 花束卡 → 再跳超出 6 层智能淘汰，退栈逐层恢复滚动位
+    // 2) 全链路 6 层深跳 + seed 首帧透传 + 搜索不缩放底层主页 + 卡片触发圆角景深退让 + 多层 .is-under
     const host = shellPage();
     host.onSplashFinish();
     global.getCurrentPages = () => [host];
@@ -3796,24 +3800,52 @@ async function overlayTransitionsStage2() {
     const s1 = stackApi.getOverlayStack().at(-1);
     assert.equal(s1.kind, 'search');
     assert.equal(s1.motionType, 'in-place');
+    assert.equal(host.data.overlayActive, true);
+    assert.equal(host.data.overlayCardActive, false, '搜索原位展开绝不触发底层主页缩窄退让');
+    assert.equal(host.data.overlayCardBackdrop, false);
     stackApi.updateOverlayScrollTop(s1.key, 110);
 
+    // 搜索浮层模式延迟 220ms 聚焦（第 0ms 不抢跑拉起键盘）
     const searchComp = searchComponent({ overlayMode: true, overlayKey: s1.key, scope: 'tiaohua' }).attach();
-    searchComp.onOpenBouquet(tap({ id: 'marigold-sculpture' }));
+    assert.equal(searchComp.data.focus, false, '搜索浮层第 0ms 不抢跑弹键盘');
+    await searchComp.runSearch('万寿菊');
+    const firstSearchBq = searchComp.data.bouquetResults[0] || { id: 'marigold-sculpture', name: '测试花束', coverUrl: '/assets/mock/test.jpg' };
+    searchComp.onOpenBouquet(tap({ id: firstSearchBq.id }));
     const s2 = stackApi.getOverlayStack().at(-1);
     assert.equal(s2.kind, 'bouquet-detail');
-    assert.equal(s2.motionType, 'gallery-zoom');
+    assert.equal(s2.motionType, 'stacked-card');
+    assert.equal(host.data.overlayCardActive, true, '打开堆叠卡片浮层时触发底层圆角景深退让');
+    assert.equal(host.data.overlayCardBackdrop, true);
+    assert.ok(s2.seed && s2.seed.coverUrl && s2.seed.name, '搜索进花束详情透传 seed 封面与标题');
     stackApi.updateOverlayScrollTop(s2.key, 260);
+    searchComp.detach();
 
-    const bqComp = mountComponent('pkg-tiaohua/components/overlay-bouquet-detail', { overlayMode: true, overlayKey: s2.key, bouquetId: 'marigold-sculpture' });
+    // 花束详情首帧即时消费 seed（零「正在加载花束…」白板）
+    const bqComp = mountComponent('pkg-tiaohua/components/overlay-bouquet-detail', {
+      overlayMode: true,
+      overlayKey: s2.key,
+      bouquetId: s2.params.id,
+      seed: s2.seed,
+    }).attach();
+    assert.equal(bqComp.data.seedCoverUrl, s2.seed.coverUrl, '花束详情首帧即消费 seedCoverUrl');
+    assert.equal(bqComp.data.seedName, s2.seed.name, '花束详情首帧即消费 seedName');
+    assert.ok(bqComp.events.some(([ev]) => ev === 'ready'), '浮层组件挂载即上报 ready 卸下主包垫底壳');
     await bqComp.loadBouquet('marigold-sculpture');
     bqComp.onOpenStemSpecies(tap({ id: bqComp.data.stems[0].id }));
     const s3 = stackApi.getOverlayStack().at(-1);
     assert.equal(s3.kind, 'species-detail');
-    assert.equal(s3.motionType, 'gallery-zoom');
+    assert.equal(s3.motionType, 'stacked-card');
+    assert.ok(s3.seed && s3.seed.coverUrl && s3.seed.name, '花束详情点所用花材透传 seed');
     stackApi.updateOverlayScrollTop(s3.key, 420);
 
-    const spComp = mountComponent('pkg-tiaohua/components/overlay-species-detail', { overlayMode: true, overlayKey: s3.key, speciesId: 'rose' });
+    const spComp = mountComponent('pkg-tiaohua/components/overlay-species-detail', {
+      overlayMode: true,
+      overlayKey: s3.key,
+      speciesId: 'rose',
+      seed: s3.seed,
+    }).attach();
+    assert.equal(spComp.data.seedCoverUrl, s3.seed.coverUrl, '单花百科首帧即消费 seed 标本图');
+    assert.equal(spComp.data.seedName, s3.seed.name, '单花百科首帧即消费 seed 花名');
     await spComp.loadSpecies({ id: 'rose' });
     spComp.onOpenBouquet(tap({ id: 'tulip-moss-box' }));
     const s4 = stackApi.getOverlayStack().at(-1);
@@ -3822,15 +3854,17 @@ async function overlayTransitionsStage2() {
 
     const bqComp2 = mountComponent('pkg-tiaohua/components/overlay-bouquet-detail', { overlayMode: true, overlayKey: s4.key, bouquetId: 'tulip-moss-box' });
     await bqComp2.loadBouquet('tulip-moss-box');
-    bqComp2.onOpenSimilarBouquet({ detail: { id: 'ice-blue-rose-bouquet' } });
+    bqComp2.onOpenSimilarBouquet({ detail: { id: 'ice-blue-rose-bouquet', seed: { coverUrl: '/c.jpg', name: '冰蓝玫瑰' } } });
     const s5 = stackApi.getOverlayStack().at(-1);
     assert.equal(s5.kind, 'bouquet-detail');
+    assert.equal(s5.seed.name, '冰蓝玫瑰');
     stackApi.updateOverlayScrollTop(s5.key, 88);
 
     bqComp2.onOpenRecipeCard();
     const s6 = stackApi.getOverlayStack().at(-1);
     assert.equal(s6.kind, 'recipe-card');
-    assert.equal(s6.motionType, 'bottom-sheet');
+    assert.equal(s6.motionType, 'stacked-card');
+    assert.ok(s6.seed && s6.seed.coverUrl && s6.seed.name, '花束详情进花束卡透传 seed');
 
     assert.equal(stackApi.getOverlayStack().length, 6, '6 层深跳正常压栈');
     assert.deepEqual(stackApi.getOverlayStackSnapshot().visibleWindow.map(x => x.key), [s5.key, s6.key], 'DOM 仅挂载栈顶 2 层窗口');
@@ -3840,6 +3874,11 @@ async function overlayTransitionsStage2() {
     assert.equal(stackApi.getOverlayStack().length, 6, '超限智能淘汰保持栈深 <= 6');
     assert.ok(!stackApi.getOverlayStack().some(x => x.key === s2.key), '优先淘汰最旧同类型 bouquet-detail');
     assert.equal(stackApi.getOverlayStack().at(-1).key, s7.key);
+
+    // 防连点防重：260ms 内连续打开同一浮层复用栈顶不重复压栈
+    const s7Dup = stackApi.openOverlay('bouquet-detail', { id: 'red-rose-wing-bucket' });
+    assert.equal(s7Dup.key, s7.key, '260ms 内连点同一浮层防重');
+    assert.equal(stackApi.getOverlayStack().length, 6);
 
     // 逐层出栈验证下层滚动位快照精确恢复
     stackApi.popOverlay(); // pop s7
@@ -3852,12 +3891,15 @@ async function overlayTransitionsStage2() {
     assert.equal(backSnap.visibleWindow[1].scrollTop, 420, '单花详情层滚动位恢复');
     stackApi.closeAllOverlays();
 
-    // 3) 组件态 overlay-recipe-card 离屏 Canvas 2D 查询显式绑定 .in(this) + 去登录返回保留浮层栈
+    // 3) 组件态 overlay-recipe-card 离屏 Canvas 2D 查询显式绑定 .in(this) + seed 首帧渲染 + 去登录返回保留浮层栈
     const recipeOverlay = mountComponent('pkg-tiaohua/components/overlay-recipe-card', {
       overlayMode: true,
       overlayKey: 'recipe-in-this',
       bouquetId: 'marigold-sculpture',
-    });
+      seed: { coverUrl: '/assets/mock/seed.jpg', name: '种子花束名', subtitle: '直径约 30cm' },
+    }).attach();
+    assert.equal(recipeOverlay.data.seedCoverUrl, '/assets/mock/seed.jpg', '花束卡首帧即渲染 seed 封面');
+    assert.equal(recipeOverlay.data.seedName, '种子花束名', '花束卡首帧即渲染 seed 标题');
     await recipeOverlay.initRecipe({ bouquetId: 'marigold-sculpture' });
     const { canvas } = fakeCanvas();
     let capturedScope = null;
@@ -3885,7 +3927,7 @@ async function overlayTransitionsStage2() {
     assert.equal(host.data.overlayRefreshTick, tickBefore + 1);
     stackApi.closeAllOverlays();
 
-    // 4) 我的页点收藏开浮层 + 详情/花束卡收藏变更关闭浮层后，tab-wode 增量对账且稳停原滚动位不跳顶
+    // 4) 我的页点收藏开浮层（透传 seed） + 关闭浮层后 tab-wode 增量对账且稳停原滚动位不跳顶
     await account.setBouquetSaved('tulip-moss-box', true);
     await account.setBouquetSaved('marigold-sculpture', true);
     host.applyIntent({ tab: 2 });
@@ -3896,6 +3938,7 @@ async function overlayTransitionsStage2() {
     wodeView.onOpenRecipeCard(tap({ id: 'marigold-sculpture' }));
     assert.equal(stackApi.getOverlayStack().at(-1).kind, 'recipe-card');
     assert.equal(stackApi.getOverlayStack().at(-1).params.source, 'saved');
+    assert.ok(stackApi.getOverlayStack().at(-1).seed?.coverUrl, '我的页收藏卡进花束卡透传 seed');
     await account.setBouquetSaved('marigold-sculpture', false);
     stackApi.popOverlay();
     await tick();
@@ -3904,33 +3947,119 @@ async function overlayTransitionsStage2() {
     assert.ok(!wodeView.data.savedCards.some(c => c.bouquetId === 'marigold-sculpture'), '关闭浮层回「我的」实时同步收藏变更');
     assert.equal(wodeView.data._top, 145, '关闭浮层回「我的」稳停原滚动位不跳顶');
 
-    // 5) gallery-zoom 顶部下拉关闭手势与防滚动误触
+    // 5) 多层叠压状态 + animationend 防冒泡 + 退场 +60ms 安全余量 + WXS 视图层 60/120fps 双向联动下拉契约
     const hostComp = mountComponent('components/overlay-host').attach();
-    const detailEntry = stackApi.openOverlay('bouquet-detail', { id: 'tulip-moss-box' });
-    assert.equal(hostComp.data.topMotion, 'gallery-zoom');
-    stackApi.updateOverlayScrollTop(detailEntry.key, 60);
-    const dsDetail = { key: detailEntry.key, motion: 'gallery-zoom' };
-    hostComp.onLayerTouchStart({ currentTarget: { dataset: dsDetail }, touches: [{ clientX: 180, clientY: 180 }] });
-    hostComp.onLayerTouchMove({ touches: [{ clientX: 180, clientY: 320 }] });
-    hostComp.onLayerTouchEnd();
-    assert.equal(hostComp.data.draggingKey, '', '画廊详情未回顶时下拉绝不误触关闭');
-    stackApi.updateOverlayScrollTop(detailEntry.key, 0);
+    const card1 = stackApi.openOverlay('bouquet-detail', { id: 'tulip-moss-box' });
+    const card2 = stackApi.openOverlay('species-detail', { id: 'rose' });
+    assert.equal(hostComp.data.topMotion, 'stacked-card');
+    assert.equal(hostComp.data.visibleWindow.length, 2);
+    assert.equal(hostComp.data.visibleWindow[0].isUnder, true, '多层叠压下层卡片挂 is-under 退让');
+    assert.equal(hostComp.data.visibleWindow[1].isTop, true, '栈顶卡片挂 is-top');
+
+    // 子组件动画冒泡绝不误杀入场
+    hostComp.onLayerAnimationEnd({
+      currentTarget: { id: 'overlay-layer-' + card2.key, dataset: { key: card2.key } },
+      target: { id: 'child-spinner' },
+      detail: { animationName: 'floraPulse' },
+    });
+    assert.equal(stackApi.getOverlayStack().find(x => x.key === card2.key).phase, 'entering', '子组件动画冒泡绝不误杀入场');
+    hostComp.onLayerAnimationEnd({
+      currentTarget: { id: 'overlay-layer-' + card2.key, dataset: { key: card2.key } },
+      target: { id: 'overlay-layer-' + card2.key },
+      detail: { animationName: 'overlayStackedCardEnter' },
+    });
+    assert.equal(stackApi.getOverlayStack().find(x => x.key === card2.key).phase, 'open', '宿主自身入场动画结束正常结算');
+
+    // WXS overlay-drag.wxs 视图层三元联动与松手不回弹直出退场验证
+    const dragWxs = load('components/overlay-host/overlay-drag.wxs');
+    const makeMockNode = () => ({
+      classes: new Set(),
+      style: {},
+      styleHistory: [],
+      addClass(c) { this.classes.add(c); },
+      removeClass(c) { this.classes.delete(c); },
+      setStyle(s) { this.style = { ...this.style, ...s }; this.styleHistory.push({ ...s }); },
+    });
+    const wxsState = {};
+    const topNode = makeMockNode();
+    const scrimNode = makeMockNode();
+    const underNode = makeMockNode();
+    const underVeilNode = makeMockNode();
+    const wxsMethods = [];
+    const wxsOwner = {
+      getState: () => wxsState,
+      selectComponent(sel) {
+        if (sel === '.overlay-scrim') return scrimNode;
+        if (sel === '.overlay-layer.is-under') return underNode;
+        if (sel === '.overlay-layer.is-under .overlay-under-veil') return underVeilNode;
+        if (sel === '.overlay-layer.is-top') return topNode;
+        return null;
+      },
+      callMethod(name, payload) { wxsMethods.push([name, payload]); },
+    };
+
+    // 5a) scrollTop > 2（atTop=0）时下拉绝不误触
+    const dsScrolled = { key: card2.key, motion: 'stacked-card', isTop: 1, leaving: 0, atTop: 0 };
+    dragWxs.start({ instance: topNode, currentTarget: { dataset: dsScrolled }, touches: [{ identifier: 1, clientX: 180, clientY: 160 }] }, wxsOwner);
+    dragWxs.move({ touches: [{ identifier: 1, clientX: 180, clientY: 320 }] }, wxsOwner);
+    assert.equal(topNode.styleHistory.length, 0, '内容未回顶时 WXS 绝不劫持下拉');
+
+    // 5b) 回顶（atTop=1）小幅下拉未达阈值松手 -> 显式回正 translate3d(0px, 0, 0)，绝不写空串
+    const dsTop = { key: card2.key, motion: 'stacked-card', isTop: 1, leaving: 0, atTop: 1 };
     const nowOrig = Date.now;
-    let fakeTime = 20000;
+    let fakeTime = 30000;
     Date.now = () => fakeTime;
     try {
-      const vibBefore = vibCalls.length;
-      hostComp.onLayerTouchStart({ currentTarget: { dataset: dsDetail }, touches: [{ clientX: 180, clientY: 140 }] });
+      dragWxs.start({ instance: topNode, currentTarget: { dataset: dsTop }, touches: [{ identifier: 1, clientX: 180, clientY: 160 }] }, wxsOwner);
+      fakeTime += 260;
+      dragWxs.move({ touches: [{ identifier: 1, clientX: 181, clientY: 220 }] }, wxsOwner);
+      assert.ok(topNode.style.transform.startsWith('translate3d(0px, '), 'WXS 顶层卡片实时跟手位移');
+      assert.ok(Number(scrimNode.style.opacity) < 1, 'WXS 遮罩透明度随下拉线性减弱');
+      assert.ok(underNode.style.transform.includes('scale('), 'WXS 多层下层卡片实时反向放大回位');
+      assert.ok(Number(underVeilNode.style.opacity) < 1, 'WXS 下层压暗遮罩同步减淡');
+      dragWxs.finish({ changedTouches: [{ identifier: 1 }] }, wxsOwner);
+      assert.equal(topNode.style.transform, 'translate3d(0px, 0, 0)', '取消下拉必须显式回正 translate3d(0px, 0, 0)');
+      assert.equal(underNode.style.transform, 'translate3d(0px, -10px, 0) scale(0.95)', '取消下拉下层回归退让景深');
+      assert.ok(!wxsMethods.some(([m]) => m === 'onWxsDragDismiss'));
+
+      // 5c) 越过 96px 关闭阈值松手 -> 绝不先重置 y=0，直接从当前位置顺滑滑出至 100%，并通知逻辑层收尾
+      topNode.styleHistory.length = 0;
+      dragWxs.start({ instance: topNode, currentTarget: { dataset: dsTop }, touches: [{ identifier: 2, clientX: 180, clientY: 140 }] }, wxsOwner);
       fakeTime += 220;
-      hostComp.onLayerTouchMove({ touches: [{ clientX: 182, clientY: 260 }] });
-      assert.equal(hostComp.data.draggingKey, detailEntry.key);
-      assert.ok(hostComp.data.dragStyle.includes('scale('), 'gallery-zoom 下拉带阻尼缩放');
-      hostComp.onLayerTouchEnd();
-      assert.equal(vibCalls.length, vibBefore + 1);
-      assert.equal(stackApi.getOverlayStack()[0].phase, 'leaving');
-      stackApi.finishPopOverlay(detailEntry.key);
+      dragWxs.move({ touches: [{ identifier: 2, clientX: 182, clientY: 280 }] }, wxsOwner);
+      dragWxs.finish({ changedTouches: [{ identifier: 2 }] }, wxsOwner);
+      assert.ok(!topNode.styleHistory.some(s => s.transform === 'translate3d(0px, 0, 0)'), '松手关闭绝不回弹到 y=0');
+      assert.equal(topNode.style.transform, 'translate3d(0px, 100%, 0)', '松手关闭直接顺滑滑出至 100%');
+      assert.ok(topNode.style.transition.includes('240ms cubic-bezier(0.32, 0.72, 0, 1)'));
+      assert.equal(underNode.style.transform, 'translate3d(0px, 0, 0) scale(1)', '松手关闭同步驱动下层卡片顺滑回位');
+      assert.deepEqual(wxsMethods.at(-1), ['onWxsDragDismiss', { key: card2.key }]);
+
+      const vibBefore = vibCalls.length;
+      hostComp.onWxsDragDismiss({ key: card2.key });
+      assert.equal(vibCalls.length, vibBefore + 1, '拖拽关闭触发轻触感反馈');
+      const leaving2 = stackApi.getOverlayStack().find(x => x.key === card2.key);
+      assert.equal(leaving2.phase, 'leaving');
+      assert.equal(leaving2.leavingMode, 'drag', '拖拽退场标记 leavingMode=drag 避免重复播 CSS 退场');
+      stackApi.finishPopOverlay(card2.key);
+      dragWxs.sync(hostComp.data.dragSyncTick, 0, wxsOwner);
+      assert.equal(wxsState.dismissing, false);
+      stackApi.finishPopOverlay(card1.key);
     } finally {
       Date.now = nowOrig;
+    }
+
+    // 5d) 退场定时器 +60ms 安全余量验证
+    const origSetTimeout = global.setTimeout;
+    const leaveDelays = [];
+    global.setTimeout = (fn, ms) => { leaveDelays.push(ms); return origSetTimeout(fn, ms); };
+    try {
+      const card3 = stackApi.openOverlay('scene-picker');
+      hostComp.dismissOverlay(card3.key, 'default');
+      assert.equal(leaveDelays.at(-1), stackApi.OVERLAY_LEAVE_DURATION_MS['stacked-card'] + stackApi.OVERLAY_LEAVE_BUFFER_MS,
+        '退场清理定时器必须包含 +60ms 安全余量');
+      stackApi.finishPopOverlay(card3.key);
+    } finally {
+      global.setTimeout = origSetTimeout;
     }
 
     // 6) 独立薄页面壳冷启兼容 + 10 层页面栈保护 + 懒加载熔断回退 + top-nav 浮层模式

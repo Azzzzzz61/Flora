@@ -44,6 +44,12 @@
   border-bottom: 1px solid var(--border-soft);
 }
 
+/* 堆叠卡片模式下返回圆钮紧凑定位（不再叠加 statusBarHeight 浪费留白） */
+.detail-shell.overlay-mode .detail-nav {
+  height: 58px !important;
+  padding-top: 14px !important;
+}
+
 .detail-back-hit {
   width: 44px;
   height: 44px;
@@ -123,6 +129,26 @@
   width: 100%;
   height: 100%;
   display: block;
+  transition: opacity 160ms var(--ease-standard);
+}
+
+.hero-img--seed {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-img--hd-pending {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  opacity: 0;
+}
+
+.detail-seed-meta {
+  width: 104px;
+  height: 16px;
+  border-radius: var(--radius-pill);
 }
 
 /* 白色圆角正文区轻轻上浮，柔和顶影划分层次 */

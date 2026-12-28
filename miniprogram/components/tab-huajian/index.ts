@@ -277,7 +277,12 @@ Component({
     onOpenSpecies(e: WechatMiniprogram.BaseEvent) {
       const id = String((e.currentTarget.dataset as { id?: string }).id || '');
       if (!id) return;
-      openFloraRoute('species-detail', { id });
+      const tile = this.data.tiles.find((t) => t.id === id);
+      openFloraRoute(
+        'species-detail',
+        { id },
+        tile ? { coverUrl: tile.imageUrl, name: tile.name, meaningShort: tile.meaningShort } : undefined,
+      );
     },
   },
 });

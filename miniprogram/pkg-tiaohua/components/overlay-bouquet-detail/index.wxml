@@ -18,32 +18,34 @@
     scroll-top="{{scrollTarget}}"
     bindscroll="onScroll"
   >
-    <view wx:if="{{bouquet}}" class="detail-body">
+    <view wx:if="{{bouquet || seedName || seedCoverUrl}}" class="detail-body">
       <view class="hero-media">
         <view class="hero-frame hero-frame-cover" bindtap="onPreview"
-          aria-role="button" aria-label="预览{{bouquet.name}}成品大图">
-          <image wx:if="{{!coverError}}" class="hero-img" src="{{coverUrl}}" data-tick="{{coverRetryTick}}" binderror="onCoverImageError" mode="aspectFill" />
-          <view wx:else class="flora-img-retry" catchtap="onRetryCoverImage" aria-role="button" aria-label="重新加载花束主图">
+          aria-role="button" aria-label="预览{{bouquet ? bouquet.name : seedName}}成品大图">
+          <image wx:if="{{seedCoverUrl && !hdCoverReady && !coverError}}" class="hero-img hero-img--seed" src="{{seedCoverUrl}}" mode="aspectFill" />
+          <image wx:if="{{coverUrl && !coverError}}" class="hero-img {{seedCoverUrl && !hdCoverReady ? 'hero-img--hd-pending' : ''}}" src="{{coverUrl}}" data-tick="{{coverRetryTick}}" bindload="onCoverImageLoad" binderror="onCoverImageError" mode="aspectFill" />
+          <view wx:elif="{{coverError}}" class="flora-img-retry" catchtap="onRetryCoverImage" aria-role="button" aria-label="重新加载花束主图">
             <text>图片加载失败</text>
             <text class="flora-img-retry__action">轻点重试</text>
           </view>
-          <flora-watermark wx:if="{{!coverError}}" size="md" offsetBottom="{{36}}" offsetRight="{{12}}" />
+          <flora-watermark wx:if="{{!coverError && (coverUrl || seedCoverUrl)}}" size="md" offsetBottom="{{36}}" offsetRight="{{12}}" />
         </view>
       </view>
 
       <!-- 白色圆角正文区轻轻上浮，消除头图底部直角 -->
       <view class="detail-sheet">
         <view class="detail-head">
-          <text class="detail-name {{nameLong ? 'is-long' : ''}}">{{bouquet.name}}</text>
+          <text class="detail-name {{nameLong ? 'is-long' : ''}}">{{bouquet ? bouquet.name : seedName}}</text>
           <view class="meta-row">
-            <text class="flora-badge flora-badge--{{bouquet.badgeTone}}">{{bouquet.badgeText}}</text>
+            <text wx:if="{{bouquet ? bouquet.badgeText : seedBadgeText}}" class="flora-badge flora-badge--{{bouquet ? bouquet.badgeTone : seedBadgeTone}}">{{bouquet ? bouquet.badgeText : seedBadgeText}}</text>
             <view wx:if="{{pet}}" class="pet-pill pet-pill--{{pet.tone}}"
               hover-class="is-pressed" hover-start-time="20" hover-stay-time="120"
               bindtap="onTapPetPill" aria-role="button" aria-label="{{pet.compactText || pet.text}}">
               <view class="pet-pill-ico {{pet.tone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
               <text>{{pet.pillLabel}}</text>
             </view>
-            <text class="meta-line tabular">{{bouquet.sizeSpec}} · {{bouquet.vaseLife}}</text>
+            <text wx:if="{{bouquet}}" class="meta-line tabular">{{bouquet.sizeSpec}} · {{bouquet.vaseLife}}</text>
+            <view wx:else class="detail-seed-meta flora-skeleton" aria-hidden="true"></view>
           </view>
           <!-- 仅风险/剧毒花束展示紧贴 meta-row 的轻盈精简一行提醒，养宠友好束顶部不再堆大绿框 -->
           <view wx:if="{{pet && pet.compactText}}" class="pet-inline-tip pet-inline-tip--{{pet.tone}} bouquet-pet-tip"
@@ -101,17 +103,17 @@
       </view>
     </view>
 
-    <view wx:if="{{!bouquet}}" class="detail-head" style="padding-top: {{nav.totalHeaderHeight + 16}}px;">{{message}}</view>
+    <view wx:if="{{!bouquet && !seedName && !seedCoverUrl}}" class="detail-head" style="padding-top: {{nav.totalHeaderHeight + 16}}px;">{{message}}</view>
   </scroll-view>
 
-  <!-- 底部操作栏：收藏 + 52px 墨黑主 CTA -->
-  <view wx:if="{{bouquet}}" class="flora-bottom-bar bottom-bar">
+  <!-- 底部操作栏：收藏 + 52px 墨黑主 CTA（存在 seed 时首帧即呈现，零白闪） -->
+  <view wx:if="{{bouquet || seedName || seedCoverUrl}}" class="flora-bottom-bar bottom-bar">
     <view class="fav-btn" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" bindtap="onToggleSave" aria-role="button" aria-label="{{isSaved ? '取消收藏' : '收藏花束'}}">
       <view class="flora-ico {{isSaved ? 'flora-ico-star-fill' : 'flora-ico-star'}} {{favPop ? 'is-popping' : ''}}" aria-hidden="true"></view>
       <text class="fav-text">{{isSaved ? '已收藏' : '收藏'}}</text>
     </view>
     <view class="cta-wrap">
-      <button class="flora-cta-primary" bindtap="onOpenRecipeCard">查看花束卡</button>
+      <button class="flora-cta-primary" disabled="{{!bouquet}}" bindtap="onOpenRecipeCard">查看花束卡</button>
     </view>
   </view>
 </view>

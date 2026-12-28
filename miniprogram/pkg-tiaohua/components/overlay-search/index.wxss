@@ -23,6 +23,105 @@
   height: 0;
 }
 
+/* 浮层原地展开顶栏：与首页 .catalog-nav / .unified-search-bar 对齐同一垂直基线 */
+.search-inplace-header {
+  flex-shrink: 0;
+  padding-left: 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background-color: var(--bg);
+  border-bottom: 1px solid transparent;
+  transition: border-color 180ms var(--ease-standard);
+}
+
+.search-inplace-header.scrolled {
+  border-bottom-color: var(--border-soft);
+}
+
+.search-inplace-back {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: searchBackReveal 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.search-back-circle {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: var(--surface-warm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg);
+}
+
+.search-box--inplace {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 2px 0 11px;
+  gap: 4px;
+  animation: searchPillExpand 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.search-inplace-ico {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  margin: 0 3px 3px 0;
+  border: 1.5px solid var(--fg-2);
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.search-inplace-ico::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  width: 6px;
+  height: 1.5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--fg-2);
+  transform-origin: left center;
+  transform: rotate(45deg);
+}
+
+.search-input--inplace {
+  height: 34px;
+  font-size: var(--text-md);
+}
+
+.clear-btn--inplace {
+  width: 34px;
+  height: 34px;
+}
+
+.go-btn--inplace {
+  height: 30px;
+  padding: 0 12px;
+  font-size: var(--text-xs);
+}
+
+.search-pad--inplace {
+  padding-top: 12px;
+}
+
+@keyframes searchBackReveal {
+  0% { opacity: 0; transform: translate3d(-8px, 0, 0) scale(0.92); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes searchPillExpand {
+  0% { opacity: 0.72; transform: translate3d(6px, 0, 0) scaleX(0.96); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scaleX(1); }
+}
+
 .search-pad {
   padding: 14px 16px calc(32px + env(safe-area-inset-bottom));
   display: flex;
@@ -222,6 +321,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .search-inplace-back,
+  .search-box--inplace { animation: none; }
+  .search-inplace-header,
   .hot-chip,
   .res-row { transition: none; }
   .hot-chip:active,

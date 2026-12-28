@@ -1,6 +1,6 @@
 <page-meta page-style="height: 100vh; overflow: hidden;" />
-<view class="flora-page shell {{seasonClass}} {{splashVisible || settingsOpen || overlayActive ? 'splash-lock' : ''}}" style="{{mistStyle}}{{splashVisible ? '--splash-reveal-ms:' + splashRevealMs + 'ms;--splash-handoff-ms:' + splashHandoffMs + 'ms;' : ''}}">
-  <view class="shell-underlay {{overlayActive ? 'shell-underlay--receded' : ''}}" aria-hidden="{{overlayActive}}">
+<view class="flora-page shell {{seasonClass}} {{splashVisible || settingsOpen || overlayActive ? 'splash-lock' : ''}} {{overlayCardBackdrop ? 'shell--has-card' : ''}}" style="{{mistStyle}}{{splashVisible ? '--splash-reveal-ms:' + splashRevealMs + 'ms;--splash-handoff-ms:' + splashHandoffMs + 'ms;' : ''}}">
+  <view class="shell-underlay {{overlayCardActive ? 'shell-underlay--receded' : ''}}" aria-hidden="{{overlayActive}}">
     <view class="flora-top-wash {{splashPhase !== 'idle' ? 'is-splash-holding' : ''}} {{splashPhase === 'handoff' ? 'is-splash-handoff' : ''}}" aria-hidden="true"></view>
     <view wx:if="{{splashVisible}}" class="splash-back-mist splash--{{splashMode}} {{splashPhase !== 'idle' && splashPhase !== 'enter' ? 'is-exiting' : ''}} {{splashSkipExit ? 'is-skip-exit' : ''}} {{splashPhase === 'handoff' ? 'is-handoff' : ''}}" aria-hidden="true">
       <view class="splash-top-tint" style="{{splashMist.topTintStyle}}"></view>
@@ -16,10 +16,10 @@
     <view class="pane {{activeTab === 2 ? 'active' : ''}}" aria-hidden="{{activeTab !== 2 || splashVisible || settingsOpen || overlayActive}}">
       <tab-wode wx:if="{{mounted[2]}}" id="tab-2" locked="{{splashVisible || settingsOpen || overlayActive}}" bind:settings="onOpenSettings" />
     </view>
-    <floating-dock selected="{{activeTab}}" covered="{{settingsOpen || overlayActive}}" season="{{currentSeason}}"
-      concealed="{{splashPhase === 'enter' || splashPhase === 'exiting'}}" reveal-ms="{{splashVisible ? splashRevealMs : 0}}"
-      bind:select="onDockIntent" bind:scrolltop="onDockIntent" />
   </view>
+  <floating-dock selected="{{activeTab}}" covered="{{settingsOpen || overlayActive}}" season="{{currentSeason}}"
+    concealed="{{splashPhase === 'enter' || splashPhase === 'exiting'}}" reveal-ms="{{splashVisible ? splashRevealMs : 0}}"
+    bind:select="onDockIntent" bind:scrolltop="onDockIntent" />
   <overlay-host season-class="{{seasonClass}}" refresh-tick="{{overlayRefreshTick}}" />
   <settings-sheet visible="{{settingsOpen}}" is-logged-in="{{isLoggedIn}}" masked-phone="{{maskedPhone}}"
     seasons="{{seasons}}" current-season="{{currentSeason}}" current-season-label="{{currentSeasonLabel}}"

@@ -48,7 +48,24 @@ Component({
       return imgFallback && item.fallbackCoverUrl ? item.fallbackCoverUrl : (item.coverUrl || '');
     },
     onTap() {
-      if (this.data.item.id) this.triggerEvent('tap', { id: this.data.item.id });
+      const item = this.data.item;
+      if (!item?.id) return;
+      const coverUrl = this.data.imgFallback && item.fallbackCoverUrl
+        ? item.fallbackCoverUrl
+        : (item.coverUrl || '');
+      const name = item.name || item.shortName || '';
+      const shortName = item.shortName || item.name || '';
+      const badgeText = item.badgeText || '';
+      const badgeTone = item.badgeTone || '';
+      const subtitle = item.stemsBrief || item.stemsSummary || '';
+      if (coverUrl || name || shortName || badgeText || subtitle) {
+        this.triggerEvent('tap', {
+          id: item.id,
+          seed: { coverUrl, name, shortName, badgeText, badgeTone, subtitle },
+        });
+      } else {
+        this.triggerEvent('tap', { id: item.id });
+      }
     },
     onImageLoad() {
       const url = this.currentImageUrl();

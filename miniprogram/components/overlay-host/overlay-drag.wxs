@@ -1,0 +1,268 @@
+// WXS 视图层 60/120fps 双向联动下拉手势：
+// 实时同步驱动「栈顶卡片位移 + 遮罩透明度 + 下层浮层回位缩放」，松手达阈值直接从当前 y 续滑退场，零回弹闪退。
+var FLUID_CURVE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+var DISMISS_DISTANCE = 96;
+var FLING_DISTANCE = 46;
+var FLING_VELOCITY = 0.55;
+var DRAG_LEAVE_MS = 240;
+var SNAP_BACK_MS = 260;
+
+function nowMs() {
+  return typeof getDate === 'function' ? getDate().getTime() : Date.now();
+}
+
+function resetTracking(state) {
+  state.tracking = false;
+  state.dragging = false;
+  state.decided = 'none';
+  state.dy = 0;
+  state.y = 0;
+}
+
+function start(event, owner) {
+  var state = owner.getState();
+  if (state.dismissing) return;
+  var touches = event.touches || [];
+  if (touches.length !== 1) {
+    cancel(event, owner);
+    return;
+  }
+  var ds = (event.currentTarget && event.currentTarget.dataset) || {};
+  var isTop = ds.isTop * 1 === 1;
+  var isLeaving = ds.leaving * 1 === 1;
+  var atTop = ds.atTop * 1 === 1;
+  if (ds.motion !== 'stacked-card' || !isTop || isLeaving || !atTop) {
+    resetTracking(state);
+    return;
+  }
+  var touch = touches[0];
+  state.tracking = true;
+  state.dragging = false;
+  state.decided = 'none';
+  state.id = touch.identifier;
+  state.key = ds.key || '';
+  state.startX = touch.clientX;
+  state.startY = touch.clientY;
+  state.startTime = nowMs();
+  state.dy = 0;
+  state.y = 0;
+  state.layer = event.instance || null;
+}
+
+function move(event, owner) {
+  var state = owner.getState();
+  if (!state.tracking || state.dismissing) return;
+  var touches = event.touches || [];
+  var touch = touches[0];
+  if (touches.length !== 1 || !touch || touch.identifier !== state.id) {
+    cancel(event, owner);
+    return;
+  }
+  if (state.decided === 'scroll') return;
+
+  var dx = touch.clientX - state.startX;
+  var dy = touch.clientY - state.startY;
+
+  if (state.decided === 'none') {
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    if (dy > 8 && dy > Math.abs(dx) * 1.25) {
+      state.decided = 'drag';
+      state.dragging = true;
+      state.touched = true;
+      if (!state.layer) state.layer = owner.selectComponent('.overlay-layer.is-top');
+      state.scrim = owner.selectComponent('.overlay-scrim');
+      state.under = owner.selectComponent('.overlay-layer.is-under');
+      state.underVeil = owner.selectComponent('.overlay-layer.is-under .overlay-under-veil');
+      if (state.layer) state.layer.addClass('is-dragging');
+      if (state.scrim) state.scrim.addClass('is-dragging');
+      if (state.under) state.under.addClass('is-dragging');
+      owner.callMethod('onWxsDragStart', { key: state.key });
+    } else {
+      state.decided = 'scroll';
+      state.tracking = false;
+      return;
+    }
+  }
+
+  var raw = dy > 0 ? dy : 0;
+  state.dy = raw;
+  var y = raw <= 240 ? Math.round(raw * 0.94) : Math.round(225.6 + (raw - 240) * 0.55);
+  state.y = y;
+  var progress = Math.min(1, y / 380);
+
+  if (state.layer) {
+    state.layer.setStyle({
+      transition: 'none',
+      transform: 'translate3d(0px, ' + y + 'px, 0)'
+    });
+  }
+  if (state.scrim) {
+    var scrimOpacity = Math.max(0.12, Math.round((1 - progress * 0.88) * 1000) / 1000);
+    state.scrim.setStyle({
+      transition: 'none',
+      opacity: '' + scrimOpacity
+    });
+  }
+  if (state.under) {
+    var underScale = Math.round((0.95 + 0.05 * progress) * 10000) / 10000;
+    var underY = Math.round(-10 * (1 - progress) * 10) / 10;
+    state.under.setStyle({
+      transition: 'none',
+      transform: 'translate3d(0px, ' + underY + 'px, 0) scale(' + underScale + ')'
+    });
+  }
+  if (state.underVeil) {
+    var veilOpacity = Math.max(0, Math.round((1 - progress) * 1000) / 1000);
+    state.underVeil.setStyle({
+      transition: 'none',
+      opacity: '' + veilOpacity
+    });
+  }
+}
+
+function snapBack(state) {
+  if (state.layer) {
+    state.layer.removeClass('is-dragging');
+    // iOS WebView 铁律：永远写显式 translate3d(0px, 0, 0)，严禁用空串清 transform
+    state.layer.setStyle({
+      transition: 'transform ' + SNAP_BACK_MS + 'ms ' + FLUID_CURVE,
+      transform: 'translate3d(0px, 0, 0)'
+    });
+  }
+  if (state.scrim) {
+    state.scrim.removeClass('is-dragging');
+    state.scrim.setStyle({
+      transition: 'opacity ' + SNAP_BACK_MS + 'ms ' + FLUID_CURVE,
+      opacity: '1'
+    });
+  }
+  if (state.under) {
+    state.under.removeClass('is-dragging');
+    state.under.setStyle({
+      transition: 'transform ' + SNAP_BACK_MS + 'ms ' + FLUID_CURVE,
+      transform: 'translate3d(0px, -10px, 0) scale(0.95)'
+    });
+  }
+  if (state.underVeil) {
+    state.underVeil.setStyle({
+      transition: 'opacity ' + SNAP_BACK_MS + 'ms ' + FLUID_CURVE,
+      opacity: '1'
+    });
+  }
+}
+
+function finish(event, owner) {
+  var state = owner.getState();
+  if (!state.tracking || !state.dragging) {
+    resetTracking(state);
+    return;
+  }
+  var changes = event.changedTouches || [];
+  var matched = changes.length === 0;
+  for (var i = 0; i < changes.length; i++) {
+    if (changes[i].identifier === state.id) matched = true;
+  }
+  if (!matched) return;
+
+  var dt = Math.max(1, nowMs() - state.startTime);
+  var velocity = state.dy / dt;
+  var shouldDismiss = state.dy >= DISMISS_DISTANCE || (state.dy >= FLING_DISTANCE && velocity >= FLING_VELOCITY);
+  var key = state.key;
+  resetTracking(state);
+
+  if (shouldDismiss) {
+    // 核心修复：绝不重置 y = 0！直接保持当前位置顺滑续滑至 100% 退场
+    state.dismissing = true;
+    if (state.layer) {
+      state.layer.setStyle({
+        transition: 'transform ' + DRAG_LEAVE_MS + 'ms ' + FLUID_CURVE,
+        transform: 'translate3d(0px, 100%, 0)'
+      });
+    }
+    if (state.scrim) {
+      state.scrim.setStyle({
+        transition: 'opacity ' + DRAG_LEAVE_MS + 'ms ' + FLUID_CURVE,
+        opacity: state.under ? '1' : '0'
+      });
+    }
+    if (state.under) {
+      state.under.removeClass('is-dragging');
+      state.under.setStyle({
+        transition: 'transform ' + DRAG_LEAVE_MS + 'ms ' + FLUID_CURVE,
+        transform: 'translate3d(0px, 0, 0) scale(1)'
+      });
+    }
+    if (state.underVeil) {
+      state.underVeil.setStyle({
+        transition: 'opacity ' + DRAG_LEAVE_MS + 'ms ' + FLUID_CURVE,
+        opacity: '0'
+      });
+    }
+    owner.callMethod('onWxsDragDismiss', { key: key });
+  } else {
+    snapBack(state);
+  }
+}
+
+function cancel(event, owner) {
+  var state = owner.getState();
+  var wasDragging = state.dragging;
+  resetTracking(state);
+  if (wasDragging && !state.dismissing) {
+    snapBack(state);
+  }
+}
+
+function sync(value, oldValue, owner) {
+  var state = owner.getState();
+  var wasDismissing = state.dismissing;
+  var hadTouched = state.touched;
+  resetTracking(state);
+  state.dismissing = false;
+  if (!hadTouched) return;
+  state.touched = false;
+
+  if (state.layer) {
+    state.layer.removeClass('is-dragging');
+    if (!wasDismissing) {
+      state.layer.setStyle({
+        transition: 'none',
+        transform: 'translate3d(0px, 0, 0)'
+      });
+    }
+  }
+  if (state.under) {
+    state.under.removeClass('is-dragging');
+    state.under.setStyle({
+      transition: 'none',
+      transform: 'translate3d(0px, 0, 0)'
+    });
+  }
+  if (state.underVeil) {
+    state.underVeil.setStyle({
+      transition: 'none',
+      opacity: '0'
+    });
+  }
+  if (state.scrim) {
+    state.scrim.removeClass('is-dragging');
+    if (wasDismissing && state.under) {
+      state.scrim.setStyle({
+        transition: 'none',
+        opacity: '1'
+      });
+    }
+  }
+  state.layer = null;
+  state.scrim = null;
+  state.under = null;
+  state.underVeil = null;
+}
+
+module.exports = {
+  start: start,
+  move: move,
+  finish: finish,
+  cancel: cancel,
+  sync: sync
+};

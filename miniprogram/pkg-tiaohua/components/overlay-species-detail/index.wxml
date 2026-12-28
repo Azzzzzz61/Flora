@@ -1,9 +1,10 @@
-<view class="flora-page species-shell {{overlayMode ? 'overlay-mode' : 'page-mode'}}">
+<view class="flora-page species-shell {{overlayMode ? 'overlay-mode' : 'page-mode'}} {{!isTop ? 'is-under' : ''}}">
   <top-nav
     title="{{foliage ? '绿枝图鉴百科' : '单花图鉴百科'}}"
     showBack="{{true}}"
     bordered="{{scrolled}}"
     overlayMode="{{overlayMode}}"
+    compactTop="{{overlayMode}}"
     inlineLayout="{{true}}"
     bind:back="onBack"
   />
@@ -18,15 +19,16 @@
     scroll-with-animation="{{scrollAnimated}}"
     bindscroll="onScroll"
   >
-    <view wx:if="{{species}}" class="wiki-body">
+    <view wx:if="{{species || seedName || seedCoverUrl}}" class="wiki-body">
       <view class="specimen-box" bindtap="onPreviewSpecimen" aria-role="button"
         aria-label="预览{{species.name}}标本大图">
-        <image wx:if="{{!specimenError}}" class="specimen-img" src="{{imageUrl}}" data-tick="{{specimenRetryTick}}" binderror="onSpecimenImageError" mode="aspectFit" />
-        <view wx:else class="flora-img-retry" catchtap="onRetrySpecimenImage" aria-role="button" aria-label="重新加载标本主图">
+        <image wx:if="{{seedCoverUrl && !hdImageReady && !specimenError}}" class="specimen-img specimen-img--seed" src="{{seedCoverUrl}}" mode="aspectFit" />
+        <image wx:if="{{imageUrl && !specimenError}}" class="specimen-img {{seedCoverUrl && !hdImageReady ? 'specimen-img--hd-pending' : ''}}" src="{{imageUrl}}" data-tick="{{specimenRetryTick}}" bindload="onSpecimenImageLoad" binderror="onSpecimenImageError" mode="aspectFit" />
+        <view wx:elif="{{specimenError}}" class="flora-img-retry" catchtap="onRetrySpecimenImage" aria-role="button" aria-label="重新加载标本主图">
           <text>图片加载失败</text>
           <text class="flora-img-retry__action">轻点重试</text>
         </view>
-        <flora-watermark wx:if="{{!specimenError}}" size="md" offsetBottom="{{10}}" offsetRight="{{12}}" />
+        <flora-watermark wx:if="{{!specimenError && (imageUrl || seedCoverUrl)}}" size="md" offsetBottom="{{10}}" offsetRight="{{12}}" />
       </view>
 
       <view wx:if="{{cultivarOptions.length >= 2}}" class="cultivar-switcher">
@@ -64,12 +66,13 @@
 
       <view class="wiki-head">
         <view>
-          <text class="wiki-name">{{species.name}}</text>
-          <text class="wiki-latin"><text class="latin-i">{{latinName}}</text><text wx:if="{{cultivarCn}}" class="latin-cn"> · {{cultivarCn}}</text></text>
+          <text class="wiki-name">{{species ? species.name : seedName}}</text>
+          <text wx:if="{{species}}" class="wiki-latin"><text class="latin-i">{{latinName}}</text><text wx:if="{{cultivarCn}}" class="latin-cn"> · {{cultivarCn}}</text></text>
+          <text wx:elif="{{seedMeaningShort}}" class="wiki-latin">{{seedMeaningShort}}</text>
         </view>
       </view>
 
-      <view class="pill-strip tabular">
+      <view wx:if="{{species}}" class="pill-strip tabular">
         <text class="flora-badge flora-badge--neutral">{{seasonLabel}}</text>
         <view wx:if="{{petPillLabel}}" class="pet-pill pet-pill--{{petTone}}" hover-class="is-pressed"
           hover-start-time="20" hover-stay-time="120" bindtap="onJumpToPetSafety"

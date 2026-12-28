@@ -4,6 +4,7 @@ import { isCatalogDegraded } from '../../../services/catalog-client';
 import { listSpeciesPage } from '../../../services/species';
 import type { BouquetSummary } from '../../../types/bouquet';
 import type { SpeciesSummary } from '../../../types/species';
+import { getHeaderLayout } from '../../../utils/catalog-header';
 import { openFloraRoute, updateOverlayScrollTop } from '../../../utils/overlay-stack';
 
 interface BouquetResultView {
@@ -82,6 +83,8 @@ Component({
   data: {
     _version: 0,
     _initialized: false,
+    _focusTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    header: getHeaderLayout(),
     activeScope: 'tiaohua' as 'tiaohua' | 'huajian',
     speciesFirst: false,
     loading: false,
@@ -104,6 +107,10 @@ Component({
 
   lifetimes: {
     attached() {
+      this.setData({ header: getHeaderLayout() });
+      if (this.properties.overlayMode && this.properties.overlayKey) {
+        this.triggerEvent('ready', { key: this.properties.overlayKey });
+      }
       this.initSearch({
         scope: this.properties.scope,
         keyword: this.properties.initialKeyword,
@@ -113,6 +120,16 @@ Component({
 
     detached() {
       this.data._version += 1;
+      if (this.data._focusTimer !== undefined) {
+        clearTimeout(this.data._focusTimer);
+        this.data._focusTimer = undefined;
+      }
+    },
+  },
+
+  pageLifetimes: {
+    resize() {
+      this.setData({ header: getHeaderLayout() });
     },
   },
 
@@ -154,12 +171,27 @@ Component({
       if (initial) {
         this.setData({ keyword: initial });
         this.runSearch(initial);
+      } else if (this.properties.overlayMode) {
+        // 浮层原地展开模式：错峰延迟 220ms 聚焦弹起键盘，待面板展开就位后再柔和升起键盘，杜绝第 0ms 撞车
+        if (this.data._focusTimer !== undefined) clearTimeout(this.data._focusTimer);
+        this.data._focusTimer = setTimeout(() => {
+          this.data._focusTimer = undefined;
+          this.setData({ focus: true });
+        }, 220);
       } else {
         this.setData({ focus: true });
       }
     },
 
+    clearFocusTimer() {
+      if (this.data._focusTimer !== undefined) {
+        clearTimeout(this.data._focusTimer);
+        this.data._focusTimer = undefined;
+      }
+    },
+
     onBack() {
+      this.clearFocusTimer();
       this.setData({ focus: false });
       this.triggerEvent('close', { key: this.data.overlayKey });
     },
@@ -175,6 +207,7 @@ Component({
     },
 
     onInput(e: WechatMiniprogram.Input) {
+      this.clearFocusTimer();
       this.data._version += 1;
       this.setData({
         keyword: e.detail.value,
@@ -221,6 +254,7 @@ Component({
     },
 
     async runSearch(overrideKeyword?: string) {
+      this.clearFocusTimer();
       const kw = (overrideKeyword ?? this.data.keyword).trim();
       if (!kw) {
         this.onClear();
@@ -352,13 +386,24 @@ Component({
     onOpenBouquet(e: WechatMiniprogram.BaseEvent) {
       const id = (e.currentTarget.dataset as { id?: string }).id;
       if (!id) return;
-      openFloraRoute('bouquet-detail', { id });
+      const found = this.data.bouquetResults.find((item) => item.id === id)
+        || this.data.suggestions.find((item) => item.id === id);
+      openFloraRoute(
+        'bouquet-detail',
+        { id },
+        found ? { coverUrl: found.coverUrl, name: found.name, subtitle: found.stemsSummary } : undefined,
+      );
     },
 
     onOpenSpecies(e: WechatMiniprogram.BaseEvent) {
       const id = (e.currentTarget.dataset as { id?: string }).id;
       if (!id) return;
-      openFloraRoute('species-detail', { id });
+      const found = this.data.speciesResults.find((item) => item.id === id);
+      openFloraRoute(
+        'species-detail',
+        { id },
+        found ? { coverUrl: found.coverUrl, name: found.name, subtitle: found.latinName } : undefined,
+      );
     },
   },
 });
