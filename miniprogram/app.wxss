@@ -229,7 +229,7 @@ button::after {
   color: var(--flora-accent-iris);
 }
 
-/* 公共底部操作栏（无硬横线 + 顶部轻白雾渐隐，花束详情与花束卡共用） */
+/* 公共底部操作栏（纯白实底 + 1px 极淡发丝线 + 极轻向上投影，花束详情与花束卡共用） */
 .flora-bottom-bar {
   position: fixed;
   left: 0;
@@ -238,20 +238,11 @@ button::after {
   z-index: 30;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background-color: var(--surface);
+  border-top: 1px solid var(--border-soft);
+  box-shadow: 0 -4px 16px rgba(24, 20, 32, 0.04);
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.flora-bottom-bar::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -28px;
-  height: 28px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--flora-fade-white));
 }
 
 /* 统一 34px 返回圆圈与矢量 SVG 遮罩图标（杜绝跨平台 Unicode 字体偏移） */

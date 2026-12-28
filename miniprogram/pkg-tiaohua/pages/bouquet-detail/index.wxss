@@ -65,14 +65,15 @@
   flex-direction: column;
 }
 
-/* 沉浸式通栏头图：1:1 完整展示不裁左右，宽屏下锁定 max-width: 416px 居中防上下硬裁 */
+/* 沉浸式通栏头图：1:1 完整展示不裁左右，宽屏下锁定 440px 居中融入棚拍底，白卡片直接上叠底部 24px 彻底消除圆角露白与横缝 */
 .hero-media {
   position: relative;
   top: 0;
   width: 100%;
-  height: calc(100vw + 24px);
+  height: 100vw;
   max-height: 440px;
   background-color: var(--surface-warm);
+  overflow: hidden;
 }
 
 .hero-frame {
@@ -81,13 +82,12 @@
   overflow: hidden;
 }
 
-/* 成品首图：宽屏维持 1:1 正方形居中融入同色棚拍底，彻底避免上下硬裁 */
+/* 成品首图：铺满头图高度，宽屏维持 1:1 正方形居中融入同色棚拍底，圆角背后无缝承接 */
 .hero-frame-cover {
   position: relative;
   width: 100%;
-  max-width: 416px;
-  height: 100vw;
-  max-height: 416px;
+  max-width: 440px;
+  height: 100%;
   margin: 0 auto;
   border-radius: 0;
   background-color: var(--surface-warm);

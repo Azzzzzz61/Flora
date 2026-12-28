@@ -54,6 +54,27 @@ function checkMiniUi(root, extension) {
   assert.match(canvas, /const photoH = photoW;/, '花束卡导出图封面框需为 1:1 正方形');
   assert.match(canvas, /fitImage\(ctx, image, x, y, w, h\);/, '花束卡导出图封面需零裁切完整绘制');
   assert.match(canvas, /const footerTop = y \+ rowH \+ 14;/, '花束卡页脚紧接末行标签');
+
+  // 花束详情主图与白卡片上叠圆角抽屉式无缝衔接 + 公共底部栏纯白实底发丝线（零白雾渐变）
+  const appWxss = read('app.wxss');
+  const detailWxss = read('pkg-tiaohua/pages/bouquet-detail/index.wxss');
+  const profileEditWxss = read('pkg-wode/pages/profile-edit/index.wxss');
+  assert.match(detailWxss, /\.hero-media\s*\{[^}]*height:\s*100vw;[^}]*max-height:\s*440px;[^}]*background-color:\s*var\(--surface-warm\);/s,
+    '花束详情头图外层需保持 100vw/440px 与 #F6F6F8 影棚底色且不额外增高留空带');
+  assert.doesNotMatch(detailWxss, /height:\s*calc\(100vw\s*\+\s*24px\)/,
+    '花束详情禁止在主图下方增加 24px 空底色带导致圆角露白与水平横缝');
+  assert.match(detailWxss, /\.hero-frame-cover\s*\{[^}]*max-width:\s*440px;[^}]*height:\s*100%;[^}]*background-color:\s*var\(--surface-warm\);/s,
+    '花束详情主图容器需铺满头图高度使白卡片圆角直接上叠主图底边');
+  assert.match(detailWxss, /\.detail-sheet\s*\{[^}]*margin-top:\s*-24px;[^}]*border-radius:\s*var\(--flora-radius-xl\)\s+var\(--flora-radius-xl\)\s+0\s+0;[^}]*background-color:\s*var\(--surface\);/s,
+    '花束详情白卡片需保持 -24px 上叠圆角抽屉式衔接');
+  assert.match(appWxss, /\.flora-bottom-bar\s*\{[^}]*background-color:\s*var\(--surface\);[^}]*border-top:\s*1px solid var\(--border-soft\);[^}]*box-shadow:\s*0 -4px 16px rgba\(24,\s*20,\s*32,\s*0\.04\);/s,
+    '公共底部操作栏需为纯白实底 + 1px 发丝线 + 轻向上投影');
+  assert.doesNotMatch(appWxss, /\.flora-bottom-bar::before/,
+    '公共底部操作栏禁止残留上方白色渐变伪元素');
+  assert.doesNotMatch(detailWxss + recipeWxss, /\.bottom-bar::before/,
+    '花束详情与花束卡底部栏禁止添加渐变遮罩伪元素');
+  assert.match(profileEditWxss, /\.actions\s*\{[^}]*background:\s*var\(--bg\);[^}]*border-top:\s*1px solid var\(--border-soft\);[^}]*box-shadow:\s*0 -4px 16px rgba\(24,\s*20,\s*32,\s*0\.04\);/s,
+    '编辑资料底部操作栏需同步纯白实底 + 1px 发丝线 + 轻向上投影');
 }
 
 module.exports = { checkMiniUi };

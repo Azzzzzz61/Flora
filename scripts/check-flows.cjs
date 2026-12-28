@@ -689,10 +689,10 @@ async function huajian() {
     && !bouquetDetailWxml.includes('花材与包材') && !bouquetDetailWxml.includes('花材清单')
     && !bouquetDetailWxml.includes('花材百科') && !bouquetDetailWxml.includes('相似灵感')
     && bouquetDetailWxml.includes('所用花材') && bouquetDetailWxml.includes('相似花束')
-    && bouquetDetailWxss.includes('height: calc(100vw + 24px)')
-    && bouquetDetailWxss.includes('max-height: 440px')
     && bouquetDetailWxss.includes('height: 100vw')
-    && bouquetDetailWxss.includes('max-height: 416px')
+    && bouquetDetailWxss.includes('max-height: 440px')
+    && bouquetDetailWxss.includes('max-width: 440px')
+    && !bouquetDetailWxss.includes('height: calc(100vw + 24px)')
     && !bouquetDetailWxss.includes('.hero-frame-exploded')
     && !bouquetDetailWxss.includes('max-height: 410px'),
   '花束详情沉浸式 1:1 不裁切通栏头图，合并「所用花材」并改名「相似花束」且已移除爆炸图与包材文案');
@@ -701,10 +701,9 @@ async function huajian() {
   '花束详情白色圆角正文区上浮衔接头图');
   assert.ok(bouquetDetailWxml.includes('查看花束卡') && !bouquetDetailWxml.includes('生成微信配方卡')
     && bouquetDetailWxml.includes('flora-bottom-bar')
-    && !/\.flora-bottom-bar\s*\{[^}]*border-top/s.test(appWxss)
-    && appWxss.includes('.flora-bottom-bar::before')
-    && appWxss.includes('var(--flora-fade-white)'),
-  '花束详情底部栏去硬横线并复用全局轻白雾渐隐过渡');
+    && /\.flora-bottom-bar\s*\{[^}]*background-color:\s*var\(--surface\);[^}]*border-top:\s*1px solid var\(--border-soft\);[^}]*box-shadow:\s*0 -4px 16px rgba\(24,\s*20,\s*32,\s*0\.04\);/s.test(appWxss)
+    && !appWxss.includes('.flora-bottom-bar::before'),
+  '花束详情底部栏改纯白实底 + 1px 发丝线 + 轻投影并移除白色渐变遮罩');
   assert.ok(!bouquetDetailWxml.includes('onHeroImgLoad') && !bouquetDetailTs.includes('onHeroImgLoad')
     && !bouquetDetailTs.includes('frameClass') && !bouquetDetailWxss.includes('.portrait')
     && !bouquetDetailWxss.includes('.square') && !bouquetDetailWxss.includes('.landscape'),
@@ -734,13 +733,13 @@ async function huajian() {
     && !recipeWxml.includes('发给微信花店') && !recipeTs.includes('微信花店'),
   '花束卡品牌名与存相册/分享双按钮文案（对齐隐私政策）正确');
   assert.ok(recipeWxml.includes('flora-bottom-bar')
-    && appWxss.includes('.flora-bottom-bar::before')
+    && !appWxss.includes('.flora-bottom-bar::before')
     && !/\.bottom-bar\s*\{[^}]*border-top/s.test(recipeWxss)
     && !/\.photo-box\.cutout\s*\{[^}]*border:/s.test(recipeWxss)
     && !recipeWxss.includes('.editor-card') && !recipeWxss.includes('.pref-chip')
     && !recipeWxss.includes('.note-input') && !recipeWxss.includes('.order-fields')
     && !recipeWxss.includes('.save-draft'),
-  '花束卡底栏白雾过渡、去框与废弃表单样式清理完成');
+  '花束卡底栏复用纯白实底发丝线与去框清理完成');
   assert.ok(recipeWxml.includes('mode="aspectFit"')
     && recipeWxss.includes('aspect-ratio: 1 / 1')
     && !recipeWxss.includes('height: 248px')
@@ -3556,7 +3555,7 @@ async function milestone2Polish() {
     await bqDetail.onRetrySimilar();
     assert.equal(bqDetail.data.similarFailed, false);
     assert.equal(bqDetail.data.similarBouquets.length, 4, '相似花束原位重试成功');
-    assert.ok(read('pkg-tiaohua/pages/bouquet-detail/index.wxss').includes('max-width: 416px'),
+    assert.ok(read('pkg-tiaohua/pages/bouquet-detail/index.wxss').includes('max-width: 440px'),
       '宽屏花束详情主图容器锁定 1:1 最大宽度防上下硬裁');
 
     catalog.listBouquetsBySpecies = async () => { throw new Error('related fail'); };
