@@ -1,17 +1,20 @@
-// 滑块以 4px 内边距为原点，手势只写预览位移。
+// 只移动玻璃内层，绝不改写由 selected 定位的外层。
 var UNIT = 92;
 var LAST = 2;
 
 function start(event, owner) {
   var state = owner.getState();
-  if (event.touches.length !== 1 || state.tracking) return;
+  if (event.touches.length !== 1 || state.tracking) {
+    cancel(event, owner);
+    return;
+  }
   var touch = event.touches[0];
   state.tracking = true;
   state.dragging = false;
   state.suppressTap = false;
   state.id = touch.identifier;
   state.startX = touch.pageX;
-  state.index = event.currentTarget.dataset.selected;
+  state.index = event.currentTarget.dataset.selected * 1;
   state.base = state.index * UNIT;
 }
 
@@ -19,14 +22,17 @@ function move(event, owner) {
   var state = owner.getState();
   if (!state.tracking) return;
   var touch = event.touches[0];
-  if (!touch || touch.identifier !== state.id) return;
+  if (event.touches.length !== 1 || !touch || touch.identifier !== state.id) {
+    cancel(event, owner);
+    return;
+  }
   var dx = touch.pageX - state.startX;
   if (!state.dragging) {
     if (Math.abs(dx) <= 6) return;
     state.dragging = true;
     state.dock = owner.selectComponent('.floating-dock');
-    state.slider = owner.selectComponent('.dock-slider');
-    if (!state.dock || !state.slider) {
+    state.glass = owner.selectComponent('.dock-slider-glass');
+    if (!state.dock || !state.glass) {
       cancel(event, owner);
       return;
     }
@@ -39,7 +45,7 @@ function move(event, owner) {
   var max = LAST * UNIT;
   if (x < 0) x = -Math.sqrt(-x) * 2;
   if (x > max) x = max + Math.sqrt(x - max) * 2;
-  state.slider.setStyle({ transform: 'translate3d(' + x + 'px, 0, 0)' });
+  state.glass.setStyle({ transform: 'translate3d(' + (x - state.base) + 'px, 0, 0)' });
   var next = Math.max(0, Math.min(LAST, Math.round(x / UNIT)));
   if (next !== state.index) {
     state.dock.removeClass('preview-' + state.index);
@@ -53,13 +59,13 @@ function cancel(event, owner) {
   if (state.dragging) state.suppressTap = true;
   state.tracking = false;
   state.dragging = false;
-  if (state.slider) state.slider.setStyle({ transform: '' });
   if (state.dock) {
     state.dock.removeClass('previewing');
     state.dock.removeClass('dragging');
     state.dock.removeClass('preview-' + state.index);
   }
-  state.slider = null;
+  if (state.glass) state.glass.setStyle({ transform: 'translate3d(0px, 0, 0)' });
+  state.glass = null;
   state.dock = null;
 }
 

@@ -75,21 +75,21 @@
     inset 0 -1px 2px rgba(11, 5, 29, 0.05);
 }
 
-/* 液态柔光内胶囊（唯一获批弹性缓动特例） */
+/* 外层槽位只由模板设置。内层手势偏移归零时，玻璃与槽位重合。 */
 .dock-slider {
   position: absolute;
   top: 4px;
-  left: 4px;
   width: 92px;
   height: 52px;
   pointer-events: none;
   z-index: 0;
-  transform: translate3d(calc(var(--selected) * 92px), 0, 0);
-  transition: transform 220ms var(--ease-standard);
+  transition: left 220ms var(--ease-standard);
 }
-.dragging .dock-slider { transition: none; }
+.dragging .dock-slider,
+.dragging .dock-slider-glass { transition: none; }
 
 .dock-slider-glass {
+  transition: transform 220ms var(--ease-standard);
   box-sizing: border-box;
   width: 100%;
   height: 100%;
@@ -180,9 +180,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dock-root, .dock-bottom-fade, .dock-slider, .dock-rest, .dock-hero-ico { transition: none; }
+  .dock-root, .dock-bottom-fade, .dock-slider, .dock-slider-glass, .dock-rest, .dock-hero-ico { transition: none; }
   .dock-root.is-covered, .dock-root.is-hidden { transform: none; }
-  .preview-0 .dock-slider { transform: translate3d(0, 0, 0) !important; }
-  .preview-1 .dock-slider { transform: translate3d(92px, 0, 0) !important; }
-  .preview-2 .dock-slider { transform: translate3d(184px, 0, 0) !important; }
 }

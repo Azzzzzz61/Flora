@@ -204,8 +204,12 @@ async function shellContracts() {
   const dock = read('components/floating-dock/index.wxml');
   assert.match(css, /\.floating-dock\s*\{[^}]*width: 284px;[^}]*height: 60px;[^}]*padding: 4px;/);
   assert.match(css, /\.dock-tab\s*\{[^}]*flex: 0 0 92px;[^}]*width: 92px;/);
-  assert.match(css, /\.dock-slider\s*\{[^}]*top: 4px;[^}]*left: 4px;[^}]*width: 92px;[^}]*height: 52px;/);
-  assert.ok(css.includes('translate3d(calc(var(--selected) * 92px), 0, 0)') && css.includes('transform 220ms'));
+  assert.match(css, /\.dock-slider\s*\{[^}]*top: 4px;[^}]*width: 92px;[^}]*height: 52px;[^}]*transition: left 220ms/);
+  assert.match(css, /\.dock-slider-glass\s*\{[^}]*transition: transform 220ms/);
+  assert.match(css, /prefers-reduced-motion: reduce[^}]*\.dock-slider, \.dock-slider-glass[^}]*transition: none/);
+  assert.doesNotMatch(css + dock, /--selected|\.dock-slider\s*\{[^}]*(?:left|transform):/);
+  assert.ok(dock.includes('revision="{{selected}}-{{covered}}-{{concealed}}" change:revision="{{dock.sync}}"'));
+  assert.equal(component('components/floating-dock').properties.selected.value, 1);
   assert.ok(css.includes('bottom: max(14px, calc(env(safe-area-inset-bottom) - 14px))'));
   assert.match(css, /\.dock-hero-ico\s*\{[^}]*top: 50%;[^}]*left: 50%;[^}]*width: 42px;/);
   assert.ok(css.includes('translate(-50%, calc(-50% - 1px))'));
@@ -255,6 +259,12 @@ async function shellContracts() {
     shell.onShow();
     assert.equal(shell.view().currentQuery().speciesId, undefined);
     assert.equal(shell.data.activeTab, 1);
+    shell.onSplashFinish();
+    shell.view().onSelectForm(tap({ form: 'bouquet' }));
+    await tick();
+    shell.view().onScroll({ detail: { scrollTop: 151 } });
+    assert.equal(shell.view().data.activeForm, 'bouquet');
+    assert.equal(dockOffset(shell.data.activeTab), 92, '切手捧花并滚动后高亮仍在中槽');
     wx.navigateBack = ({ delta }) => assert.equal(delta, 1);
     page('pages/wode').onLoad();
     shell.onShow();
@@ -427,6 +437,13 @@ async function tabMist() {
   }
 }
 
+function dockOffset(selected) {
+  const markup = fs.readFileSync(require.resolve('../miniprogram/components/floating-dock/index.wxml'), 'utf8');
+  const anchor = markup.match(/class="dock-slider"\s+style="left: \{\{(\d+) \+ selected \* (\d+)\}\}px;"/);
+  assert.ok(anchor, '选中槽位由模板直接输出像素坐标');
+  return Number(anchor[1]) + selected * Number(anchor[2]) - 4;
+}
+
 function checkDockGestures() {
   const dock = load('components/floating-dock/dock.wxs');
   const css = fs.readFileSync(require.resolve('../miniprogram/components/floating-dock/index.wxss'), 'utf8');
@@ -440,36 +457,66 @@ function checkDockGestures() {
     const header = load('utils/catalog-header').getHeaderLayout();
     assert.equal(header.headerHeight, wx.getWindowInfo().statusBarHeight + 44 + 44);
     assert.equal(header.searchRight, 106);
-    for (const [from, to] of [[1, 0], [0, 2], [2, 1]]) {
+    for (const [from, to] of [[1, 0], [1, 2], [0, 2], [0, 1], [2, 0], [2, 1]]) {
       const state = {};
-      let transform, committed;
-      const slider = { setStyle(style) { transform = style.transform; } };
-      const root = { addClass() {}, removeClass() {} };
+      let offset = 0, committed;
+      const glass = { setStyle({ transform }) {
+        const match = /^translate3d\((-?\d+)px, 0, 0\)$/.exec(transform);
+        assert.ok(match, '禁止用空串清除位移');
+        offset = Number(match[1]);
+      } };
+      const classes = new Set();
+      const root = { addClass(c) { classes.add(c); }, removeClass(c) { classes.delete(c); } };
       const owner = {
         getState: () => state,
-        selectComponent: sel => sel === '.dock-slider' ? slider : root,
+        selectComponent(sel) {
+          if (sel === '.floating-dock') return root;
+          assert.equal(sel, '.dock-slider-glass', '拖动不得改写外层槽位');
+          return glass;
+        },
         callMethod(name, { index }) { assert.equal(name, 'onDragCommit'); committed = index; },
       };
+      const checkRest = selected => {
+        assert.equal(classes.size, 0);
+        assert.equal(offset, 0);
+        assert.equal(dockOffset(selected) + offset, selected * 92);
+      };
       const touch = index => ({ identifier: 1, pageX: windowWidth / 2 + (index - 1) * 92 });
-      dock.start({ currentTarget: { dataset: { selected: from } }, touches: [touch(from)] }, owner);
-      dock.move({ touches: [touch(to)] }, owner);
-      assert.equal(transform, 'translate3d(' + 92 * to + 'px, 0, 0)');
-      dock.finish({ changedTouches: [touch(to)] }, owner);
-      assert.equal(committed, to);
-      assert.equal(transform, '');
-      committed = undefined;
-      for (const finish of [dock.cancel, dock.finish, (e, ctx) => dock.sync(1, 0, ctx)]) {
+      const preview = () => {
         dock.start({ currentTarget: { dataset: { selected: from } }, touches: [touch(from)] }, owner);
         dock.move({ touches: [touch(to)] }, owner);
-        finish({ changedTouches: [] }, owner);
+        assert.ok(classes.has('dragging') && classes.has('preview-' + to));
+        assert.equal(dockOffset(from) + offset, 92 * to);
+      };
+      const revision = index => index + '-false-false';
+      dock.sync(revision(from), undefined, owner);
+      checkRest(from);
+      preview();
+      dock.finish({ changedTouches: [touch(to)] }, owner);
+      assert.equal(committed, to);
+      checkRest(to);
+      dock.sync(revision(to), revision(from), owner);
+      checkRest(to);
+      committed = undefined;
+      for (const interrupt of [
+        () => dock.cancel({}, owner),
+        () => dock.finish({ changedTouches: [] }, owner),
+        () => dock.move({ touches: [touch(to), { identifier: 2 }] }, owner),
+        () => dock.sync(from + '-true-false', revision(from), owner),
+      ]) {
+        preview();
+        interrupt();
+        dock.finish({ changedTouches: [touch(to)] }, owner);
         assert.equal(committed, undefined);
-        assert.equal(transform, '');
+        checkRest(from);
       }
-      dock.start({ currentTarget: { dataset: { selected: from } }, touches: [touch(from)] }, owner);
-      dock.move({ touches: [touch(to)] }, owner);
+      preview();
+      dock.sync(revision(to), revision(from), owner);
+      checkRest(to);
+      preview();
       owner.callMethod = () => { throw Error('提交失败'); };
       assert.throws(() => dock.finish({ changedTouches: [touch(to)] }, owner), /提交失败/);
-      assert.equal(transform, '');
+      checkRest(from);
     }
   }
   delete wx.getWindowInfo;

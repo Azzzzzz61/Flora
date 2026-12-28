@@ -2,12 +2,12 @@
 <view class="dock-bottom-fade flora-theme-root {{covered ? 'is-covered' : ''}} {{concealed ? 'is-hidden' : ''}}" style="{{revealMs ? '--dock-reveal-ms:' + revealMs + 'ms;' : ''}}" aria-hidden="true"></view>
 <view class="dock-root flora-theme-root {{seasonClass}} {{covered ? 'is-covered' : ''}} {{concealed ? 'is-hidden' : ''}}" style="{{revealMs ? '--dock-reveal-ms:' + revealMs + 'ms;' : ''}}" aria-label="底部导航" aria-hidden="{{covered || concealed}}">
   <view class="floating-dock selected-{{selected}}" aria-role="tablist"
-    style="--selected: {{selected}};"
     data-selected="{{selected}}" revision="{{selected}}-{{covered}}-{{concealed}}" change:revision="{{dock.sync}}"
     bindtouchstart="{{dock.start}}" catchtouchmove="{{dock.move}}"
     bindtouchend="{{dock.finish}}" bindtouchcancel="{{dock.cancel}}">
     <view
       class="dock-slider"
+      style="left: {{4 + selected * 92}}px;"
       aria-hidden="true"
     >
       <view class="dock-slider-glass"></view>
