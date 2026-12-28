@@ -30,16 +30,35 @@ Component({
 
   lifetimes: {
     attached() {
-      const m = getNavMetrics();
-      this.setData({
-        statusBarHeight: m.statusBarHeight,
-        navBarHeight: m.navBarHeight,
-        rightSafePadding: m.rightSafePadding,
-      });
+      this.syncMetrics();
+    },
+    ready() {
+      this.syncMetrics();
+    },
+  },
+
+  pageLifetimes: {
+    resize() {
+      this.syncMetrics();
     },
   },
 
   methods: {
+    syncMetrics() {
+      const m = getNavMetrics();
+      if (
+        m.statusBarHeight !== this.data.statusBarHeight ||
+        m.navBarHeight !== this.data.navBarHeight ||
+        m.rightSafePadding !== this.data.rightSafePadding
+      ) {
+        this.setData({
+          statusBarHeight: m.statusBarHeight,
+          navBarHeight: m.navBarHeight,
+          rightSafePadding: m.rightSafePadding,
+        });
+      }
+    },
+
     onBackTap() {
       if (this.data.interceptBack) {
         this.triggerEvent('back');

@@ -12,28 +12,46 @@
   z-index: 30;
 }
 
-/* 从分类胶囊下方的留白开始羽化，背景雾由宿主独立绘制。 */
+/* 双态解耦吸顶遮罩：静止态 scrollStep=0 严格透明零遮挡，上滑 4–28px 平滑渐显，下沿 36px 多阶柔化消隐，零嵌套雾副本 */
 .header-mist-veil {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  bottom: -14px;
+  bottom: -24px;
   overflow: hidden;
   z-index: 0;
   pointer-events: none;
   background: var(--bg);
   opacity: 0;
-  visibility: hidden;
-  transition: opacity 200ms var(--ease-standard);
-  -webkit-mask-image: linear-gradient(180deg, var(--bg) calc(100% - 20px), transparent 100%);
-  mask-image: linear-gradient(180deg, var(--bg) calc(100% - 20px), transparent 100%);
+  transition: opacity 180ms var(--ease-standard);
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 1) calc(100% - 36px),
+    rgba(0, 0, 0, 0.84) calc(100% - 26px),
+    rgba(0, 0, 0, 0.52) calc(100% - 16px),
+    rgba(0, 0, 0, 0.2) calc(100% - 8px),
+    rgba(0, 0, 0, 0) 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 1) calc(100% - 36px),
+    rgba(0, 0, 0, 0.84) calc(100% - 26px),
+    rgba(0, 0, 0, 0.52) calc(100% - 16px),
+    rgba(0, 0, 0, 0.2) calc(100% - 8px),
+    rgba(0, 0, 0, 0) 100%
+  );
 }
 
-.header-mist-veil.is-visible {
-  opacity: 1;
-  visibility: visible;
-}
+.header-mist-veil.veil-step-0 { opacity: 0; }
+.header-mist-veil.veil-step-1 { opacity: 0.18; }
+.header-mist-veil.veil-step-2 { opacity: 0.36; }
+.header-mist-veil.veil-step-3 { opacity: 0.56; }
+.header-mist-veil.veil-step-4 { opacity: 0.74; }
+.header-mist-veil.veil-step-5 { opacity: 0.9; }
+.header-mist-veil.veil-step-6 { opacity: 1; }
 
 .catalog-nav {
   position: relative;

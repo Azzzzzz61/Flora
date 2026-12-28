@@ -106,7 +106,8 @@
       <view class="result-head">
         <view class="result-title-group">
           <text class="result-title">为你匹配的花束</text>
-          <text wx:if="{{ready}}" class="result-count tabular">{{recommendations.length}} 款</text>
+          <text wx:if="{{ready && totalMatched > recommendations.length}}" class="result-count tabular">精选展示 {{recommendations.length}} / 共 {{totalMatched}} 款</text>
+          <text wx:elif="{{ready}}" class="result-count tabular">精选展示 {{recommendations.length}} 款</text>
         </view>
         <button wx:if="{{hasActiveFilters}}" class="text-action" bindtap="onResetFilters" aria-label="重置全部筛选条件">重置筛选</button>
       </view>
@@ -138,7 +139,11 @@
         <view wx:for="{{recommendations}}" wx:key="id" class="rec-card">
           <view class="rec-top">
             <view class="rec-media" data-id="{{item.id}}" bindtap="onOpenDetail">
-              <image class="rec-img" src="{{item.coverUrl}}" data-index="{{index}}" binderror="onRecImageError" mode="aspectFill" aria-label="{{item.shortName}}" />
+              <image wx:if="{{!item.imageError}}" class="rec-img" src="{{item.coverUrl}}" data-id="{{item.id}}" data-tick="{{item.retryTick || 0}}" binderror="onRecImageError" mode="aspectFill" aria-label="{{item.shortName}}" />
+              <view wx:else class="flora-img-retry" data-id="{{item.id}}" catchtap="onRetryRecImage" aria-role="button" aria-label="重新加载{{item.shortName}}图片">
+                <text>加载失败</text>
+                <text class="flora-img-retry__action">重试</text>
+              </view>
             </view>
             <view class="rec-info">
               <text class="rec-name">{{item.shortName}}</text>

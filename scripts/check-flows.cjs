@@ -3292,9 +3292,323 @@ async function personalSubjectCompliance() {
   assert.ok(!/<input\b|<textarea\b/i.test(pickerWxml), '场景快选严禁引入自由文本输入框');
 }
 
+// 里程碑 2（模块 3 顶部空气水彩雾双态柔化 + 模块 4 P1 五项真机瑕疵 + 模块 5 P2 五项提速与全站微交互）回归
+async function milestone2Polish() {
+  const read = rel => fs.readFileSync(nodePath.resolve(__dirname, '../miniprogram', rel), 'utf8');
+
+  // === 模块 3：7 阶非线性空气水彩雾 + 双态交界柔化 ===
+  const appWxss = read('app.wxss');
+  const shellWxss = read('pages/tiaohua/index.wxss');
+  const headerWxss = read('components/tab-tiaohua/catalog-header.wxss');
+  const wodeWxss = read('components/tab-wode/index.wxss');
+  for (const stop of ['0%', '28%', '48%', '66%', '80%', '91%', '100%']) {
+    assert.ok(appWxss.includes(stop) && shellWxss.includes(stop), '7 阶缓出节点缺失: ' + stop);
+  }
+  assert.ok(appWxss.includes('-webkit-mask-image:') && appWxss.includes('opacity: 0.78')
+    && appWxss.includes('opacity: 0.75') && appWxss.includes('saturate(0.84)'),
+  '外层空气水彩雾需柔化色团饱和度与不透明度并兼容 iOS WebView 蒙版前缀');
+  assert.ok(headerWxss.includes('calc(100% - 36px)') && !headerWxss.includes('visibility: hidden')
+    && headerWxss.includes('.header-mist-veil.veil-step-0 { opacity: 0; }')
+    && headerWxss.includes('.header-mist-veil.veil-step-6 { opacity: 1; }'),
+  '目录吸顶遮罩需升级为 36px 多阶柔化、移除 visibility 秒灭并按 scrollStep 分段映射');
+  assert.ok(wodeWxss.includes('calc(100% - 36px)') && !wodeWxss.includes('visibility: hidden')
+    && wodeWxss.includes('.me-veil.veil-step-0 { opacity: 0; }')
+    && wodeWxss.includes('.me-veil.veil-step-6 { opacity: 1; }'),
+  '我的页吸顶遮罩需同步 36px 多阶柔化并移除 visibility 秒灭');
+  for (const rel of ['components/tab-tiaohua/index.wxml', 'components/tab-huajian/index.wxml', 'components/tab-wode/index.wxml']) {
+    assert.ok(read(rel).includes('veil-step-{{scrollStep}}'), rel + ' 须绑定 scrollStep 双态遮罩');
+  }
+  const scrollProbe = tabView('tiaohua');
+  scrollProbe.resumeScroll();
+  for (const [top, step] of [[0, 0], [4, 0], [8, 1], [16, 3], [28, 6], [80, 6], [0, 0]]) {
+    scrollProbe.onScroll({ detail: { scrollTop: top } });
+    assert.equal(scrollProbe.data.scrollStep, step, 'scrollTop=' + top + ' -> scrollStep=' + step);
+  }
+
+  // === 模块 4：P1 五项高感知真机瑕疵 ===
+  // 1) 末排底距清零修复
+  assert.ok(appWxss.includes('padding-bottom: calc(60px + max(14px, env(safe-area-inset-bottom) - 14px) + 28px);'),
+    '三视图统一底部安全留白恒为 60 + bottom + 28px');
+  const tiaohuaWxss = read('components/tab-tiaohua/index.wxss');
+  assert.ok(!/\.catalog-wrap\s*\{[^}]*\bpadding\s*:/s.test(tiaohuaWxss)
+    && tiaohuaWxss.includes('padding-top:') && tiaohuaWxss.includes('padding-left:') && tiaohuaWxss.includes('padding-right:'),
+  '挑花货架拆分内边距绝不覆盖 dock-safe-pad 底部安全距');
+
+  // 2) 换季游标绑定与失败原位重试（挑花 + 花鉴）
+  const prevSeason = app.globalData.season;
+  const origListBq = catalog.listBouquetPage;
+  const speciesSvc = load('services/species');
+  const origListSp = speciesSvc.listSpeciesPage;
+  try {
+    const bqTab = tabView('tiaohua');
+    await bqTab.activate();
+    assert.equal(bqTab.data.bouquets.length, 12);
+    // 模拟外部换季但未经过 activate 触发翻页：必须校验查询指纹并重建有效分页而非 40001 卡死
+    bqTab.data._currentSeason = 'winter';
+    await bqTab.onReachBottom();
+    assert.equal(bqTab.data.bouquets.length, 12, '游标指纹失配时自动重建首页分页');
+    assert.equal(bqTab.data.loadMoreFailed, false);
+    // 模拟翻页网络失败 -> 展示原位重试 -> 重试成功
+    catalog.listBouquetPage = async () => { throw new Error('network down'); };
+    await bqTab.onReachBottom();
+    assert.equal(bqTab.data.loadMoreFailed, true, '翻页失败必须置 loadMoreFailed=true 供原位重试');
+    assert.equal(bqTab.data.bouquets.length, 12, '翻页失败不丢已有花束');
+    catalog.listBouquetPage = origListBq;
+    await bqTab.onRetryLoadMore();
+    assert.equal(bqTab.data.loadMoreFailed, false);
+    assert.equal(bqTab.data.bouquets.length, 24, '原位重试成功接续加载第二页');
+
+    const spTab = tabView('huajian');
+    await spTab.activate();
+    assert.equal(spTab.data.tiles.length, 24);
+    speciesSvc.listSpeciesPage = async () => { throw new Error('network down'); };
+    await spTab.onReachBottom();
+    assert.equal(spTab.data.loadMoreFailed, true, '花鉴翻页失败提供原位重试');
+    assert.equal(spTab.data.tiles.length, 24);
+    speciesSvc.listSpeciesPage = origListSp;
+    await spTab.onRetryLoadMore();
+    assert.equal(spTab.data.loadMoreFailed, false);
+    assert.equal(spTab.data.tiles.length, 48, '花鉴原位重试成功接续加载');
+  } finally {
+    catalog.listBouquetPage = origListBq;
+    speciesSvc.listSpeciesPage = origListSp;
+    app.globalData.season = prevSeason;
+  }
+
+  // 3) 「我的」收藏列表增量对账不跳顶（24 条翻两页后删除第 22 条再新增 1 条）
+  const savedBackup = store.get(STORAGE_KEYS.SAVED_BOUQUETS);
+  try {
+    store.delete(STORAGE_KEYS.SAVED_BOUQUETS);
+    account.resetCloudUserStateForTest();
+    const allBq = await catalog.listBouquets();
+    for (const b of allBq.slice(0, 24)) {
+      await account.setBouquetSaved(b.id, true);
+    }
+    const wodeTab = tabView('wode');
+    await wodeTab.activate();
+    assert.equal(wodeTab.data.savedCards.length, 20);
+    await wodeTab.onReachBottom();
+    assert.equal(wodeTab.data.savedCards.length, 24);
+    wodeTab.onScroll({ detail: { scrollTop: 1840 } });
+    const removedId = wodeTab.data.savedCards[21].bouquetId;
+    wodeTab.deactivate();
+    await account.setBouquetSaved(removedId, false);
+    await wodeTab.activate();
+    assert.equal(wodeTab.data.savedCards.length, 23, '取消第 22 条收藏返回后增量原地移除，绝不截断为 20 条');
+    assert.ok(!wodeTab.data.savedCards.some(c => c.bouquetId === removedId));
+    assert.equal(wodeTab.data._top, 1840, '增量对账返回保持原滚动位置不跳顶');
+    wodeTab.deactivate();
+    await account.setBouquetSaved(removedId, true);
+    await wodeTab.activate();
+    assert.equal(wodeTab.data.savedCards.length, 24, '新增收藏头插保留已翻过列表');
+    assert.equal(wodeTab.data.savedCards[0].bouquetId, removedId, '新增收藏头插至首位');
+  } finally {
+    if (savedBackup === undefined) store.delete(STORAGE_KEYS.SAVED_BOUQUETS);
+    else store.set(STORAGE_KEYS.SAVED_BOUQUETS, savedBackup);
+  }
+
+  // 4) 卡片稳定 key、防白闪缓存命中零重播与骨架等高占位
+  const { toCard } = load('components/bouquet-card/model');
+  const sampleBq = (await catalog.listBouquets())[0];
+  assert.equal(toCard(sampleBq, 'all').key, sampleBq.id, '卡片 key 必须为纯稳定 id');
+  assert.equal(toCard(sampleBq, 'bouquet').key, sampleBq.id);
+  assert.ok(read('components/tab-tiaohua/index.wxml').includes('wx:key="id"')
+    && read('components/tab-tiaohua/index.wxml').includes('skel-badge')
+    && read('pkg-tiaohua/pages/bouquet-detail/index.wxml').includes('wx:key="id"')
+    && read('components/tab-huajian/index.wxml').includes('wall-count-skel'),
+  '卡片使用稳定 wx:key="id"，骨架补齐徽章与花鉴计数等高占位');
+  const cardDef = component('components/bouquet-card');
+  const cardCtx = {
+    data: structuredClone(cardDef.data),
+    setData(patch) { Object.assign(this.data, patch); },
+    triggerEvent() {},
+    ...cardDef.methods,
+  };
+  const firstCard = toCard(sampleBq, '');
+  cardCtx.data.item = firstCard;
+  cardDef.properties.item.observer.call(cardCtx, firstCard);
+  assert.equal(cardCtx.data.imgAnimate, true, '未命中缓存首图允许柔和淡入');
+  assert.equal(cardCtx.data.imgLoaded, false);
+  cardCtx.onImageLoad();
+  assert.equal(cardCtx.data.imgLoaded, true);
+  // 再次渲染同 URL（命中缓存）：零延迟零重播
+  const cardCtx2 = {
+    data: structuredClone(cardDef.data),
+    setData(patch) { Object.assign(this.data, patch); },
+    triggerEvent() {},
+    ...cardDef.methods,
+  };
+  cardCtx2.data.item = firstCard;
+  cardDef.properties.item.observer.call(cardCtx2, firstCard);
+  assert.equal(cardCtx2.data.imgLoaded, true, '命中缓存图片直接就绪零延迟');
+  assert.equal(cardCtx2.data.imgAnimate, false, '命中缓存图片零重播淡入');
+  // 相同地址不复位 fallback
+  cardCtx2.data.imgFallback = true;
+  cardDef.properties.item.observer.call(cardCtx2, { ...firstCard });
+  assert.equal(cardCtx2.data.imgFallback, true, '图片地址未变不复位回退状态');
+
+  // 5) 灵动岛与小屏顶栏稳定
+  const navMod = load('utils/nav');
+  const prevWinInfo = wx.getWindowInfo;
+  const prevMenuBtn = wx.getMenuButtonBoundingClientRect;
+  try {
+    navMod.invalidateNavMetricsCache();
+    wx.getWindowInfo = () => ({ windowWidth: 393, statusBarHeight: 59, screenHeight: 852, safeArea: { bottom: 818 } });
+    wx.getMenuButtonBoundingClientRect = () => ({ top: 0, height: 0, width: 0, right: 0 });
+    const fallbackNav = navMod.getNavMetrics();
+    assert.equal(fallbackNav.capsuleHeight, 32, '胶囊异常时安全兜底');
+    // 随后系统返回合法灵动岛胶囊矩形，因上次未缓存必须立刻拿到真实尺寸
+    wx.getMenuButtonBoundingClientRect = () => ({ top: 63, height: 32, width: 87, right: 383 });
+    const realNav = navMod.getNavMetrics();
+    assert.equal(realNav.navBarHeight, 40, '非法胶囊不入缓存，合法后立刻重测生效');
+  } finally {
+    if (prevWinInfo === undefined) delete wx.getWindowInfo;
+    else wx.getWindowInfo = prevWinInfo;
+    if (prevMenuBtn === undefined) delete wx.getMenuButtonBoundingClientRect;
+    else wx.getMenuButtonBoundingClientRect = prevMenuBtn;
+    navMod.invalidateNavMetricsCache();
+  }
+  const topNavWxml = read('components/top-nav/index.wxml');
+  const topNavWxss = read('components/top-nav/index.wxss');
+  assert.ok(!topNavWxml.includes('bordered ? 1 : 0')
+    && topNavWxss.includes('border-bottom: 1px solid transparent;')
+    && topNavWxss.includes('border-bottom-color: var(--border-soft);'),
+  'top-nav 恒定 1px 透明底边切色消除 1px 抖动');
+
+  // === 模块 5：P2 五项提速与全站微交互 ===
+  // 1) 详情页分阶段快出 + 失败原位重试 + 宽屏 1:1 不硬裁
+  const origSimilar = catalog.listSimilarBouquets;
+  const origBySpecies = catalog.listBouquetsBySpecies;
+  try {
+    catalog.listSimilarBouquets = async () => { throw new Error('similar fail'); };
+    const bqDetail = page('bouquet-detail');
+    await bqDetail.onLoad({ id: 'marigold-sculpture' });
+    assert.ok(bqDetail.data.bouquet && bqDetail.data.stems.length > 0, '相似推荐失败不阻塞花束主体与花材');
+    assert.equal(bqDetail.data.similarFailed, true);
+    catalog.listSimilarBouquets = origSimilar;
+    await bqDetail.onRetrySimilar();
+    assert.equal(bqDetail.data.similarFailed, false);
+    assert.equal(bqDetail.data.similarBouquets.length, 4, '相似花束原位重试成功');
+    assert.ok(read('pkg-tiaohua/pages/bouquet-detail/index.wxss').includes('max-width: 416px'),
+      '宽屏花束详情主图容器锁定 1:1 最大宽度防上下硬裁');
+
+    catalog.listBouquetsBySpecies = async () => { throw new Error('related fail'); };
+    const spDetail = page('species-detail');
+    await spDetail.onLoad({ id: 'rose' });
+    assert.equal(spDetail.data.species.id, 'rose', '关联花束失败不阻塞单花档案');
+    assert.equal(spDetail.data.relatedFailed, true);
+    catalog.listBouquetsBySpecies = origBySpecies;
+    await spDetail.onRetryRelated();
+    assert.equal(spDetail.data.relatedFailed, false);
+    assert.ok(spDetail.data.related.length > 0, '单花关联花束原位重试成功');
+  } finally {
+    catalog.listSimilarBouquets = origSimilar;
+    catalog.listBouquetsBySpecies = origBySpecies;
+  }
+
+  // 2) 花束卡普通预览秒开（不调用 listSavedBouquets）+ 收藏切换失败保留当前卡与重试
+  const origListSaved = account.listSavedBouquets;
+  const origGetRecipe = catalog.getRecipeCardByBouquetId;
+  let listSavedCalls = 0;
+  try {
+    account.listSavedBouquets = async () => { listSavedCalls += 1; return origListSaved(); };
+    const directCard = await openRecipe({ bouquetId: 'marigold-sculpture' });
+    assert.equal(listSavedCalls, 0, '普通详情进花束卡绝不调用 listSavedBouquets 遍历全部收藏');
+    assert.equal(directCard.data.recipe.bouquetId, 'marigold-sculpture');
+
+    // 从收藏进入，模拟切换失败保留当前卡片并可原位重试
+    await account.setBouquetSaved('tulip-moss-box', true);
+    await account.setBouquetSaved('marigold-sculpture', true);
+    const savedCard = await openRecipe({ source: 'saved', bouquetId: 'marigold-sculpture' });
+    const currentId = savedCard.data.recipe.bouquetId;
+    const otherId = savedCard.data.history.find(h => h.id !== currentId).id;
+    catalog.getRecipeCardByBouquetId = async () => { throw new Error('switch fail'); };
+    await savedCard.onSwitch(tap({ id: otherId }));
+    assert.equal(savedCard.data.recipe.bouquetId, currentId, '切换失败必须保留当前花束卡');
+    assert.equal(savedCard.data.switchFailedId, otherId);
+    catalog.getRecipeCardByBouquetId = origGetRecipe;
+    await savedCard.onRetrySwitch();
+    assert.equal(savedCard.data.recipe.bouquetId, otherId, '切换失败原位重试成功');
+    assert.equal(savedCard.data.switchFailedId, '');
+  } finally {
+    account.listSavedBouquets = origListSaved;
+    catalog.getRecipeCardByBouquetId = origGetRecipe;
+  }
+
+  // 3) 搜索来源排序、已展示/总计口径、空态推荐容错与场景快选「精选展示」文案
+  const searchHua = page('pkg-tiaohua/pages/search');
+  searchHua.onLoad({ scope: 'huajian' });
+  assert.equal(searchHua.data.speciesFirst, true, '从花鉴进搜索优先展示单花');
+  const searchTiao = page('pkg-tiaohua/pages/search');
+  searchTiao.onLoad({ scope: 'tiaohua' });
+  assert.equal(searchTiao.data.speciesFirst, false, '从挑花进搜索优先展示花束');
+  const origListBq2 = catalog.listBouquetPage;
+  try {
+    let calls = 0;
+    catalog.listBouquetPage = async (...args) => {
+      calls += 1;
+      if (calls === 2) throw new Error('suggestions fail');
+      return origListBq2(...args);
+    };
+    await searchTiao.runSearch('月球测试空态容错');
+    assert.equal(searchTiao.data.failed, false, '空态推荐失败不得覆盖已成功的搜索');
+    assert.equal(searchTiao.data.empty, true);
+    assert.deepEqual(searchTiao.data.suggestions, []);
+  } finally {
+    catalog.listBouquetPage = origListBq2;
+  }
+  assert.ok(read('pkg-tiaohua/pages/search/index.wxml').includes('已展示')
+    && read('pkg-tiaohua/pages/scene-picker/index.wxml').includes('精选展示'),
+  '搜索已展示/总计口径与场景快选精选展示文案到位');
+
+  // 4) 全站图片单次回退与终态重试占位 + 徽章防溢
+  await searchTiao.runSearch('玫瑰');
+  const firstSearchBq = searchTiao.data.bouquetResults[0];
+  searchTiao.onBouquetImageError(tap({ id: firstSearchBq.id, list: 'bouquetResults' }));
+  // Mock 下 coverUrl === fallbackCoverUrl 时直接进入终态错误占位并支持重试
+  assert.equal(searchTiao.data.bouquetResults[0].imageError, true);
+  searchTiao.onRetryBouquetImage(tap({ id: firstSearchBq.id, list: 'bouquetResults' }));
+  assert.equal(searchTiao.data.bouquetResults[0].imageError, false);
+  assert.equal(searchTiao.data.bouquetResults[0].retryTick, 1);
+  assert.ok(appWxss.includes('max-width: 100%') && appWxss.includes('text-overflow: ellipsis'),
+    '货架徽章具备窄屏防溢省略保护');
+
+  // 5) 全站克制微交互与轻触感反馈
+  const prevVibrate = wx.vibrateShort;
+  const vibCalls = [];
+  wx.vibrateShort = opts => vibCalls.push(opts);
+  try {
+    const dockDef = component('components/floating-dock');
+    const dockCtx = {
+      data: { selected: 1, covered: false, concealed: false },
+      triggerEvent() {},
+    };
+    dockDef.methods.onTabTap.call(dockCtx, { index: 0 });
+    dockDef.methods.onTabTap.call(dockCtx, { index: 1 });
+    assert.equal(vibCalls.length, 2, '底栏切换与回顶触发轻触感反馈');
+    assert.deepEqual(vibCalls[0], { type: 'light' });
+
+    const bqDetail = page('bouquet-detail');
+    await bqDetail.onLoad({ id: 'marigold-sculpture' });
+    const vibBefore = vibCalls.length;
+    await bqDetail.onToggleSave();
+    assert.equal(vibCalls.length, vibBefore + 1, '收藏点击触发轻触感反馈');
+    assert.equal(bqDetail.data.favPop, true, '收藏点击触发星标弹性缩放动效');
+    bqDetail.onUnload();
+  } finally {
+    if (prevVibrate === undefined) delete wx.vibrateShort;
+    else wx.vibrateShort = prevVibrate;
+  }
+  assert.ok(read('components/bouquet-card/index.wxss').includes('scale(0.985)')
+    && read('components/tab-huajian/index.wxss').includes('scale(0.985)')
+    && read('components/tab-wode/index.wxss').includes('scale(0.985)')
+    && read('pkg-tiaohua/pages/bouquet-detail/index.wxss').includes('favStarPop'),
+  '全站按压反馈与收藏星标动效样式完备');
+}
+
 (async () => {
   console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
-  for (const test of [tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, personalSubjectCompliance]) {
+  for (const test of [tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, personalSubjectCompliance, milestone2Polish]) {
     await test();
     console.log('✓ [Mock] ' + test.name);
   }

@@ -38,10 +38,37 @@ interface CloudSavedSetResponse {
   readonly record?: SavedBouquetRecord | null;
 }
 
+export interface SavedMutationEntry {
+  readonly version: number;
+  readonly bouquetId: string;
+  readonly saved: boolean;
+}
+
+const MAX_SAVED_MUTATIONS = 64;
 let cloudRev: number | undefined;
+let savedChangeVersion = 0;
+let savedMutations: SavedMutationEntry[] = [];
+
+function recordSavedMutation(bouquetId: string, saved: boolean): void {
+  if (!bouquetId) return;
+  savedChangeVersion += 1;
+  savedMutations.push({ version: savedChangeVersion, bouquetId, saved });
+  if (savedMutations.length > MAX_SAVED_MUTATIONS) {
+    savedMutations = savedMutations.slice(savedMutations.length - MAX_SAVED_MUTATIONS);
+  }
+}
+
+export function getSavedMutationState(): {
+  readonly version: number;
+  readonly entries: readonly SavedMutationEntry[];
+} {
+  return { version: savedChangeVersion, entries: savedMutations };
+}
 
 export function resetCloudUserStateForTest(): void {
   cloudRev = undefined;
+  savedChangeVersion = 0;
+  savedMutations = [];
 }
 
 function createGuestSession(updatedAt = new Date().toISOString()): UserSession {
@@ -410,6 +437,21 @@ export async function listSavedBouquets(): Promise<SavedBouquetRecord[]> {
   return collected;
 }
 
+export async function getSavedBouquetRecord(bouquetId: string): Promise<SavedBouquetRecord | null> {
+  if (!bouquetId) return null;
+  if (FEATURES.USE_MOCK_DATA) {
+    const found = readSavedBouquetsStore().find((item) => item.bouquetId === bouquetId) || null;
+    return mockDelay(found);
+  }
+  const res = await callFlora<{ readonly saved: boolean; readonly record?: SavedBouquetRecord | null }>(
+    'flora-user',
+    'user.saved.get',
+    { bouquetId },
+    { dedupeKey: `saved.get:${bouquetId}` },
+  );
+  return res.saved && res.record ? res.record : null;
+}
+
 export async function isBouquetSaved(bouquetId: string): Promise<boolean> {
   if (!bouquetId) return false;
   if (FEATURES.USE_MOCK_DATA) {
@@ -443,12 +485,14 @@ export async function setBouquetSaved(
           customNote: '',
         });
         saveBouquetsStore(list);
+        recordSavedMutation(bouquetId, true);
       }
       return mockDelay({ saved: true, savedTotal: list.length });
     }
     if (idx >= 0) {
       list.splice(idx, 1);
       saveBouquetsStore(list);
+      recordSavedMutation(bouquetId, false);
     }
     return mockDelay({ saved: false, savedTotal: list.length });
   }
@@ -462,6 +506,7 @@ export async function setBouquetSaved(
     { isMutation: true, mutationId: opts.mutationId, expectedRev },
   );
   cloudRev = res.rev;
+  recordSavedMutation(bouquetId, res.saved);
   return {
     saved: res.saved,
     rev: res.rev,
@@ -501,6 +546,7 @@ export async function removeSavedBouquet(bouquetId: string): Promise<RemovedSave
     if (index < 0) return null;
     const [record] = list.splice(index, 1);
     saveBouquetsStore(list);
+    recordSavedMutation(bouquetId, false);
     return { record, index };
   }
 
@@ -533,12 +579,14 @@ export async function restoreSavedBouquet(removed: RemovedSavedBouquet): Promise
       { isMutation: true, expectedRev },
     );
     cloudRev = res.rev;
+    recordSavedMutation(removed.record.bouquetId, true);
     return;
   }
   const { record, index } = removed;
   const list = readSavedBouquetsStore().filter((item) => item.bouquetId !== record.bouquetId);
   list.splice(index, 0, record);
   saveBouquetsStore(list);
+  recordSavedMutation(record.bouquetId, true);
 }
 
 /** 编辑已有收藏和主动“收藏并保存”共用一次写入，不用反转收藏状态。 */
@@ -565,6 +613,7 @@ export async function updateSavedBouquetRecipe(
       { isMutation: true, expectedRev },
     );
     cloudRev = res.rev;
+    if (addIfMissing) recordSavedMutation(bouquetId, true);
     return res.record;
   }
 
@@ -572,8 +621,12 @@ export async function updateSavedBouquetRecipe(
   const idx = list.findIndex((item) => item.bouquetId === bouquetId);
   if (idx < 0 && !addIfMissing) throw new FloraApiError(ERROR_CODES.NOT_FOUND, '这款花束已取消收藏');
   const record = { bouquetId, savedAt: list[idx]?.savedAt ?? new Date().toISOString(), ...patch };
-  if (idx < 0) list.unshift(record);
-  else list[idx] = record;
+  if (idx < 0) {
+    list.unshift(record);
+    recordSavedMutation(bouquetId, true);
+  } else {
+    list[idx] = record;
+  }
   saveBouquetsStore(list);
   return mockDelay(record);
 }

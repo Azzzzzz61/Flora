@@ -39,7 +39,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--check') opts.check = true;
-    else if (arg === '--out') opts.out = String(argv[++i] || '').trim();
+    else if (arg === '--out' || arg === '--out-dir') opts.out = String(argv[++i] || '').trim();
     else if (arg === '--env') opts.env = String(argv[++i] || '').trim();
     else if (arg === '--manifest-origin') opts.manifestOrigin = String(argv[++i] || '').trim();
     else if (arg === '--media-origin') opts.mediaOrigin = String(argv[++i] || '').trim();

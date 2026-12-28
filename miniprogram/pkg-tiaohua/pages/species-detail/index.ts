@@ -21,7 +21,17 @@ function splitLatin(raw: string): { latinName: string; cultivarCn: string } {
 }
 
 type DetailTab = 'story' | 'care';
-type BouquetTile = { id: string; name: string; shortName: string; imageUrl: string; fallbackImageUrl: string };
+type BouquetTile = {
+  id: string;
+  name: string;
+  shortName: string;
+  imageUrl: string;
+  primaryImageUrl: string;
+  fallbackImageUrl: string;
+  fallbackUsed?: boolean;
+  imageError?: boolean;
+  retryTick?: number;
+};
 interface ArchiveView {
   readonly zodiac: string;
   readonly birthMonth: string;
@@ -78,6 +88,8 @@ function estimateCultivarTrackWidth(count: number): number {
 
 Page({
   requestSeq: 0,
+  relatedSeq: 0,
+  relatedQuery: null as { readonly mode: 'species'; readonly speciesId: string } | { readonly mode: 'ids'; readonly ids: readonly string[] } | null,
   speciesMap: new Map<string, FlowerSpecies>(),
   detailCache: new Map<string, FlowerSpecies>(),
   siblings: [] as SpeciesSummary[],
@@ -88,6 +100,8 @@ Page({
     activeTab: 'story' as DetailTab,
     scrolled: false,
     imageUrl: '',
+    specimenError: false,
+    specimenRetryTick: 0,
     cultivarOptions: [] as CultivarSwitcherItem[],
     cultivarScrollable: false,
     cultivarScrollLeft: 0,
@@ -95,6 +109,8 @@ Page({
     cultivarFadeLeft: false,
     cultivarFadeRight: false,
     related: [] as BouquetTile[],
+    relatedLoading: false,
+    relatedFailed: false,
     foliage: false,
     months: [] as { month: number; peak: boolean; current: boolean }[],
     expanded: false,
@@ -139,27 +155,24 @@ Page({
           return;
         }
         const baseSpeciesId = selected.speciesId || options.speciesId || '';
-        const [baseSpecies, siblings, relatedMap] = await Promise.all([
-          baseSpeciesId ? getSpeciesById(baseSpeciesId).catch(() => null) : Promise.resolve(null),
-          baseSpeciesId ? listCultivarSiblingsBySpeciesId(baseSpeciesId).catch(() => []) : Promise.resolve([]),
-          selected.relatedBouquetIds.length
-            ? getBouquetSummaries(selected.relatedBouquetIds).catch(() => new Map())
-            : Promise.resolve(new Map()),
-        ]);
-        if (seq !== this.requestSeq) return;
-        if (baseSpecies) this.detailCache.set(baseSpecies.id, baseSpecies);
-        this.siblings = siblings;
-        const related: BouquetTile[] = selected.relatedBouquetIds
-          .map((id) => relatedMap.get(id))
-          .filter((b): b is NonNullable<typeof b> => Boolean(b))
-          .map((b) => ({
-            id: b.id,
-            name: b.name,
-            shortName: b.shortName,
-            imageUrl: resolveMediaUrl(b.thumbImageKey || b.coverImageKey),
-            fallbackImageUrl: resolveMediaUrl(b.coverImageKey),
-          }));
-        this.showEntry(selected, baseSpecies, related, false);
+        this.siblings = [];
+        this.relatedQuery = { mode: 'ids', ids: selected.relatedBouquetIds };
+        // 阶段 1：先渲染主图与保守档案（baseSpecies 安全证据未到前绝不提前展示猫狗友好）
+        this.showEntry(selected, null, [], false, Boolean(baseSpeciesId));
+
+        // 阶段 2：并行后补 baseSpecies 安全证据、同属切换器与关联花束
+        const baseTask = (async () => {
+          const [baseSpecies, siblings] = await Promise.all([
+            baseSpeciesId ? getSpeciesById(baseSpeciesId).catch(() => null) : Promise.resolve(null),
+            baseSpeciesId ? listCultivarSiblingsBySpeciesId(baseSpeciesId).catch(() => []) : Promise.resolve([]),
+          ]);
+          if (seq !== this.requestSeq) return;
+          if (baseSpecies) this.detailCache.set(baseSpecies.id, baseSpecies);
+          this.siblings = siblings;
+          this.showEntry(selected, baseSpecies, this.data.related, false, false);
+        })();
+        const relatedTask = this.loadRelatedBouquets(this.relatedQuery, seq);
+        await Promise.allSettled([baseTask, relatedTask]);
         return;
       }
 
@@ -172,26 +185,27 @@ Page({
         this.setData({ message: '未找到这份花材图鉴' });
         return;
       }
-      const [detail, siblings, relatedList] = await Promise.all([
-        getSpeciesById(targetId),
-        listCultivarSiblingsBySpeciesId(targetId).catch(() => []),
-        listBouquetsBySpecies(targetId, 30).catch(() => []),
-      ]);
+      // 阶段 1：核心单花档案优先上屏
+      const detail = await getSpeciesById(targetId);
       if (seq !== this.requestSeq) return;
       if (!detail) {
         this.setData({ message: '未找到这份花材图鉴' });
         return;
       }
       this.detailCache.set(detail.id, detail);
-      this.siblings = siblings;
-      const related: BouquetTile[] = relatedList.map((b) => ({
-        id: b.id,
-        name: b.name,
-        shortName: b.shortName,
-        imageUrl: resolveMediaUrl(b.thumbImageKey || b.coverImageKey),
-        fallbackImageUrl: resolveMediaUrl(b.coverImageKey),
-      }));
-      this.showEntry(detail, detail, related, false);
+      this.siblings = [];
+      this.relatedQuery = { mode: 'species', speciesId: targetId };
+      this.showEntry(detail, detail, [], false, false);
+
+      // 阶段 2：异步并行后补同属品种切换器与关联花束
+      const siblingsTask = (async () => {
+        const siblings = await listCultivarSiblingsBySpeciesId(targetId).catch(() => []);
+        if (seq !== this.requestSeq) return;
+        this.siblings = siblings;
+        this.applyCultivarSwitcher(detail.id, false);
+      })();
+      const relatedTask = this.loadRelatedBouquets(this.relatedQuery, seq);
+      await Promise.allSettled([siblingsTask, relatedTask]);
     } catch {
       if (seq === this.requestSeq) {
         this.setData({ message: '图鉴加载失败，请返回重试' });
@@ -199,11 +213,91 @@ Page({
     }
   },
 
+  applyCultivarSwitcher(activeSpeciesId: string, animateScroll: boolean) {
+    const cultivarOptions = buildCultivarSwitcherItems(this.siblings, activeSpeciesId, resolveMediaUrl);
+    const cultivarScrollable = cultivarOptions.length > 5;
+    let cultivarScrollLeft = 0;
+    let cultivarFadeLeft = false;
+    let cultivarFadeRight = false;
+    if (cultivarScrollable) {
+      const viewportWidth = getCultivarViewportWidth();
+      const maxScroll = Math.max(0, estimateCultivarTrackWidth(cultivarOptions.length) - viewportWidth);
+      const activeIndex = Math.max(0, cultivarOptions.findIndex((item) => item.active));
+      const itemCenter = CULTIVAR_TRACK_PADDING_LEFT + activeIndex * CULTIVAR_ITEM_STEP + CULTIVAR_ITEM_SIZE / 2;
+      cultivarScrollLeft = Math.max(0, Math.min(maxScroll, Math.round(itemCenter - viewportWidth / 2)));
+      cultivarFadeLeft = cultivarScrollLeft > CULTIVAR_FADE_THRESHOLD;
+      cultivarFadeRight = cultivarScrollLeft < maxScroll - CULTIVAR_FADE_THRESHOLD;
+    }
+    this.setData({
+      cultivarOptions,
+      cultivarScrollable,
+      cultivarScrollLeft,
+      cultivarScrollAnimated: animateScroll,
+      cultivarFadeLeft,
+      cultivarFadeRight,
+    });
+  },
+
+  async loadRelatedBouquets(
+    query: { readonly mode: 'species'; readonly speciesId: string } | { readonly mode: 'ids'; readonly ids: readonly string[] },
+    reqSeq?: number,
+  ) {
+    const expectedReqSeq = reqSeq ?? this.requestSeq;
+    const relSeq = ++this.relatedSeq;
+    this.setData({ relatedLoading: true, relatedFailed: false });
+    try {
+      let related: BouquetTile[] = [];
+      if (query.mode === 'ids') {
+        if (query.ids.length > 0) {
+          const relatedMap = await getBouquetSummaries(query.ids);
+          related = query.ids
+            .map((id) => relatedMap.get(id))
+            .filter((b): b is NonNullable<typeof b> => Boolean(b))
+            .map((b) => {
+              const primaryImageUrl = resolveMediaUrl(b.thumbImageKey || b.coverImageKey);
+              return {
+                id: b.id,
+                name: b.name,
+                shortName: b.shortName,
+                imageUrl: primaryImageUrl,
+                primaryImageUrl,
+                fallbackImageUrl: resolveMediaUrl(b.coverImageKey),
+              };
+            });
+        }
+      } else {
+        const relatedList = await listBouquetsBySpecies(query.speciesId, 30);
+        related = relatedList.map((b) => {
+          const primaryImageUrl = resolveMediaUrl(b.thumbImageKey || b.coverImageKey);
+          return {
+            id: b.id,
+            name: b.name,
+            shortName: b.shortName,
+            imageUrl: primaryImageUrl,
+            primaryImageUrl,
+            fallbackImageUrl: resolveMediaUrl(b.coverImageKey),
+          };
+        });
+      }
+      if (expectedReqSeq !== this.requestSeq || relSeq !== this.relatedSeq) return;
+      this.setData({ related, relatedLoading: false, relatedFailed: false });
+    } catch {
+      if (expectedReqSeq !== this.requestSeq || relSeq !== this.relatedSeq) return;
+      this.setData({ relatedLoading: false, relatedFailed: true });
+    }
+  },
+
+  onRetryRelated() {
+    if (!this.relatedQuery) return Promise.resolve();
+    return this.loadRelatedBouquets(this.relatedQuery, this.requestSeq);
+  },
+
   showEntry(
     entry: Entry,
     baseSpecies: FlowerSpecies | null = null,
     related: BouquetTile[] = [],
     animateScroll = false,
+    conservativePending = false,
   ) {
     if (this.petFlashTimer !== undefined) {
       clearTimeout(this.petFlashTimer);
@@ -239,9 +333,13 @@ Page({
     const careLevel = flower?.careDifficulty || stem?.careDifficulty || resolvedBase?.careDifficulty || '';
     const { latinName, cultivarCn } = splitLatin(entry.latin);
     const rawPet = resolveSpeciesPet(source, stem);
-    const degradedHidePositive = isCatalogDegraded() && rawPet.safe;
-    const petSafe = degradedHidePositive ? false : rawPet.safe;
-    const petLabel = degradedHidePositive ? '目录待更新，安全标签暂未核验' : rawPet.label;
+    const hidePositive = (isCatalogDegraded() || conservativePending) && rawPet.safe;
+    const petSafe = hidePositive ? false : rawPet.safe;
+    const petLabel = conservativePending && rawPet.safe
+      ? '安全信息核验中，暂按猫狗慎用显示'
+      : isCatalogDegraded() && rawPet.safe
+        ? '目录待更新，安全标签暂未核验'
+        : rawPet.label;
 
     const archiveGiftFor = source ? source.giftFor.map((item) => item.trim()).filter(Boolean) : [];
     const archiveZodiac = source?.zodiac?.trim() || '';
@@ -259,6 +357,7 @@ Page({
       species: entry,
       expanded: false,
       foliage,
+      specimenError: false,
       cultivarOptions,
       cultivarScrollable,
       cultivarScrollLeft,
@@ -293,10 +392,12 @@ Page({
       petSafe,
       petLabel,
       petTone: petToneOf(petLabel, petSafe),
-      petPillLabel: degradedHidePositive ? '待更新' : petPillLabelOf(petLabel, petSafe),
-      petSafetyDetail: degradedHidePositive
-        ? '目录待更新，暂时停用养宠友好结论，请联网刷新后再确认。'
-        : getSpeciesPetDetail(petLabel, petSafe),
+      petPillLabel: hidePositive ? (conservativePending ? '核验中' : '待更新') : petPillLabelOf(petLabel, petSafe),
+      petSafetyDetail: conservativePending && rawPet.safe
+        ? '正在核验完整植物安全档案，核验前按猫狗慎用保守提示。'
+        : isCatalogDegraded() && rawPet.safe
+          ? '目录待更新，暂时停用养宠友好结论，请联网刷新后再确认。'
+          : getSpeciesPetDetail(petLabel, petSafe),
       petSafetyFlash: false,
       buyingTips: source ? source.buyingTips : [],
       rescueTips: source ? source.rescueTips : [],
@@ -306,6 +407,7 @@ Page({
 
   onUnload() {
     this.requestSeq += 1;
+    this.relatedSeq += 1;
     if (this.petFlashTimer !== undefined) {
       clearTimeout(this.petFlashTimer);
       this.petFlashTimer = undefined;
@@ -340,8 +442,48 @@ Page({
 
   onPreviewSpecimen() {
     const url = this.data.imageUrl;
-    if (!url) return;
+    if (!url || this.data.specimenError) return;
     wx.previewImage({ urls: [url], current: url });
+  },
+
+  onSpecimenImageError() {
+    this.setData({ specimenError: true });
+  },
+
+  onRetrySpecimenImage() {
+    this.setData({ specimenError: false, specimenRetryTick: this.data.specimenRetryTick + 1 });
+  },
+
+  onRelatedImageError(e: WechatMiniprogram.BaseEvent) {
+    const ds = e.currentTarget.dataset as { id?: string; index?: number };
+    const idx = ds.id ? this.data.related.findIndex((r) => r.id === ds.id) : Number(ds.index);
+    const tile = this.data.related[idx];
+    if (!tile) return;
+    if (!tile.fallbackUsed && tile.fallbackImageUrl && tile.fallbackImageUrl !== tile.imageUrl) {
+      this.setData({
+        [`related[${idx}]`]: { ...tile, imageUrl: tile.fallbackImageUrl, fallbackUsed: true, imageError: false },
+      });
+      return;
+    }
+    this.setData({
+      [`related[${idx}]`]: { ...tile, imageError: true },
+    });
+  },
+
+  onRetryRelatedImage(e: WechatMiniprogram.BaseEvent) {
+    const id = (e.currentTarget.dataset as { id?: string }).id;
+    const idx = id ? this.data.related.findIndex((r) => r.id === id) : -1;
+    const tile = this.data.related[idx];
+    if (!tile) return;
+    this.setData({
+      [`related[${idx}]`]: {
+        ...tile,
+        imageUrl: tile.primaryImageUrl,
+        fallbackUsed: false,
+        imageError: false,
+        retryTick: (tile.retryTick || 0) + 1,
+      },
+    });
   },
 
   onCultivarScroll(e: WechatMiniprogram.ScrollViewScroll) {
@@ -373,20 +515,12 @@ Page({
     this.setData({ cultivarScrollAnimated: true });
     try {
       const cached = this.detailCache.get(id);
-      const [target, relatedList] = await Promise.all([
-        cached ? Promise.resolve(cached) : getSpeciesById(id),
-        listBouquetsBySpecies(id, 30).catch(() => []),
-      ]);
+      const target = cached || (await getSpeciesById(id));
       if (seq !== this.requestSeq || !target) return;
       this.detailCache.set(target.id, target);
-      const related: BouquetTile[] = relatedList.map((b) => ({
-        id: b.id,
-        name: b.name,
-        shortName: b.shortName,
-        imageUrl: resolveMediaUrl(b.thumbImageKey || b.coverImageKey),
-        fallbackImageUrl: resolveMediaUrl(b.coverImageKey),
-      }));
-      this.showEntry(target, target, related, true);
+      this.relatedQuery = { mode: 'species', speciesId: target.id };
+      this.showEntry(target, target, [], true, false);
+      await this.loadRelatedBouquets(this.relatedQuery, seq);
     } catch {
       // 忽略切换失败
     }

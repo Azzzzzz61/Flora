@@ -8,6 +8,10 @@
     </scroll-view>
     <button class="remove-link" aria-label="取消收藏当前花束" disabled="{{changing || exporting}}" bindtap="onRemove">取消收藏</button>
   </view>
+  <view wx:if="{{switchFailedId}}" class="switch-error-bar">
+    <text class="switch-error-text">切换花束失败，已保留当前花束卡</text>
+    <button class="switch-retry-btn" bindtap="onRetrySwitch" aria-label="重试切换花束">轻点重试</button>
+  </view>
 
   <view wx:if="{{recipe}}" class="recipe-body">
     <!-- 统一官方花束卡（挑花 S07 & 我的 S02 1:1 统一） -->
@@ -22,9 +26,13 @@
 
       <view class="ticket-visuals single">
         <view class="photo-box photo-cover">
-          <image class="photo-img" src="{{coverUrl}}" mode="aspectFill" aria-label="{{recipe.name}}成品参考" />
-          <text class="pic-tag">成品参考</text>
-          <flora-watermark size="md" offsetBottom="{{8}}" offsetRight="{{10}}" />
+          <image wx:if="{{!coverError}}" class="photo-img" src="{{coverUrl}}" data-tick="{{coverRetryTick}}" binderror="onCoverImageError" mode="aspectFill" aria-label="{{recipe.name}}成品参考" />
+          <view wx:else class="flora-img-retry" catchtap="onRetryCoverImage" aria-role="button" aria-label="重新加载花束成品图">
+            <text>图片加载失败</text>
+            <text class="flora-img-retry__action">轻点重试</text>
+          </view>
+          <text wx:if="{{!coverError}}" class="pic-tag">成品参考</text>
+          <flora-watermark wx:if="{{!coverError}}" size="md" offsetBottom="{{8}}" offsetRight="{{10}}" />
         </view>
       </view>
 

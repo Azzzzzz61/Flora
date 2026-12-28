@@ -14,8 +14,12 @@
     <view class="hero-media">
       <view class="hero-frame hero-frame-cover" bindtap="onPreview"
         aria-role="button" aria-label="预览{{bouquet.name}}成品大图">
-        <image class="hero-img" src="{{coverUrl}}" mode="aspectFill" />
-        <flora-watermark size="md" offsetBottom="{{36}}" offsetRight="{{12}}" />
+        <image wx:if="{{!coverError}}" class="hero-img" src="{{coverUrl}}" data-tick="{{coverRetryTick}}" binderror="onCoverImageError" mode="aspectFill" />
+        <view wx:else class="flora-img-retry" catchtap="onRetryCoverImage" aria-role="button" aria-label="重新加载花束主图">
+          <text>图片加载失败</text>
+          <text class="flora-img-retry__action">轻点重试</text>
+        </view>
+        <flora-watermark wx:if="{{!coverError}}" size="md" offsetBottom="{{36}}" offsetRight="{{12}}" />
       </view>
     </view>
 
@@ -47,10 +51,13 @@
       <view wx:if="{{stems.length || craftMaterials.length}}" class="stems-section">
         <text class="sec-title">所用花材</text>
         <view wx:if="{{stems.length}}" class="stem-list">
-          <view wx:for="{{stems}}" wx:key="id" class="stem-card" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button"
+          <view wx:for="{{stems}}" wx:key="id" class="stem-card" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" aria-role="button"
             aria-label="查看{{item.name}}单花详情" data-id="{{item.id}}" bindtap="onOpenStemSpecies">
             <view class="stem-thumb">
-              <image class="stem-thumb-img" src="{{item.imageUrl}}" mode="aspectFit" />
+              <image wx:if="{{!item.imageError}}" class="stem-thumb-img" src="{{item.imageUrl}}" data-id="{{item.id}}" data-tick="{{item.retryTick || 0}}" binderror="onStemImageError" mode="aspectFit" />
+              <view wx:else class="flora-img-retry" data-id="{{item.id}}" catchtap="onRetryStemImage" aria-role="button" aria-label="重新加载{{item.name}}缩略图">
+                <text class="flora-img-retry__action">重试</text>
+              </view>
             </view>
             <view class="stem-info">
               <text class="stem-name">{{item.name}}</text>
@@ -68,16 +75,19 @@
       </view>
 
       <!-- 极简画廊风「相似花束」双列等高卡片区 -->
-      <view wx:if="{{similarBouquets.length}}" class="stems-section similar-section">
+      <view wx:if="{{similarBouquets.length || similarFailed}}" class="stems-section similar-section">
         <text class="sec-title">相似花束</text>
-        <view class="similar-grid">
+        <view wx:if="{{similarBouquets.length}}" class="similar-grid">
           <bouquet-card
             wx:for="{{similarBouquets}}"
-            wx:key="key"
+            wx:key="id"
             item="{{item}}"
             index="{{index}}"
             bind:tap="onOpenSimilarBouquet"
           />
+        </view>
+        <view wx:elif="{{similarFailed}}" class="flora-list-footer">
+          <button class="flora-list-footer__retry" bindtap="onRetrySimilar" aria-label="重新加载相似花束">相似花束加载失败，轻点重试</button>
         </view>
       </view>
     </view>
@@ -86,8 +96,8 @@
   <!-- 底部操作栏：收藏 + 52px 墨黑主 CTA -->
   <view wx:if="{{!bouquet}}" class="detail-head" style="padding-top: {{nav.totalHeaderHeight + 16}}px;">{{message}}</view>
   <view wx:if="{{bouquet}}" class="flora-bottom-bar bottom-bar">
-    <view class="fav-btn" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" bindtap="onToggleSave" aria-role="button" aria-label="{{isSaved ? '取消收藏' : '收藏花束'}}">
-      <view class="flora-ico {{isSaved ? 'flora-ico-star-fill' : 'flora-ico-star'}}" aria-hidden="true"></view>
+    <view class="fav-btn" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" bindtap="onToggleSave" aria-role="button" aria-label="{{isSaved ? '取消收藏' : '收藏花束'}}">
+      <view class="flora-ico {{isSaved ? 'flora-ico-star-fill' : 'flora-ico-star'}} {{favPop ? 'is-popping' : ''}}" aria-hidden="true"></view>
       <text class="fav-text">{{isSaved ? '已收藏' : '收藏'}}</text>
     </view>
     <view class="cta-wrap">

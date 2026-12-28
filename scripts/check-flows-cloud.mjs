@@ -1192,6 +1192,23 @@ async function testIdentitySecurityConcurrencyAndUserFlows(rel) {
   assert.equal(deep.data.savedCards, cards);
   assert.equal(deep.data._top, 1900);
 
+  // 云端增量对账：取消第 22 条收藏返回后原地移除、保留已翻两页不跳顶
+  const removedDeepId = deep.data.savedCards[21].bouquetId;
+  deep.deactivate();
+  await userSvc.setBouquetSaved(removedDeepId, false);
+  await deep.activate();
+  assert.equal(deep.data.savedCards.length, 39, '云端取消第 22 条收藏返回后原地移除不截断');
+  assert.ok(!deep.data.savedCards.some((c) => c.bouquetId === removedDeepId));
+  assert.equal(deep.data._top, 1900, '云端增量对账保持原滚动位置');
+
+  // 云端花束卡普通预览秒开：仅按需 user.saved.get，绝不调用 user.saved.page 遍历 200 条收藏
+  const beforeSavedPageCalls = metrics.userFnCalls.filter((op) => op === 'user.saved.page').length;
+  const directRecipe = loadPage('pkg-tiaohua/pages/recipe-card');
+  await directRecipe.onLoad({ bouquetId: extraBouquets[0].id });
+  const afterSavedPageCalls = metrics.userFnCalls.filter((op) => op === 'user.saved.page').length;
+  assert.equal(afterSavedPageCalls, beforeSavedPageCalls, '云端普通花束卡预览绝不调用 user.saved.page');
+  assert.equal(directRecipe.data.recipe?.bouquetId, extraBouquets[0].id);
+
   // 9) 清除云资料（logout / clearUserProfile）不删除云收藏
   wxIdentity = { OPENID: 'openid_user_a', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' };
   userSvc.resetCloudUserStateForTest();

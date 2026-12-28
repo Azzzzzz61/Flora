@@ -4,6 +4,8 @@
   position: relative;
   z-index: 20;
   width: 100%;
+  border-bottom: 1px solid transparent;
+  transition: background-color 180ms var(--ease-standard), border-color 180ms var(--ease-standard);
 }
 
 .top-nav-shell.pinned {
@@ -13,12 +15,11 @@
   right: 0;
   z-index: 30;
   background-color: var(--flora-nav-surface, var(--bg));
-  transition: background-color 180ms var(--ease-standard);
 }
 
 .top-nav-shell.bordered {
   background-color: var(--bg);
-  border-bottom: 1px solid var(--border-soft);
+  border-bottom-color: var(--border-soft);
 }
 
 .top-nav-row {

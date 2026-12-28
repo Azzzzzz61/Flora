@@ -11,21 +11,42 @@
 
 .me-veil {
   position: absolute;
-  inset: 0 0 -14px;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: -24px;
   overflow: hidden;
   pointer-events: none;
   background: var(--bg);
   opacity: 0;
-  visibility: hidden;
-  transition: opacity var(--motion-fast) var(--ease-standard);
-  -webkit-mask-image: linear-gradient(var(--bg) calc(100% - 20px), transparent);
-  mask-image: linear-gradient(var(--bg) calc(100% - 20px), transparent);
+  transition: opacity 180ms var(--ease-standard);
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 1) calc(100% - 36px),
+    rgba(0, 0, 0, 0.84) calc(100% - 26px),
+    rgba(0, 0, 0, 0.52) calc(100% - 16px),
+    rgba(0, 0, 0, 0.2) calc(100% - 8px),
+    rgba(0, 0, 0, 0) 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 1) calc(100% - 36px),
+    rgba(0, 0, 0, 0.84) calc(100% - 26px),
+    rgba(0, 0, 0, 0.52) calc(100% - 16px),
+    rgba(0, 0, 0, 0.2) calc(100% - 8px),
+    rgba(0, 0, 0, 0) 100%
+  );
 }
 
-.me-veil.visible {
-  visibility: visible;
-  opacity: 1;
-}
+.me-veil.veil-step-0 { opacity: 0; }
+.me-veil.veil-step-1 { opacity: 0.18; }
+.me-veil.veil-step-2 { opacity: 0.36; }
+.me-veil.veil-step-3 { opacity: 0.56; }
+.me-veil.veil-step-4 { opacity: 0.74; }
+.me-veil.veil-step-5 { opacity: 0.9; }
+.me-veil.veil-step-6 { opacity: 1; }
 
 .line-icon {
   width: 18px;
@@ -80,7 +101,7 @@
 .me-body {
   position: relative;
   z-index: 5;
-  padding-top: 8px;
+  padding-top: 10px;
   padding-left: 16px;
   padding-right: 16px;
   display: flex;
@@ -269,15 +290,16 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  transition: transform var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard);
+  transition: transform 90ms var(--ease-standard), opacity 90ms var(--ease-standard);
 }
 
 .saved-card:active,
 .saved-card.is-pressed {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
 .saved-media {
+  position: relative;
   width: 100%;
   aspect-ratio: 1;
   background-color: var(--surface-warm);

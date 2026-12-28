@@ -40,10 +40,12 @@ Component({
     _requestSeq: 0,
     _catalogVersion: '',
     _nextCursor: null as string | null,
+    _cursorQueryKey: '',
     _loadingMore: false,
     ...getHeaderLayout(),
     seasonClass: '',
     loadFailed: false,
+    loadMoreFailed: false,
     catalogReady: false,
     catalogDegraded: false,
     hasMore: false,
@@ -77,6 +79,10 @@ Component({
       const season = getApp<FloraAppOption>().globalData.season || FEATURES.DEFAULT_SEASON;
       const changed = this.data._currentSeason !== season;
       this.data._currentSeason = season;
+      if (changed) {
+        this.data._nextCursor = null;
+        this.data._cursorQueryKey = '';
+      }
       if (changed || !this.data.seasonClass) this.setData({ seasonClass: getSeasonMeta(season).className });
       return changed;
     },
@@ -110,13 +116,20 @@ Component({
       };
     },
 
+    queryFingerprint(): string {
+      return `${this.data._currentSeason}|${this.data.activeForm}|${this.data.activeKing}|${this.data.speciesId}`;
+    },
+
     async loadFirstPage() {
       const seq = ++this.data._requestSeq;
+      const queryKey = this.queryFingerprint();
       this.data._nextCursor = null;
+      this.data._cursorQueryKey = '';
       this.data._loadingMore = false;
       const isInitial = !this.data.catalogReady;
       this.setData({
         loadFailed: false,
+        loadMoreFailed: false,
         loadingMore: false,
         ...(isInitial ? { catalogReady: false } : {}),
       });
@@ -124,16 +137,17 @@ Component({
       try {
         const page = await listBouquetPage(this.currentQuery(), null, PAGE_LIMIT);
         if (seq !== this.data._requestSeq) return;
-        const selection = this.data.activeForm + this.data.activeKing;
         this.data._catalogVersion = page.version;
         this.data._nextCursor = page.nextCursor;
+        this.data._cursorQueryKey = queryKey;
         this.setData({
           catalogReady: true,
           loadFailed: false,
+          loadMoreFailed: false,
           catalogDegraded: isCatalogDegraded(),
           totalCount: page.total,
           hasMore: Boolean(page.nextCursor),
-          bouquets: page.items.map((item) => toCard(item, selection)),
+          bouquets: page.items.map((item) => toCard(item)),
         });
       } catch {
         if (seq !== this.data._requestSeq) return;
@@ -143,11 +157,19 @@ Component({
 
     async onReachBottom() {
       if (!this.data._active || this.data.locked) return;
-      if (this.data._loadingMore || !this.data._nextCursor || !this.data.catalogReady) return;
+      if (this.data._loadingMore || !this.data.catalogReady) return;
+      const queryKey = this.queryFingerprint();
+      if (this.data._cursorQueryKey && this.data._cursorQueryKey !== queryKey) {
+        this.data._nextCursor = null;
+        this.data._cursorQueryKey = '';
+        await this.loadFirstPage();
+        return;
+      }
+      if (!this.data._nextCursor) return;
       const seq = this.data._requestSeq;
       const expectedVersion = this.data._catalogVersion;
       this.data._loadingMore = true;
-      this.setData({ loadingMore: true });
+      this.setData({ loadingMore: true, loadMoreFailed: false });
 
       try {
         const page = await listBouquetPage(this.currentQuery(), this.data._nextCursor, PAGE_LIMIT);
@@ -158,19 +180,20 @@ Component({
           await this.loadFirstPage();
           return;
         }
-        const selection = this.data.activeForm + this.data.activeKing;
         const existingIds = new Set(this.data.bouquets.map((b) => b.id));
         const newCards = page.items
           .filter((item) => !existingIds.has(item.id))
-          .map((item) => toCard(item, selection));
+          .map((item) => toCard(item));
 
         this.data._nextCursor = page.nextCursor;
+        this.data._cursorQueryKey = queryKey;
         this.data._loadingMore = false;
         const startIndex = this.data.bouquets.length;
         if (newCards.length > 0) {
           const patch: Record<string, unknown> = {
             hasMore: Boolean(page.nextCursor),
             loadingMore: false,
+            loadMoreFailed: false,
             totalCount: page.total,
             catalogDegraded: isCatalogDegraded(),
           };
@@ -185,17 +208,26 @@ Component({
             }
           }
         } else {
-          this.setData({ hasMore: Boolean(page.nextCursor), loadingMore: false });
+          this.setData({ hasMore: Boolean(page.nextCursor), loadingMore: false, loadMoreFailed: false });
         }
       } catch (error) {
         if (seq !== this.data._requestSeq) return;
         this.data._loadingMore = false;
-        if (error instanceof FloraApiError && error.code === ERROR_CODES.SNAPSHOT_STALE) {
+        if (
+          error instanceof FloraApiError &&
+          (error.code === ERROR_CODES.SNAPSHOT_STALE || error.code === ERROR_CODES.BAD_REQUEST)
+        ) {
+          this.data._nextCursor = null;
+          this.data._cursorQueryKey = '';
           await this.loadFirstPage();
           return;
         }
-        this.setData({ loadingMore: false });
+        this.setData({ loadingMore: false, loadMoreFailed: true });
       }
+    },
+
+    onRetryLoadMore() {
+      return this.onReachBottom();
     },
 
     onSelectForm(e: WechatMiniprogram.BaseEvent) {

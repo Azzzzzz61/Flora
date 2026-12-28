@@ -1,6 +1,6 @@
 <view class="catalog-page {{seasonClass}}">
   <view class="catalog-header {{splashPhase === 'enter' || splashPhase === 'exiting' ? 'is-splash-concealed' : ''}} {{splashPhase === 'reveal' || splashPhase === 'handoff' ? 'is-splash-revealing' : ''}}" style="height: {{headerHeight}}px;">
-    <view class="header-mist-veil {{navSolid ? 'is-visible' : ''}}" aria-hidden="true"></view>
+    <view class="header-mist-veil veil-step-{{scrollStep}}" aria-hidden="true"></view>
     <view class="catalog-nav" style="height: {{searchRowHeight}}px; padding-top: {{statusBarHeight}}px; padding-right: {{searchRight}}px;">
       <view class="unified-search-bar">
         <view class="search-trigger" bindtap="onOpenSearch" aria-role="button" aria-label="搜索花材与花束图鉴">
@@ -44,7 +44,11 @@
         <view wx:elif="{{!catalogReady}}" class="catalog-wrap catalog-grid dock-safe-pad" aria-hidden="true">
           <view wx:for="{{[1, 2, 3, 4]}}" wx:key="*this" class="skel-card">
             <view class="skel-media flora-skeleton"></view>
-            <view class="skel-body"><view class="skel-line skel-line-lg flora-skeleton"></view><view class="skel-line skel-line-sm flora-skeleton"></view></view>
+            <view class="skel-body">
+              <view class="skel-line skel-line-lg flora-skeleton"></view>
+              <view class="skel-line skel-line-sm flora-skeleton"></view>
+              <view class="skel-foot"><view class="skel-badge flora-skeleton"></view></view>
+            </view>
           </view>
         </view>
         <view wx:else class="catalog-wrap catalog-grid dock-safe-pad">
@@ -53,7 +57,11 @@
             <text wx:if="{{activeForm !== 'all' || activeKing || speciesId}}" class="flora-empty__sub">换个形态分类或主题试试</text>
             <button wx:if="{{activeForm !== 'all' || activeKing || speciesId}}" class="flora-empty__action" bindtap="onResetFilters" aria-label="清空筛选">清空筛选</button>
           </view>
-          <bouquet-card class="tab-entry" wx:for="{{bouquets}}" wx:key="key" item="{{item}}" index="{{index}}" bind:tap="onOpenBouquet" />
+          <bouquet-card class="tab-entry" wx:for="{{bouquets}}" wx:key="id" item="{{item}}" index="{{index}}" bind:tap="onOpenBouquet" />
+          <view wx:if="{{bouquets.length > 0 && (loadingMore || loadMoreFailed)}}" class="flora-list-footer">
+            <text wx:if="{{loadingMore}}" class="flora-list-footer__text">加载更多中…</text>
+            <button wx:elif="{{loadMoreFailed}}" class="flora-list-footer__retry" bindtap="onRetryLoadMore" aria-label="重新加载更多花束">加载失败，轻点重试</button>
+          </view>
         </view>
       </view>
     </view>

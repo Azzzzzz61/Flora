@@ -9,10 +9,19 @@
    胶囊视觉高 32px，上下伪元素扩展后触控热区达到 44px。 */
 
 .wall-count {
+  min-height: 28px;
   padding: 0 14px 10px;
+  display: flex;
+  align-items: center;
   font-size: var(--text-sm);
   line-height: 18px;
   color: var(--fg-2);
+}
+
+.wall-count-skel {
+  width: 96px;
+  height: 14px;
+  border-radius: var(--radius-pill);
 }
 
 .wall {
@@ -25,12 +34,13 @@
 .tile {
   min-width: 0;
   text-align: center;
-  transition: opacity var(--motion-fast) var(--ease-standard);
+  transition: transform 90ms var(--ease-standard), opacity 90ms var(--ease-standard);
 }
 
 .tile:active,
 .tile.is-pressed {
-  opacity: 0.72;
+  transform: scale(0.985);
+  opacity: 0.86;
 }
 
 .sample {
@@ -92,4 +102,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .header-mist-veil, .form-tab, .tile { transition: none; }
+  .tile:active, .tile.is-pressed { transform: none; }
 }

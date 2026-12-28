@@ -65,7 +65,7 @@
   flex-direction: column;
 }
 
-/* 沉浸式通栏头图：1:1 完整展示不裁左右，下沿自然接上白色圆角卡片 */
+/* 沉浸式通栏头图：1:1 完整展示不裁左右，宽屏下锁定 max-width: 416px 居中防上下硬裁 */
 .hero-media {
   position: relative;
   top: 0;
@@ -81,12 +81,14 @@
   overflow: hidden;
 }
 
-/* 成品首图：1:1 通栏完整呈现，零裁切 */
+/* 成品首图：宽屏维持 1:1 正方形居中融入同色棚拍底，彻底避免上下硬裁 */
 .hero-frame-cover {
   position: relative;
   width: 100%;
+  max-width: 416px;
   height: 100vw;
   max-height: 416px;
+  margin: 0 auto;
   border-radius: 0;
   background-color: var(--surface-warm);
 }
@@ -97,13 +99,14 @@
   display: block;
 }
 
-/* 白色圆角正文区轻轻上浮，消除头图底部直角 */
+/* 白色圆角正文区轻轻上浮，柔和顶影划分层次 */
 .detail-sheet {
   position: relative;
   z-index: 5;
   margin-top: -24px;
   border-radius: var(--flora-radius-xl) var(--flora-radius-xl) 0 0;
   background-color: var(--surface);
+  box-shadow: 0 -4px 18px rgba(11, 5, 29, 0.035);
   padding-top: 8px;
 }
 
@@ -205,15 +208,16 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 64px;
-  padding: 8px 0;
+  min-height: 66px;
+  padding: 9px 0;
   border: none;
   background: transparent;
-  transition: background var(--motion-fast) var(--ease-standard);
+  transition: transform 90ms var(--ease-standard), background 90ms var(--ease-standard);
 }
 
 .stem-card:active,
 .stem-card.is-pressed {
+  transform: scale(0.985);
   background: linear-gradient(90deg, transparent, var(--surface-warm) 12%, var(--surface-warm) 88%, transparent);
 }
 
@@ -228,6 +232,7 @@
 }
 
 .stem-thumb {
+  position: relative;
   width: 52px;
   height: 52px;
   border-radius: var(--radius-sm);
@@ -295,12 +300,24 @@
   justify-content: center;
   gap: 3px;
   color: var(--fg);
-  transition: opacity var(--motion-fast) var(--ease-standard);
+  transition: transform 90ms var(--ease-standard), opacity 90ms var(--ease-standard);
 }
 
 .fav-btn:active,
 .fav-btn.is-pressed {
-  opacity: 0.7;
+  transform: scale(0.95);
+  opacity: 0.78;
+}
+
+.fav-btn .flora-ico.is-popping {
+  animation: favStarPop 180ms var(--ease-standard);
+}
+
+@keyframes favStarPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.22); }
+  78% { transform: scale(0.94); }
+  100% { transform: scale(1); }
 }
 
 .fav-text {
@@ -313,7 +330,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .flora-cta-primary:active { transform: none; }
+  .flora-cta-primary:active,
+  .stem-card:active,
+  .stem-card.is-pressed,
+  .fav-btn:active,
+  .fav-btn.is-pressed { transform: none; }
+  .fav-btn .flora-ico.is-popping { animation: none; }
   .detail-nav,
   .detail-back-circle,
   .detail-nav-title,

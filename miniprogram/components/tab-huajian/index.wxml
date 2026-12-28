@@ -1,6 +1,6 @@
 <view class="catalog-page {{seasonClass}}">
   <view class="catalog-header" style="height: {{headerHeight}}px;">
-    <view class="header-mist-veil {{navSolid ? 'is-visible' : ''}}" aria-hidden="true"></view>
+    <view class="header-mist-veil veil-step-{{scrollStep}}" aria-hidden="true"></view>
     <view class="catalog-nav" style="height: {{searchRowHeight}}px; padding-top: {{statusBarHeight}}px; padding-right: {{searchRight}}px;">
       <view class="unified-search-bar">
         <view class="search-trigger" bindtap="onOpenSearch" aria-role="button" aria-label="搜索花材图鉴">
@@ -35,7 +35,10 @@
     scroll-top="{{scrollTarget}}" scroll-with-animation="{{animated}}" bindscroll="onScroll" bindscrolltolower="onReachBottom">
     <view wx:if="{{renderList}}" style="padding-top: {{headerHeight}}px;">
       <view class="gallery dock-safe-pad">
-        <view wx:if="{{!loading && tiles.length}}" class="wall-count tabular">{{activeTabLabel}} · {{totalCount || tiles.length}} 种</view>
+        <view class="wall-count tabular {{loading && !tiles.length ? 'is-placeholder' : ''}}" aria-hidden="{{loading && !tiles.length}}">
+          <text wx:if="{{!loading && tiles.length}}">{{activeTabLabel}} · {{totalCount || tiles.length}} 种</text>
+          <view wx:elif="{{loading && !tiles.length}}" class="wall-count-skel flora-skeleton"></view>
+        </view>
         <view wx:if="{{loading && !tiles.length}}" class="wall" aria-hidden="true">
           <view wx:for="{{[1, 2, 3, 4, 5, 6]}}" wx:key="*this" class="tile">
             <view class="sample flora-skeleton"></view>
@@ -43,13 +46,21 @@
           </view>
         </view>
         <view wx:elif="{{tiles.length}}" class="wall">
-          <view wx:for="{{tiles}}" wx:key="id" class="tile tab-entry" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" bindtap="onOpenSpecies" data-id="{{item.id}}"
+          <view wx:for="{{tiles}}" wx:key="id" class="tile tab-entry" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" bindtap="onOpenSpecies" data-id="{{item.id}}"
             aria-role="button" aria-label="{{item.name}}，{{item.meaningShort}}">
             <view class="sample">
-              <image src="{{item.imageUrl}}" data-index="{{index}}" binderror="onTileImageError" mode="aspectFit" lazy-load />
+              <image wx:if="{{!item.imageError}}" src="{{item.imageUrl}}" data-id="{{item.id}}" data-tick="{{item.retryTick || 0}}" binderror="onTileImageError" mode="aspectFit" lazy-load />
+              <view wx:else class="flora-img-retry" data-id="{{item.id}}" catchtap="onRetryTileImage" aria-role="button" aria-label="重新加载{{item.name}}图片">
+                <text>加载失败</text>
+                <text class="flora-img-retry__action">重试</text>
+              </view>
             </view>
             <text class="tile-name {{item.nameLong ? 'is-long' : ''}}">{{item.name}}</text>
             <text class="tile-meaning">{{item.meaningShort}}</text>
+          </view>
+          <view wx:if="{{loadingMore || loadMoreFailed}}" class="flora-list-footer">
+            <text wx:if="{{loadingMore}}" class="flora-list-footer__text">加载更多中…</text>
+            <button wx:elif="{{loadMoreFailed}}" class="flora-list-footer__retry" bindtap="onRetryLoadMore" aria-label="重新加载更多花材">加载失败，轻点重试</button>
           </view>
         </view>
         <view wx:else class="flora-empty">

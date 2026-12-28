@@ -608,12 +608,12 @@
   font-size: var(--text-sm);
   line-height: 20px;
   font-weight: 600;
-  transition: transform var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard);
+  transition: transform 90ms var(--ease-standard), opacity 90ms var(--ease-standard);
 }
 
 .related-row .related-card:active,
 .related-row .related-card.is-pressed {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
 .related-thumb {

@@ -44,6 +44,11 @@ Component({
   methods: {
     onTabTap({ index }: { index: number }) {
       if (!TAB_DEFS[index] || this.data.covered || this.data.concealed) return;
+      try {
+        wx.vibrateShort({ type: 'light' });
+      } catch {
+        // 忽略不支持轻触感反馈的环境
+      }
       this.triggerEvent(index === this.data.selected ? 'scrolltop' : 'select', { index });
     },
     onDragCommit({ index }: { index: number }) {

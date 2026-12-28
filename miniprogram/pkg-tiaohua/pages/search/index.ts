@@ -10,16 +10,21 @@ interface BouquetResultView {
   readonly name: string;
   readonly stemsSummary: string;
   readonly coverUrl: string;
+  readonly primaryCoverUrl: string;
   readonly fallbackCoverUrl: string;
   readonly fallbackUsed?: boolean;
+  readonly imageError?: boolean;
+  readonly retryTick?: number;
 }
 
 function toResult(bouquet: BouquetSummary): BouquetResultView {
+  const primaryCoverUrl = resolveMediaUrl(bouquet.thumbImageKey || bouquet.coverImageKey);
   return {
     id: bouquet.id,
     name: bouquet.name,
     stemsSummary: bouquet.stemsSummary,
-    coverUrl: resolveMediaUrl(bouquet.thumbImageKey || bouquet.coverImageKey),
+    coverUrl: primaryCoverUrl,
+    primaryCoverUrl,
     fallbackCoverUrl: resolveMediaUrl(bouquet.coverImageKey),
   };
 }
@@ -28,8 +33,11 @@ interface SpeciesResultView extends Pick<SpeciesSummary, 'id' | 'name' | 'latin'
   readonly latinName: string;
   readonly cultivarCn: string;
   readonly coverUrl: string;
+  readonly primaryCoverUrl: string;
   readonly fallbackCoverUrl: string;
   readonly fallbackUsed?: boolean;
+  readonly imageError?: boolean;
+  readonly retryTick?: number;
 }
 
 function splitLatin(raw: string): { latinName: string; cultivarCn: string } {
@@ -41,6 +49,8 @@ function splitLatin(raw: string): { latinName: string; cultivarCn: string } {
 Page({
   version: 0,
   data: {
+    scope: 'tiaohua' as 'tiaohua' | 'huajian',
+    speciesFirst: false,
     loading: false,
     empty: false,
     failed: false,
@@ -52,11 +62,20 @@ Page({
     title: '搜索花束与花材',
     placeholder: '搜花材、荔枝玫瑰、抱抱桶、送长辈…',
     speciesResults: [] as SpeciesResultView[],
+    speciesTotal: 0,
     hotQueries: ['荔枝玫瑰', '抱抱桶', '郁金香', '马醉木', '水养绿枝', '猫狗友好', '养宠安全', '吊钟'],
     bouquetResults: [] as BouquetResultView[],
+    bouquetTotal: 0,
   },
 
   onLoad(options: Record<string, string | undefined>) {
+    const scope = options.scope === 'huajian' ? 'huajian' : 'tiaohua';
+    const speciesFirst = scope === 'huajian';
+    this.setData({
+      scope,
+      speciesFirst,
+      placeholder: speciesFirst ? '搜花名、花语、星座、养宠安全…' : '搜花材、荔枝玫瑰、抱抱桶、送长辈…',
+    });
     let initial = options.keyword || '';
     try { initial = decodeURIComponent(initial); } catch { /* 保留未编码搜索词 */ }
     if (initial) {
@@ -85,7 +104,9 @@ Page({
       empty: false,
       failed: false,
       bouquetResults: [],
+      bouquetTotal: 0,
       speciesResults: [],
+      speciesTotal: 0,
     });
   },
 
@@ -99,7 +120,9 @@ Page({
       failed: false,
       focus: true,
       bouquetResults: [],
+      bouquetTotal: 0,
       speciesResults: [],
+      speciesTotal: 0,
     });
   },
 
@@ -135,7 +158,9 @@ Page({
       empty: false,
       failed: false,
       bouquetResults: [],
+      bouquetTotal: 0,
       speciesResults: [],
+      speciesTotal: 0,
     });
     try {
       const [bouquetPage, speciesPage] = await Promise.all([
@@ -145,27 +170,104 @@ Page({
       if (version !== this.version) return;
 
       const bouquets = bouquetPage.items;
-      const speciesResults: SpeciesResultView[] = speciesPage.items.map((sp) => ({
-        id: sp.id,
-        name: sp.name,
-        latin: sp.latin,
-        ...splitLatin(sp.latin),
-        coverUrl: resolveMediaUrl(sp.thumbImageKey || sp.imageKey),
-        fallbackCoverUrl: resolveMediaUrl(sp.imageKey),
-      }));
+      const speciesResults: SpeciesResultView[] = speciesPage.items.map((sp) => {
+        const primaryCoverUrl = resolveMediaUrl(sp.thumbImageKey || sp.imageKey);
+        return {
+          id: sp.id,
+          name: sp.name,
+          latin: sp.latin,
+          ...splitLatin(sp.latin),
+          coverUrl: primaryCoverUrl,
+          primaryCoverUrl,
+          fallbackCoverUrl: resolveMediaUrl(sp.imageKey),
+        };
+      });
       const empty = !bouquets.length && !speciesResults.length;
-      const recommended = empty ? (await listBouquetPage({}, null, 3)).items : [];
+      // 空态推荐失败不得覆盖已成功的搜索结果
+      const recommended = empty
+        ? (await listBouquetPage({}, null, 3).catch(() => ({ items: [] as BouquetSummary[] }))).items
+        : [];
       if (version !== this.version) return;
       this.setData({
         loading: false,
         empty,
         speciesResults,
+        speciesTotal: speciesPage.total,
         bouquetResults: bouquets.map(toResult),
+        bouquetTotal: bouquetPage.total,
         suggestions: recommended.map(toResult),
       });
     } catch {
       if (version === this.version) this.setData({ loading: false, failed: true });
     }
+  },
+
+  onBouquetImageError(e: WechatMiniprogram.BaseEvent) {
+    const ds = e.currentTarget.dataset as { id?: string; list?: 'suggestions' | 'bouquetResults' };
+    const listKey = ds.list === 'suggestions' || this.data.empty ? 'suggestions' : 'bouquetResults';
+    const list = this.data[listKey];
+    const idx = ds.id ? list.findIndex((item) => item.id === ds.id) : -1;
+    const item = list[idx];
+    if (!item) return;
+    if (!item.fallbackUsed && item.fallbackCoverUrl && item.fallbackCoverUrl !== item.coverUrl) {
+      this.setData({
+        [`${listKey}[${idx}]`]: { ...item, coverUrl: item.fallbackCoverUrl, fallbackUsed: true, imageError: false },
+      });
+      return;
+    }
+    this.setData({
+      [`${listKey}[${idx}]`]: { ...item, imageError: true },
+    });
+  },
+
+  onRetryBouquetImage(e: WechatMiniprogram.BaseEvent) {
+    const ds = e.currentTarget.dataset as { id?: string; list?: 'suggestions' | 'bouquetResults' };
+    const listKey = ds.list === 'suggestions' || this.data.empty ? 'suggestions' : 'bouquetResults';
+    const list = this.data[listKey];
+    const idx = ds.id ? list.findIndex((item) => item.id === ds.id) : -1;
+    const item = list[idx];
+    if (!item) return;
+    this.setData({
+      [`${listKey}[${idx}]`]: {
+        ...item,
+        coverUrl: item.primaryCoverUrl,
+        fallbackUsed: false,
+        imageError: false,
+        retryTick: (item.retryTick || 0) + 1,
+      },
+    });
+  },
+
+  onSpeciesImageError(e: WechatMiniprogram.BaseEvent) {
+    const id = (e.currentTarget.dataset as { id?: string }).id;
+    const idx = id ? this.data.speciesResults.findIndex((item) => item.id === id) : -1;
+    const item = this.data.speciesResults[idx];
+    if (!item) return;
+    if (!item.fallbackUsed && item.fallbackCoverUrl && item.fallbackCoverUrl !== item.coverUrl) {
+      this.setData({
+        [`speciesResults[${idx}]`]: { ...item, coverUrl: item.fallbackCoverUrl, fallbackUsed: true, imageError: false },
+      });
+      return;
+    }
+    this.setData({
+      [`speciesResults[${idx}]`]: { ...item, imageError: true },
+    });
+  },
+
+  onRetrySpeciesImage(e: WechatMiniprogram.BaseEvent) {
+    const id = (e.currentTarget.dataset as { id?: string }).id;
+    const idx = id ? this.data.speciesResults.findIndex((item) => item.id === id) : -1;
+    const item = this.data.speciesResults[idx];
+    if (!item) return;
+    this.setData({
+      [`speciesResults[${idx}]`]: {
+        ...item,
+        coverUrl: item.primaryCoverUrl,
+        fallbackUsed: false,
+        imageError: false,
+        retryTick: (item.retryTick || 0) + 1,
+      },
+    });
   },
 
   onOpenBouquet(e: WechatMiniprogram.BaseEvent) {

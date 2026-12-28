@@ -17,17 +17,22 @@ interface TileView {
   readonly nameLong: boolean;
   readonly meaningShort: string;
   readonly imageUrl: string;
+  readonly primaryImageUrl: string;
   readonly fallbackImageUrl: string;
   readonly fallbackUsed?: boolean;
+  readonly imageError?: boolean;
+  readonly retryTick?: number;
 }
 
 function toTile(sp: SpeciesSummary): TileView {
+  const primaryImageUrl = resolveMediaUrl(sp.thumbImageKey || sp.imageKey);
   return {
     id: sp.id,
     name: sp.name,
     nameLong: sp.name.length >= 8,
     meaningShort: sp.meaningShort,
-    imageUrl: resolveMediaUrl(sp.thumbImageKey || sp.imageKey),
+    imageUrl: primaryImageUrl,
+    primaryImageUrl,
     fallbackImageUrl: resolveMediaUrl(sp.imageKey),
   };
 }
@@ -45,12 +50,14 @@ Component({
     _loaded: false,
     _catalogVersion: '',
     _nextCursor: null as string | null,
+    _cursorQueryKey: '',
     _loadingMore: false,
     _currentSeason: FEATURES.DEFAULT_SEASON as SeasonKey,
     ...getHeaderLayout(),
     seasonClass: '',
     loading: true,
     failed: false,
+    loadMoreFailed: false,
     catalogDegraded: false,
     hasMore: false,
     loadingMore: false,
@@ -82,8 +89,18 @@ Component({
       const season = getApp<FloraAppOption>().globalData.season || FEATURES.DEFAULT_SEASON;
       const changed = this.data._currentSeason !== season;
       this.data._currentSeason = season;
+      if (changed) {
+        this.data._nextCursor = null;
+        this.data._cursorQueryKey = '';
+      }
       if (changed || !this.data.seasonClass) this.setData({ seasonClass: getSeasonMeta(season).className });
       return changed;
+    },
+
+    queryFingerprint(category?: SpeciesSeasonFilter, season?: SeasonKey): string {
+      const cat = category ?? this.data.category;
+      const sea = season ?? this.data._currentSeason;
+      return `${sea}|${cat}`;
     },
 
     async activate() {
@@ -97,22 +114,26 @@ Component({
       const category = overrideCategory ?? this.data.category;
       const season = getApp<FloraAppOption>().globalData.season || FEATURES.DEFAULT_SEASON;
       this.data._currentSeason = season;
+      const queryKey = this.queryFingerprint(category, season);
       const revision = ++this.data._revision;
       this.data._nextCursor = null;
+      this.data._cursorQueryKey = '';
       this.data._loadingMore = false;
-      this.setData({ loading: true, failed: false, loadingMore: false });
+      this.setData({ loading: true, failed: false, loadMoreFailed: false, loadingMore: false });
       try {
         const page = await listSpeciesPage({ season, seasonTab: category }, null, PAGE_LIMIT);
         if (this.data._revision !== revision) return;
         this.data._loaded = true;
         this.data._catalogVersion = page.version;
         this.data._nextCursor = page.nextCursor;
+        this.data._cursorQueryKey = queryKey;
         this.setData({
           tiles: page.items.map(toTile),
           totalCount: page.total,
           hasMore: Boolean(page.nextCursor),
           catalogDegraded: isCatalogDegraded(),
           loading: false,
+          loadMoreFailed: false,
         });
       } catch {
         if (this.data._revision === revision) {
@@ -123,11 +144,19 @@ Component({
 
     async onReachBottom() {
       if (!this.data._active || this.data.locked) return;
-      if (this.data._loadingMore || !this.data._nextCursor || this.data.loading) return;
+      if (this.data._loadingMore || this.data.loading) return;
+      const queryKey = this.queryFingerprint();
+      if (this.data._cursorQueryKey && this.data._cursorQueryKey !== queryKey) {
+        this.data._nextCursor = null;
+        this.data._cursorQueryKey = '';
+        await this.refresh();
+        return;
+      }
+      if (!this.data._nextCursor) return;
       const revision = this.data._revision;
       const expectedVersion = this.data._catalogVersion;
       this.data._loadingMore = true;
-      this.setData({ loadingMore: true });
+      this.setData({ loadingMore: true, loadMoreFailed: false });
       try {
         const page = await listSpeciesPage(
           { season: this.data._currentSeason, seasonTab: this.data.category },
@@ -143,6 +172,7 @@ Component({
         const seen = new Set(this.data.tiles.map((t) => t.id));
         const newTiles = page.items.filter((sp) => !seen.has(sp.id)).map(toTile);
         this.data._nextCursor = page.nextCursor;
+        this.data._cursorQueryKey = queryKey;
         this.data._loadingMore = false;
         const startIndex = this.data.tiles.length;
         if (newTiles.length > 0) {
@@ -150,6 +180,7 @@ Component({
             totalCount: page.total,
             hasMore: Boolean(page.nextCursor),
             loadingMore: false,
+            loadMoreFailed: false,
           };
           newTiles.forEach((tile, offset) => {
             patch[`tiles[${startIndex + offset}]`] = tile;
@@ -159,26 +190,58 @@ Component({
             this.setData({ tiles: [...this.data.tiles, ...newTiles] });
           }
         } else {
-          this.setData({ hasMore: Boolean(page.nextCursor), loadingMore: false });
+          this.setData({ hasMore: Boolean(page.nextCursor), loadingMore: false, loadMoreFailed: false });
         }
       } catch (error) {
         if (this.data._revision !== revision) return;
         this.data._loadingMore = false;
-        if (error instanceof FloraApiError && error.code === ERROR_CODES.SNAPSHOT_STALE) {
+        if (
+          error instanceof FloraApiError &&
+          (error.code === ERROR_CODES.SNAPSHOT_STALE || error.code === ERROR_CODES.BAD_REQUEST)
+        ) {
+          this.data._nextCursor = null;
+          this.data._cursorQueryKey = '';
           await this.refresh();
           return;
         }
-        this.setData({ loadingMore: false });
+        this.setData({ loadingMore: false, loadMoreFailed: true });
       }
     },
 
+    onRetryLoadMore() {
+      return this.onReachBottom();
+    },
+
     onTileImageError(e: WechatMiniprogram.BaseEvent) {
-      const idx = Number((e.currentTarget.dataset as { index?: number }).index);
+      const ds = e.currentTarget.dataset as { id?: string; index?: number };
+      const idx = ds.id ? this.data.tiles.findIndex((t) => t.id === ds.id) : Number(ds.index);
       const tile = this.data.tiles[idx];
-      if (!tile || tile.fallbackUsed || !tile.fallbackImageUrl || tile.fallbackImageUrl === tile.imageUrl) return;
-      const next = [...this.data.tiles];
-      next[idx] = { ...tile, imageUrl: tile.fallbackImageUrl, fallbackUsed: true };
-      this.setData({ tiles: next });
+      if (!tile) return;
+      if (!tile.fallbackUsed && tile.fallbackImageUrl && tile.fallbackImageUrl !== tile.imageUrl) {
+        this.setData({
+          [`tiles[${idx}]`]: { ...tile, imageUrl: tile.fallbackImageUrl, fallbackUsed: true, imageError: false },
+        });
+        return;
+      }
+      this.setData({
+        [`tiles[${idx}]`]: { ...tile, imageError: true },
+      });
+    },
+
+    onRetryTileImage(e: WechatMiniprogram.BaseEvent) {
+      const id = (e.currentTarget.dataset as { id?: string }).id;
+      const idx = id ? this.data.tiles.findIndex((t) => t.id === id) : -1;
+      const tile = this.data.tiles[idx];
+      if (!tile) return;
+      this.setData({
+        [`tiles[${idx}]`]: {
+          ...tile,
+          imageUrl: tile.primaryImageUrl,
+          fallbackUsed: false,
+          imageError: false,
+          retryTick: (tile.retryTick || 0) + 1,
+        },
+      });
     },
 
     applySeasonFilter(category: SpeciesSeasonFilter) {

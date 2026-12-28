@@ -7,10 +7,10 @@ export function formatStemsBrief(stemsSummary: string): string {
   return parts.length > 2 ? `${parts[0]} 等 ${parts.length} 种` : stemsSummary;
 }
 
-export function toCard(bouquet: BouquetSummary | BouquetItem, selection: string) {
+export function toCard(bouquet: BouquetSummary | BouquetItem, _selection = '') {
   const thumbKey = bouquet.thumbImageKey || bouquet.coverImageKey;
   return {
-    key: selection + '/' + bouquet.id,
+    key: bouquet.id,
     id: bouquet.id,
     shortName: bouquet.shortName,
     name: bouquet.name,

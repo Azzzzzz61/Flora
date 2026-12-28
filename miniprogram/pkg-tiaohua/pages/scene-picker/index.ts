@@ -21,8 +21,11 @@ interface RecommendationCardView {
   readonly name: string;
   readonly formLabel: string;
   readonly coverUrl: string;
+  readonly primaryCoverUrl: string;
   readonly fallbackCoverUrl: string;
   readonly fallbackUsed?: boolean;
+  readonly imageError?: boolean;
+  readonly retryTick?: number;
   readonly matchReason: string;
   readonly petTone: PetTone;
   readonly petPillLabel: string;
@@ -111,12 +114,14 @@ Page({
           speciesList,
         );
         const pet = degraded && rawPet.tone === 'success' ? PET_UNVERIFIED : rawPet;
+        const primaryCoverUrl = resolveMediaUrl(b.thumbImageKey || b.coverImageKey);
         return {
           id: b.id,
           shortName: b.shortName,
           name: b.name,
           formLabel: rec.formLabel,
-          coverUrl: resolveMediaUrl(b.thumbImageKey || b.coverImageKey),
+          coverUrl: primaryCoverUrl,
+          primaryCoverUrl,
           fallbackCoverUrl: resolveMediaUrl(b.coverImageKey),
           matchReason: rec.matchReason,
           petTone: pet.tone,
@@ -140,12 +145,37 @@ Page({
   },
 
   onRecImageError(e: WechatMiniprogram.BaseEvent) {
-    const idx = Number((e.currentTarget.dataset as { index?: number }).index);
+    const ds = e.currentTarget.dataset as { id?: string; index?: number };
+    const idx = ds.id
+      ? this.data.recommendations.findIndex((item) => item.id === ds.id)
+      : Number(ds.index);
     const card = this.data.recommendations[idx];
-    if (!card || card.fallbackUsed || !card.fallbackCoverUrl || card.fallbackCoverUrl === card.coverUrl) return;
-    const next = [...this.data.recommendations];
-    next[idx] = { ...card, coverUrl: card.fallbackCoverUrl, fallbackUsed: true };
-    this.setData({ recommendations: next });
+    if (!card) return;
+    if (!card.fallbackUsed && card.fallbackCoverUrl && card.fallbackCoverUrl !== card.coverUrl) {
+      this.setData({
+        [`recommendations[${idx}]`]: { ...card, coverUrl: card.fallbackCoverUrl, fallbackUsed: true, imageError: false },
+      });
+      return;
+    }
+    this.setData({
+      [`recommendations[${idx}]`]: { ...card, imageError: true },
+    });
+  },
+
+  onRetryRecImage(e: WechatMiniprogram.BaseEvent) {
+    const id = (e.currentTarget.dataset as { id?: string }).id;
+    const idx = id ? this.data.recommendations.findIndex((item) => item.id === id) : -1;
+    const card = this.data.recommendations[idx];
+    if (!card) return;
+    this.setData({
+      [`recommendations[${idx}]`]: {
+        ...card,
+        coverUrl: card.primaryCoverUrl,
+        fallbackUsed: false,
+        imageError: false,
+        retryTick: (card.retryTick || 0) + 1,
+      },
+    });
   },
 
   onSelectRecipient(e: WechatMiniprogram.BaseEvent) {
