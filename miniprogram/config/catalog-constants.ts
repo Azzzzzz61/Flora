@@ -26,14 +26,20 @@ export const CITY_OPTIONS: readonly string[] = [
   '不展示',
 ];
 
+export const FORM_LABEL_MAP: Readonly<Record<BouquetForm, string>> = {
+  'korean-bouquet': '韩式手捧',
+  'lace-bouquet': '蕾丝纱裙',
+  'french-bouquet': '法式自然',
+  'mini-bouquet': '迷你小束',
+  'box-bucket': '花盒抱桶',
+  'table-vase': '瓶插桌花',
+  'hand-basket': '手提花篮',
+  'creative-bouquet': '创意花束',
+};
+
 export const FORM_TABS: readonly { readonly id: BouquetFormFilter; readonly label: string }[] = [
   { id: 'all', label: '推荐' },
-  { id: 'bouquet', label: '手捧花' },
-  { id: 'bucket', label: '抱抱桶' },
-  { id: 'basket', label: '花篮' },
-  { id: 'box', label: '花盒' },
-  { id: 'table', label: '桌花' },
-  { id: 'mini', label: '迷你束' },
+  ...(Object.keys(FORM_LABEL_MAP) as BouquetForm[]).map(id => ({ id, label: FORM_LABEL_MAP[id] })),
 ];
 
 export const SUB_FILTER_TABS: readonly { readonly id: BouquetSubFilter; readonly label: string }[] = [
@@ -43,22 +49,17 @@ export const SUB_FILTER_TABS: readonly { readonly id: BouquetSubFilter; readonly
   { id: 'long', label: '耐放好打理' },
 ];
 
-export const FORM_LABEL_MAP: Readonly<Record<BouquetForm, string>> = {
-  bouquet: '手捧花',
-  mini: '迷你束',
-  table: '桌花',
-  basket: '花篮',
-  box: '花盒',
-  bucket: '抱抱桶',
-};
-
-export const FORM_DIRECTORY_META: Readonly<Record<BouquetForm, { readonly name: string; readonly subtitle: string }>> = {
-  bouquet: { name: '手捧花', subtitle: '经典自然螺旋打法' },
-  bucket: { name: '抱抱桶', subtitle: '立体免插瓶好打理' },
-  basket: { name: '手提花篮', subtitle: '松弛出片适合探望' },
-  box: { name: '鲜花花盒', subtitle: '精致仪式感藏礼' },
-  table: { name: '桌花瓶插', subtitle: '居家客厅日常美学' },
-  mini: { name: '迷你小束', subtitle: '悦己轻礼无负担' },
+export const FORM_DIRECTORY_META: Readonly<Record<BouquetForm, {
+  readonly name: string; readonly subtitle: string; readonly aliases: string;
+}>> = {
+  'korean-bouquet': { name: '韩式手捧', subtitle: '柔雾花纸手捧花', aliases: '韩式花束 韩系手捧花 经典自然螺旋打法' },
+  'lace-bouquet': { name: '蕾丝纱裙', subtitle: '轻盈纱裙手捧花', aliases: '蕾丝手捧花' },
+  'french-bouquet': { name: '法式自然', subtitle: '自然舒展手捧花', aliases: '法式手捧花 法式花束' },
+  'mini-bouquet': { name: '迷你小束', subtitle: '悦己轻礼无负担', aliases: '迷你束 小花束 迷你花束' },
+  'box-bucket': { name: '花盒抱桶', subtitle: '免插瓶的精致花礼', aliases: '抱抱桶 花桶 鲜花花盒 礼盒 蛋糕花盒' },
+  'table-vase': { name: '瓶插桌花', subtitle: '日常居家花艺', aliases: '桌面花艺 桌花瓶插' },
+  'hand-basket': { name: '手提花篮', subtitle: '松弛出片适合探望', aliases: '花篮 藤篮' },
+  'creative-bouquet': { name: '创意花束', subtitle: '别致造型手捧花', aliases: '创意手捧花 毛绒花束' },
 };
 
 export const INSPIRATION_RECIPIENT_OPTIONS = [
@@ -93,15 +94,8 @@ export const VIBE_OPTIONS: readonly ScenePickerOption<VibeKey>[] = [
   { key: 'mild', label: '淡雅低香' },
 ];
 
-export const SCENE_FORM_OPTIONS: readonly ScenePickerOption<BouquetFormFilter>[] = [
-  { key: 'all', label: '全部' },
-  { key: 'bouquet', label: '手捧花' },
-  { key: 'mini', label: '迷你束' },
-  { key: 'table', label: '桌花' },
-  { key: 'basket', label: '花篮' },
-  { key: 'box', label: '花盒' },
-  { key: 'bucket', label: '抱抱桶' },
-];
+export const SCENE_FORM_OPTIONS: readonly ScenePickerOption<BouquetFormFilter>[] =
+  FORM_TABS.map(({ id, label }) => ({ key: id, label: id === 'all' ? '全部' : label }));
 
 export interface SpeciesFilterOption {
   readonly key: SpeciesFilterKey;
@@ -151,8 +145,8 @@ export const COLLECTION_CHANNELS: readonly CollectionChannel[] = [
     icon: '/assets/tiaohua/king-daily.png',
     subTabs: [
       { key: 'all', label: '全部' },
-      { key: 'mini', label: '迷你束' },
-      { key: 'table', label: '桌花' },
+      { key: 'mini-bouquet', label: '迷你小束' },
+      { key: 'table-vase', label: '瓶插桌花' },
       { key: 'long', label: '耐放好养' },
     ],
   },
@@ -192,14 +186,7 @@ export const COLLECTION_CHANNELS: readonly CollectionChannel[] = [
     key: 'pet', title: '养宠友好', subtitle: '',
     icon: '/assets/tiaohua/king-pet.png',
     petSafetyNotice: '全束花材经 ASPCA 核验对猫狗友好',
-    subTabs: [
-      { key: 'all', label: '全部' },
-      { key: 'bouquet', label: '手捧花' },
-      { key: 'mini', label: '迷你束' },
-      { key: 'table', label: '桌花' },
-      { key: 'box', label: '花盒' },
-      { key: 'bucket', label: '抱抱桶' },
-    ],
+    subTabs: SCENE_FORM_OPTIONS,
   },
 ];
 

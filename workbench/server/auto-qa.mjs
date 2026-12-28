@@ -14,6 +14,7 @@ import {
   STEM_ROLES,
   curationFields,
   deriveJobCluster,
+  normalizeBouquetForm,
   deriveRecipeSummary,
   deriveSpeciesIds,
   deriveStemsSummary,
@@ -40,6 +41,7 @@ function computeQaRulesDigest() {
     path.resolve(THIS_DIR, 'auto-qa.mjs'),
     path.resolve(THIS_DIR, '..', 'shared', 'compliance.mjs'),
     path.resolve(THIS_DIR, '..', 'shared', 'schema.mjs'),
+    path.resolve(THIS_DIR, '..', 'shared', 'catalog-algo.mjs'),
     path.resolve(THIS_DIR, '..', 'shared', 'pet-safety.mjs'),
   ]) {
     try {
@@ -423,8 +425,12 @@ export function runAutoQA(job, options = {}) {
     message: `相似簇：${clusterKey}，包装色：${wrappingPalette || '未填'}，包装风格：${wrappingStyle || '未填'}`,
   });
   {
-    const validation = validateBouquet(artificial && !bouquet.materialType
-      ? { ...bouquet, materialType: 'artificial' } : bouquet);
+    // 旧快照只在校验视图转换形态，原始签核和内容指纹仍绑定原值。
+    const validation = validateBouquet({
+      ...bouquet,
+      form: normalizeBouquetForm(bouquet.form, bouquet.wrappingStyle),
+      ...(artificial && !bouquet.materialType ? { materialType: 'artificial' } : {}),
+    });
     checks.push({
       id: 'schema.bouquet',
       category: 'schema',

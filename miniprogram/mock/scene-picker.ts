@@ -1,39 +1,5 @@
-import type { BouquetForm, BouquetFormFilter } from '../types/bouquet';
-import type { RecipientKey, ScenePickerOption, VibeKey } from '../types/scene-picker';
-
-export const RECIPIENT_OPTIONS: readonly ScenePickerOption<RecipientKey>[] = [
-  { key: 'lover', label: '恋人/伴侣' },
-  { key: 'mom', label: '妈妈/长辈' },
-  { key: 'friend', label: '闺蜜/朋友' },
-  { key: 'male', label: '男生/同事' },
-  { key: 'self', label: '送自己/居家' },
-];
-
-export const VIBE_OPTIONS: readonly ScenePickerOption<VibeKey>[] = [
-  { key: 'fresh', label: '清透温柔' },
-  { key: 'cool', label: '高级酷感' },
-  { key: 'warm', label: '明媚热烈' },
-  { key: 'mild', label: '淡雅低香' },
-];
-
-export const SCENE_FORM_OPTIONS: readonly ScenePickerOption<BouquetFormFilter>[] = [
-  { key: 'all', label: '不限' },
-  { key: 'bouquet', label: '手捧花' },
-  { key: 'mini', label: '迷你束' },
-  { key: 'table', label: '桌花' },
-  { key: 'basket', label: '花篮' },
-  { key: 'box', label: '花盒' },
-  { key: 'bucket', label: '抱抱桶' },
-];
-
-export const FORM_LABEL_MAP: Readonly<Record<BouquetForm, string>> = {
-  bouquet: '手捧花',
-  mini: '迷你束',
-  table: '桌花',
-  basket: '花篮',
-  box: '花盒',
-  bucket: '抱抱桶',
-};
+import type { RecipientKey, VibeKey } from '../types/scene-picker';
+export { RECIPIENT_OPTIONS, VIBE_OPTIONS, SCENE_FORM_OPTIONS, FORM_LABEL_MAP } from '../config/catalog-constants';
 
 const ELDER_AFFINITY: readonly string[] = [
   'pink-orchid-pot',

@@ -19,7 +19,7 @@ export interface ScenePickerOption<T extends string = string> {
 export interface ScenePickerQuery {
   readonly recipient: RecipientKey | '';
   readonly vibe?: VibeKey | '';
-  readonly form: BouquetFormFilter;
+  readonly form: SceneFormKey;
   readonly colorFamily?: ColorFamilyKey | '';
   readonly petSafeOnly: boolean;
   readonly mildScentOnly?: boolean;

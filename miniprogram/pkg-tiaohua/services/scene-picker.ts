@@ -4,6 +4,7 @@ import {
   SCENE_FORM_OPTIONS,
   VIBE_OPTIONS,
 } from '../../config/catalog-constants';
+import { bouquetFormOf, matchesBouquetForm, normalizeBouquetRecord } from '../../types/bouquet';
 import { FEATURES } from '../../config/features';
 import type { BouquetFormFilter, BouquetItem, BouquetSummary } from '../../types/bouquet';
 import type {
@@ -130,7 +131,7 @@ export function scoreRecipientMatch(
   const base = gift + meaning;
   const palette = bouquet.wrappingPalette || '';
   const style = bouquet.wrappingStyle || '';
-  const form = bouquet.form;
+  const form = bouquetFormOf(bouquet);
   switch (key) {
     case 'lover':
       return base + (/玫瑰|月季/.test(names) ? 24 : 0)
@@ -141,7 +142,7 @@ export function scoreRecipientMatch(
     case 'elder':
       return base + (/蝴蝶兰|兰花|国兰|大花蕙兰|康乃馨|芍药|牡丹|百合/.test(names) ? 21 : 0)
         + (bouquet.subFilters?.includes('long') ? 21 : 0)
-        + (form === 'basket' ? 18 : form === 'table' ? 8 : 0)
+        + (form === 'hand-basket' ? 18 : form === 'table-vase' ? 8 : 0)
         + (flowers.some(sp => sp?.tags?.includes('elder')) ? 9 : 0)
         + (color === 'peach' || color === 'pink' ? 4 : 0);
     case 'friend':
@@ -157,7 +158,7 @@ export function scoreRecipientMatch(
         + (flowers.some(sp => sp?.tags?.includes('minimal')) ? 4 : 0);
     case 'self':
       return base + (bouquet.dailyLight ? 32 : 0)
-        + (form === 'mini' || form === 'table' ? 24 : 0)
+        + (form === 'mini-bouquet' || form === 'table-vase' ? 24 : 0)
         + (bouquet.subFilters?.includes('long') ? 7 : 0)
         + (palette === 'bare-stem' || style === 'ceramic-vase' ? 6 : 0)
         - (/新娘捧|新娘手捧|毕业|婚礼/.test(bouquet.shortName) ? 15 : 0);
@@ -230,7 +231,7 @@ function spreadSceneEntries(scored: SceneEntry[], end: number, seed: number): Sc
       const entry = scored[index];
       const b = entry.bouquet;
       const main = mainFlowerId(b);
-      const cluster = b.clusterKey || b.form + '::' + main;
+      const cluster = b.clusterKey || bouquetFormOf(b) + '::' + main;
       const penalty = (pos - (clusters.get(cluster) ?? -12) < 12 ? 100 : 0)
         + (main && pos - (flowers.get(main) ?? -3) < 3 ? 10 : 0)
         + (b.wrappingPalette && b.wrappingPalette === previous?.bouquet.wrappingPalette ? 2 : 0)
@@ -243,7 +244,7 @@ function spreadSceneEntries(scored: SceneEntry[], end: number, seed: number): Sc
     }
     const [chosen] = scored.splice(best, 1);
     const main = mainFlowerId(chosen.bouquet);
-    clusters.set(chosen.bouquet.clusterKey || chosen.bouquet.form + '::' + main, pos);
+    clusters.set(chosen.bouquet.clusterKey || bouquetFormOf(chosen.bouquet) + '::' + main, pos);
     flowers.set(main, pos);
     placed.push(chosen);
     width--;
@@ -279,9 +280,10 @@ function matchScene(
   const curated = new Set(options.defaultOrder);
   const scored: SceneEntry[] = [];
   for (let index = 0; index < catalog.length; index++) {
-    const bouquet = catalog[index];
-    if (!bouquet || bouquet.materialType === 'artificial') continue;
-    if (query.form && query.form !== 'all' && bouquet.form !== query.form) continue;
+    const raw = catalog[index];
+    if (!raw || raw.materialType === 'artificial') continue;
+    const bouquet = normalizeBouquetRecord(raw);
+    if (query.form && query.form !== 'all' && !matchesBouquetForm(bouquet, query.form)) continue;
     if (query.petSafeOnly && bouquet.petSafe !== true) continue;
     if (query.longLastingOnly && !bouquet.subFilters?.includes('long')) continue;
     if ((query.mildScentOnly || query.vibe === 'mild') && !isMildScentBouquet(bouquet, speciesMap)) continue;
@@ -299,7 +301,7 @@ function matchScene(
   const entries = spreadSceneEntries(scored, offset + limit, seed);
   const items = entries.slice(offset).map(({ bouquet, score, colorFamily }) => ({
     bouquet, score, colorFamily,
-    formLabel: FORM_LABEL_MAP[bouquet.form] || '花束',
+    formLabel: FORM_LABEL_MAP[bouquetFormOf(bouquet)] || '花束',
     matchReason: buildRuleMatchReason(bouquet, query, colorFamily),
   }));
   return { items, totalMatched, hasMore: offset + items.length < totalMatched, offset, limit };
@@ -373,5 +375,8 @@ export async function matchScenePickerBouquetsAsync(
   );
   assertPetFilterAvailable(query);
   const totalMatched = res.totalMatched ?? res.total;
-  return { items: res.items, totalMatched, hasMore: page.offset + res.items.length < totalMatched, ...page };
+  const items = res.items.map(rec => ({
+    ...rec, bouquet: normalizeBouquetRecord(rec.bouquet), formLabel: FORM_LABEL_MAP[bouquetFormOf(rec.bouquet)],
+  }));
+  return { items, totalMatched, hasMore: page.offset + res.items.length < totalMatched, ...page };
 }

@@ -10,6 +10,7 @@ import {
   buildSpeciesBouquetIndex,
   computeBouquetSeasonMask,
   deriveBouquetClusterKey,
+  normalizeBouquetForm,
   extractMainSpeciesIds,
   rankBouquetsForShelf,
 } from '../../../workbench/shared/catalog-algo.mjs';
@@ -545,8 +546,9 @@ function buildClosedBouquetPublicDto(exportedBq, {
   });
 
   const mainSpeciesIds = extractMainSpeciesIds({ stems, speciesIds: exportedBq.speciesIds });
+  const form = normalizeBouquetForm(exportedBq.form, exportedBq.wrappingStyle);
   const clusterKey = deriveBouquetClusterKey({
-    form: exportedBq.form,
+    form,
     stems,
     speciesIds: exportedBq.speciesIds,
   });
@@ -559,7 +561,7 @@ function buildClosedBouquetPublicDto(exportedBq, {
     stemsSummary: exportedBq.stemsSummary,
     thumbImageKey: thumbKey,
     coverImageKey: mainKey,
-    form: exportedBq.form,
+    form,
     materialType,
     speciesIds: [...exportedBq.speciesIds],
     mainSpeciesIds,

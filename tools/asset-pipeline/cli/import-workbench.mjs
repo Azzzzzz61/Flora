@@ -12,6 +12,7 @@
  *   touching port 4321 or writing the Studio data directory
  */
 import crypto from 'node:crypto';
+import { bouquetFormOf, normalizeBouquetRecord } from '../../../workbench/shared/catalog-algo.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -134,7 +135,7 @@ function buildImportItemPayload(entry, { includeMediaBase64 = false } = {}) {
   const bouquet = stripUndefined({
     shortName: draft.shortName,
     name: draft.name,
-    form: draft.form,
+    form: bouquetFormOf(draft),
     materialType: draft.materialType,
     plushiePlacement: draft.plushiePlacement,
     wrappingPalette: draft.wrappingPalette,
@@ -284,7 +285,7 @@ export function prepareImportBatch({ shopDir, speciesBatchDir = null, sourceRevi
     for (const f of files) {
       const draft = JSON.parse(fs.readFileSync(path.join(draftsDir, f), 'utf8'));
       const id = draft.draftId || f;
-      const schemaRes = validateAgainstSchema('draft', draft);
+      const schemaRes = validateAgainstSchema('draft', normalizeBouquetRecord(draft));
       if (!schemaRes.ok) {
         errors.push(`${id}: schema invalid (${schemaRes.errors.join('; ')})`);
       }

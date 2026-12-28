@@ -407,10 +407,10 @@ async function main() {
   const brandIconBefore = sha256File(BRAND_ICON);
   let app = null;
   try {
-    step('校验 Schema 纯函数、6 大形态、360°/价格/爆炸图/包装移除与 ASPCA 毒理库');
+    step('校验 Schema 纯函数、8 大形态、360°/价格/爆炸图/包装移除与 ASPCA 毒理库');
     check(!('validateBouquetSpinAsset' in schemaModule), 'schema 应彻底移除 BouquetSpinAsset 校验');
     check(!('SPIN_FRAME_COUNTS' in schemaModule), 'schema 应移除 360° 帧常量');
-    checkEqual(schemaModule.BOUQUET_FORMS, ['bouquet', 'bucket', 'basket', 'box', 'table', 'mini'], '形态分类应精简为 6 项');
+    checkEqual(schemaModule.BOUQUET_FORMS, ['korean-bouquet', 'lace-bouquet', 'french-bouquet', 'mini-bouquet', 'box-bucket', 'table-vase', 'hand-basket', 'creative-bouquet'], '形态分类应按顺序覆盖 8 项');
     checkEqual(schemaModule.STEM_ROLES, ['main', 'secondary', 'foliage'], '花材角色应仅保留 main/secondary/foliage');
     // FlowerSpecies 可选字段回归：zodiac 与 birthMonth 缺省或空串合法，非空时校验合法性/长度/禁词
     const optionalArchiveSample = {
@@ -2325,7 +2325,7 @@ async function main() {
     extra.bouquet.stems.push({ ...extra.bouquet.stems[0], id: 'unchecked', name: '百合' });
     checkEqual(qaLevel(runAutoQA(extra), 'catalog.references'), 'block', '阻断未经核验的额外单花分卡');
     const baseBox = floraBaseJobs.find((job) => job.id === 'flora-tulip-moss-box');
-    checkEqual(baseBox.bouquet.form, 'box', '粉郁金香花盒应归入花盒 form=box');
+    checkEqual(baseBox.bouquet.form, 'box-bucket', '粉郁金香花盒应归入花盒抱桶');
     const baseChampagne = floraBaseJobs.find((job) => job.id === 'flora-champagne-orchid-bouquet');
     check(
       baseChampagne.ingredients.some((item) => item.speciesId === 'rose-cream-bubble') &&
@@ -3292,7 +3292,7 @@ async function main() {
       [[], [], [], []], '仿真花束不得从识图草稿回填植物');
     checkEqual([craft.bouquet.stemsSummary, craft.bouquet.recipeSummary.main],
       ['仿真工艺花束', '仿真工艺花材（不入花鉴）'], '空配料保留工艺摘要');
-    checkEqual(craft.clusterKey, 'box::artificial', '仿真任务独立聚类');
+    checkEqual(craft.clusterKey, 'box-bucket::artificial', '仿真任务独立聚类');
     for (const id of ['catalog.references', 'pet-safety.aspca']) {
       checkEqual(qaLevel(craft.qa, id), 'pass', `合规仿真花束通过 ${id}`);
     }
@@ -5175,7 +5175,7 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       // 3-d) 顶部形态胶囊筛选与左侧队列筛选联动 + 跨筛选保留已人工勾选集合
       await gridVm.applyPendingMainFilter('bouquet');
       checkEqual(vmState.queueCuration.form, 'bouquet', '点击顶部手捧花胶囊应同步更新左侧 queueCuration.form');
-      check(vmState.jobs.every((j) => (j.bouquet?.form || 'bouquet') === 'bouquet'), '筛选手捧花后后端返回结果应全部为手捧花');
+      check(vmState.jobs.every((j) => j.bouquet?.form === 'creative-bouquet'), '筛选手捧花后后端返回结果应全部为手捧花');
       check(vmState.selectedJobs.has(okJob1.id), '切换筛选条件时必须保留跨页/跨筛选已人工勾选的花束');
       check(gridVm.renderPendingBatchBarHTML().includes('含跨页/其他筛选 1 束'), '顶部批量条应明确提示存在跨筛选已勾选项');
       vmState.modal = { type: 'batch-approve', reviewer: '网格审校员', note: '', submitting: false, result: null };

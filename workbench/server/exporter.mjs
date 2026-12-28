@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import {
   CURATION_ENUMS,
   deriveRecipeSummary,
+  deriveJobCluster,
+  normalizeBouquetForm,
   hasPlantReferences,
   isHexOrb,
   isSafeRelativeMediaKey,
@@ -379,7 +381,7 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
     name: bouquet.name,
     stemsSummary: bouquet.stemsSummary,
     coverImageKey: 'images/cover.jpg',
-    form: bouquet.form,
+    form: normalizeBouquetForm(bouquet.form, bouquet.wrappingStyle),
     speciesIds: cloneJson(bouquet.speciesIds),
     subFilters: cloneJson(bouquet.subFilters),
     orb: Array.isArray(bouquet.orb) ? bouquet.orb.map((c) => String(c).toUpperCase()) : bouquet.orb,
@@ -400,7 +402,7 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
     aiReason: bouquet.aiReason,
     stems,
   };
-  if (typeof bouquet.clusterKey === 'string' && bouquet.clusterKey.trim()) exported.clusterKey = bouquet.clusterKey;
+  if (typeof bouquet.clusterKey === 'string' && bouquet.clusterKey.trim()) exported.clusterKey = deriveJobCluster(job).clusterKey;
   for (const key of Object.keys(CURATION_ENUMS)) {
     const value = bouquet[key];
     if (value == null || value === '' || (key === 'plushiePlacement' && value === 'detached')) continue;

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   BOUQUET_BADGE_TONES,
-  BOUQUET_FORMS,
+  normalizeBouquetForm,
   BOUQUET_SUB_FILTER_VALUES,
   CURATION_ENUMS,
   SPECIES_CATEGORIES,
@@ -423,6 +423,7 @@ function buildSpecItems(job, jobDir, speciesStore = null) {
 }
 
 function applyDerivedBouquetFields(job, options = {}) {
+  if (job.bouquet) job.bouquet.form = normalizeBouquetForm(job.bouquet.form, job.bouquet.wrappingStyle);
   if (resolveMaterialType(job) === 'artificial') {
     // 工艺词不参与植物派生（包括按名称生成 speciesId 和匹配毒理记录）。
     const { stemsSummary, recipeSummary, form } = job.bouquet;
@@ -571,7 +572,7 @@ async function materializeSpeciesAndIngredients(job, jobDir, config, draft, rawN
 
 function buildBouquetFromDraft(job, draft, ingredients, newSpecies, options = {}) {
   const palette = isHexOrb(draft.orb) ? draft.orb.map((c) => String(c).toUpperCase()) : ['#F298B8', '#F2E3CA', '#77B678'];
-  const form = BOUQUET_FORMS.includes(draft.form) ? draft.form : 'bouquet';
+  const form = normalizeBouquetForm(draft.form || 'bouquet', draft.wrappingStyle || job.bouquet?.wrappingStyle);
   const subFilters = Array.isArray(draft.subFilters)
     ? Array.from(new Set(draft.subFilters.filter((tag) => BOUQUET_SUB_FILTER_VALUES.includes(tag))))
     : [];
@@ -2453,7 +2454,7 @@ function seedDrafts() {
         draft: {
           shortName: '荔枝玫瑰雪柳',
           name: '荔枝玫瑰雪柳 · 法式手捧',
-          form: 'bouquet',
+          form: 'french-bouquet',
           subFilters: ['gentle', 'gift'],
           orb: ['#F298B8', '#F2E3CA', '#77B678'],
           toneLabel: '柔粉奶白',
@@ -2484,7 +2485,7 @@ function seedDrafts() {
         draft: {
           shortName: '奶油卡布奇诺抱抱桶',
           name: '奶油卡布奇诺抱抱桶 · 法式暖调',
-          form: 'bucket',
+          form: 'box-bucket',
           subFilters: ['gentle', 'gift', 'long'],
           orb: ['#E8C2A4', '#B88468', '#EFE1CC'],
           toneLabel: '粉棕奶油',
@@ -2518,7 +2519,7 @@ function seedDrafts() {
         draft: {
           shortName: '蓝星花法式手捧',
           name: '蓝星花法式手捧 · 清透蓝白',
-          form: 'bouquet',
+          form: 'french-bouquet',
           subFilters: ['gentle', 'gift'],
           orb: ['#8AB8E8', '#E3ECF6', '#86A987'],
           toneLabel: '雾蓝清透',

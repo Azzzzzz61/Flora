@@ -6,6 +6,7 @@
  * plushiePlacement boundary, #F6F6F8 backdrop lock, ad-law & brandEraseTerms
  * non-leakage, 2x2 cluster caps, and <= 1.5 MB review boards.
  */
+import { normalizeBouquetRecord } from '../../../workbench/shared/catalog-algo.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -41,7 +42,7 @@ function loadDraftDir(dir) {
     .sort()
     .map((f) => ({
       file: f,
-      data: JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')),
+      data: normalizeBouquetRecord(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))),
     }));
 }
 

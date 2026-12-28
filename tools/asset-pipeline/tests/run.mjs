@@ -80,8 +80,13 @@ import {
   reconcileJobSpeciesFlags,
   reconcileSpeciesFlags,
 } from '../cli/reconcile-species-flags.mjs';
-import { recomputeCanonicalQaDigest } from '../lib/cloudbase-pack.mjs';
+import { buildSync } from 'esbuild';
+import { migrateFormsV2 } from '../cli/migrate-forms-v2.mjs';
+import { BOUQUET_FORMS, normalizeBouquetForm } from '../../../workbench/shared/schema.mjs';
+import { queryAndRankBouquets, FORM_LABEL_MAP } from '../../../workbench/shared/catalog-algo.mjs';
+import { computeBouquetApprovalFingerprint, recomputeCanonicalQaDigest } from '../lib/cloudbase-pack.mjs';
 import { startServer as startStudioServer } from '../../../workbench/server/index.mjs';
+import { createStore } from '../../../workbench/server/store.mjs';
 import { acquireStudioLock } from '../../../workbench/server/studio-lock.mjs';
 import { PET_DB_DIGEST, QA_CACHE_VERSION, QA_RULES_DIGEST, runAutoQA } from '../../../workbench/server/auto-qa.mjs';
 import { deriveBouquetFields } from '../../../workbench/shared/schema.mjs';
@@ -166,11 +171,12 @@ const ALL_NEW_CLIS = [
   'fetch-refs.mjs',
   'import-workbench.mjs',
   'migrate-shop.mjs',
+  'migrate-forms-v2.mjs',
   'reconcile-species-flags.mjs',
   'sync-cloudbase.mjs',
 ];
 
-await runTest('1. All 15 new CLIs support --help with exit code 0', () => {
+await runTest('1. All 16 new CLIs support --help with exit code 0', () => {
   for (const cli of ALL_NEW_CLIS) {
     const abs = path.join(CLI_DIR, cli);
     assert.ok(fs.existsSync(abs), `Missing CLI: ${cli}`);
@@ -234,7 +240,7 @@ await runTest('4. All 5 JSON Schemas pass valid docs and reject invalid docs', (
     sourcePostCodes: ['ABC123'],
     shortName: '奶白荔枝玫瑰束',
     name: '韩系奶白荔枝玫瑰洋桔梗手捧花束',
-    form: 'bouquet',
+    form: 'korean-bouquet',
     materialType: 'fresh',
     plushiePlacement: 'none',
     wrappingPalette: 'cream-white',
@@ -1513,7 +1519,80 @@ await runTest('CloudBase V2 transport pins both hosts, rejects redirects, skips 
   }
 });
 
-await runTest('reconcile-species-flags: dry-run, live lock guard, SHA-256 backup, apply & safety isolation', () => {
+await runTest('Studio 旧形态只读投影不落盘、不改审批，保存其他任务不触发全库迁移', () => {
+  const dir = makeTempDir('legacy-form-view');
+  try {
+    const file = path.join(dir, 'jobs.json');
+    const jobs = ['bouquet', 'box', 'bucket', 'basket', 'mini', 'table', 'bag', 'cake'].map(form => ({
+      id: form, userPrompt: '', updatedAt: '2026-12-01', status: 'published',
+      approvals: [{ approvedBy: 'test' }],
+      bouquet: { form, dailyLight: false, wrappingStyle: 'faux-fur', clusterKey: form + '::rose' },
+      ingredients: [{ role: 'main', speciesId: 'rose' }],
+    }));
+    fs.writeFileSync(file, JSON.stringify({ version: 2, generation: 'before', jobs }));
+    const before = sha256File(file);
+    const store = createStore({ dataDir: dir, env: { FLORA_SKIP_FLORA_BASE: '1' } }).init();
+    assert.equal(sha256File(file), before);
+    assert.deepEqual(store.listJobs().map(j => j.bouquet.form), [
+      'creative-bouquet', 'box-bucket', 'box-bucket', 'hand-basket', 'mini-bouquet',
+      'table-vase', 'mini-bouquet', 'box-bucket',
+    ]);
+    assert.equal(store.getJob('bouquet').bouquet.clusterKey, 'creative-bouquet::rose');
+    store.createJob({ id: 'new', bouquet: { form: 'hand-basket' } });
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).jobs.slice(0, jobs.length), jobs);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await runTest('normalizeBouquetForm: 双端映射、旧查询、规格去重与养宠轻筛', async () => {
+  const { outputFiles } = buildSync({
+    stdin: {
+      contents: `
+        export * from './services/bouquet';
+        export { queryCollectionBouquets } from './pkg-tiaohua/services/collection';
+        export { FORM_LABEL_MAP } from './config/catalog-constants';
+        export { MOCK_BOUQUETS } from './mock/bouquets';
+      `,
+      resolveDir: path.resolve(THIS_DIR, '../../../miniprogram'),
+    },
+    bundle: true, write: false, format: 'esm',
+  });
+  const mini = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+  assert.deepEqual(mini.FORM_LABEL_MAP, FORM_LABEL_MAP);
+  assert.deepEqual(new Set(mini.MOCK_BOUQUETS.map(b => b.form)), new Set(BOUQUET_FORMS));
+  const cases = [
+    ['bouquet', 'korean-matte', 0], ['bouquet', 'organza-lace', 1], ['bouquet', 'french-minimal', 2],
+    ['bag', '', 3], ['mini', '', 3], ['bucket', '', 4], ['box', '', 4], ['cake', '', 4],
+    ['table', '', 5], ['basket', '', 6], ['bouquet', 'faux-fur', 7], ['bouquet', undefined, 7],
+  ];
+  const old = cases.map(([form, wrappingStyle, index], i) => {
+    const canonical = BOUQUET_FORMS[index];
+    for (const normalize of [normalizeBouquetForm, mini.normalizeBouquetForm]) {
+      assert.equal(normalize(form, wrappingStyle), canonical);
+      assert.equal(normalize(canonical, 'organza-lace'), canonical);
+    }
+    return { ...mini.MOCK_BOUQUETS[0], id: String(i), form, wrappingStyle, clusterKey: form + '::rose', petSafe: i < 2 };
+  });
+  const next = old.map(b => mini.toBouquetSummary(b));
+  assert.ok(next.every(b => b.clusterKey === b.form + '::rose'));
+  for (const form of [...BOUQUET_FORMS, 'bouquet', 'mini', 'box', 'bucket', 'table', 'basket']) {
+    const ids = items => queryAndRankBouquets(items, { form }).map(b => b.id);
+    assert.ok(ids(old).length);
+    assert.deepEqual(ids(old), ids(next));
+  }
+  for (const keyword of ['抱抱桶', '手捧花', '桌花', '花篮', '花盒', '迷你束']) {
+    assert.ok(queryAndRankBouquets(old, { keyword }).length > 0);
+  }
+  const page = mini.queryCollectionBouquets(old, [], { channel: 'pet', limit: 1 });
+  assert.deepEqual(page.subTabs.map(tab => tab.key), ['all', 'korean-bouquet', 'lace-bouquet']);
+  assert.equal(mini.formatBouquetFormSpec('bouquet', 'korean-matte', '手捧花 · 中大号 · 约 42×50cm'),
+    '韩式手捧 · 中大号 · 约 42×50cm');
+  assert.equal(mini.formatBouquetFormSpec('table', '', '瓶插桌花 · 桌面花艺 · 约 30×44cm'),
+    '瓶插桌花 · 约 30×44cm');
+});
+
+await runTest('reconcile-species-flags: dry-run, live lock guard, SHA-256 backup, apply & safety isolation', async () => {
   const dir = makeTempDir('reconcile-vocab');
   try {
     const anthuriumPet = findPetRecord('anthurium-pink', '粉色安祖花（粉掌）', 'Anthurium andraeanum', PET_SAFETY_DB);
@@ -1641,7 +1720,7 @@ im.save(cfg["path"], "JPEG", quality=92)
         id: job1Id,
         shortName: '粉掌玫瑰清洗束',
         name: '粉掌玫瑰清洗束 · 隔离测试',
-        form: 'bouquet',
+        form: 'creative-bouquet',
         subFilters: ['gentle'],
         orb: ['#F2B5C4', '#FCEAF0', '#5E8A58'],
         toneLabel: '柔粉极简',
@@ -1822,6 +1901,70 @@ im.save(cfg["path"], "JPEG", quality=92)
     assert.equal(secondDry.stats.affectedJobsCount, 0);
     assert.equal(secondDry.stats.blockedCount, 0);
     assert.equal(secondDry.stats.warnedCount, 0);
+
+    // 复用已通过完整预审的临时花束和封面，构造旧版已签核快照。
+    await runTest('migrate-forms-v2: 验签、隔离、锁、备份、原子回滚与幂等复跑', () => {
+      const published = structuredClone(afterJob1);
+      published.status = 'published';
+      published.bouquet.form = 'bouquet';
+      const cover = sha256File(path.join(job1Dir, 'media/cover/cover.jpg'));
+      published.approvals[0] = {
+        ...published.approvals[0], qaDigest: qaEntry1.qaDigest, petDbDigest: PET_DB_DIGEST,
+        ...computeBouquetApprovalFingerprint(published, cover),
+      };
+      const craft = { ...job3, ingredients: [], newSpecies: [], approvals: [] };
+      const ledgerPath = path.join(dir, 'import-ledger.json');
+      fs.writeFileSync(ledgerPath, JSON.stringify({ generation: afterJobsDoc.generation, entries: {} }));
+      const write = () => fs.writeFileSync(jobsPath, JSON.stringify({ ...afterJobsDoc, jobs: [published, craft] }));
+      const expected = { total: 2, artificial: 1, published: [0,0,0,0,0,0,0,1], pet: Array(8).fill(0) };
+      const run = apply => migrateFormsV2({ dataDir: dir, expected, apply });
+      craft.approvals.push({ approvedBy: 'invalid' });
+      write();
+      assert.throws(() => run(true), /仿真隔离/);
+      craft.approvals.pop();
+      const approved = published.approvals.pop();
+      write();
+      assert.throws(() => run(true), /签核/);
+      published.approvals.push(approved);
+      write();
+      const files = [jobsPath, qaCachePath, ledgerPath];
+      const before = files.map(sha256File);
+      const lock = acquireStudioLock(dir, { owner: 'test' });
+      try {
+        assert.equal(run(false).changed, 2);
+        assert.throws(() => run(true), /锁|lock/);
+      } finally { lock.release(); }
+      assert.deepEqual(files.map(sha256File), before);
+      const rename = fs.renameSync;
+      try {
+        fs.renameSync = (src, dst) => {
+          if (dst === jobsPath && src.includes('.tmp-')) throw new Error('模拟写入中断');
+          return rename(src, dst);
+        };
+        assert.throws(() => run(true), /模拟写入中断/);
+      } finally { fs.renameSync = rename; }
+      assert.deepEqual(files.map(sha256File), before);
+      const result = run(true);
+      assert.equal(result.written, true);
+      assert.deepEqual(files.map(f => sha256File(path.join(result.backup, path.basename(f)))), before);
+      const [doc, cache, ledger] = files.map(f => JSON.parse(fs.readFileSync(f, 'utf8')));
+      assert.equal(doc.generation, cache.generation);
+      assert.equal(doc.generation, ledger.generation);
+      const [migrated, isolated] = doc.jobs;
+      assert.equal(isolated.status, 'ready_for_review');
+      assert.deepEqual(isolated.approvals, []);
+      assert.equal(isolated.bouquet.clusterKey, 'creative-bouquet::artificial');
+      assert.equal(migrated.bouquet.form, 'creative-bouquet');
+      assert.equal(migrated.approvals.length, 1);
+      assert.deepEqual(migrated.approvals[0], {
+        ...approved, ...computeBouquetApprovalFingerprint(migrated, cover),
+        qaDigest: cache.entries[migrated.id].qaDigest,
+      });
+      assert.notEqual(migrated.approvals[0].contentSha256, approved.contentSha256);
+      const after = files.map(sha256File);
+      assert.equal(run(true).written, false);
+      assert.deepEqual(files.map(sha256File), after);
+    });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

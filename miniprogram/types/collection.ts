@@ -1,14 +1,13 @@
 import type { SeasonKey } from '../config/features';
-import type { BouquetSummary } from './bouquet';
+import type { BouquetForm, BouquetSummary } from './bouquet';
 
 export type CollectionChannelKey = 'daily' | 'festival' | 'season' | 'cool' | 'pet';
 
 export type CollectionSubTabKey =
-  | 'all' | 'mini' | 'table' | 'long'
+  | 'all' | BouquetForm | 'long'
   | 'romance' | 'mothers' | 'birthday' | 'winter-fest'
   | SeasonKey
-  | 'obsidian' | 'blue-violet' | 'crimson' | 'minimal'
-  | 'bouquet' | 'box' | 'bucket';
+  | 'obsidian' | 'blue-violet' | 'crimson' | 'minimal';
 
 export interface CollectionChannel {
   readonly key: CollectionChannelKey;
@@ -29,6 +28,7 @@ export interface CollectionQuery {
 }
 
 export interface CollectionPage {
+  readonly subTabs: CollectionChannel['subTabs'];
   readonly items: readonly BouquetSummary[];
   readonly totalMatched: number;
   readonly hasMore: boolean;

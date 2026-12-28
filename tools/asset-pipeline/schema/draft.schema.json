@@ -64,7 +64,7 @@
     },
     "form": {
       "type": "string",
-      "enum": ["bouquet", "bucket", "basket", "box", "table", "mini"]
+      "enum": ["korean-bouquet", "lace-bouquet", "french-bouquet", "mini-bouquet", "box-bucket", "table-vase", "hand-basket", "creative-bouquet"]
     },
     "materialType": {
       "type": "string",

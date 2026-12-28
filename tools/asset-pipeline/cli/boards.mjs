@@ -2,6 +2,7 @@
 /**
  * Generate Stage-1 review boards (kept / overflow / rejected) <= 1.5 MB each.
  */
+import { bouquetFormOf, FORM_LABEL_MAP } from '../../../workbench/shared/catalog-algo.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -100,7 +101,7 @@ export function buildReviewBoards({
       maxBytes: MAX_BOARD_BYTES,
       items: selected.map((b) => ({
         label: b.draftId,
-        badge: `${b.materialType} · ${b.form} · ${b.wrappingPalette}`,
+        badge: `${b.materialType} · ${FORM_LABEL_MAP[bouquetFormOf(b)] || ''} · ${b.wrappingPalette}`,
         image: findImageForBouquet(b, shopDir, postByIdx),
         caption1: b.shortName,
         caption2: `${b.petSafe ? '养宠友好' : '高处摆放'} · ${b.clusterKey}`,
@@ -121,7 +122,7 @@ export function buildReviewBoards({
       maxBytes: MAX_BOARD_BYTES,
       items: overflow.map((b) => ({
         label: b.draftId,
-        badge: `${b.form} · ${b.wrappingPalette}`,
+        badge: `${FORM_LABEL_MAP[bouquetFormOf(b)] || ''} · ${b.wrappingPalette}`,
         image: findImageForBouquet(b, shopDir, postByIdx),
         caption1: b.shortName,
         caption2: b.precheckReason || 'anti-fatigue overflow',

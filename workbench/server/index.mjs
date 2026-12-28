@@ -19,6 +19,7 @@ import {
   redactSecrets,
   resolveDefaultStudioDataDir,
 } from './env.mjs';
+import { bouquetFormOf, matchesBouquetForm } from '../shared/catalog-algo.mjs';
 import { PET_DB_DIGEST } from './auto-qa.mjs';
 import { createStore, getJobQaStaleReason, isJobQaFresh, isValidJobId } from './store.mjs';
 import { SPECIES_MEDIA_SPECIMEN, createSpeciesStore, isValidSpeciesId } from './species-store.mjs';
@@ -764,7 +765,7 @@ function serializeJobSummary(job, { store, groups }) {
     shortName: job.bouquet?.shortName || '',
     name: job.bouquet?.name || '',
     stemsSummary: job.bouquet?.stemsSummary || '',
-    form: job.bouquet?.form || 'bouquet',
+    form: bouquetFormOf(job.bouquet || {}) || 'creative-bouquet',
     petSafe: job.bouquet?.petSafe === true,
     dailyLight: job.bouquet?.dailyLight === true,
     ...curation,
@@ -829,7 +830,7 @@ function filterJobsByParams(all, groups, searchParams) {
       }
     }
     if (shop && jobShopKey(job) !== shop) return false;
-    if (form && (job.bouquet?.form || 'bouquet') !== form) return false;
+    if (form && !matchesBouquetForm(job.bouquet || {}, form)) return false;
     if (petSafeParam === 'true' || petSafeParam === '1') {
       if (job.bouquet?.petSafe !== true) return false;
     } else if (petSafeParam === 'false' || petSafeParam === '0') {
@@ -891,7 +892,7 @@ function computeJobsSummaryCounts(all, filteredCount) {
     }
     const mat = resolveMaterialType(job);
     byMaterial[mat] = (byMaterial[mat] || 0) + 1;
-    const f = job.bouquet?.form || 'bouquet';
+    const f = bouquetFormOf(job.bouquet || {}) || 'creative-bouquet';
     byForm[f] = (byForm[f] || 0) + 1;
     const s = jobShopId(job);
     if (s) byShop[s] = (byShop[s] || 0) + 1;

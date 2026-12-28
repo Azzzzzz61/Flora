@@ -3,6 +3,7 @@
  * Generate side-by-side (ORIG vs 2K Studio) QA comparison boards (<= 1.5 MB each).
  * Supports reading waves/W<n>.done.json and emitting a schema-valid waves/W<n>.qa.json skeleton.
  */
+import { bouquetFormOf, FORM_LABEL_MAP } from '../../../workbench/shared/catalog-algo.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -87,7 +88,7 @@ export function buildQaBoards({
     return {
       id,
       suspect: isSuspect,
-      header: `#${String(idx + 1).padStart(3, '0')} ${id} · ${d.shortName || ''} [${d.form || ''}]${isSuspect ? ' [SUSPECT]' : ''}`,
+      header: `#${String(idx + 1).padStart(3, '0')} ${id} · ${d.shortName || ''} [${FORM_LABEL_MAP[bouquetFormOf(d)] || ''}]${isSuspect ? ' [SUSPECT]' : ''}`,
       origImage: refFile,
       genImage: genFile,
       genBadge: isSuspect ? 'SUSPECT' : '2K OK',

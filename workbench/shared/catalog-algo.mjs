@@ -24,14 +24,57 @@ export const CITY_OPTIONS = Object.freeze([
   '不展示',
 ]);
 
+export const LEGACY_BOUQUET_FORM_MAP = Object.freeze({
+  bouquet: 'creative-bouquet',
+  mini: 'mini-bouquet', bag: 'mini-bouquet',
+  box: 'box-bucket', bucket: 'box-bucket', cake: 'box-bucket',
+  table: 'table-vase', basket: 'hand-basket',
+});
+
+export function normalizeBouquetForm(form, wrappingStyle) {
+  if (form === 'bouquet') {
+    if (wrappingStyle === 'korean-matte') return 'korean-bouquet';
+    if (wrappingStyle === 'organza-lace') return 'lace-bouquet';
+    if (wrappingStyle === 'french-minimal') return 'french-bouquet';
+  }
+  return Object.prototype.hasOwnProperty.call(LEGACY_BOUQUET_FORM_MAP, form)
+    ? LEGACY_BOUQUET_FORM_MAP[form] : form;
+}
+
+export function bouquetFormOf(item) {
+  return normalizeBouquetForm(item.form, item.wrappingStyle);
+}
+
+// 旧手捧筛选覆盖拆分后的四类。盒、桶合并后旧入口均指向同一格。
+export function matchesBouquetForm(item, filter) {
+  if (filter === 'all') return true;
+  const form = bouquetFormOf(item);
+  if (filter === 'bouquet') return form === 'korean-bouquet' || form === 'lace-bouquet'
+    || form === 'french-bouquet' || form === 'creative-bouquet';
+  return form === normalizeBouquetForm(filter);
+}
+
+export function normalizeBouquetRecord(item) {
+  const form = bouquetFormOf(item);
+  if (form === item.form) return item;
+  const clusterKey = item.clusterKey?.replace(/^[^:]+::/, form + '::');
+  return { ...item, form, clusterKey };
+}
+
+export const FORM_LABEL_MAP = Object.freeze({
+  'korean-bouquet': '韩式手捧',
+  'lace-bouquet': '蕾丝纱裙',
+  'french-bouquet': '法式自然',
+  'mini-bouquet': '迷你小束',
+  'box-bucket': '花盒抱桶',
+  'table-vase': '瓶插桌花',
+  'hand-basket': '手提花篮',
+  'creative-bouquet': '创意花束',
+});
+
 export const FORM_TABS = Object.freeze([
   Object.freeze({ id: 'all', label: '推荐' }),
-  Object.freeze({ id: 'bouquet', label: '手捧花' }),
-  Object.freeze({ id: 'bucket', label: '抱抱桶' }),
-  Object.freeze({ id: 'basket', label: '花篮' }),
-  Object.freeze({ id: 'box', label: '花盒' }),
-  Object.freeze({ id: 'table', label: '桌花' }),
-  Object.freeze({ id: 'mini', label: '迷你束' }),
+  ...Object.entries(FORM_LABEL_MAP).map(([id, label]) => Object.freeze({ id, label })),
 ]);
 
 export const SUB_FILTER_TABS = Object.freeze([
@@ -41,22 +84,15 @@ export const SUB_FILTER_TABS = Object.freeze([
   Object.freeze({ id: 'long', label: '耐放好打理' }),
 ]);
 
-export const FORM_LABEL_MAP = Object.freeze({
-  bouquet: '手捧花',
-  mini: '迷你束',
-  table: '桌花',
-  basket: '花篮',
-  box: '花盒',
-  bucket: '抱抱桶',
-});
-
 export const FORM_DIRECTORY_META = Object.freeze({
-  bouquet: Object.freeze({ name: '手捧花', subtitle: '经典自然螺旋打法' }),
-  bucket: Object.freeze({ name: '抱抱桶', subtitle: '立体免插瓶好打理' }),
-  basket: Object.freeze({ name: '手提花篮', subtitle: '松弛出片适合探望' }),
-  box: Object.freeze({ name: '鲜花花盒', subtitle: '精致仪式感藏礼' }),
-  table: Object.freeze({ name: '桌花瓶插', subtitle: '居家客厅日常美学' }),
-  mini: Object.freeze({ name: '迷你小束', subtitle: '悦己轻礼无负担' }),
+  'korean-bouquet': Object.freeze({ name: '韩式手捧', subtitle: '柔雾花纸手捧花', aliases: '韩式花束 韩系手捧花 经典自然螺旋打法' }),
+  'lace-bouquet': Object.freeze({ name: '蕾丝纱裙', subtitle: '轻盈纱裙手捧花', aliases: '蕾丝手捧花' }),
+  'french-bouquet': Object.freeze({ name: '法式自然', subtitle: '自然舒展手捧花', aliases: '法式手捧花 法式花束' }),
+  'mini-bouquet': Object.freeze({ name: '迷你小束', subtitle: '悦己轻礼无负担', aliases: '迷你束 小花束 迷你花束' }),
+  'box-bucket': Object.freeze({ name: '花盒抱桶', subtitle: '免插瓶的精致花礼', aliases: '抱抱桶 花桶 鲜花花盒 礼盒 蛋糕花盒' }),
+  'table-vase': Object.freeze({ name: '瓶插桌花', subtitle: '日常居家花艺', aliases: '桌面花艺 桌花瓶插' }),
+  'hand-basket': Object.freeze({ name: '手提花篮', subtitle: '松弛出片适合探望', aliases: '花篮 藤篮' }),
+  'creative-bouquet': Object.freeze({ name: '创意花束', subtitle: '别致造型手捧花', aliases: '创意手捧花 毛绒花束' }),
 });
 
 export const RECIPIENT_OPTIONS = Object.freeze([
@@ -74,15 +110,9 @@ export const VIBE_OPTIONS = Object.freeze([
   Object.freeze({ key: 'mild', label: '淡雅低香' }),
 ]);
 
-export const SCENE_FORM_OPTIONS = Object.freeze([
-  Object.freeze({ key: 'all', label: '全部' }),
-  Object.freeze({ key: 'bouquet', label: '手捧花' }),
-  Object.freeze({ key: 'mini', label: '迷你束' }),
-  Object.freeze({ key: 'table', label: '桌花' }),
-  Object.freeze({ key: 'basket', label: '花篮' }),
-  Object.freeze({ key: 'box', label: '花盒' }),
-  Object.freeze({ key: 'bucket', label: '抱抱桶' }),
-]);
+export const SCENE_FORM_OPTIONS = Object.freeze(
+  FORM_TABS.map(({ id, label }) => Object.freeze({ key: id, label: id === 'all' ? '全部' : label })),
+);
 
 export const SEASON_MONTHS = Object.freeze({
   spring: Object.freeze([3, 4, 5]),
@@ -157,10 +187,10 @@ export function extractMainSpeciesIds(item) {
 
 export function deriveBouquetClusterKey(item) {
   if (typeof item?.clusterKey === 'string' && item.clusterKey.trim()) {
-    return item.clusterKey.trim();
+    return normalizeBouquetRecord(item).clusterKey.trim();
   }
   const mainIds = extractMainSpeciesIds(item);
-  return `${item?.form || ''}::${mainIds.join('+')}`;
+  return `${item ? bouquetFormOf(item) : ''}::${mainIds.join('+')}`;
 }
 
 function spreadEntriesWithWindow(entries, strictClusterCap, windowSize, initialPlaced = []) {
@@ -192,7 +222,7 @@ function spreadEntriesWithWindow(entries, strictClusterCap, windowSize, initialP
         } else if (samePalette || sameTone) {
           pairPenalty += 20;
         }
-        if (strictClusterCap && cand.item.form === prev.item.form) {
+        if (strictClusterCap && bouquetFormOf(cand.item) === bouquetFormOf(prev.item)) {
           pairPenalty += 15;
         }
         if (pairPenalty > 0) {
@@ -307,7 +337,7 @@ export function pickSimilarBouquets(bouquetId, catalog, limit = 4) {
     const styleDiff = Boolean((targetStyle || candStyle) && candStyle !== targetStyle);
     const mainOverlap = overlapCount(candMain, targetMain);
     const allOverlap = overlapCount(item.speciesIds || [], targetSpecies);
-    const sameForm = item.form === target.form;
+    const sameForm = bouquetFormOf(item) === bouquetFormOf(target);
     const sameTone = Boolean(targetTone && candTone && candTone === targetTone);
 
     let tier = 3;
@@ -489,7 +519,7 @@ export function scoreRecipientMatch(
   const base = gift + meaning;
   const palette = bouquet.wrappingPalette || '';
   const style = bouquet.wrappingStyle || '';
-  const form = bouquet.form;
+  const form = bouquetFormOf(bouquet);
   switch (key) {
     case 'lover':
       return base + (/玫瑰|月季/.test(names) ? 24 : 0)
@@ -500,7 +530,7 @@ export function scoreRecipientMatch(
     case 'elder':
       return base + (/蝴蝶兰|兰花|国兰|大花蕙兰|康乃馨|芍药|牡丹|百合/.test(names) ? 21 : 0)
         + (bouquet.subFilters?.includes('long') ? 21 : 0)
-        + (form === 'basket' ? 18 : form === 'table' ? 8 : 0)
+        + (form === 'hand-basket' ? 18 : form === 'table-vase' ? 8 : 0)
         + (flowers.some(sp => sp?.tags?.includes('elder')) ? 9 : 0)
         + (color === 'peach' || color === 'pink' ? 4 : 0);
     case 'friend':
@@ -516,7 +546,7 @@ export function scoreRecipientMatch(
         + (flowers.some(sp => sp?.tags?.includes('minimal')) ? 4 : 0);
     case 'self':
       return base + (bouquet.dailyLight ? 32 : 0)
-        + (form === 'mini' || form === 'table' ? 24 : 0)
+        + (form === 'mini-bouquet' || form === 'table-vase' ? 24 : 0)
         + (bouquet.subFilters?.includes('long') ? 7 : 0)
         + (palette === 'bare-stem' || style === 'ceramic-vase' ? 6 : 0)
         - (/新娘捧|新娘手捧|毕业|婚礼/.test(bouquet.shortName) ? 15 : 0);
@@ -582,7 +612,7 @@ function spreadSceneEntries(scored, end, seed) {
       const entry = scored[index];
       const b = entry.bouquet;
       const main = mainFlowerId(b);
-      const cluster = b.clusterKey || b.form + '::' + main;
+      const cluster = b.clusterKey || bouquetFormOf(b) + '::' + main;
       const penalty = (pos - (clusters.get(cluster) ?? -12) < 12 ? 100 : 0)
         + (main && pos - (flowers.get(main) ?? -3) < 3 ? 10 : 0)
         + (b.wrappingPalette && b.wrappingPalette === previous?.bouquet.wrappingPalette ? 2 : 0)
@@ -595,7 +625,7 @@ function spreadSceneEntries(scored, end, seed) {
     }
     const [chosen] = scored.splice(best, 1);
     const main = mainFlowerId(chosen.bouquet);
-    clusters.set(chosen.bouquet.clusterKey || chosen.bouquet.form + '::' + main, pos);
+    clusters.set(chosen.bouquet.clusterKey || bouquetFormOf(chosen.bouquet) + '::' + main, pos);
     flowers.set(main, pos);
     placed.push(chosen);
     width--;
@@ -631,9 +661,10 @@ function matchScene(
   const curated = new Set(options.defaultOrder);
   const scored = [];
   for (let index = 0; index < catalog.length; index++) {
-    const bouquet = catalog[index];
-    if (!bouquet || bouquet.materialType === 'artificial') continue;
-    if (query.form && query.form !== 'all' && bouquet.form !== query.form) continue;
+    const raw = catalog[index];
+    if (!raw || raw.materialType === 'artificial') continue;
+    const bouquet = normalizeBouquetRecord(raw);
+    if (query.form && query.form !== 'all' && !matchesBouquetForm(bouquet, query.form)) continue;
     if (query.petSafeOnly && bouquet.petSafe !== true) continue;
     if (query.longLastingOnly && !bouquet.subFilters?.includes('long')) continue;
     if ((query.mildScentOnly || query.vibe === 'mild') && !isMildScentBouquet(bouquet, speciesMap)) continue;
@@ -651,7 +682,7 @@ function matchScene(
   const entries = spreadSceneEntries(scored, offset + limit, seed);
   const items = entries.slice(offset).map(({ bouquet, score, colorFamily }) => ({
     bouquet, score, colorFamily,
-    formLabel: FORM_LABEL_MAP[bouquet.form] || '花束',
+    formLabel: FORM_LABEL_MAP[bouquetFormOf(bouquet)] || '花束',
     matchReason: buildRuleMatchReason(bouquet, query, colorFamily),
   }));
   return { items, totalMatched, hasMore: offset + items.length < totalMatched, offset, limit };
@@ -716,7 +747,7 @@ export function computeBouquetSeasonMask(bouquet, speciesById) {
  */
 export function queryAndRankBouquets(catalog, query = {}, speciesList = []) {
   const speciesById = new Map((Array.isArray(speciesList) ? speciesList : []).map((sp) => [sp.id, sp]));
-  let list = (Array.isArray(catalog) ? catalog : []).filter(isPlantPoolBouquet);
+  let list = (Array.isArray(catalog) ? catalog : []).filter(isPlantPoolBouquet).map(normalizeBouquetRecord);
 
   const form = query.form && query.form !== 'all' ? query.form : 'all';
   const sub = query.sub && query.sub !== 'all' ? query.sub : 'all';
@@ -727,7 +758,7 @@ export function queryAndRankBouquets(catalog, query = {}, speciesList = []) {
   const words = normalizeKeywordWords(query.keyword);
 
   if (form !== 'all') {
-    list = list.filter((b) => b.form === form);
+    list = list.filter((b) => matchesBouquetForm(b, form));
   }
   if (sub !== 'all') {
     list = list.filter((b) => Array.isArray(b.subFilters) && b.subFilters.includes(sub));
@@ -753,8 +784,8 @@ export function queryAndRankBouquets(catalog, query = {}, speciesList = []) {
   }
   if (words.length > 0) {
     list = list.filter((b) => {
-      const formLabel = FORM_LABEL_MAP[b.form] || '';
-      const dir = FORM_DIRECTORY_META[b.form];
+      const formLabel = FORM_LABEL_MAP[bouquetFormOf(b)] || '';
+      const dir = FORM_DIRECTORY_META[bouquetFormOf(b)];
       const uses = SUB_FILTER_TABS.filter((item) => item.id !== 'all' && Array.isArray(b.subFilters) && b.subFilters.includes(item.id));
       const speciesNames = (b.speciesIds || []).map((id) => speciesById.get(id)?.name || '').filter(Boolean);
       const recipeValues = b.recipeSummary && typeof b.recipeSummary === 'object' ? Object.values(b.recipeSummary) : [];
@@ -771,7 +802,7 @@ export function queryAndRankBouquets(catalog, query = {}, speciesList = []) {
         ...speciesNames,
         ...recipeValues,
         String(b.badgeText || '').includes('长辈') ? '送妈妈 母亲节' : '',
-        b.form === 'mini' ? '小花束 迷你花束' : '',
+        dir?.aliases,
       ].join(' ').toLowerCase();
       return words.every((word) => searchable.includes(word));
     });

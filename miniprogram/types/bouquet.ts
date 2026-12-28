@@ -6,12 +6,54 @@ import type { OrbPalette, StemSpec } from './species';
  */
 
 export type BouquetForm =
-  | 'bouquet'
-  | 'bucket'
-  | 'basket'
-  | 'box'
-  | 'table'
-  | 'mini';
+  | 'korean-bouquet'
+  | 'lace-bouquet'
+  | 'french-bouquet'
+  | 'mini-bouquet'
+  | 'box-bucket'
+  | 'table-vase'
+  | 'hand-basket'
+  | 'creative-bouquet';
+
+export const LEGACY_BOUQUET_FORM_MAP = Object.freeze({
+  bouquet: 'creative-bouquet',
+  mini: 'mini-bouquet', bag: 'mini-bouquet',
+  box: 'box-bucket', bucket: 'box-bucket', cake: 'box-bucket',
+  table: 'table-vase', basket: 'hand-basket',
+});
+
+type LegacyForm = keyof typeof LEGACY_BOUQUET_FORM_MAP;
+type FormRecord = Pick<BouquetSummary, 'form' | 'wrappingStyle' | 'clusterKey'>;
+
+export function normalizeBouquetForm(form: BouquetForm | LegacyForm, wrappingStyle?: string): BouquetForm {
+  if (form === 'bouquet') {
+    if (wrappingStyle === 'korean-matte') return 'korean-bouquet';
+    if (wrappingStyle === 'organza-lace') return 'lace-bouquet';
+    if (wrappingStyle === 'french-minimal') return 'french-bouquet';
+  }
+  return Object.prototype.hasOwnProperty.call(LEGACY_BOUQUET_FORM_MAP, form)
+    ? LEGACY_BOUQUET_FORM_MAP[form as LegacyForm] : form as BouquetForm;
+}
+
+export function bouquetFormOf(item: FormRecord) {
+  return normalizeBouquetForm(item.form, item.wrappingStyle);
+}
+
+// 旧手捧筛选覆盖拆分后的四类。盒、桶合并后旧入口均指向同一格。
+export function matchesBouquetForm(item: FormRecord, filter: BouquetFormFilter | LegacyForm) {
+  if (filter === 'all') return true;
+  const form = bouquetFormOf(item);
+  if (filter === 'bouquet') return form === 'korean-bouquet' || form === 'lace-bouquet'
+    || form === 'french-bouquet' || form === 'creative-bouquet';
+  return form === normalizeBouquetForm(filter);
+}
+
+export function normalizeBouquetRecord<T extends FormRecord>(item: T): T {
+  const form = bouquetFormOf(item);
+  if (form === item.form) return item;
+  const clusterKey = item.clusterKey?.replace(/^[^:]+::/, form + '::');
+  return { ...item, form, clusterKey };
+}
 
 export type BouquetFormFilter = 'all' | BouquetForm;
 export type BouquetSubFilter = 'all' | 'gentle' | 'gift' | 'long';

@@ -1,5 +1,6 @@
 import { FEATURES } from '../config/features';
 import { resolveCatalogObjectUrl } from '../config/media';
+import { normalizeBouquetRecord } from '../types/bouquet';
 import type { BouquetItem, BouquetSummary } from '../types/bouquet';
 import type { RecipientKey, VibeKey } from '../types/scene-picker';
 import type { FlowerSpecies, SpeciesSummary } from '../types/species';
@@ -465,6 +466,9 @@ export async function getFirstShelfPage(): Promise<{
   return { version: ptr.version, page };
 }
 
+// 在对象哈希校验之后投影旧索引，不改动原始快照，续页仍复用同一数组。
+const formViews = new WeakMap<readonly BouquetSummary[], readonly BouquetSummary[]>();
+
 export async function getBouquetsIndex(pointer?: CatalogBootstrapPointer): Promise<{
   readonly version: string;
   readonly items: readonly BouquetSummary[];
@@ -476,7 +480,13 @@ export async function getBouquetsIndex(pointer?: CatalogBootstrapPointer): Promi
     loaded.manifest.indexes.bouquetsKey,
     loaded.manifest.indexes.bouquetsSha256,
   );
-  return { version: loaded.pointer.version, items: idx.items || [] };
+  const raw = idx.items || [];
+  let items = formViews.get(raw);
+  if (!items) {
+    items = raw.map(normalizeBouquetRecord);
+    formViews.set(raw, items);
+  }
+  return { version: loaded.pointer.version, items };
 }
 
 export async function getSpeciesIndex(pointer?: CatalogBootstrapPointer): Promise<{

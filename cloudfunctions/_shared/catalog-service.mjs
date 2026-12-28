@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   CATALOG_ALGO_VERSION,
+  FORM_LABEL_MAP,
   buildSimilarBouquetsIndex,
   buildSpeciesBouquetIndex,
   matchScenePickerBouquets,
@@ -34,7 +35,7 @@ const MAX_PAGE_LIMIT = 30;
 const BOOTSTRAP_TTL_MS = 60 * 1000;
 const MAX_CACHED_VERSIONS = 2;
 
-const ALLOWED_FORMS = new Set(['all', 'bouquet', 'bucket', 'basket', 'box', 'table', 'mini']);
+const ALLOWED_FORMS = new Set(['all', ...Object.keys(FORM_LABEL_MAP), 'bouquet', 'bucket', 'basket', 'box', 'table', 'mini']);
 const ALLOWED_SUBS = new Set(['all', 'gentle', 'gift', 'long']);
 const ALLOWED_KINGS = new Set(['', 'all', 'hot', 'season', 'gift', 'daily', 'pet']);
 const ALLOWED_SEASONS = new Set(['', 'spring', 'summer', 'autumn', 'winter']);

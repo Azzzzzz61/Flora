@@ -7,6 +7,7 @@ import {
   SEASON_MONTHS,
   SUB_FILTER_TABS,
 } from '../config/catalog-constants';
+import { bouquetFormOf, matchesBouquetForm, normalizeBouquetForm, normalizeBouquetRecord } from '../types/bouquet';
 import { FEATURES, type SeasonKey } from '../config/features';
 import type {
   BouquetForm,
@@ -37,6 +38,18 @@ import {
 } from './catalog-client';
 import { MOCK_DATA } from './mock-data';
 import { callFlora, ERROR_CODES, FloraApiError, mockDelay } from './request';
+
+export { normalizeBouquetForm };
+
+export function formatBouquetFormSpec(
+  form: Parameters<typeof normalizeBouquetForm>[0], wrappingStyle?: string, sizeSpec = '',
+): string {
+  const label = FORM_LABEL_MAP[normalizeBouquetForm(form, wrappingStyle)];
+  const parts = sizeSpec.split(/\s*[·•｜|]\s*/).map(part => part.trim()).filter(Boolean);
+  const prefixes = /^(桌面花艺|桌花瓶插|桌花|瓶插|手提花篮|花篮|抱抱桶|花桶|礼盒|鲜花花盒|花盒|迷你束|迷你花束|小花束|手捧花束|手捧花|手捧)$/;
+  while (parts.length && (parts[0] === label || prefixes.test(parts[0]))) parts.shift();
+  return [label, ...parts].join(' · ');
+}
 
 export function getFormTabs(): readonly { readonly id: BouquetFormFilter; readonly label: string }[] {
   return FORM_TABS;
@@ -82,7 +95,7 @@ export function toBouquetSummary(item: AnyBouquet): BouquetSummary {
     stemsSummary: item.stemsSummary,
     thumbImageKey: item.thumbImageKey || item.coverImageKey,
     coverImageKey: item.coverImageKey,
-    form: item.form,
+    form: bouquetFormOf(item),
     materialType: item.materialType,
     speciesIds: item.speciesIds,
     mainSpeciesIds: item.mainSpeciesIds,
@@ -94,7 +107,7 @@ export function toBouquetSummary(item: AnyBouquet): BouquetSummary {
     dailyLight: item.dailyLight,
     petSafe: item.petSafe,
     seasonMask: item.seasonMask,
-    clusterKey: item.clusterKey,
+    clusterKey: normalizeBouquetRecord(item).clusterKey,
     wrappingPalette: item.wrappingPalette,
     wrappingStyle: item.wrappingStyle,
     shelfTier: item.shelfTier,
@@ -133,10 +146,10 @@ function extractMainSpeciesIds(item: AnyBouquet): string[] {
 
 export function deriveBouquetClusterKey(item: AnyBouquet): string {
   if (typeof item.clusterKey === 'string' && item.clusterKey.trim()) {
-    return item.clusterKey.trim();
+    return normalizeBouquetRecord(item).clusterKey?.trim() || '';
   }
   const mainIds = extractMainSpeciesIds(item);
-  return `${item.form}::${mainIds.join('+')}`;
+  return `${bouquetFormOf(item)}::${mainIds.join('+')}`;
 }
 
 export interface ShelfRankOptions {
@@ -188,7 +201,7 @@ function spreadEntriesWithWindow<T extends AnyBouquet>(
         } else if (samePalette || sameTone) {
           pairPenalty += 20;
         }
-        if (strictClusterCap && cand.item.form === prev.item.form) {
+        if (strictClusterCap && bouquetFormOf(cand.item) === bouquetFormOf(prev.item)) {
           pairPenalty += 15;
         }
         if (pairPenalty > 0) {
@@ -309,7 +322,7 @@ export function pickSimilarBouquets<T extends AnyBouquet>(
     const styleDiff = Boolean((targetStyle || candStyle) && candStyle !== targetStyle);
     const mainOverlap = overlapCount(candMain, targetMain);
     const allOverlap = overlapCount(item.speciesIds || [], targetSpecies);
-    const sameForm = item.form === target.form;
+    const sameForm = bouquetFormOf(item) === bouquetFormOf(target);
     const sameTone = Boolean(targetTone && candTone && candTone === targetTone);
 
     let tier = 3;
@@ -384,7 +397,7 @@ function queryAndRankBouquetsLocal<T extends AnyBouquet>(
   let list = catalog.filter(isPlantPoolBouquet);
 
   if (norm.form !== 'all') {
-    list = list.filter((b) => b.form === norm.form);
+    list = list.filter((b) => matchesBouquetForm(b, norm.form));
   }
   if (norm.sub !== 'all') {
     list = list.filter((b) => b.subFilters.includes(norm.sub as Exclude<BouquetSubFilter, 'all'>));
@@ -422,8 +435,8 @@ function queryAndRankBouquetsLocal<T extends AnyBouquet>(
   if (norm.keyword) {
     const words = norm.keyword.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
     list = list.filter((b) => {
-      const formLabel = FORM_LABEL_MAP[b.form] || '';
-      const dir = FORM_DIRECTORY_META[b.form];
+      const formLabel = FORM_LABEL_MAP[bouquetFormOf(b)] || '';
+      const dir = FORM_DIRECTORY_META[bouquetFormOf(b)];
       const uses = SUB_FILTER_TABS.filter((item) => item.id !== 'all' && b.subFilters.includes(item.id));
       const speciesNames = b.speciesIds.map((id) => speciesById.get(id)?.name || '').filter(Boolean);
       const recipeValues = 'recipeSummary' in b && b.recipeSummary ? Object.values(b.recipeSummary) : [];
@@ -432,7 +445,7 @@ function queryAndRankBouquetsLocal<T extends AnyBouquet>(
         formLabel, dir?.name, dir?.subtitle, ...uses.map((u) => u.label),
         ...speciesNames, ...recipeValues,
         b.badgeText.includes('长辈') ? '送妈妈 母亲节' : '',
-        b.form === 'mini' ? '小花束 迷你花束' : '',
+        dir?.aliases,
       ].join(' ').toLowerCase();
       return words.every((word) => searchable.includes(word));
     });
@@ -486,6 +499,15 @@ function clampLimit(limit: number | undefined): number {
  * - 非默认查询优先使用静态版本化索引，不可用时回退 `flora-catalog::catalog.page`。
  */
 export async function listBouquetPage(
+  query: BouquetListQuery = {},
+  cursor: string | null = null,
+  limit = DEFAULT_PAGE_LIMIT,
+): Promise<Page<BouquetSummary>> {
+  const page = await loadBouquetPage(query, cursor, limit);
+  return { ...page, items: page.items.map(normalizeBouquetRecord) };
+}
+
+async function loadBouquetPage(
   query: BouquetListQuery = {},
   cursor: string | null = null,
   limit = DEFAULT_PAGE_LIMIT,
@@ -678,15 +700,15 @@ export async function listBouquets(query: BouquetListQuery = {}): Promise<Bouque
   if (FEATURES.USE_MOCK_DATA) {
     const norm = normalizeBouquetQuery(query);
     let list = MOCK_DATA.bouquets.filter(isPlantPoolBouquet);
-    if (norm.form !== 'all') list = list.filter((b) => b.form === norm.form);
+    if (norm.form !== 'all') list = list.filter((b) => matchesBouquetForm(b, norm.form));
     if (norm.sub !== 'all') list = list.filter((b) => b.subFilters.includes(norm.sub as Exclude<BouquetSubFilter, 'all'>));
     if (norm.speciesId) list = list.filter((b) => b.speciesIds.includes(norm.speciesId));
     if (norm.petSafeOnly) list = list.filter((b) => b.petSafe === true);
     if (norm.keyword) {
       const words = norm.keyword.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
       list = list.filter((b) => {
-        const formLabel = FORM_LABEL_MAP[b.form] || '';
-        const dir = FORM_DIRECTORY_META[b.form];
+        const formLabel = FORM_LABEL_MAP[bouquetFormOf(b)] || '';
+        const dir = FORM_DIRECTORY_META[bouquetFormOf(b)];
         const uses = SUB_FILTER_TABS.filter((item) => item.id !== 'all' && b.subFilters.includes(item.id));
         const speciesNames = MOCK_DATA.species.filter((s) => b.speciesIds.includes(s.id)).map((s) => s.name);
         const searchable = [
@@ -694,7 +716,7 @@ export async function listBouquets(query: BouquetListQuery = {}): Promise<Bouque
           formLabel, dir?.name, dir?.subtitle, ...uses.map((u) => u.label),
           ...speciesNames, ...Object.values(b.recipeSummary),
           b.badgeText.includes('长辈') ? '送妈妈 母亲节' : '',
-          b.form === 'mini' ? '小花束 迷你花束' : '',
+          dir?.aliases,
         ].join(' ').toLowerCase();
         return words.every((w) => searchable.includes(w));
       });

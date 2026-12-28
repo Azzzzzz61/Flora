@@ -1,3 +1,5 @@
+import { FORM_LABEL_MAP, normalizeBouquetForm } from './catalog-algo.mjs';
+export { normalizeBouquetForm, LEGACY_BOUQUET_FORM_MAP as LEGACY_FORM_REMAP } from './catalog-algo.mjs';
 import { PET_SAFETY_DB, PET_LABELS, findPetRecord, processingConflict, recordIsSafe } from './pet-safety.mjs';
 
 /**
@@ -10,24 +12,10 @@ import { PET_SAFETY_DB, PET_LABELS, findPetRecord, processingConflict, recordIsS
  * 此文件不读写文件系统、不发起网络请求，方便服务端与测试独立复用。
  */
 
-export const BOUQUET_FORMS = Object.freeze([
-  'bouquet',
-  'bucket',
-  'basket',
-  'box',
-  'table',
-  'mini',
-]);
+export const BOUQUET_FORMS = Object.freeze(Object.keys(FORM_LABEL_MAP));
 export const BOUQUET_FORM_VALUES = BOUQUET_FORMS;
 export const BouquetForm = BOUQUET_FORMS;
-export const BOUQUET_FORM_LABELS = Object.freeze({
-  bouquet: '手捧花',
-  bucket: '抱抱桶',
-  basket: '手提花篮',
-  box: '鲜花花盒',
-  table: '桌花瓶插',
-  mini: '迷你小束',
-});
+export const BOUQUET_FORM_LABELS = FORM_LABEL_MAP;
 
 export const BOUQUET_BADGE_TONES = Object.freeze(['lime', 'blush', 'iris', 'soft']);
 export const BOUQUET_BADGE_TONE_VALUES = BOUQUET_BADGE_TONES;
@@ -283,7 +271,7 @@ export function deriveClusterKey(form, ingredientsOrStems, materialType) {
 }
 
 export function deriveJobCluster(job) {
-  const form = typeof job.bouquet?.form === 'string' ? job.bouquet.form : '';
+  const form = normalizeBouquetForm(job.bouquet?.form || '', job.bouquet?.wrappingStyle);
   return deriveCluster(form, job.ingredients?.length ? job.ingredients : job.bouquet?.stems, resolveMaterialType(job));
 }
 

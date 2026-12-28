@@ -5,13 +5,15 @@
  * Rules (Flora SOP v2.0):
  * - Same main-flower cluster + same wrappingPalette + same wrappingStyle => duplicate, keep best 1
  * - Same main-flower cluster + different wrapping => cap at maxVariants (default 3)
- * - Different forms (bouquet/bucket/basket/box/table/mini) are separate clusters
+ * - Different normalized forms are separate clusters
  */
+import { bouquetFormOf, normalizeBouquetRecord } from '../../../workbench/shared/catalog-algo.mjs';
 
 export function scoreBouquetPriority(b) {
   let score = 0;
-  if (['bucket', 'box', 'basket', 'table'].includes(b.form)) score += 30;
-  else if (b.form === 'mini') score += 10;
+  const form = bouquetFormOf(b);
+  if (['box-bucket', 'hand-basket', 'table-vase'].includes(form)) score += 30;
+  else if (form === 'mini-bouquet' || form === 'creative-bouquet') score += 10;
 
   if (['dark-black', 'crimson-red'].includes(b.wrappingPalette)) score += 90;
   else if (
@@ -43,8 +45,9 @@ export function scoreBouquetPriority(b) {
 
 export function runClusterAndDedupe(bouquets, { maxVariants = 3 } = {}) {
   const byCluster = new Map();
-  for (const b of bouquets) {
-    const key = b.clusterKey || `${b.form || 'bouquet'}:${b.materialType || 'fresh'}:unknown`;
+  for (const raw of bouquets) {
+    const b = normalizeBouquetRecord(raw);
+    const key = b.clusterKey || `${b.form || 'creative-bouquet'}:${b.materialType || 'fresh'}:unknown`;
     if (!byCluster.has(key)) byCluster.set(key, []);
     byCluster.get(key).push(b);
   }

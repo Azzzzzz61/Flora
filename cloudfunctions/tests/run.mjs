@@ -893,6 +893,19 @@ for (const cfg of DRIVER_FACTORIES) {
     assert.equal(sceneRes.data.totalMatched, 102);
     assert.equal(sceneRes.data.total, sceneRes.data.totalMatched);
     const scene = input => catalogHandler({ apiVersion: 1, op: 'catalog.scene', input: { version: bundleV1.version, ...input } });
+    const formPage = form => catalogHandler({ apiVersion: 1, op: 'catalog.page',
+      input: { version: bundleV1.version, kind: 'bouquet', query: { form } } });
+    for (const form of ["all", "bouquet", "bucket", "box", "mini", "basket", "table", "korean-bouquet", "lace-bouquet", "french-bouquet", "mini-bouquet", "box-bucket", "table-vase", "hand-basket", "creative-bouquet"]) {
+      const paged = await formPage(form);
+      const picked = await scene({ form });
+      assert.equal(paged.code, 0, form);
+      assert.equal(picked.code, 0, form);
+      assert.equal(paged.data.total, picked.data.totalMatched, form);
+    }
+    assert.equal((await formPage('hand-basket')).data.total, 102);
+    assert.equal((await scene({ form: 'bouquet' })).data.totalMatched, 103);
+    assert.equal((await formPage('unknown')).code, 40001);
+    assert.equal((await scene({ form: 'unknown' })).code, 40001);
     const query = { recipient: 'elder', colorFamily: 'pink', mildScentOnly: true, petSafeOnly: true, shuffleSeed: 7 };
     const page = await scene({ ...query, offset: 12, limit: 20 });
     assert.equal(page.code, 0);

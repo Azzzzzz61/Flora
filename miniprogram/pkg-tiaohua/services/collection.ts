@@ -1,11 +1,12 @@
 import type { FloraAppOption } from '../../app';
-import { normalizeCollectionChannel, SEASON_MONTHS } from '../../config/catalog-constants';
+import { COLLECTION_CHANNELS, normalizeCollectionChannel, SEASON_MONTHS } from '../../config/catalog-constants';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { getSeasonMeta, SEASON_ORDER } from '../../config/seasons';
 import { rankBouquetsForShelf, toBouquetSummary } from '../../services/bouquet';
 import { bootstrapCatalog, getBouquetsIndex, getSpeciesIndex, isCatalogDegraded } from '../../services/catalog-client';
 import { MOCK_DATA } from '../../services/mock-data';
 import { ERROR_CODES, FloraApiError } from '../../services/request';
+import { bouquetFormOf, matchesBouquetForm, normalizeBouquetRecord } from '../../types/bouquet';
 import type { BouquetItem, BouquetSummary } from '../../types/bouquet';
 import type { CollectionPage, CollectionQuery, CollectionSubTabKey } from '../../types/collection';
 import type { FlowerSpecies, SpeciesSummary } from '../../types/species';
@@ -62,7 +63,7 @@ function matchesFestival(b: Bouquet, species: SpeciesMap, tab: CollectionSubTabK
   const maternal = /康乃馨|芍药|蝴蝶兰/.test(names);
   const winter = /冬青|松枝|冷杉|诺贝松|雪松/.test(names)
     || b.wrappingStyle === 'christmas-knit' || b.wrappingStyle === 'faux-fur';
-  const giftForm = b.form === 'basket' || b.form === 'box' || b.form === 'bucket';
+  const giftForm = b.form === 'hand-basket' || b.form === 'box-bucket';
   const badge = b.badgeText;
   const festive = giftForm || FESTIVE_STYLES.has(b.wrappingStyle || '') || rose || maternal || winter
     || /礼|节庆|限定|告白|表白|求婚|浪漫|纪念|生日|母亲|妈妈|长辈|感恩|圣诞|冬日/.test(badge);
@@ -75,7 +76,7 @@ function matchesFestival(b: Bouquet, species: SpeciesMap, tab: CollectionSubTabK
         || (b.wrappingStyle === 'organza-lace' && (color === 'pink' || color === 'crimson'));
     case 'mothers':
       return maternal || /母亲|妈妈|长辈|感恩/.test(badge)
-        || ((b.form === 'basket' || b.form === 'box') && ['pink', 'peach', 'cream'].includes(color));
+        || (giftForm && ['pink', 'peach', 'cream'].includes(color));
     case 'birthday':
       return giftForm || color === 'peach' || /生日|纪念|明亮|元气/.test(badge);
     case 'winter-fest':
@@ -91,7 +92,7 @@ function festivalFocus(b: Bouquet, tab: CollectionSubTabKey): boolean {
     case 'mothers': return /康乃馨|芍药|蝶兰/.test(b.shortName);
     case 'birthday': return /生日|蛋糕|纪念/.test(b.shortName + b.badgeText);
     case 'winter-fest': return b.wrappingStyle === 'christmas-knit' || /圣诞|冬青|松枝/.test(b.shortName);
-    default: return b.form === 'box' || b.form === 'bucket';
+    default: return b.form === 'box-bucket';
   }
 }
 
@@ -114,7 +115,7 @@ function matchesCool(b: Bouquet, species: SpeciesMap, tab: CollectionSubTabKey):
 }
 
 function rankCollection(bouquets: readonly Bouquet[], speciesList: readonly Species[], query: CollectionQuery) {
-  const pool = bouquets.filter(b => b.materialType !== 'artificial').map(withMainSpecies);
+  const pool = bouquets.filter(b => b.materialType !== 'artificial').map(b => withMainSpecies(normalizeBouquetRecord(b)));
   const tab = query.subTab ?? 'all';
   const species: SpeciesMap = new Map(speciesList.map(s => [s.id, s]));
   let list: Bouquet[];
@@ -122,8 +123,8 @@ function rankCollection(bouquets: readonly Bouquet[], speciesList: readonly Spec
     case 'daily':
       list = pool.filter(b => b.dailyLight === true && (tab === 'all'
         || (tab === 'long' && b.subFilters.includes('long'))
-        || ((tab === 'mini' || tab === 'table') && b.form === tab)));
-      if (tab === 'all') list = leadWith(list, b => b.form === 'mini');
+        || ((tab === 'mini-bouquet' || tab === 'table-vase') && b.form === tab)));
+      if (tab === 'all') list = leadWith(list, b => b.form === 'mini-bouquet');
       break;
     case 'festival':
       list = leadWith(pool.filter(b => matchesFestival(b, species, tab)), b => festivalFocus(b, tab));
@@ -142,17 +143,27 @@ function rankCollection(bouquets: readonly Bouquet[], speciesList: readonly Spec
       break;
     case 'pet':
       list = pool.filter(b => b.petSafe === true && (tab === 'all' || tab === b.form));
-      if (tab === 'all') list = leadWith(list, b => b.form === 'bouquet');
+      if (tab === 'all') list = leadWith(list, b => matchesBouquetForm(b, 'bouquet'));
       break;
   }
   return rankBouquetsForShelf(list, { strictClusterCap: true });
 }
 
-function collectionPage(ranked: readonly Bouquet[], query: CollectionQuery): CollectionPage {
+function collectionPage(
+  ranked: readonly Bouquet[], query: CollectionQuery, catalog: readonly Bouquet[] = [],
+): CollectionPage {
+  let subTabs = COLLECTION_CHANNELS.find(c => c.key === query.channel)?.subTabs ?? [];
+  if (query.channel === 'pet') {
+    const available = new Set<CollectionSubTabKey>(['all']);
+    for (const b of catalog) {
+      if (b.materialType !== 'artificial' && b.petSafe === true) available.add(bouquetFormOf(b));
+    }
+    subTabs = subTabs.filter(tab => available.has(tab.key));
+  }
   const offset = Number.isFinite(query.offset) ? Math.max(0, Math.floor(query.offset ?? 0)) : 0;
   const limit = Number.isFinite(query.limit) ? Math.max(1, Math.floor(query.limit ?? PAGE_SIZE)) : PAGE_SIZE;
   const items = ranked.slice(offset, offset + limit).map(toBouquetSummary);
-  return { items, totalMatched: ranked.length, hasMore: offset + items.length < ranked.length, offset, limit };
+  return { subTabs, items, totalMatched: ranked.length, hasMore: offset + items.length < ranked.length, offset, limit };
 }
 
 export function queryCollectionBouquets(
@@ -160,7 +171,7 @@ export function queryCollectionBouquets(
   speciesList: readonly Species[],
   query: CollectionQuery,
 ): CollectionPage {
-  return collectionPage(rankCollection(bouquets, speciesList, query), query);
+  return collectionPage(rankCollection(bouquets, speciesList, query), query, bouquets);
 }
 
 function assertPetAvailable(query: CollectionQuery): void {
@@ -201,5 +212,5 @@ export async function listCollectionBouquetPage(query: CollectionQuery): Promise
       ranked: rankCollection(bouquets.items, species.items, query),
     };
   }
-  return collectionPage(lastShelf.ranked, query);
+  return collectionPage(lastShelf.ranked, query, bouquets.items);
 }

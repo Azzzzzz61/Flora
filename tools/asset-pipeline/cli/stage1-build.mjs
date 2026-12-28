@@ -126,7 +126,8 @@ export async function buildStage1({
     const petSafe = isArtificial
       ? false
       : Boolean(petMod.computePetSafety(ingredients, petDb).computedPetSafe);
-    const clusterKey = schemaMod.deriveClusterKey(rawDraft.form, ingredients, materialType);
+    const form = schemaMod.normalizeBouquetForm(rawDraft.form, rawDraft.wrappingStyle);
+    const clusterKey = schemaMod.deriveClusterKey(form, ingredients, materialType);
 
     for (const ing of ingredients) {
       if (ing.isNewSpecies) {
@@ -144,6 +145,7 @@ export async function buildStage1({
 
     const enriched = {
       ...rawDraft,
+      form,
       materialType,
       plushiePlacement: rawDraft.plushiePlacement || 'none',
       shelfTier: rawDraft.shelfTier || 'primary',

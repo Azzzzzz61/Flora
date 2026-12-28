@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   BOUQUET_BADGE_TONES,
   BOUQUET_FORMS,
+  normalizeBouquetForm,
   BOUQUET_SUB_FILTER_VALUES,
   HEX_COLOR_REGEX,
   SPECIES_MOOD_TAGS,
@@ -290,7 +291,7 @@ export function buildDemoDraft(imagePaths = []) {
   const draft = {
     shortName: clampText(palette.shortName, 10),
     name: `${clampText(palette.shortName, 10)} · 法式手捧`,
-    form: 'bouquet',
+    form: 'french-bouquet',
     subFilters: ['gentle', 'gift'],
     orb: palette.orb,
     toneLabel: palette.toneLabel,
@@ -513,8 +514,8 @@ function normalizeLiveDraft(parsed, catalog = CATALOG_SPECIES) {
   const fallback = paletteFromColor(orb[0]);
   const rawShortName = String(rawDraft.shortName || rawDraft.short_name || rawDraft.name || '').split(/[·\-—]/)[0].trim();
   const shortName = clampText(rawShortName || fallback.shortName, 10);
-  const rawForm = rawDraft.form;
-  const form = BOUQUET_FORMS.includes(rawForm) ? rawForm : 'bouquet';
+  const rawForm = normalizeBouquetForm(rawDraft.form, rawDraft.wrappingStyle);
+  const form = BOUQUET_FORMS.includes(rawForm) ? rawForm : 'creative-bouquet';
   const rawSub = Array.isArray(rawDraft.subFilters)
     ? rawDraft.subFilters
     : Array.isArray(rawDraft.sub_filters)
@@ -567,7 +568,7 @@ ${catalogLines}
 3. 如果花材不在上述词表中，必须在新花材上标记 isNewSpecies=true，并在 newSpecies 数组中给出完整 FlowerSpecies 草稿字段：id/category/name/latin/vibe/orb/season/peakMonths/vaseLife/careDifficulty/scent/petSafe/petLabel/tags/meaning/meaningShort/story/giftFor/careSteps(>=3)/buyingTips/rescueTips/vaseStyling/alternatives/relatedBouquetIds；其中 zodiac（对应星座）与 birthMonth（传统诞生月）为可选字段，仅公认传统花按属统一填写，其余与叶材/干花一律留空。id 使用小写英文连字符。
 4. 养宠安全是不可妥协的硬标准。逐一对照下方 ASPCA 毒理库记录；只要含任一有毒或未知植物，整束 petSafe 必须为 false，新花材 petSafe 也必须为 false，禁止把有毒植物描述为安全、无毒或可食用。
 5. ingredients 只记录真实花材与叶材的品种和角色（role 仅限 main / secondary / foliage），不要记录包装纸、丝带、礼盒或公仔，也严禁猜测、编造或输出枝数/数量。每项字段：role, speciesId, name, latin, isNewSpecies, imagePath(留空)。
-6. shortName 不超过 10 个汉字；dailyLight 可选布尔（默认 false，表示日常轻束）；orb 为 3 个 #RRGGBB；form 只能是 bouquet/bucket/basket/box/table/mini；badgeTone 只能是 lime/blush/iris/soft；subFilters 只能取 gentle/gift/long。
+6. shortName 不超过 10 个汉字；dailyLight 可选布尔（默认 false，表示日常轻束）；orb 为 3 个 #RRGGBB；form 只能是 ${BOUQUET_FORMS.join('/')}；badgeTone 只能是 lime/blush/iris/soft；subFilters 只能取 gentle/gift/long。
 7. 文案克制真实，如参考作者原文，请转译为自然中文并剔除原花店名、联系方式、外语广告、价格与第三方账号名；禁止绝对化承诺与“可食用”等危险表述。
 8. 严禁输出任何价格、预算、爆炸图或 360° 转盘相关字段。
 
@@ -580,7 +581,7 @@ ${authorCaption ? `\n原帖作者配文与标签（仅作识花与灵感辅助�
   "draft": {
     "shortName": "...",
     "name": "...",
-    "form": "bouquet",
+    "form": "korean-bouquet",
     "subFilters": ["gentle","gift"],
     "orb": ["#RRGGBB","#RRGGBB","#RRGGBB"],
     "toneLabel": "...",

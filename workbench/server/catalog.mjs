@@ -1,3 +1,4 @@
+import { normalizeBouquetForm } from '../shared/schema.mjs';
 import fs from 'node:fs';
 import { stripQuantitySuffix } from '../shared/schema.mjs';
 import path from 'node:path';
@@ -410,7 +411,7 @@ function mapCatalogBouquet(raw) {
     name: typeof raw.name === 'string' ? raw.name : '',
     stemsSummary: typeof raw.stemsSummary === 'string' ? raw.stemsSummary : '',
     coverImageKey,
-    form: typeof raw.form === 'string' ? raw.form : 'bouquet',
+    form: normalizeBouquetForm(raw.form || 'bouquet', raw.wrappingStyle),
     speciesIds: Array.isArray(raw.speciesIds)
       ? Array.from(new Set(raw.speciesIds.filter((id) => typeof id === 'string' && id.trim())))
       : [],

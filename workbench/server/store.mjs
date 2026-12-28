@@ -3,7 +3,7 @@ import { withFileTransaction } from './file-transaction.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { currentPetRevision } from '../shared/pet-revision.mjs';
-import { deriveBouquetFields, isSafeRelativeMediaKey, resolveMaterialType, stripQuantitySuffix } from '../shared/schema.mjs';
+import { deriveBouquetFields, deriveJobCluster, LEGACY_FORM_REMAP, isSafeRelativeMediaKey, resolveMaterialType, stripQuantitySuffix } from '../shared/schema.mjs';
 import { CATALOG_SPECIES, loadFloraBouquetCatalog } from './catalog.mjs';
 import {
   PET_DB_DIGEST,
@@ -79,10 +79,6 @@ const LEGACY_TURNTABLE_ACTIONS = new Set([
   'upload-turntable',
   'compose-exploded',
 ]);
-const LEGACY_FORM_REMAP = Object.freeze({
-  cake: 'box',
-  bag: 'mini',
-});
 const LEGACY_SEED_PROMPTS = Object.freeze({
   'lychee-spiraea': '保持浅粉荔枝玫瑰与奶白雾面纸，去掉原图手部与杂物，画面干净通透。',
   'cappuccino-bucket': '保留奶油卡布奇诺玫瑰与奶白抱抱桶，去掉背景杂物，保留复古暖调质感。',
@@ -123,11 +119,16 @@ function migrateStemFields(item, artificial) {
     ? rest : item;
 }
 
+function projectBouquetForm(job) {
+  const { form, clusterKey } = deriveJobCluster(job);
+  return { ...job, bouquet: { ...job.bouquet, form, clusterKey } };
+}
+
 /**
  * 无痛迁移旧版任务记录：清除已下线的 360° 转盘、实拍通道与价格字段。
  * 迁移失败时保留原记录结构，绝不抛出异常阻断启动。
  */
-export function migrateLegacyJob(rawJob) {
+export function migrateLegacyJob(rawJob, { projectForm = true } = {}) {
   if (!rawJob || typeof rawJob !== 'object' || Array.isArray(rawJob)) {
     return { job: rawJob, changed: false };
   }
@@ -186,8 +187,8 @@ export function migrateLegacyJob(rawJob) {
         job.bouquet = { ...job.bouquet, dailyLight: false };
         changed = true;
       }
-      if (LEGACY_FORM_REMAP[job.bouquet.form]) {
-        job.bouquet = { ...job.bouquet, form: LEGACY_FORM_REMAP[job.bouquet.form] };
+      if (projectForm && Object.hasOwn(LEGACY_FORM_REMAP, job.bouquet.form)) {
+        job = projectBouquetForm(job);
         changed = true;
       }
       const summary = job.bouquet.recipeSummary;
@@ -371,7 +372,7 @@ function assertSafeId(id) {
   return id;
 }
 
-function atomicWriteJson(filePath, payload, { compact = true } = {}) {
+export function atomicWriteJson(filePath, payload, { compact = true } = {}) {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
   const tempPath = `${filePath}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
@@ -501,6 +502,8 @@ export function createStore(options = {}) {
   const qaCacheFile = path.join(dataDir, QA_CACHE_FILE);
   const importLedgerFile = path.join(dataDir, IMPORT_LEDGER_FILE);
   const jobsRoot = path.join(dataDir, 'jobs');
+  // 兼容视图不触发全库持久化，也不能在保存其他任务时改写原审批绑定的旧形态。
+  const legacyViews = new Map();
   let jobs = [];
   let importLedger = {};
   let generation = '';
@@ -523,7 +526,17 @@ export function createStore(options = {}) {
 
   function writeStateFiles(nextJobs, nextLedger, nextGen) {
     const now = new Date().toISOString();
-    const diskJobs = nextJobs.map(stripDerivedQaForDisk);
+    const diskJobs = nextJobs.map(job => {
+      const record = stripDerivedQaForDisk(job);
+      const original = legacyViews.get(job?.id);
+      if (original && job.updatedAt === original.updatedAt && job.bouquet.form === original.form) {
+        const bouquet = { ...record.bouquet, form: original.bouquet.form };
+        if (original.bouquet.clusterKey === undefined) delete bouquet.clusterKey;
+        else bouquet.clusterKey = original.bouquet.clusterKey;
+        return { ...record, bouquet };
+      }
+      return record;
+    });
     const cacheEntries = {};
     for (const job of nextJobs) {
       if (!job || !job.id || !job.qa || typeof job.qa !== 'object') continue;
@@ -700,8 +713,15 @@ export function createStore(options = {}) {
             if (job && typeof job === 'object' && job.qa && typeof job.qa === 'object') {
               hadLegacyInlineQa = true;
             }
-            const result = migrateLegacyJob(job);
+            const result = migrateLegacyJob(job, { projectForm: false });
             if (result.changed) migrated = true;
+            if (Object.hasOwn(LEGACY_FORM_REMAP, result.job?.bouquet?.form)) {
+              const view = projectBouquetForm(result.job);
+              legacyViews.set(view.id, {
+                updatedAt: view.updatedAt, form: view.bouquet.form, bouquet: result.job.bouquet,
+              });
+              return view;
+            }
             return result.job;
           });
           if (migrated || hadLegacyInlineQa || !parsedGeneration) {
