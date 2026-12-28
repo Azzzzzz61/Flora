@@ -7,6 +7,9 @@ import type { SpeciesSummary } from '../../../types/species';
 import { getHeaderLayout } from '../../../utils/catalog-header';
 import { openFloraRoute, updateOverlayScrollTop } from '../../../utils/overlay-stack';
 
+const TIAOHUA_SEARCH_PLACEHOLDER = '搜花材、韩式手捧、花盒抱桶、送长辈…';
+const HUAJIAN_SEARCH_PLACEHOLDER = '搜花名、花语、星座、养宠安全…';
+
 interface BouquetResultView {
   readonly id: string;
   readonly name: string;
@@ -97,10 +100,10 @@ Component({
     suggestions: [] as BouquetResultView[],
     keyword: '',
     title: '搜索花束与花材',
-    placeholder: '搜花材、荔枝玫瑰、抱抱桶、送长辈…',
+    placeholder: TIAOHUA_SEARCH_PLACEHOLDER,
     speciesResults: [] as SpeciesResultView[],
     speciesTotal: 0,
-    hotQueries: ['荔枝玫瑰', '抱抱桶', '郁金香', '马醉木', '水养绿枝', '猫狗友好', '养宠安全', '吊钟'],
+    hotQueries: ['韩式手捧', '蕾丝纱裙', '花盒抱桶', '瓶插桌花', '荔枝玫瑰', '郁金香', '马醉木', '猫狗友好'],
     bouquetResults: [] as BouquetResultView[],
     bouquetTotal: 0,
   },
@@ -142,7 +145,7 @@ Component({
         this.setData({
           activeScope: scope,
           speciesFirst,
-          placeholder: speciesFirst ? '搜花名、花语、星座、养宠安全…' : '搜花材、荔枝玫瑰、抱抱桶、送长辈…',
+          placeholder: speciesFirst ? HUAJIAN_SEARCH_PLACEHOLDER : TIAOHUA_SEARCH_PLACEHOLDER,
         });
       }
       if (nextKeyword && nextKeyword !== this.data.keyword && !this.data.searched) {
@@ -163,7 +166,7 @@ Component({
       this.setData({
         activeScope: scope,
         speciesFirst,
-        placeholder: speciesFirst ? '搜花名、花语、星座、养宠安全…' : '搜花材、荔枝玫瑰、抱抱桶、送长辈…',
+        placeholder: speciesFirst ? HUAJIAN_SEARCH_PLACEHOLDER : TIAOHUA_SEARCH_PLACEHOLDER,
         ...(restoreTop > 0 ? { scrollTarget: restoreTop, scrolled: restoreTop > 8 } : {}),
       });
       let initial = options.keyword || '';

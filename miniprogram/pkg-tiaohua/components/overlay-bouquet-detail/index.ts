@@ -1,7 +1,7 @@
 import { goToTab } from '../../../utils/tab-shell';
 import { resolveMediaUrl } from '../../../config/media';
 import { toCard, type BouquetCard } from '../../../components/bouquet-card/model';
-import { getBouquetById, listSimilarBouquets } from '../../../services/bouquet';
+import { formatBouquetFormSpec, getBouquetById, listSimilarBouquets } from '../../../services/bouquet';
 import { isCatalogDegraded } from '../../../services/catalog-client';
 import { getSpeciesSummaries } from '../../../services/species';
 import { isBouquetSaved, setBouquetSaved } from '../../../services/user';
@@ -62,6 +62,7 @@ Component({
     _similarSeq: 0,
     _favPopTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     bouquet: null as BouquetItem | null,
+    displaySizeSpec: '',
     seedCoverUrl: '',
     seedName: '',
     seedBadgeText: '',
@@ -170,8 +171,10 @@ Component({
 
         const hdCoverUrl = resolveMediaUrl(bouquet.coverImageKey);
         const sameAsSeed = Boolean(this.data.seedCoverUrl && hdCoverUrl === this.data.seedCoverUrl);
+        const displaySizeSpec = formatBouquetFormSpec(bouquet.form, bouquet.wrappingStyle, bouquet.sizeSpec);
         this.setData({
           bouquet,
+          displaySizeSpec,
           // 详情大图与预览强制高清 coverImageKey JPG；若与缓存 seed 不同源则静默叠层加载，零解码黑/白闪
           coverUrl: hdCoverUrl,
           hdCoverReady: !this.data.seedCoverUrl || sameAsSeed,
@@ -446,7 +449,7 @@ Component({
         coverUrl: this.data.coverUrl || this.data.seedCoverUrl,
         name: bouquet.name,
         shortName: bouquet.shortName,
-        subtitle: bouquet.sizeSpec,
+        subtitle: this.data.displaySizeSpec || formatBouquetFormSpec(bouquet.form, bouquet.wrappingStyle, bouquet.sizeSpec),
       });
     },
   },

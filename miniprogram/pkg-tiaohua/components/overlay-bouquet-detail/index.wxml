@@ -44,7 +44,7 @@
               <view class="pet-pill-ico {{pet.tone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
               <text>{{pet.pillLabel}}</text>
             </view>
-            <text wx:if="{{bouquet}}" class="meta-line tabular">{{bouquet.sizeSpec}} · {{bouquet.vaseLife}}</text>
+            <text wx:if="{{bouquet}}" class="meta-line tabular">{{displaySizeSpec}}{{bouquet.vaseLife ? ' · ' + bouquet.vaseLife : ''}}</text>
             <view wx:else class="detail-seed-meta flora-skeleton" aria-hidden="true"></view>
           </view>
           <!-- 仅风险/剧毒花束展示紧贴 meta-row 的轻盈精简一行提醒，养宠友好束顶部不再堆大绿框 -->

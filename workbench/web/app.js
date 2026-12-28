@@ -19,6 +19,9 @@ import {
   renderPhoneHTML,
   syncPhoneLive as syncPhoneLiveDom,
   FORM_LABELS,
+  LEGACY_FORM_LABELS,
+  normalizeFormValue,
+  formDisplayLabel,
   ROLE_ORDER,
   ROLE_LABELS,
 } from './preview.js';
@@ -49,12 +52,14 @@ const PUBLISHED_STATUSES = Object.freeze(['published', 'exported', 'approved']);
 
 const BOUQUET_GALLERY_FILTERS = Object.freeze([
   ['all', '全部'],
-  ['bouquet', '手捧花'],
-  ['bucket', '抱抱桶'],
-  ['basket', '花篮'],
-  ['box', '花盒'],
-  ['table', '桌花'],
-  ['mini', '迷你束'],
+  ['korean-bouquet', '韩式手捧'],
+  ['lace-bouquet', '蕾丝纱裙'],
+  ['french-bouquet', '法式自然'],
+  ['mini-bouquet', '迷你小束'],
+  ['box-bucket', '花盒抱桶'],
+  ['table-vase', '瓶插桌花'],
+  ['hand-basket', '手提花篮'],
+  ['creative-bouquet', '创意花束'],
   ['dailyLight', '日常轻束'],
   ['petSafe', '养宠友好'],
 ]);
@@ -303,12 +308,14 @@ const QUEUE_STATUS_FILTERS = Object.freeze([
 
 const QUEUE_FORM_FILTERS = Object.freeze([
   ['', '全部形态'],
-  ['bouquet', '手捧花'],
-  ['bucket', '抱抱桶'],
-  ['basket', '手提花篮'],
-  ['box', '鲜花花盒'],
-  ['table', '桌花瓶插'],
-  ['mini', '迷你小束'],
+  ['korean-bouquet', '韩式手捧'],
+  ['lace-bouquet', '蕾丝纱裙'],
+  ['french-bouquet', '法式自然'],
+  ['mini-bouquet', '迷你小束'],
+  ['box-bucket', '花盒抱桶'],
+  ['table-vase', '瓶插桌花'],
+  ['hand-basket', '手提花篮'],
+  ['creative-bouquet', '创意花束'],
 ]);
 
 const QUEUE_PET_FILTERS = Object.freeze([
@@ -445,7 +452,7 @@ function summaryRowToJobStub(row) {
       shortName: row.shortName || '',
       name: row.name || '',
       stemsSummary: row.stemsSummary || '',
-      form: row.form || 'bouquet',
+      form: row.form || 'creative-bouquet',
       petSafe: row.petSafe === true,
       dailyLight: row.dailyLight === true,
       materialType: row.materialType || 'fresh',
@@ -1135,7 +1142,7 @@ function formatClusterLabel(clusterKey) {
   const raw = String(clusterKey || '').trim();
   if (!raw) return '未聚类';
   const [form, speciesPart = ''] = raw.split('::');
-  const formLabel = FORM_LABELS[form] || form || '花束';
+  const formLabel = formDisplayLabel(form) || form || '创意花束';
   if (speciesPart.trim() === 'artificial') return `${formLabel} · 仿真独立`;
   const ids = speciesPart.split('+').map((s) => s.trim()).filter(Boolean);
   if (!ids.length) return formLabel;
@@ -1302,7 +1309,13 @@ function filteredQueueJobs() {
       const jobShop = String(job.shop || job.sourceMeta?.shopId || job.sourceMeta?.handle || (job.origin === 'flora-base' ? 'flora-base' : '')).trim().replace(/^@+/, '').toLowerCase();
       if (jobShop !== normShop) return false;
     }
-    if (form && (job.bouquet?.form || 'bouquet') !== form) return false;
+    if (form) {
+      const actual = normalizeFormValue(job.bouquet?.form, job.bouquet?.wrappingStyle);
+      const matched = form === 'bouquet'
+        ? (actual === 'korean-bouquet' || actual === 'lace-bouquet' || actual === 'french-bouquet' || actual === 'creative-bouquet')
+        : actual === normalizeFormValue(form);
+      if (!matched) return false;
+    }
     if (status && job.status !== status) return false;
     if (petSafe === 'true' && job.bouquet?.petSafe !== true) return false;
     if (petSafe === 'false' && job.bouquet?.petSafe !== false) return false;
@@ -1365,9 +1378,11 @@ function renderQueueCurationBar() {
     `<option value="">全部店铺${shops.length ? ` (${shops.length})` : ''}</option>`,
     ...shops.map((s) => `<option value="${escapeAttr(s)}" ${shop === s ? 'selected' : ''}>${escapeHtml(s)} (${Number(counts?.byShop?.[s] || 0)})</option>`),
   ].join('');
-  const formOptions = QUEUE_FORM_FILTERS.map(
-    ([val, label]) => `<option value="${escapeAttr(val)}" ${form === val ? 'selected' : ''}>${escapeHtml(label)}</option>`,
-  ).join('');
+  const formOptions = QUEUE_FORM_FILTERS.map(([val, label]) => {
+    const count = val && counts?.byForm ? Number(counts.byForm[val] || 0) : null;
+    const text = count !== null ? `${label} (${count})` : label;
+    return `<option value="${escapeAttr(val)}" ${form === val ? 'selected' : ''}>${escapeHtml(text)}</option>`;
+  }).join('');
   const statusOptions = QUEUE_STATUS_FILTERS.map(
     ([val, label]) => `<option value="${escapeAttr(val)}" ${status === val ? 'selected' : ''}>${escapeHtml(label)}</option>`,
   ).join('');
@@ -2081,6 +2096,12 @@ function renderEditor() {
       : '<div class="ing-empty">暂无花材，点击下方「+ 添加花材」开始配料。</div>'
     : '';
   const formEntries = Object.entries(FORM_LABELS);
+  const rawForm = bouquet.form || '';
+  const hasKnownNewForm = Object.prototype.hasOwnProperty.call(FORM_LABELS, rawForm);
+  const mappedNewForm = rawForm ? normalizeFormValue(rawForm, bouquet.wrappingStyle) : 'creative-bouquet';
+  const legacyFormOption = rawForm && !hasKnownNewForm
+    ? `<option value="${escapeAttr(rawForm)}" selected>${escapeHtml(LEGACY_FORM_LABELS[rawForm] || `旧形态 (${rawForm})`)} → 建议改选「${escapeHtml(FORM_LABELS[mappedNewForm] || mappedNewForm)}」</option>`
+    : '';
   const petSafe = bouquet.petSafe === true;
   const dailyLight = bouquet.dailyLight === true;
   const shortLen = Array.from(String(bouquet.shortName || '')).length;
@@ -2105,7 +2126,7 @@ function renderEditor() {
           <label class="mini-field">
             <span class="field-label">束形</span>
             <select class="field-input field-select" data-edit="bouquet.form">
-              ${formEntries.map(([value, label]) => `<option value="${escapeAttr(value)}" ${bouquet.form === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
+              ${legacyFormOption}${formEntries.map(([value, label]) => `<option value="${escapeAttr(value)}" ${rawForm === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
             </select>
           </label>
           <div class="mini-field switch-field">
@@ -2810,7 +2831,12 @@ function matchesBouquetGalleryFilter(job, key) {
   if (key === 'all') return true;
   if (key === 'dailyLight') return bouquet.dailyLight === true;
   if (key === 'petSafe') return bouquet.petSafe === true;
-  return (bouquet.form || 'bouquet') === key;
+  const actual = normalizeFormValue(bouquet.form, bouquet.wrappingStyle);
+  if (key === 'bouquet') {
+    return actual === 'korean-bouquet' || actual === 'lace-bouquet'
+      || actual === 'french-bouquet' || actual === 'creative-bouquet';
+  }
+  return actual === normalizeFormValue(key);
 }
 
 function matchesSpeciesGalleryFilter(sp, key) {
@@ -2887,7 +2913,7 @@ function renderBouquetGalleryCard(job) {
   const hasPlushie = isPlushieJob(job);
   const materialType = jobMaterialType(job);
   const tags = [];
-  tags.push(`<span class="gallery-tag is-form">${escapeHtml(FORM_LABELS[job.bouquet?.form] || '手捧花')}</span>`);
+  tags.push(`<span class="gallery-tag is-form">${escapeHtml(formDisplayLabel(job.bouquet?.form, job.bouquet?.wrappingStyle))}</span>`);
   if (materialType === 'artificial') tags.push('<span class="gallery-tag is-artificial">仿真工艺·不入花鉴</span>');
   else if (materialType === 'dried-preserved') tags.push('<span class="gallery-tag is-dried">干花·永生</span>');
   if (job.bouquet?.dailyLight === true) tags.push('<span class="gallery-tag is-blush">日常轻束</span>');
@@ -2988,7 +3014,7 @@ function renderPendingGalleryCard(job) {
     ? `<button type="button" class="pending-cluster-badge ${state.queueCuration.clusterKey === clusterKey ? 'is-active' : ''}" data-action="focus-cluster" data-scope="queue" data-cluster-key="${escapeAttr(clusterKey)}" title="点击只看同主花簇（共 ${clusterSize} 款）">同主花 ×${clusterSize}</button>`
     : '';
   const tags = [];
-  tags.push(`<span class="gallery-tag is-form">${escapeHtml(FORM_LABELS[job.bouquet?.form] || '手捧花')}</span>`);
+  tags.push(`<span class="gallery-tag is-form">${escapeHtml(formDisplayLabel(job.bouquet?.form, job.bouquet?.wrappingStyle))}</span>`);
   tags.push(
     job.bouquet?.petSafe === true
       ? '<span class="gallery-tag is-lime">养宠友好</span>'

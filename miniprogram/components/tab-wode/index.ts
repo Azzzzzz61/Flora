@@ -373,7 +373,7 @@ Component({
         'recipe-card',
         { source: 'saved', bouquetId: id },
         card
-          ? { coverUrl: card.coverUrl, name: card.name, shortName: card.shortName, subtitle: card.stemsBrief }
+          ? { coverUrl: card.coverUrl, name: card.name, shortName: card.shortName }
           : undefined,
       );
     },

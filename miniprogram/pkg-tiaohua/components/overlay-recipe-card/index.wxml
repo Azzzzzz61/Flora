@@ -38,7 +38,7 @@
             <image class="ticket-brand-ico" src="{{brandAssets.icon}}" mode="aspectFit" />
             <text class="ticket-brand-text">芙洛拉 · 花束卡</text>
           </view>
-          <text class="ticket-size tabular">{{recipe ? recipe.sizeSpec : seedSizeSpec}}</text>
+          <text class="ticket-size tabular">{{recipe ? displaySizeSpec : seedSizeSpec}}</text>
         </view>
 
         <view class="ticket-visuals single">

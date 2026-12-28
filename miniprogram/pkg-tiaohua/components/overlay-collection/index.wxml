@@ -34,7 +34,7 @@
         >
           <view class="filter-track" aria-role="group" aria-label="{{channelMeta.title}}分类轻筛">
             <view
-              wx:for="{{channelMeta.subTabs}}"
+              wx:for="{{subTabs}}"
               wx:key="key"
               class="filter-chip {{activeSubTab === item.key ? 'active' : ''}}"
               hover-class="is-pressed"

@@ -11,13 +11,57 @@
  */
 
 export const FORM_LABELS = Object.freeze({
-  bouquet: '手捧花',
-  bucket: '抱抱桶',
-  basket: '手提花篮',
-  box: '鲜花花盒',
-  table: '桌花瓶插',
-  mini: '迷你小束',
+  'korean-bouquet': '韩式手捧',
+  'lace-bouquet': '蕾丝纱裙',
+  'french-bouquet': '法式自然',
+  'mini-bouquet': '迷你小束',
+  'box-bucket': '花盒抱桶',
+  'table-vase': '瓶插桌花',
+  'hand-basket': '手提花篮',
+  'creative-bouquet': '创意花束',
 });
+
+export const LEGACY_FORM_LABELS = Object.freeze({
+  bouquet: '手捧花（旧）',
+  bucket: '抱抱桶（旧）',
+  basket: '手提花篮（旧）',
+  box: '鲜花花盒（旧）',
+  table: '桌花瓶插（旧）',
+  mini: '迷你小束（旧）',
+  cake: '蛋糕花盒（旧）',
+  bag: '手提花袋（旧）',
+});
+
+const LEGACY_FORM_MAP = Object.freeze({
+  bouquet: 'creative-bouquet',
+  mini: 'mini-bouquet',
+  bag: 'mini-bouquet',
+  box: 'box-bucket',
+  bucket: 'box-bucket',
+  cake: 'box-bucket',
+  table: 'table-vase',
+  basket: 'hand-basket',
+});
+
+export function normalizeFormValue(form, wrappingStyle = '') {
+  if (form === 'bouquet') {
+    if (wrappingStyle === 'korean-matte') return 'korean-bouquet';
+    if (wrappingStyle === 'organza-lace') return 'lace-bouquet';
+    if (wrappingStyle === 'french-minimal') return 'french-bouquet';
+  }
+  if (Object.prototype.hasOwnProperty.call(LEGACY_FORM_MAP, form)) {
+    return LEGACY_FORM_MAP[form];
+  }
+  return Object.prototype.hasOwnProperty.call(FORM_LABELS, form) ? form : 'creative-bouquet';
+}
+
+export function formDisplayLabel(form, wrappingStyle = '') {
+  if (Object.prototype.hasOwnProperty.call(FORM_LABELS, form)) return FORM_LABELS[form];
+  if (Object.prototype.hasOwnProperty.call(LEGACY_FORM_MAP, form)) {
+    return FORM_LABELS[normalizeFormValue(form, wrappingStyle)];
+  }
+  return LEGACY_FORM_LABELS[form] || FORM_LABELS['creative-bouquet'];
+}
 
 export const ROLE_ORDER = Object.freeze(['main', 'secondary', 'foliage']);
 export const ROLE_LABELS = Object.freeze({
@@ -410,7 +454,7 @@ export function buildPreviewModel({
       sizeSpec: '',
       vaseLife: species.vaseLife,
       toneLabel: '',
-      form: 'bouquet',
+      form: 'korean-bouquet',
       formLabel: '',
       greeting: '',
       greetingText: '',
@@ -453,8 +497,8 @@ export function buildPreviewModel({
     sizeSpec: bouquet.sizeSpec || '',
     vaseLife: bouquet.vaseLife || '',
     toneLabel: bouquet.toneLabel || '',
-    form: bouquet.form || 'bouquet',
-    formLabel: FORM_LABELS[bouquet.form] || '手捧花',
+    form: normalizeFormValue(bouquet.form, bouquet.wrappingStyle),
+    formLabel: formDisplayLabel(bouquet.form, bouquet.wrappingStyle),
     greeting: greetingRaw,
     greetingText,
     aiReason: bouquet.aiReason || '',
@@ -645,11 +689,10 @@ function renderScan(model) {
           <div class="pv-scan-ai"><span aria-hidden="true">✦</span> AI 帮挑</div>
         </div>
         <div class="pv-scan-tabs" aria-hidden="true">
-          <span class="pv-scan-tab active">全部</span>
-          <span class="pv-scan-tab">手捧花</span>
-          <span class="pv-scan-tab">抱抱桶</span>
-          <span class="pv-scan-tab">手提花篮</span>
-          <span class="pv-scan-tab">鲜花花盒</span>
+          <span class="pv-scan-tab ${!model.form ? 'active' : ''}">推荐</span>
+          ${Object.entries(FORM_LABELS)
+            .map(([key, label]) => `<span class="pv-scan-tab ${model.form === key ? 'active' : ''}">${escapeHtml(label)}</span>`)
+            .join('')}
         </div>
       </div>
       <div class="pv-scan-note tabular">双列等高货架 · 当前审片置顶对比</div>

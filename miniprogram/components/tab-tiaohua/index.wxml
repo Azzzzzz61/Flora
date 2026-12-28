@@ -14,9 +14,9 @@
       </view>
     </view>
     <view class="form-tabs-row">
-      <scroll-view class="form-tabs-scroll" style="height: {{tabsHeight}}px;" scroll-x enable-flex show-scrollbar="{{false}}" scroll-into-view="{{scrollIntoTabId}}" scroll-with-animation>
-        <view class="form-tabs-inner" id="form-tab-all">
-          <view wx:for="{{formTabs}}" wx:key="id" class="form-tab {{activeForm === item.id ? 'active' : ''}}" data-form="{{item.id}}" bindtap="onSelectForm" aria-role="button" aria-pressed="{{activeForm === item.id}}">
+      <scroll-view class="form-tabs-scroll" style="height: {{tabsHeight}}px;" scroll-x enable-flex enhanced="{{true}}" show-scrollbar="{{false}}" scroll-into-view="{{scrollIntoTabId}}" scroll-with-animation>
+        <view class="form-tabs-inner" id="form-tab-all" aria-role="tablist" aria-label="花礼形态">
+          <view wx:for="{{formTabs}}" wx:key="id" class="form-tab {{activeForm === item.id ? 'active' : ''}}" data-form="{{item.id}}" bindtap="onSelectForm" aria-role="button" aria-pressed="{{activeForm === item.id}}" aria-label="{{item.label}}">
             <view wx:if="{{item.id !== 'all'}}" class="tab-center-anchor" id="form-tab-{{item.id}}" aria-hidden="true"></view>
             <text class="form-tab-text">{{item.label}}</text>
           </view>

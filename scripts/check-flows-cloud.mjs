@@ -862,7 +862,10 @@ async function test24And1298PaginationAndParity() {
 
   // 2) 合成 1,298 束压测（1,286 植物 + 12 仿真隔离）全量分页无重漏 & 40903 换版重拉
   const syntheticBouquets = [];
-  const forms = ['bouquet', 'bucket', 'basket', 'box', 'table', 'mini'];
+  const forms = [
+    'korean-bouquet', 'lace-bouquet', 'french-bouquet', 'mini-bouquet',
+    'box-bucket', 'table-vase', 'hand-basket', 'creative-bouquet',
+  ];
   const baseBq = MOCK_BOUQUETS[0];
   for (let i = 0; i < 1298; i += 1) {
     const isArt = i >= 1286;
@@ -992,6 +995,14 @@ async function test24And1298PaginationAndParity() {
     }
     if (ch.key === 'pet') {
       assert.ok(colComp.data.items.length > 0);
+      assert.ok(colComp.data.subTabs.length >= 2 && colComp.data.subTabs[0].key === 'all',
+        '1,286 束养宠友好专题应返回动态非空轻筛项');
+      for (const sub of colComp.data.subTabs.slice(1)) {
+        const subPage = await collectionSvc.listCollectionBouquetPage({
+          channel: 'pet', subTab: sub.key, season: appInstance.globalData.season, offset: 0, limit: 12,
+        });
+        assert.ok(subPage.totalMatched > 0, `1,286 束养宠友好轻筛项零空桶: ${sub.key}`);
+      }
       assert.ok(colComp.data.items.every((card) => {
         const b = rel1298.bouquetSummaries.find((x) => x.id === card.id);
         return b && b.petSafe === true && b.materialType !== 'artificial';
@@ -1008,9 +1019,14 @@ async function test24And1298PaginationAndParity() {
   }
   assert.equal(metrics.detailObjectFetches, 0, '1,286 束 5 专题组件与服务全流程保持 0 详情对象下载');
 
-  // 筛选分页一致性（形态 + 养宠 + 关键词）
+  // 筛选分页一致性（新 8 形态 + 旧手捧/旧别名兼容 + 养宠 + 关键词）
   for (const q of [
+    { form: 'korean-bouquet' },
+    { form: 'box-bucket' },
     { form: 'bouquet' },
+    { keyword: '抱抱桶' },
+    { keyword: '手捧花' },
+    { keyword: '花盒' },
     { king: 'pet' },
     { king: 'season', season: 'spring' },
     { keyword: '合成花束10' },
@@ -1506,12 +1522,13 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
     forceCanvasDecodeErrorSrc = '';
   }
 
-  // 7) 配方卡与名片端到端导出（远端 JPG + 私有 cloud:// 头像）
+  // 7) 配方卡与名片端到端导出（远端 JPG + 私有 cloud:// 头像 + 形态规格防重一致）
   const recipeCard = {
     bouquetId: sampleBq.id,
     shortName: sampleBq.shortName,
     name: sampleBq.name,
-    sizeSpec: '高约 38cm',
+    form: 'table-vase',
+    sizeSpec: '桌面花艺 · 高约 38cm',
     coverImageKey: sampleBq.coverImageKey,
     orb: sampleBq.orb,
     recipeSummary: { main: '荔枝玫瑰', secondary: '洋桔梗', foliage: '尤加利' },
@@ -1526,6 +1543,8 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
   const rOut = await recipeCanvasMod.renderRecipeCardToTempFile(rCanvas, recipeCard, options);
   assert.equal(rOut.tempFilePath, 'memory.png');
   const texts = draws.map(d => d.text);
+  assert.ok(texts.includes('瓶插桌花 · 高约 38cm'), 'Cloud 离屏长图规格行必须前置新 4 字形态名并自动去重旧前缀');
+  assert.ok(!texts.some(t => t.includes('桌面花艺')), 'Cloud 离屏长图规格行严禁残留重复旧形态前缀');
   for (const label of ['芙洛拉 · 花束卡', '主花', '配花', '叶材', ...Object.values(recipeCard.recipeSummary),
     recipeCard.vaseLife, options.pet.short]) assert.ok(texts.includes(label), label);
   const footerY = draws.find(d => d.text === '生成').y;

@@ -1,4 +1,5 @@
 import { BRAND_ASSETS, resolveMediaUrl } from '../../config/media';
+import { formatBouquetFormSpec } from '../../services/bouquet';
 import { isCatalogDegraded } from '../../services/catalog-client';
 import type { BouquetRecipeCard } from '../../types/bouquet';
 import { loadCanvasImage, verifyExportedCanvasFile } from '../../utils/canvas-image';
@@ -90,10 +91,16 @@ function cleanSummaryField(value?: string): string {
   return String(value || '').replace(/\s+/g, ' ').trim();
 }
 
+export function resolveRecipeSizeSpec(recipe: BouquetRecipeCard): string {
+  return recipe.form
+    ? formatBouquetFormSpec(recipe.form, recipe.wrappingStyle, recipe.sizeSpec)
+    : recipe.sizeSpec;
+}
+
 export function formatRecipePlainText(recipe: BouquetRecipeCard): string {
   const lines: string[] = [
     `【芙洛拉 Flora · 花束卡】`,
-    `款式：${recipe.name}（${recipe.sizeSpec}）`,
+    `款式：${recipe.name}（${resolveRecipeSizeSpec(recipe)}）`,
   ];
   const main = cleanSummaryField(recipe.recipeSummary.main);
   const secondary = cleanSummaryField(recipe.recipeSummary.secondary);
@@ -271,9 +278,10 @@ export async function renderRecipeCardToTempFile(
   const brandW = 26 + Math.ceil(ctx.measureText('芙洛拉 · 花束卡').width);
   paragraph('芙洛拉 · 花束卡', left + 26, 17, brandW - 24, brandFont, 18);
   const sizeW = inner - brandW - 12;
+  const sizeSpecText = resolveRecipeSizeSpec(recipe);
   ctx.font = '12px sans-serif';
-  const sizeFont = ctx.measureText(recipe.sizeSpec).width <= sizeW ? '12px sans-serif' : '11px sans-serif';
-  paragraph(fitOneLine(ctx, recipe.sizeSpec, sizeW, sizeFont), right, 17, sizeW + 1, sizeFont, 16, colors.inkSecondary, 'right');
+  const sizeFont = ctx.measureText(sizeSpecText).width <= sizeW ? '12px sans-serif' : '11px sans-serif';
+  paragraph(fitOneLine(ctx, sizeSpecText, sizeW, sizeFont), right, 17, sizeW + 1, sizeFont, 16, colors.inkSecondary, 'right');
 
   const headerRuleY = 17 + 18 + 12;
   paint.push(() => box(ctx, left, headerRuleY, inner, 1, 0, colors.borderHairline));

@@ -30,7 +30,14 @@ import {
   validateBouquet,
   validateFlowerSpecies,
 } from '../shared/schema.mjs';
-import { buildPreviewModel, renderPhoneHTML } from '../web/preview.js';
+import {
+  buildPreviewModel,
+  renderPhoneHTML,
+  FORM_LABELS as PREVIEW_FORM_LABELS,
+  LEGACY_FORM_LABELS as PREVIEW_LEGACY_FORM_LABELS,
+  normalizeFormValue as previewNormalizeFormValue,
+  formDisplayLabel as previewFormDisplayLabel,
+} from '../web/preview.js';
 import { PET_DB_DIGEST, computePetSafety, findPetRecord, reconcilePetRecord, runAutoQA, runSpeciesAutoQa } from '../server/auto-qa.mjs';
 import { buildExportBouquet, exportBouquet, validateQaForExport } from '../server/exporter.mjs';
 import { depositJobNewSpeciesToLibrary, resolvePublishedCatalog } from '../server/pipeline.mjs';
@@ -5002,12 +5009,14 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         PUBLISHED_STATUSES: ['published', 'exported', 'approved'],
         BOUQUET_GALLERY_FILTERS: [
           ['all', '全部'],
-          ['bouquet', '手捧花'],
-          ['bucket', '抱抱桶'],
-          ['basket', '花篮'],
-          ['box', '花盒'],
-          ['table', '桌花'],
-          ['mini', '迷你束'],
+          ['korean-bouquet', '韩式手捧'],
+          ['lace-bouquet', '蕾丝纱裙'],
+          ['french-bouquet', '法式自然'],
+          ['mini-bouquet', '迷你小束'],
+          ['box-bucket', '花盒抱桶'],
+          ['table-vase', '瓶插桌花'],
+          ['hand-basket', '手提花篮'],
+          ['creative-bouquet', '创意花束'],
           ['dailyLight', '日常轻束'],
           ['petSafe', '养宠友好'],
         ],
@@ -5022,7 +5031,10 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
           ['ready_for_review', '预审通过'],
           ['needs_attention', '需修正'],
         ],
-        FORM_LABELS: { bouquet: '手捧花', bucket: '抱抱桶', basket: '花篮', box: '花盒', table: '桌花', mini: '迷你束' },
+        FORM_LABELS: PREVIEW_FORM_LABELS,
+        LEGACY_FORM_LABELS: PREVIEW_LEGACY_FORM_LABELS,
+        normalizeFormValue: previewNormalizeFormValue,
+        formDisplayLabel: previewFormDisplayLabel,
         CHECK_SVG: '<svg></svg>',
         LEAF_SVG: '<svg></svg>',
         escapeHtml: escapeSimple,
@@ -5172,7 +5184,16 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       check(domMap.get('#batchReviewBar').innerHTML.includes('批量签核所选（1 束）'), '左侧批量栏计数应同步更新为 1 束');
       check(domMap.get('#pendingBatchBar').innerHTML.includes('批量签核所选 (1 束)'), '网格顶部批量条应同步更新为 1 束');
 
-      // 3-d) 顶部形态胶囊筛选与左侧队列筛选联动 + 跨筛选保留已人工勾选集合
+      // 3-d) 顶部形态胶囊筛选与左侧队列筛选联动 + 跨筛选保留已人工勾选集合（兼容旧值与新 8 形态）
+      const previewModelLegacy = buildPreviewModel({
+        job: { id: 'legacy-preview', bouquet: { name: '旧桶预览', shortName: '旧桶预览', form: 'bucket', sizeSpec: '约 28×38cm', vaseLife: '5–7 天' } },
+      });
+      checkEqual(previewModelLegacy.form, 'box-bucket', '预览模型应自动兼容映射旧 bucket 到 box-bucket');
+      checkEqual(previewModelLegacy.formLabel, '花盒抱桶', '预览模型应展示新 4 字形态名');
+      const scanHtml = renderPhoneHTML(previewModelLegacy, { tab: 'scan' }).content;
+      for (const label of ['推荐', '韩式手捧', '蕾丝纱裙', '法式自然', '迷你小束', '花盒抱桶', '瓶插桌花', '手提花篮', '创意花束']) {
+        check(scanHtml.includes(label), `预览顶栏应包含 ${label}`);
+      }
       await gridVm.applyPendingMainFilter('bouquet');
       checkEqual(vmState.queueCuration.form, 'bouquet', '点击顶部手捧花胶囊应同步更新左侧 queueCuration.form');
       check(vmState.jobs.every((j) => j.bouquet?.form === 'creative-bouquet'), '筛选手捧花后后端返回结果应全部为手捧花');

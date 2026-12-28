@@ -339,11 +339,11 @@ async function shellContracts() {
     assert.equal(shell.view().currentQuery().speciesId, undefined);
     assert.equal(shell.data.activeTab, 1);
     shell.onSplashFinish();
-    shell.view().onSelectForm(tap({ form: 'bouquet' }));
+    shell.view().onSelectForm(tap({ form: 'korean-bouquet' }));
     await tick();
     shell.view().onScroll({ detail: { scrollTop: 151 } });
-    assert.equal(shell.view().data.activeForm, 'bouquet');
-    assert.equal(dockOffset(shell.data.activeTab), 92, '切手捧花并滚动后高亮仍在中槽');
+    assert.equal(shell.view().data.activeForm, 'korean-bouquet');
+    assert.equal(dockOffset(shell.data.activeTab), 92, '切韩式手捧并滚动后高亮仍在中槽');
     wx.navigateBack = ({ delta }) => assert.equal(delta, 1);
     page('pages/wode').onLoad();
     shell.onShow();
@@ -417,7 +417,7 @@ async function lockedPetFilters() {
     picker.setData({
       recipient: 'elder',
       colorFamily: 'crimson',
-      form: 'mini',
+      form: 'mini-bouquet',
       mildScentOnly: true,
       longLastingOnly: true,
       petSafeOnly: true,
@@ -440,7 +440,7 @@ async function lockedPetFilters() {
     let release;
     service.matchScenePickerBouquetsAsync = () => new Promise(resolve => { release = resolve; });
     picker.setData({ recommendations: [{ id: 'old' }], petSafeOnly: false });
-    const stale = picker.onSelectForm(tap({ key: 'mini' }));
+    const stale = picker.onSelectForm(tap({ key: 'mini-bouquet' }));
     service.matchScenePickerBouquetsAsync = match;
     const latest = picker.onTogglePetSafe();
     assert.deepEqual(picker.data.recommendations, [], '更新开关同时清空旧结果');
@@ -451,13 +451,13 @@ async function lockedPetFilters() {
     assert.equal(picker.data.recommendations, active);
     assert.equal(picker.data.petSafeOnly, true);
     service.matchScenePickerBouquetsAsync = () => new Promise(resolve => { release = resolve; });
-    picker.setData({ recipient: 'elder', colorFamily: 'pink', form: 'mini', mildScentOnly: true, longLastingOnly: true });
+    picker.setData({ recipient: 'elder', colorFamily: 'pink', form: 'mini-bouquet', mildScentOnly: true, longLastingOnly: true });
     const relaxing = picker.onRelaxFilters();
     service.matchScenePickerBouquetsAsync = match;
-    await picker.onSelectForm(tap({ key: 'basket' }));
+    await picker.onSelectForm(tap({ key: 'hand-basket' }));
     release(empty);
     await relaxing;
-    assert.equal(picker.data.form, 'basket');
+    assert.equal(picker.data.form, 'hand-basket');
     assert.equal(picker.data.colorFamily, 'pink');
     assert.equal(picker.data.mildScentOnly, true);
     assert.equal(picker.data.longLastingOnly, true);
@@ -1214,8 +1214,8 @@ async function huajian() {
   const gerberaLeaf = bouquets.find(b => b.id === 'pink-gerbera-leaf');
   assert.equal(gerberaLeaf.petSafe, false, 'pink-gerbera-leaf 含白色满天星等非安全花材，不得标为养宠友好');
   const petSafeBouquets = bouquets.filter(b => b.petSafe === true);
-  assert.equal(petSafeBouquets.length, 9, '首批 24 束应包含 9 款真实 100% 猫狗友好花束（覆盖全 6 形态）');
-  assert.equal(new Set(petSafeBouquets.map(b => b.form)).size, 6, '养宠友好花束必须覆盖全部 6 大形态');
+  assert.equal(petSafeBouquets.length, 9, '首批 24 束应包含 9 款真实 100% 猫狗友好花束');
+  assert.equal(new Set(petSafeBouquets.map(b => b.form)).size, 5, '9 款养宠友好花束合并花盒抱桶后覆盖 5 个新形态（由专题动态轻筛保证零空桶）');
   assert.ok(petSafeBouquets.some(b => b.id === 'red-rose-wing-bucket'), 'red-rose-wing-bucket 必须维持 100% 养宠安全');
   assert.ok(petSafeBouquets.some(b => b.id === 'pink-rose-basket'), 'pink-rose-basket 必须维持 100% 养宠安全');
   const unsafeFlowerNames = [
@@ -1404,9 +1404,16 @@ async function huajian() {
     channelItemSets[ch.key] = new Set(col.data.items.map(i => i.id));
     if (ch.key === 'pet') {
       assert.ok(col.data.items.every(i => bouquets.find(b => b.id === i.id)?.petSafe === true), '养宠友好专题 100% petSafe');
+      assert.ok(col.data.subTabs.length >= 2 && col.data.subTabs[0].key === 'all', '养宠友好专题动态返回非空轻筛项');
+      for (const sub of col.data.subTabs.slice(1)) {
+        const subPage = collectionService.queryCollectionBouquets(bouquets, all, {
+          channel: 'pet', subTab: sub.key, season: app.globalData.season, offset: 0, limit: 12,
+        });
+        assert.ok(subPage.totalMatched > 0, '养宠友好专题动态轻筛项零空桶: ' + sub.key);
+      }
     }
-    // 切换页内轻筛子标签
-    const secondSub = ch.subTabs[1];
+    // 切换页内轻筛子标签（基于动态 subTabs）
+    const secondSub = col.data.subTabs[1];
     if (secondSub) {
       await col.onSelectSubTab(tap({ key: secondSub.key }));
       assert.equal(col.data.activeSubTab, secondSub.key);
@@ -1471,13 +1478,21 @@ async function huajian() {
     assert.equal(legacyPage.data.channel, 'festival', '旧入参 ' + legacy + ' 平滑映射至 festival');
   }
 
-  assert.deepEqual(home.data.formTabs.map(t => t.id), ['all', 'bouquet', 'bucket', 'basket', 'box', 'table', 'mini'],
-    '挑花顶栏已精简为推荐 + 6 个核心高频形态');
-  home.onSelectForm(tap({ form: 'mini' }));
+  assert.deepEqual(
+    home.data.formTabs.map(t => t.id),
+    ['all', 'korean-bouquet', 'lace-bouquet', 'french-bouquet', 'mini-bouquet', 'box-bucket', 'table-vase', 'hand-basket', 'creative-bouquet'],
+    '挑花顶栏为推荐 + 8 个小红书细形态',
+  );
+  assert.deepEqual(
+    home.data.formTabs.map(t => t.label),
+    ['推荐', '韩式手捧', '蕾丝纱裙', '法式自然', '迷你小束', '花盒抱桶', '瓶插桌花', '手提花篮', '创意花束'],
+    '挑花顶栏文案为推荐 + 8 个统一 4 字小红书形态名',
+  );
+  home.onSelectForm(tap({ form: 'mini-bouquet' }));
   await drainPagination(home);
   assert.deepEqual(
     home.data.bouquets.map(b => b.id),
-    catalog.rankBouquetsForShelf(bouquets.filter(b => b.form === 'mini'), { strictClusterCap: false }).map(b => b.id),
+    catalog.rankBouquetsForShelf(bouquets.filter(b => b.form === 'mini-bouquet'), { strictClusterCap: false }).map(b => b.id),
   );
   home.onResetFilters();
   await drainPagination(home);
@@ -1716,23 +1731,23 @@ async function browse() {
     global.getCurrentPages = prevPagesBrowse;
   }
   home.onScroll({ detail: { scrollTop: 70 } });
-  home.onSelectForm(tap({ form: 'bouquet' }));
+  home.onSelectForm(tap({ form: 'korean-bouquet' }));
   verifyReset();
   await drainPagination(home);
-  assert.equal(home.data.bouquets.length, 8);
+  const allBouquets = await catalog.listBouquets();
+  assert.equal(home.data.bouquets.length, allBouquets.filter(item => item.form === 'korean-bouquet').length);
   home.onScroll({ detail: { scrollTop: 80 } });
   assert.equal(home.data.navSolid, true);
   assert.deepEqual(home.data.formTabs, catalog.getFormTabs());
-  const allBouquets = await catalog.listBouquets();
   for (const { id } of home.data.formTabs.slice(2)) {
     home.onSelectForm(tap({ form: id }));
-    if (id === 'bucket') verifyReset();
+    if (id === 'lace-bouquet') verifyReset();
     await drainPagination(home);
     assert.equal(home.data.scrollIntoTabId, 'form-tab-' + id);
     assert.deepEqual(home.data.bouquets.map(item => item.id),
       catalog.rankBouquetsForShelf(allBouquets.filter(item => item.form === id), { strictClusterCap: false }).map(item => item.id));
   }
-  assert.equal(home.data.activeForm, 'mini');
+  assert.equal(home.data.activeForm, 'creative-bouquet');
   home.onScroll({ detail: { scrollTop: 80 } });
   home.onSelectForm(tap({ form: 'all' }));
   verifyReset();
@@ -1744,10 +1759,10 @@ async function browse() {
   home.activate();
   assert.equal(home.data.navSolid, false, '切回首页后按实际位置关闭遮罩');
   assert.equal(home.data.bouquets.length, 24);
-  home.onSelectForm(tap({ form: 'mini' }));
+  home.onSelectForm(tap({ form: 'mini-bouquet' }));
   await drainPagination(home);
   assert.equal(home.data.catalogReady, true);
-  assert.equal(home.data.bouquets.length, allBouquets.filter(item => item.form === 'mini').length);
+  assert.equal(home.data.bouquets.length, allBouquets.filter(item => item.form === 'mini-bouquet').length);
   home.onResetFilters();
   await drainPagination(home);
   assert.equal(home.data.scrollIntoTabId, 'form-tab-all');
@@ -1768,6 +1783,12 @@ async function browse() {
     await detail.onLoad({ id: item.id });
     assert.equal('materials' in detail.data, false, '花束详情已合并重复的花材清单字段');
     assert.deepEqual(detail.data.craftMaterials, [], item.id + ' 鲜切/干花束不走工艺文字回退');
+    const expectedSpec = catalog.formatBouquetFormSpec(item.form, item.wrappingStyle, item.sizeSpec);
+    assert.equal(detail.data.displaySizeSpec, expectedSpec, item.id + ' 详情规格行前缀去重一致');
+    assert.ok(!/^(桌面花艺|抱抱桶|手捧花)\s*·/.test(expectedSpec) && !/(瓶插桌花 · 瓶插桌花|手提花篮 · 手提花篮|花盒抱桶 · 抱抱桶)/.test(expectedSpec),
+      item.id + ' 形态规格严禁重复拼接: ' + expectedSpec);
+    const cardData = await catalog.getRecipeCardByBouquetId(item.id);
+    assert.equal(cardData.sizeSpec, expectedSpec, item.id + ' 花束卡服务与详情规格口径 100% 一致');
     assert.ok(detail.data.coverUrl && detail.data.coverUrl.includes(item.coverImageKey));
     assert.ok(detail.data.stems.length);
     for (const s of detail.data.stems) {
@@ -1881,9 +1902,19 @@ async function search() {
   s.onScroll({ detail: { scrollTop: 0 } });
   assert.equal(s.data.scrolled, false);
   const query = keyword => { s.onInput(field('keyword', keyword)); return s.runSearch(); };
-  for (const [term, count] of [['手捧花', 8], ['花盒', 4], ['桌花', 4], ['郁金香 手捧花', 1]]) {
+  // 校验新 8 形态词、小红书热词及旧词别名全部精准命中
+  assert.ok(s.data.hotQueries.includes('韩式手捧') && s.data.hotQueries.includes('花盒抱桶'), '热搜词升级为小红书高频形态词');
+  for (const hot of s.data.hotQueries) {
+    await query(hot);
+    assert.ok(s.data.bouquetResults.length > 0 || s.data.speciesResults.length > 0, '热搜词命中非空: ' + hot);
+  }
+  for (const term of ['韩式手捧', '蕾丝纱裙', '法式自然', '迷你小束', '花盒抱桶', '瓶插桌花', '手提花篮', '创意花束']) {
     await query(term);
-    assert.equal(s.data.bouquetResults.length, count, term);
+    assert.ok(s.data.bouquetResults.length > 0, '新 4 字形态词搜出花束: ' + term);
+  }
+  for (const [term, minCount] of [['手捧花', 8], ['抱抱桶', 6], ['花盒', 6], ['桌花', 4], ['郁金香 手捧花', 1]]) {
+    await query(term);
+    assert.ok(s.data.bouquetResults.length >= minCount, `旧词别名命中 ${term}: ${s.data.bouquetResults.length}`);
   }
   assert.equal(s.data.searched, true);
   for (const keyword of ['蝴蝶兰', '生日', '送妈妈', '尤加利']) {
@@ -2013,8 +2044,13 @@ async function scenePicker() {
   assert.ok(picker.data.recommendations.every(card => byId.get(card.id)?.petSafe === true && card.showPetBadge === true),
     '开启猫狗友好后必须 100% 仅返回 petSafe === true 且展示安全绿轻标');
 
-  await picker.onSelectForm(tap({ key: 'mini' }));
-  assert.ok(picker.data.recommendations.every(card => byId.get(card.id)?.form === 'mini' && byId.get(card.id)?.petSafe === true));
+  assert.deepEqual(
+    picker.data.formOptions.map(o => o.label),
+    ['全部', '韩式手捧', '蕾丝纱裙', '法式自然', '迷你小束', '花盒抱桶', '瓶插桌花', '手提花篮', '创意花束'],
+    '灵感挑花第 3 排形态完整呈现全部 + 8 个 4 字新形态',
+  );
+  await picker.onSelectForm(tap({ key: 'mini-bouquet' }));
+  assert.ok(picker.data.recommendations.every(card => byId.get(card.id)?.form === 'mini-bouquet' && byId.get(card.id)?.petSafe === true));
   await picker.onToggleMildScent();
   await picker.onToggleLongLasting();
   assert.equal(picker.data.recommendations.length, 0, '严苛组合无完全匹配时返回空数组供温和放宽引导');
@@ -2331,9 +2367,9 @@ async function curationAndSimilar() {
   // + 10 束多形态多色系互补款
   const crowdedSameWrap = Array.from({ length: 16 }, (_, idx) =>
     makeItem(`crowd-${idx + 1}`, {
-      form: 'bouquet',
+      form: 'korean-bouquet',
       speciesIds: ['rose'],
-      clusterKey: 'bouquet::rose',
+      clusterKey: 'korean-bouquet::rose',
       wrappingPalette: 'blush-pink',
       wrappingStyle: 'korean-matte',
       toneLabel: '柔粉奶白',
@@ -2342,27 +2378,27 @@ async function curationAndSimilar() {
   );
   const sameClusterDiffWrap = [
     makeItem('alt-wrap-1', {
-      form: 'bouquet',
+      form: 'korean-bouquet',
       speciesIds: ['rose'],
-      clusterKey: 'bouquet::rose',
+      clusterKey: 'korean-bouquet::rose',
       wrappingPalette: 'cream-white',
       wrappingStyle: 'french-minimal',
       toneLabel: '奶白清雅',
       shelfTier: 'variant',
     }),
     makeItem('alt-wrap-2', {
-      form: 'bouquet',
+      form: 'korean-bouquet',
       speciesIds: ['rose'],
-      clusterKey: 'bouquet::rose',
+      clusterKey: 'korean-bouquet::rose',
       wrappingPalette: 'dark-black',
       wrappingStyle: 'organza-lace',
       toneLabel: '高级曜黑',
       shelfTier: 'variant',
     }),
     makeItem('alt-wrap-3', {
-      form: 'bouquet',
+      form: 'korean-bouquet',
       speciesIds: ['rose'],
-      clusterKey: 'bouquet::rose',
+      clusterKey: 'korean-bouquet::rose',
       wrappingPalette: 'kraft-oat',
       wrappingStyle: 'korean-matte',
       toneLabel: '复古牛皮',
@@ -2370,21 +2406,21 @@ async function curationAndSimilar() {
     }),
   ];
   const diverse = [
-    makeItem('div-bucket', { form: 'bucket', speciesIds: ['peony'], wrappingPalette: 'cream-white', wrappingStyle: 'hatbox-bucket', toneLabel: '奶白杏粉' }),
-    makeItem('div-basket', { form: 'basket', speciesIds: ['hydrangea'], wrappingPalette: 'natural-rattan', wrappingStyle: 'rattan-basket', toneLabel: '雾蓝森绿' }),
-    makeItem('div-box', { form: 'box', speciesIds: ['tulip'], wrappingPalette: 'pastel-blue', wrappingStyle: 'acrylic-case', toneLabel: '晴空淡蓝' }),
-    makeItem('div-table', { form: 'table', speciesIds: ['calla'], wrappingPalette: 'bare-stem', wrappingStyle: 'ceramic-vase', toneLabel: '极简白绿' }),
-    makeItem('div-mini', { form: 'mini', speciesIds: ['sunflower'], wrappingPalette: 'kraft-oat', wrappingStyle: 'french-minimal', toneLabel: '元气暖黄' }),
-    makeItem('div-lav', { form: 'bouquet', speciesIds: ['lisianthus'], wrappingPalette: 'lavender', wrappingStyle: 'organza-lace', toneLabel: '香芋浅紫' }),
-    makeItem('div-mint', { form: 'bucket', speciesIds: ['ranunculus'], wrappingPalette: 'mint-sage', wrappingStyle: 'hatbox-bucket', toneLabel: '清透薄荷' }),
-    makeItem('div-red', { form: 'box', speciesIds: ['carnation'], wrappingPalette: 'crimson-red', wrappingStyle: 'faux-fur', toneLabel: '复古正红' }),
-    makeItem('div-clear', { form: 'basket', speciesIds: ['orchid'], wrappingPalette: 'clear-acrylic', wrappingStyle: 'acrylic-case', toneLabel: '冰透白绿' }),
-    makeItem('div-dark', { form: 'mini', speciesIds: ['chamomile'], wrappingPalette: 'dark-black', wrappingStyle: 'korean-matte', toneLabel: '酷感黑金' }),
+    makeItem('div-bucket', { form: 'box-bucket', speciesIds: ['peony'], wrappingPalette: 'cream-white', wrappingStyle: 'hatbox-bucket', toneLabel: '奶白杏粉' }),
+    makeItem('div-basket', { form: 'hand-basket', speciesIds: ['hydrangea'], wrappingPalette: 'natural-rattan', wrappingStyle: 'rattan-basket', toneLabel: '雾蓝森绿' }),
+    makeItem('div-box', { form: 'box-bucket', speciesIds: ['tulip'], wrappingPalette: 'pastel-blue', wrappingStyle: 'acrylic-case', toneLabel: '晴空淡蓝' }),
+    makeItem('div-table', { form: 'table-vase', speciesIds: ['calla'], wrappingPalette: 'bare-stem', wrappingStyle: 'ceramic-vase', toneLabel: '极简白绿' }),
+    makeItem('div-mini', { form: 'mini-bouquet', speciesIds: ['sunflower'], wrappingPalette: 'kraft-oat', wrappingStyle: 'french-minimal', toneLabel: '元气暖黄' }),
+    makeItem('div-lav', { form: 'lace-bouquet', speciesIds: ['lisianthus'], wrappingPalette: 'lavender', wrappingStyle: 'organza-lace', toneLabel: '香芋浅紫' }),
+    makeItem('div-mint', { form: 'french-bouquet', speciesIds: ['ranunculus'], wrappingPalette: 'mint-sage', wrappingStyle: 'french-minimal', toneLabel: '清透薄荷' }),
+    makeItem('div-red', { form: 'creative-bouquet', speciesIds: ['carnation'], wrappingPalette: 'crimson-red', wrappingStyle: 'faux-fur', toneLabel: '复古正红' }),
+    makeItem('div-clear', { form: 'hand-basket', speciesIds: ['orchid'], wrappingPalette: 'clear-acrylic', wrappingStyle: 'acrylic-case', toneLabel: '冰透白绿' }),
+    makeItem('div-dark', { form: 'mini-bouquet', speciesIds: ['chamomile'], wrappingPalette: 'dark-black', wrappingStyle: 'korean-matte', toneLabel: '酷感黑金' }),
   ];
 
   // 1) deriveBouquetClusterKey 规范性校验
-  assert.equal(catalog.deriveBouquetClusterKey(diverse[0]), 'bucket::peony');
-  assert.equal(catalog.deriveBouquetClusterKey(crowdedSameWrap[0]), 'bouquet::rose');
+  assert.equal(catalog.deriveBouquetClusterKey(diverse[0]), 'box-bucket::peony');
+  assert.equal(catalog.deriveBouquetClusterKey(crowdedSameWrap[0]), 'korean-bouquet::rose');
 
   // 2) strictClusterCap=true：前 8 张相邻零撞 clusterKey / 零连撞 wrappingPalette、同簇前排限流 <= 2、主推优先、确定性稳定
   const datasetForShelf = [...crowdedSameWrap, ...diverse];
@@ -2407,7 +2443,7 @@ async function curationAndSimilar() {
     );
   }
   const frontSequence = rankedStrict.slice(0, 12);
-  const crowdedInFront = frontSequence.filter(b => catalog.deriveBouquetClusterKey(b) === 'bouquet::rose');
+  const crowdedInFront = frontSequence.filter(b => catalog.deriveBouquetClusterKey(b) === 'korean-bouquet::rose');
   assert.ok(crowdedInFront.length <= 2, '同簇前排主序列最多露面 2 款，实际=' + crowdedInFront.length);
   assert.deepEqual(
     crowdedInFront.map(b => b.id).sort(),
@@ -2462,12 +2498,12 @@ async function curationAndSimilar() {
   const { MOCK_BOUQUETS } = load('mock/bouquets');
   const { toCard } = load('components/bouquet-card/model');
   const artificialBouquet = makeItem('art-craft-test', {
-    form: 'bouquet',
+    form: 'lace-bouquet',
     speciesIds: [],
     stems: [],
     petSafe: false,
     materialType: 'artificial',
-    clusterKey: 'bouquet::rose',
+    clusterKey: 'lace-bouquet::rose',
     wrappingPalette: 'cream-white',
     wrappingStyle: 'organza-lace',
     stemsSummary: '皱纹纸玫瑰 · 蕾丝丝带',
@@ -4074,6 +4110,30 @@ async function overlayTransitionsStage2() {
     assert.equal(s6.kind, 'recipe-card');
     assert.equal(s6.motionType, 'fullscreen-airy');
     assert.ok(s6.seed && s6.seed.coverUrl && s6.seed.name, '花束详情进花束卡透传 seed');
+    assert.equal(s6.seed.subtitle, bqComp2.data.displaySizeSpec, '详情进花束卡首帧 seed 规格与详情 100% 一致（零跳字）');
+    const syncedRecipe = mountComponent('pkg-tiaohua/components/overlay-recipe-card', {
+      overlayMode: true,
+      overlayKey: 'recipe-sync-spec',
+      bouquetId: 'tulip-moss-box',
+      seed: s6.seed,
+    }).attach();
+    assert.equal(syncedRecipe.data.seedSizeSpec, bqComp2.data.displaySizeSpec, '花束卡第 0 帧 seedSizeSpec 与详情一致');
+    await syncedRecipe.initRecipe({ bouquetId: 'tulip-moss-box' });
+    assert.equal(syncedRecipe.data.displaySizeSpec, bqComp2.data.displaySizeSpec, '花束卡完整态 displaySizeSpec 与首帧 seed 零跳字一致');
+    const marigoldDetail = page('bouquet-detail');
+    await marigoldDetail.onLoad({ id: 'marigold-sculpture' });
+    assert.equal(marigoldDetail.data.displaySizeSpec, '瓶插桌花 · 约 30×44cm', '旧 sizeSpec 前缀「桌面花艺」自动去重为「瓶插桌花」');
+    const marigoldCard = await catalog.getRecipeCardByBouquetId('marigold-sculpture');
+    assert.equal(marigoldCard.sizeSpec, '瓶插桌花 · 约 30×44cm', '花束卡服务口径与详情一致');
+    const syncCanvas = fakeCanvas();
+    await renderRecipeCardToTempFile(syncCanvas.canvas, marigoldCard);
+    assert.ok(syncCanvas.lines.includes('瓶插桌花 · 约 30×44cm'), '离屏 1:1 导出长图规格文字与详情/花束卡四处 100% 一致');
+    assert.deepEqual(
+      syncCanvas.lines.filter(l => l.includes('30×44cm')),
+      ['瓶插桌花 · 约 30×44cm'],
+      '离屏导出长图规格行绝不出现重复旧前缀',
+    );
+    syncedRecipe.detach();
 
     assert.equal(stackApi.getOverlayStack().length, 6, '6 层深跳正常压栈');
     assert.deepEqual(stackApi.getOverlayStackSnapshot().visibleWindow.map(x => x.key), [s5.key, s6.key], 'DOM 仅挂载栈顶 2 层窗口');

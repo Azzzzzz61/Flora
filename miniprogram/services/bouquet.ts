@@ -780,11 +780,14 @@ export async function getRecipeCardByBouquetId(
 ): Promise<BouquetRecipeCard | null> {
   const bouquet = await getBouquetById(bouquetId);
   if (!bouquet) return null;
+  const form = bouquetFormOf(bouquet);
   return {
     bouquetId: bouquet.id,
     shortName: bouquet.shortName,
     name: bouquet.name,
-    sizeSpec: bouquet.sizeSpec,
+    form,
+    wrappingStyle: bouquet.wrappingStyle,
+    sizeSpec: formatBouquetFormSpec(form, bouquet.wrappingStyle, bouquet.sizeSpec),
     coverImageKey: bouquet.coverImageKey,
     orb: bouquet.orb,
     recipeSummary: {

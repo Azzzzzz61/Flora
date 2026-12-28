@@ -41,11 +41,20 @@ function checkMiniUi(root, extension) {
 
   const recipe = read('pkg-tiaohua/components/overlay-recipe-card/index.wxml');
   const recipeWxss = read('pkg-tiaohua/components/overlay-recipe-card/index.wxss');
+  const detailWxml = read('pkg-tiaohua/components/overlay-bouquet-detail/index.wxml');
+  const headerWxss = read('components/tab-tiaohua/catalog-header.wxss');
   const canvas = read('pkg-tiaohua/utils/recipe-canvas.' + extension);
-  for (const token of ['recipe.name', 'recipe.recipeSummary.main', 'recipe.recipeSummary.secondary',
+  for (const token of ['recipe.name', 'displaySizeSpec', 'recipe.recipeSummary.main', 'recipe.recipeSummary.secondary',
     'recipe.recipeSummary.foliage', 'recipe.vaseLife', 'pet.short', 'recipeExportCanvas']) {
     assert.ok(recipe.includes(token), '花束卡缺少 ' + token);
   }
+  assert.ok(detailWxml.includes('{{displaySizeSpec}}') && !detailWxml.includes('{{bouquet.sizeSpec}}'),
+    '花束详情规格行必须经防重复形态格式化后展示 displaySizeSpec');
+  assert.doesNotMatch(
+    headerWxss.replace(/\/\*[\s\S]*?\*\//g, ''),
+    /\.form-tabs-scroll\s*\{[^}]*mask-image/s,
+    '目录顶栏横滑 scroll-view 禁止挂 mask-image / -webkit-mask-image，避免高分屏文字发糊',
+  );
   assert.match(recipe, /mode="aspectFit"/, '花束卡封面图需完整展示零裁切');
   assert.match(recipeWxss, /aspect-ratio:\s*1\s*\/\s*1/, '花束卡封面图框需为 1:1 正方形');
   assert.doesNotMatch(recipeWxss, /height:\s*248px/, '花束卡封面图框禁止固定 248px 裁切高度');
@@ -228,8 +237,14 @@ function checkMiniUi(root, extension) {
     '挑花首页 5 图标必须彻底移除紫下划线与 activeKing 原地切换态',
   );
   assert.ok(!tiaohuaWxss.includes('.king-bar'), '挑花首页样式禁止残留 .king-bar 紫下划线');
+  assert.doesNotMatch(
+    tiaohuaWxss,
+    /(?:^|\n)\s*\.form-tab/,
+    '挑花首页任何 .form-tabs-* 调整必须限定在 .catalog-page 作用域下，确保花鉴页零串味',
+  );
   for (const token of [
     'title="{{channelMeta.title}}"',
+    'wx:for="{{subTabs}}"',
     'scroll-x',
     'filter-scroll-wrap',
     'pet-trust-pill',

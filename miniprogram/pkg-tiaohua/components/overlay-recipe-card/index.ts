@@ -1,6 +1,11 @@
 import { goToTab } from '../../../utils/tab-shell';
 import { BRAND_ASSETS, resolveMediaUrl } from '../../../config/media';
-import { getBouquetById, getBouquetSummaries, getRecipeCardByBouquetId } from '../../../services/bouquet';
+import {
+  formatBouquetFormSpec,
+  getBouquetById,
+  getBouquetSummaries,
+  getRecipeCardByBouquetId,
+} from '../../../services/bouquet';
 import { isCatalogDegraded } from '../../../services/catalog-client';
 import { getSpeciesSummaries } from '../../../services/species';
 import {
@@ -121,6 +126,7 @@ Component({
       wordmarkEn: resolveMediaUrl(BRAND_ASSETS.wordmarkEn),
     },
     recipe: null as BouquetRecipeCard | null,
+    displaySizeSpec: '',
     seedCoverUrl: '',
     seedName: '',
     seedSizeSpec: '',
@@ -348,8 +354,12 @@ Component({
         (!this.data.recipe || this.data.recipe.bouquetId === recipe.bouquetId),
       );
       const sameAsSeed = isInitialForSeed && hdCoverUrl === this.data.seedCoverUrl;
+      const displaySizeSpec = recipe
+        ? (recipe.form ? formatBouquetFormSpec(recipe.form, recipe.wrappingStyle, recipe.sizeSpec) : recipe.sizeSpec)
+        : '';
       this.setData({
         recipe,
+        displaySizeSpec,
         retryAction: '',
         switchFailedId: '',
         coverError: false,

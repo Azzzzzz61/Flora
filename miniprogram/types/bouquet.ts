@@ -156,6 +156,8 @@ export interface BouquetRecipeCard {
   readonly bouquetId: string;
   readonly shortName: string;
   readonly name: string;
+  readonly form?: BouquetForm;
+  readonly wrappingStyle?: string;
   readonly sizeSpec: string;
   readonly coverImageKey: string;
   readonly orb: OrbPalette;

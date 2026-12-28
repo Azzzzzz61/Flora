@@ -100,6 +100,7 @@ Component({
     _scrollTop: 0,
     channelKey: 'daily' as CollectionChannelKey,
     channelMeta: COLLECTION_CHANNELS[0] as CollectionChannel,
+    subTabs: COLLECTION_CHANNELS[0].subTabs as CollectionChannel['subTabs'],
     activeSubTab: 'all' as CollectionSubTabKey,
     activeSeasonClass: '',
     scrolled: false,
@@ -204,6 +205,7 @@ Component({
       this.setData({
         channelKey,
         channelMeta,
+        subTabs: channelMeta.subTabs,
         activeSubTab: defaultSubTab,
         catalogDegraded: isCatalogDegraded(),
         degradedBlocked: false,
@@ -295,12 +297,20 @@ Component({
           return;
         }
         const items = page.items.map(mapCollectionCard);
+        const nextSubTabs = Array.isArray(page.subTabs) && page.subTabs.length
+          ? page.subTabs
+          : this.data.channelMeta.subTabs;
+        const resolvedSubTab = nextSubTabs.some((tab) => tab.key === activeSubTab)
+          ? activeSubTab
+          : (nextSubTabs[0]?.key || 'all');
         this.data._offset = page.offset + page.items.length;
         this.setData({
           ready: true,
           loadFailed: false,
           degradedBlocked: false,
           catalogDegraded: degraded,
+          subTabs: nextSubTabs,
+          activeSubTab: resolvedSubTab,
           items,
           totalMatched: page.totalMatched,
           hasMore: page.hasMore,
@@ -425,7 +435,7 @@ Component({
     onSelectSubTab(e: WechatMiniprogram.BaseEvent) {
       const key = (e.currentTarget.dataset as { key?: CollectionSubTabKey }).key;
       if (!key || key === this.data.activeSubTab) return;
-      if (!this.data.channelMeta.subTabs.some((tab) => tab.key === key)) return;
+      if (!this.data.subTabs.some((tab) => tab.key === key)) return;
       this.setData({ activeSubTab: key });
       this.scrollToTop(true);
       return this.loadFirstPage();
