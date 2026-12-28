@@ -1334,6 +1334,40 @@ async function main() {
     }
 
     {
+      step('核对 @flooverish 三种月季的栽培品种、别名与加工隔离');
+      for (const [speciesId, name, latin] of [
+        ['rose-cocotte', '可爱瓷玫瑰', "Rosa 'Cocotte'"],
+        ['rose-strawberry-macaron', '草莓杏仁饼多头玫瑰', "Rosa 'Strawberry Macaron'"],
+        ['rose-mansfield-park', '曼斯菲尔德公园多头玫瑰', "Rosa 'Mansfield Park'"],
+        ['rose-mansfield-park', '酷皮玫瑰', "Rosa 'Mansfield Park'"],
+      ]) {
+        const { record, unmatchedFields } = reconcilePetRecord(speciesId, name, latin, petDb);
+        check(record?.id === speciesId && !unmatchedFields.length && record.plantEvidence.taxonId === latin &&
+          record.plantEvidence.refs.some(ref => ref.organization === 'ASPCA' && ref.scope === 'genus' &&
+            ref.latin === 'Rosa Species' && ref.animals === 'cat,dog'), name + ' 应精确命中本品种与蔷薇属证据');
+        const item = { role: 'main', speciesId, name, latin };
+        check(record.petSafe === true && computePetSafety([item], petDb).computedPetSafe === true &&
+          deriveStems([item])[0].petSafe === true, name + ' 天然鲜切分卡和整束均应友好');
+        for (const kind of ['dyed', 'preserved', 'sprayed', 'bleached']) {
+          const processing = { kinds: [kind], verified: true };
+          const processed = { ...item, processing, petSafe: true };
+          check(deriveStems([processed])[0].petSafe === false &&
+            computePetSafety([processed], petDb).computedPetSafe === false &&
+            computePetSafety([item], petDb, [{ id: speciesId, name, latin, processing }]).computedPetSafe === false,
+            name + ' 明细或内嵌单花标记 ' + kind + ' 时不得继承天然友好结论');
+        }
+        for (const material of ['dried-preserved', 'artificial']) {
+          check(!computePetSafety([item], petDb, [], material).computedPetSafe, name + ' 非鲜切材质不得放行');
+        }
+      }
+      for (const name of ['沙漠玫瑰', '圣诞玫瑰', '非洲玫瑰', '海棠', '铁筷子（圣诞玫瑰）', '斑点竹节秋海棠叶']) {
+        check(!findPetRecord('', name, '', petDb)?.petSafe &&
+          reconcilePetRecord('rose-cocotte', name, "Rosa 'Cocotte'", petDb).conflict,
+          name + ' 不得凭相近名称或冒用月季编号与学名获得友好标');
+      }
+    }
+
+    {
       step('核对加工变体、天然同种、旧分卡和材质伪装');
       const rose = petDb.find(r => r.id === 'rose-avalanche');
       const ingredientOf = r => ({ role: 'main', speciesId: r.id, name: r.names[0], latin: r.latin });

@@ -7902,6 +7902,121 @@
     "reasonCode": null
   },
   {
+    "id": "rose-cocotte",
+    "names": [
+      "可爱瓷玫瑰"
+    ],
+    "latin": "Rosa 'Cocotte'",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将蔷薇属列为对猫狗无毒。枝刺可能划伤口腔，仍应避免啃咬或大量吞食花叶。",
+    "source": "ASPCA / Flora",
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Rosa 'Cocotte'",
+      "cat": "nonToxic",
+      "dog": "nonToxic",
+      "scope": "genus",
+      "refs": [
+        {
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/rose",
+          "latin": "Rosa Species",
+          "scope": "genus",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-26"
+        }
+      ]
+    },
+    "processing": {
+      "kinds": [
+        "fresh"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "reasonCode": null
+  },
+  {
+    "id": "rose-mansfield-park",
+    "names": [
+      "曼斯菲尔德公园多头玫瑰",
+      "酷皮玫瑰"
+    ],
+    "latin": "Rosa 'Mansfield Park'",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将蔷薇属列为对猫狗无毒。枝刺可能划伤口腔，仍应避免啃咬或大量吞食花叶。",
+    "source": "ASPCA / Flora",
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Rosa 'Mansfield Park'",
+      "cat": "nonToxic",
+      "dog": "nonToxic",
+      "scope": "genus",
+      "refs": [
+        {
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/rose",
+          "latin": "Rosa Species",
+          "scope": "genus",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-26"
+        }
+      ]
+    },
+    "processing": {
+      "kinds": [
+        "fresh"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "reasonCode": null
+  },
+  {
+    "id": "rose-strawberry-macaron",
+    "names": [
+      "草莓杏仁饼多头玫瑰"
+    ],
+    "latin": "Rosa 'Strawberry Macaron'",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将蔷薇属列为对猫狗无毒。枝刺可能划伤口腔，仍应避免啃咬或大量吞食花叶。",
+    "source": "ASPCA / Flora",
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Rosa 'Strawberry Macaron'",
+      "cat": "nonToxic",
+      "dog": "nonToxic",
+      "scope": "genus",
+      "refs": [
+        {
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/rose",
+          "latin": "Rosa Species",
+          "scope": "genus",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-26"
+        }
+      ]
+    },
+    "processing": {
+      "kinds": [
+        "fresh"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "reasonCode": null
+  },
+  {
     "id": "scabiosa-stellata",
     "names": [
       "星果松虫草（纸灯笼果）"
