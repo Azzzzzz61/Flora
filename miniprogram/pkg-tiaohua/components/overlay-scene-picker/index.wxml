@@ -13,90 +13,96 @@
     <!-- 1. 对象 -->
     <view class="filter-row">
       <text class="filter-anchor">对象</text>
-      <scroll-view
-        class="filter-scroll"
-        scroll-x="{{true}}"
-        enable-flex="{{true}}"
-        enhanced="{{true}}"
-        show-scrollbar="{{false}}"
-      >
-        <view class="filter-track" aria-role="group" aria-label="选择心意对象">
-          <view
-            wx:for="{{recipientOptions}}"
-            wx:key="key"
-            class="filter-chip {{recipient === item.key ? 'active' : ''}}"
-            hover-class="is-pressed"
-            hover-start-time="20"
-            hover-stay-time="100"
-            data-key="{{item.key}}"
-            bindtap="onSelectRecipient"
-            aria-role="button"
-            aria-pressed="{{recipient === item.key}}"
-          >{{item.label}}</view>
-        </view>
-      </scroll-view>
+      <view class="filter-scroll-wrap">
+        <scroll-view
+          class="filter-scroll"
+          scroll-x="{{true}}"
+          enable-flex="{{true}}"
+          enhanced="{{true}}"
+          show-scrollbar="{{false}}"
+        >
+          <view class="filter-track" aria-role="group" aria-label="选择心意对象">
+            <view
+              wx:for="{{recipientOptions}}"
+              wx:key="key"
+              class="filter-chip {{recipient === item.key ? 'active' : ''}}"
+              hover-class="is-pressed"
+              hover-start-time="20"
+              hover-stay-time="100"
+              data-key="{{item.key}}"
+              bindtap="onSelectRecipient"
+              aria-role="button"
+              aria-pressed="{{recipient === item.key}}"
+            >{{item.label}}</view>
+          </view>
+        </scroll-view>
+      </view>
     </view>
 
     <!-- 2. 花色 -->
     <view class="filter-row">
       <text class="filter-anchor">花色</text>
-      <scroll-view
-        class="filter-scroll"
-        scroll-x="{{true}}"
-        enable-flex="{{true}}"
-        enhanced="{{true}}"
-        show-scrollbar="{{false}}"
-      >
-        <view class="filter-track" aria-role="group" aria-label="选择花色灵感">
-          <view
-            wx:for="{{colorOptions}}"
-            wx:key="key"
-            class="filter-chip {{colorFamily === item.key ? 'active' : ''}}"
-            hover-class="is-pressed"
-            hover-start-time="20"
-            hover-stay-time="100"
-            data-key="{{item.key}}"
-            bindtap="onSelectColor"
-            aria-role="button"
-            aria-pressed="{{colorFamily === item.key}}"
-          >
+      <view class="filter-scroll-wrap">
+        <scroll-view
+          class="filter-scroll"
+          scroll-x="{{true}}"
+          enable-flex="{{true}}"
+          enhanced="{{true}}"
+          show-scrollbar="{{false}}"
+        >
+          <view class="filter-track" aria-role="group" aria-label="选择花色灵感">
             <view
-              wx:if="{{item.color}}"
-              class="color-dot {{item.key === 'cream' ? 'color-dot--cream' : ''}}"
-              style="background-color: {{item.color}};"
-              aria-hidden="true"
-            ></view>
-            <text>{{item.label}}</text>
+              wx:for="{{colorOptions}}"
+              wx:key="key"
+              class="filter-chip {{colorFamily === item.key ? 'active' : ''}}"
+              hover-class="is-pressed"
+              hover-start-time="20"
+              hover-stay-time="100"
+              data-key="{{item.key}}"
+              bindtap="onSelectColor"
+              aria-role="button"
+              aria-pressed="{{colorFamily === item.key}}"
+            >
+              <view
+                wx:if="{{item.color}}"
+                class="color-dot {{item.key === 'cream' ? 'color-dot--cream' : ''}}"
+                style="background-color: {{item.color}};"
+                aria-hidden="true"
+              ></view>
+              <text>{{item.label}}</text>
+            </view>
           </view>
-        </view>
-      </scroll-view>
+        </scroll-view>
+      </view>
     </view>
 
     <!-- 3. 形态 -->
     <view class="filter-row">
       <text class="filter-anchor">形态</text>
-      <scroll-view
-        class="filter-scroll"
-        scroll-x="{{true}}"
-        enable-flex="{{true}}"
-        enhanced="{{true}}"
-        show-scrollbar="{{false}}"
-      >
-        <view class="filter-track" aria-role="group" aria-label="选择花礼形态">
-          <view
-            wx:for="{{formOptions}}"
-            wx:key="key"
-            class="filter-chip {{form === item.key ? 'active' : ''}}"
-            hover-class="is-pressed"
-            hover-start-time="20"
-            hover-stay-time="100"
-            data-key="{{item.key}}"
-            bindtap="onSelectForm"
-            aria-role="button"
-            aria-pressed="{{form === item.key}}"
-          >{{item.label}}</view>
-        </view>
-      </scroll-view>
+      <view class="filter-scroll-wrap">
+        <scroll-view
+          class="filter-scroll"
+          scroll-x="{{true}}"
+          enable-flex="{{true}}"
+          enhanced="{{true}}"
+          show-scrollbar="{{false}}"
+        >
+          <view class="filter-track" aria-role="group" aria-label="选择花礼形态">
+            <view
+              wx:for="{{formOptions}}"
+              wx:key="key"
+              class="filter-chip {{form === item.key ? 'active' : ''}}"
+              hover-class="is-pressed"
+              hover-start-time="20"
+              hover-stay-time="100"
+              data-key="{{item.key}}"
+              bindtap="onSelectForm"
+              aria-role="button"
+              aria-pressed="{{form === item.key}}"
+            >{{item.label}}</view>
+          </view>
+        </scroll-view>
+      </view>
     </view>
 
     <!-- 4. 极简轻偏好与状态行 -->

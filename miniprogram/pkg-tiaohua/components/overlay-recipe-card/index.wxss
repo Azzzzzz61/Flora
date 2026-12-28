@@ -260,12 +260,26 @@
   color: var(--flora-accent-iris);
   flex-shrink: 0;
 }
-.history-scroll {
+.history-scroll-wrap {
+  position: relative;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+}
+.history-scroll-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 24px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), #FFFFFF);
+  pointer-events: none;
+  z-index: 2;
+}
+.history-scroll {
+  width: 100%;
   white-space: nowrap;
-  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent);
 }
 .history-pill, .remove-link, .undo-toast button, .retry {
   margin: 0;

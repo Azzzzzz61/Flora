@@ -192,6 +192,31 @@ function checkMiniUi(root, extension) {
       && !/\.rec-card\s*\{[^}]*border:\s*1px/s.test(pickerWxss),
     '灵感挑花必须保持纯白无流雾画布、花色实色圆点与无框 .rec-card 画册卡片',
   );
+  assert.doesNotMatch(
+    pickerWxss,
+    /\.filter-scroll\s*\{[^}]*mask-image/s,
+    '灵感挑花横滑 scroll-view 禁止直接使用 mask-image，避免高分屏合成层低分位图化导致胶囊文字发糊',
+  );
+  assert.match(
+    pickerWxss,
+    /\.filter-scroll-wrap::after\s*\{[^}]*pointer-events:\s*none/s,
+    '灵感挑花横滑右缘渐隐须由外层非滚动包裹容器的 ::after 独立渲染',
+  );
+  assert.ok(
+    pickerWxml.includes('class="filter-scroll-wrap"'),
+    '灵感挑花横滑区须保留外层非滚动包裹容器 filter-scroll-wrap',
+  );
+  assert.doesNotMatch(
+    recipeWxss,
+    /\.history-scroll\s*\{[^}]*mask-image/s,
+    '花束卡横滑历史栏禁止直接在 scroll-view 上使用 mask-image',
+  );
+  const speciesWxss = read('pkg-tiaohua/components/overlay-species-detail/index.wxss');
+  assert.doesNotMatch(
+    speciesWxss,
+    /\.wiki-scroll[^{]*\{[^}]*mask-image/s,
+    '单花详情相关花束横滑栏禁止直接在 scroll-view 上使用 mask-image',
+  );
 }
 
 module.exports = { checkMiniUi };

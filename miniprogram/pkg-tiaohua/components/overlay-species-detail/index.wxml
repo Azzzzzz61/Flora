@@ -158,21 +158,23 @@
             <text class="section-title">相关花束</text>
             <button wx:if="{{related.length}}" class="more tabular" bindtap="onSeeAll">{{expanded ? '收起' : '看全部 ' + related.length + ' 款 ›'}}</button>
           </view>
-          <scroll-view wx:if="{{related.length}}" class="wiki-scroll {{expanded ? 'is-expanded' : ''}}" scroll-x="{{!expanded}}" show-scrollbar="{{false}}">
-            <view class="related-row {{expanded ? 'expanded' : ''}}">
-              <button wx:for="{{related}}" wx:key="id" class="related-card" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" bindtap="onOpenBouquet" data-id="{{item.id}}"
-                aria-label="{{item.name}}">
-                <view class="related-thumb">
-                  <image wx:if="{{!item.imageError}}" class="related-img" mode="aspectFill" src="{{item.imageUrl}}" data-id="{{item.id}}" data-tick="{{item.retryTick || 0}}" binderror="onRelatedImageError" lazy-load />
-                  <view wx:else class="flora-img-retry" data-id="{{item.id}}" catchtap="onRetryRelatedImage" aria-role="button" aria-label="重新加载{{item.name}}图片">
-                    <text>加载失败</text>
-                    <text class="flora-img-retry__action">重试</text>
+          <view wx:if="{{related.length}}" class="wiki-scroll-wrap {{expanded ? 'is-expanded' : ''}}">
+            <scroll-view class="wiki-scroll {{expanded ? 'is-expanded' : ''}}" scroll-x="{{!expanded}}" show-scrollbar="{{false}}">
+              <view class="related-row {{expanded ? 'expanded' : ''}}">
+                <button wx:for="{{related}}" wx:key="id" class="related-card" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" bindtap="onOpenBouquet" data-id="{{item.id}}"
+                  aria-label="{{item.name}}">
+                  <view class="related-thumb">
+                    <image wx:if="{{!item.imageError}}" class="related-img" mode="aspectFill" src="{{item.imageUrl}}" data-id="{{item.id}}" data-tick="{{item.retryTick || 0}}" binderror="onRelatedImageError" lazy-load />
+                    <view wx:else class="flora-img-retry" data-id="{{item.id}}" catchtap="onRetryRelatedImage" aria-role="button" aria-label="重新加载{{item.name}}图片">
+                      <text>加载失败</text>
+                      <text class="flora-img-retry__action">重试</text>
+                    </view>
                   </view>
-                </view>
-                <text class="related-name">{{item.shortName}}</text>
-              </button>
-            </view>
-          </scroll-view>
+                  <text class="related-name">{{item.shortName}}</text>
+                </button>
+              </view>
+            </scroll-view>
+          </view>
           <view wx:elif="{{relatedFailed}}" class="flora-list-footer">
             <button class="flora-list-footer__retry" bindtap="onRetryRelated" aria-label="重新加载相关花束">关联花束加载失败，轻点重试</button>
           </view>

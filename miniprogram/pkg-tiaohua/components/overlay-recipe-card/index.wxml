@@ -17,10 +17,12 @@
     bindscroll="onScroll"
   >
     <view wx:if="{{fromSaved && history.length}}" class="history-row">
-      <scroll-view id="historySwitchBar" scroll-x scroll-into-view="saved-{{recipe.bouquetId}}" class="history-scroll" aria-label="切换已收藏花束">
-        <button wx:for="{{history}}" wx:key="id" id="saved-{{item.id}}" data-id="{{item.id}}" bindtap="onSwitch"
-          class="history-pill {{item.id === recipe.bouquetId ? 'current' : ''}}" aria-label="切换到{{item.label}}">{{item.label}}</button>
-      </scroll-view>
+      <view class="history-scroll-wrap">
+        <scroll-view id="historySwitchBar" scroll-x scroll-into-view="saved-{{recipe.bouquetId}}" class="history-scroll" aria-label="切换已收藏花束">
+          <button wx:for="{{history}}" wx:key="id" id="saved-{{item.id}}" data-id="{{item.id}}" bindtap="onSwitch"
+            class="history-pill {{item.id === recipe.bouquetId ? 'current' : ''}}" aria-label="切换到{{item.label}}">{{item.label}}</button>
+        </scroll-view>
+      </view>
       <button class="remove-link" aria-label="取消收藏当前花束" disabled="{{changing || exporting}}" bindtap="onRemove">取消收藏</button>
     </view>
     <view wx:if="{{switchFailedId}}" class="switch-error-bar">

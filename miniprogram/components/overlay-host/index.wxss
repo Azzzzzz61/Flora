@@ -59,6 +59,9 @@
   will-change: transform, opacity;
   transition: transform 240ms var(--ease-leave), opacity 240ms var(--ease-leave);
 }
+.overlay-layer.phase-entered:not(.is-dragging) {
+  will-change: auto;
+}
 .overlay-layer.is-dragging {
   animation: none;
   transition: none;
