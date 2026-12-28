@@ -2090,40 +2090,191 @@ await runTest('flow-driver: filter 0x0 hidden & uploaded rows, SHA-256 ref guard
   };
   assert.throws(() => clickLatestGeneratedDownload('p1', clickFailMock), /CLICK_INTERCEPTED_BY_OVERLAY/);
 
-  // 2. Generation error banner classification & distinction from quota (42) / auth (43)
-  assert.equal(classifyGenerationErrorText('出了点问题，请重试。')?.kind, 'generation_failed');
-  assert.equal(classifyGenerationErrorText('Something went wrong. Please try again.')?.kind, 'generation_failed');
-  assert.equal(classifyGenerationErrorText('此提示违反了安全政策，无法生成。')?.kind, 'policy_blocked');
-  assert.equal(classifyGenerationErrorText('This prompt violates our content policy.')?.kind, 'policy_blocked');
-  assert.equal(classifyGenerationErrorText('您已达到用量限额，请稍后再试')?.kind, 'quota_exceeded');
+  // 2. Generation error banner classification & strict distinction from quota (42) / auth (43) / captcha (45)
+  // Standalone billing disclaimer MUST NEVER trigger quota_exceeded (42)
+  assert.equal(classifyGenerationErrorText('本次生成不计费。'), null);
+  assert.equal(classifyGenerationErrorText('You were not charged for this generation.'), null);
+  assert.equal(classifyGenerationErrorText('9,191 个 Google Flow 点数'), null);
+  assert.equal(classifyGenerationErrorText('flooverish-429'), null);
 
-  assert.equal(classifyFlowError(new Error('FLOW_GENERATION_FAILED: 出了点问题，请重试。')).kind, 'generation_failed');
-  assert.equal(classifyFlowError(new Error('FLOW_GENERATION_FAILED: 出了点问题，请重试。')).retryable, true);
-  assert.equal(classifyFlowError(new Error('FLOW_POLICY_BLOCKED: safety policy')).kind, 'policy_blocked');
-  assert.equal(classifyFlowError(new Error('FLOW_POLICY_BLOCKED: safety policy')).retryable, true);
-  assert.equal(classifyFlowError(new Error('FLOW_QUOTA_EXCEEDED: 用量限额')).code, EXIT_CODES.QUOTA_EXCEEDED);
-  assert.equal(classifyFlowError(new Error('FLOW_QUOTA_EXCEEDED: 用量限额')).retryable, false);
+  // Transient errors (even with trailing "本次生成不计费。" / "not charged") -> generation_failed (retryable, NEVER 42)
+  const transientZh = classifyGenerationErrorText('失败\n出了点问题，请重试。\n本次生成不计费。');
+  assert.equal(transientZh?.kind, 'generation_failed');
+  assert.ok(transientZh?.text.includes('出了点问题，请重试。'), 'Must preserve full reason before 。');
+  assert.ok(transientZh?.text.includes('本次生成不计费。'), 'Must preserve full parent container text');
+  assert.equal(classifyGenerationErrorText('出了点问题，请重试。')?.kind, 'generation_failed');
+  assert.equal(classifyGenerationErrorText('出了点问题，请重试。本次生成不计费。')?.kind, 'generation_failed');
+  assert.equal(classifyGenerationErrorText('Flow 目前的使用人数过多，请稍后重试。本次生成不计费。')?.kind, 'generation_failed');
+  assert.equal(classifyGenerationErrorText('Something went wrong. Please try again. You were not charged for this generation.')?.kind, 'generation_failed');
+  assert.equal(classifyGenerationErrorText('Service temporarily unavailable. You were not charged.')?.kind, 'generation_failed');
+
+  // Policy blocks (even with trailing "本次生成不计费。" / "not charged") -> policy_blocked (retryable, NEVER 42)
+  const policyZh = classifyGenerationErrorText('违反政策。本次生成不计费。');
+  assert.equal(policyZh?.kind, 'policy_blocked');
+  assert.ok(policyZh?.text.includes('违反政策。') && policyZh?.text.includes('本次生成不计费。'));
+  assert.equal(classifyGenerationErrorText('此回答可能违反了我们的安全政策，因此已被屏蔽。本次生成不计费。')?.kind, 'policy_blocked');
+  assert.equal(classifyGenerationErrorText('此提示违反了安全政策，无法生成。')?.kind, 'policy_blocked');
+  assert.equal(classifyGenerationErrorText('This prompt violates our content policy. You were not charged.')?.kind, 'policy_blocked');
+
+  // Explicit quota limits -> quota_exceeded (42, non-retryable)
+  const quotaZh = classifyGenerationErrorText('已达每日限额，本次生成不计费。');
+  assert.equal(quotaZh?.kind, 'quota_exceeded');
+  assert.ok(quotaZh?.text.includes('已达每日限额'));
+  assert.equal(classifyGenerationErrorText('您已达到用量限额，请稍后再试')?.kind, 'quota_exceeded');
+  assert.equal(classifyGenerationErrorText('您已达到用量限额，请稍后重试。本次生成不计费。')?.kind, 'quota_exceeded');
+  assert.equal(classifyGenerationErrorText('您已达到智能体的配额上限。请明天回来接着对话。')?.kind, 'quota_exceeded');
+  assert.equal(classifyGenerationErrorText('今日生成次数已用完，请明天再试。')?.kind, 'quota_exceeded');
+  assert.equal(classifyGenerationErrorText('Daily limit reached. You were not charged.')?.kind, 'quota_exceeded');
+  assert.equal(classifyGenerationErrorText('You are out of credits.')?.kind, 'quota_exceeded');
+  assert.equal(classifyGenerationErrorText('Rate limit exceeded: Too Many Requests')?.kind, 'quota_exceeded');
+
+  assert.equal(classifyFlowError(new Error('FLOW_GENERATION_FAILED: 出了点问题，请重试。本次生成不计费。')).kind, 'generation_failed');
+  assert.equal(classifyFlowError(new Error('FLOW_GENERATION_FAILED: 出了点问题，请重试。本次生成不计费。')).retryable, true);
+  assert.notEqual(classifyFlowError(new Error('FLOW_GENERATION_FAILED: 出了点问题，请重试。本次生成不计费。')).code, EXIT_CODES.QUOTA_EXCEEDED);
+  assert.equal(classifyFlowError(new Error('FLOW_POLICY_BLOCKED: 违反政策。本次生成不计费。')).kind, 'policy_blocked');
+  assert.equal(classifyFlowError(new Error('FLOW_POLICY_BLOCKED: 违反政策。本次生成不计费。')).retryable, true);
+  assert.notEqual(classifyFlowError(new Error('FLOW_POLICY_BLOCKED: 违反政策。本次生成不计费。')).code, EXIT_CODES.QUOTA_EXCEEDED);
+  assert.notEqual(classifyFlowError(new Error('本次生成不计费。')).code, EXIT_CODES.QUOTA_EXCEEDED);
+  assert.equal(classifyFlowError(new Error('FLOW_QUOTA_EXCEEDED: 已达每日限额，本次生成不计费。')).code, EXIT_CODES.QUOTA_EXCEEDED);
+  assert.equal(classifyFlowError(new Error('FLOW_QUOTA_EXCEEDED: 已达每日限额，本次生成不计费。')).retryable, false);
   assert.equal(classifyFlowError(new Error('AUTH_EXPIRED')).code, EXIT_CODES.AUTH_EXPIRED);
   assert.equal(classifyFlowError(new Error('AUTH_EXPIRED')).retryable, false);
+  assert.equal(classifyFlowError(new Error('CAPTCHA_DETECTED')).code, EXIT_CODES.CAPTCHA);
+  assert.equal(classifyFlowError(new Error('CAPTCHA_DETECTED')).retryable, false);
 
+  let capturedCheckExpr = '';
   const bannerMockClient = {
+    evalPage: (_p, expr) => {
+      capturedCheckExpr = expr;
+      return {
+        href: 'https://flow.google.com/project/demo',
+        needLogin: false,
+        quotaErr: false,
+        quotaText: '',
+        captcha: false,
+        bannerTexts: ['出了点问题，请重试。本次生成不计费。'],
+        errorTileTexts: ['出了点问题，请重试。本次生成不计费。'],
+        hasErrorTile: true,
+        hasReportRetryHeader: true,
+      };
+    },
+  };
+  const preSt = checkAuthAndErrors('p1', bannerMockClient);
+  assert.ok(capturedCheckExpr.includes('flow-error-tile'), 'checkAuthAndErrors must inspect flow-error-tile containers');
+  assert.equal(preSt.generationErr, true);
+  assert.equal(preSt.generationErrKind, 'generation_failed');
+  assert.equal(preSt.generationErrText, '出了点问题，请重试。本次生成不计费。');
+  assert.throws(
+    () => checkAuthAndErrors('p1', bannerMockClient, { throwOnGenerationError: true }),
+    /FLOW_GENERATION_FAILED: 出了点问题，请重试。本次生成不计费。/,
+  );
+
+  // Policy error tile with "本次生成不计费。" must classify as policy_blocked (NEVER throw 42)
+  const policyMockClient = {
     evalPage: () => ({
       href: 'https://flow.google.com/project/demo',
       needLogin: false,
       quotaErr: false,
       quotaText: '',
       captcha: false,
-      bannerTexts: ['出了点问题，请重试。'],
-      hasReportRetryHeader: true,
+      bannerTexts: ['违反政策。本次生成不计费。'],
+      errorTileTexts: ['违反政策。本次生成不计费。'],
+      hasErrorTile: true,
+      hasReportRetryHeader: false,
     }),
   };
-  const preSt = checkAuthAndErrors('p1', bannerMockClient);
-  assert.equal(preSt.generationErr, true);
-  assert.equal(preSt.generationErrKind, 'generation_failed');
-  assert.equal(preSt.generationErrText, '出了点问题，请重试。');
+  const policySt = checkAuthAndErrors('p1', policyMockClient);
+  assert.equal(policySt.generationErr, true);
+  assert.equal(policySt.generationErrKind, 'policy_blocked');
   assert.throws(
-    () => checkAuthAndErrors('p1', bannerMockClient, { throwOnGenerationError: true }),
-    /FLOW_GENERATION_FAILED: 出了点问题，请重试。/,
+    () => checkAuthAndErrors('p1', policyMockClient, { throwOnGenerationError: true }),
+    /FLOW_POLICY_BLOCKED: 违反政策。本次生成不计费。/,
+  );
+
+  // Real quota error tile with "本次生成不计费。" MUST throw FLOW_QUOTA_EXCEEDED (42)
+  const quotaMockClient = {
+    evalPage: () => ({
+      href: 'https://flow.google.com/project/demo',
+      needLogin: false,
+      quotaErr: false,
+      quotaText: '',
+      captcha: false,
+      bannerTexts: ['已达每日限额，本次生成不计费。'],
+      errorTileTexts: ['已达每日限额，本次生成不计费。'],
+      hasErrorTile: true,
+      hasReportRetryHeader: false,
+    }),
+  };
+  assert.throws(
+    () => checkAuthAndErrors('p1', quotaMockClient),
+    /FLOW_QUOTA_EXCEEDED: 已达每日限额，本次生成不计费。/,
+  );
+
+  // Standalone disclaimer without quota/policy/transient wording MUST NOT throw 42
+  const disclaimerOnlyClient = {
+    evalPage: () => ({
+      href: 'https://flow.google.com/project/demo',
+      needLogin: false,
+      quotaErr: false,
+      quotaText: '',
+      captcha: false,
+      bannerTexts: ['本次生成不计费。'],
+      errorTileTexts: [],
+      hasErrorTile: false,
+      hasReportRetryHeader: false,
+    }),
+  };
+  const disclaimerSt = checkAuthAndErrors('p1', disclaimerOnlyClient, { throwOnGenerationError: true });
+  assert.equal(disclaimerSt.generationErr, false);
+
+  // Unknown-wording visible flow-error-tile falls back to retryable generation_failed (NEVER 42)
+  const unknownTileClient = {
+    evalPage: () => ({
+      href: 'https://flow.google.com/project/demo',
+      needLogin: false,
+      quotaErr: false,
+      quotaText: '',
+      captcha: false,
+      bannerTexts: ['失败 未能处理此媒体。本次生成不计费。'],
+      errorTileTexts: ['失败 未能处理此媒体。本次生成不计费。'],
+      hasErrorTile: true,
+      hasReportRetryHeader: false,
+    }),
+  };
+  const unknownTileSt = checkAuthAndErrors('p1', unknownTileClient);
+  assert.equal(unknownTileSt.generationErr, true);
+  assert.equal(unknownTileSt.generationErrKind, 'generation_failed');
+  assert.throws(
+    () => checkAuthAndErrors('p1', unknownTileClient, { throwOnGenerationError: true }),
+    /FLOW_GENERATION_FAILED: 失败 未能处理此媒体。本次生成不计费。/,
+  );
+
+  // Auth (43) and Captcha (45) stay strict and unaffected
+  assert.throws(
+    () =>
+      checkAuthAndErrors('p1', {
+        evalPage: () => ({
+          href: 'https://accounts.google.com/ServiceLogin',
+          needLogin: true,
+          quotaErr: false,
+          captcha: false,
+          bannerTexts: [],
+        }),
+      }),
+    /AUTH_EXPIRED/,
+  );
+  assert.throws(
+    () =>
+      checkAuthAndErrors('p1', {
+        evalPage: () => ({
+          href: 'https://flow.google.com/project/demo',
+          needLogin: false,
+          quotaErr: false,
+          captcha: true,
+          bannerTexts: [],
+        }),
+      }),
+    /CAPTCHA_DETECTED/,
   );
 
   // 3. waitForGeneratedDownload fast-fails immediately on error banner instead of 50-poll timeout

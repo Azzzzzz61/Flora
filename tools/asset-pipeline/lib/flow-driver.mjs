@@ -112,37 +112,45 @@ export const MATERIAL_TAILS = Object.freeze({
     'Faithfully preserve the authentic craft artificial floral textures (such as crepe paper, silk, crochet yarn, soap flower, or craft wire) and vessel exactly as shown in the reference photo—do NOT convert craft flowers into fresh cut flowers. Ultra-photorealistic commercial editorial product photography on a medium-format camera with 85mm studio lens, zero invented props or extra text.',
 });
 
-const FLOW_QUOTA_ERROR_RE =
-  /([^\n。]*(?:您已达到用量限额|已达到用量限额|已达到限额|用量限额|用量上限|配额已用完|额度已用完|本次生成不计费|daily limit|usage limit|limit reached|quota exceeded|rate limit|Too Many Requests|\b429\b)[^\n]*)/i;
-const FLOW_POLICY_ERROR_RE =
-  /([^\n。]*(?:违反.{0,20}政策|不符合.{0,20}(?:政策|准则)|安全政策|无法生成.{0,20}政策|受限内容|敏感内容|violates?\s+(?:our\s+)?(?:policies|policy|guidelines|terms)|safety\s+(?:policies|policy|guidelines|filter)|blocked\s+by\s+(?:safety|policy)|against\s+our\s+policies|content\s+policy)[^\n]*)/i;
-const FLOW_GENERATION_ERROR_RE =
-  /([^\n。]*(?:出了点问题[，,。\s]*请重试|出了点问题|Something went wrong|Unable to generate|Failed to generate|Generation failed|生成失败|无法完成生成|请稍后重试|Please try again)[^\n]*)/i;
+export const FLOW_QUOTA_ERROR_RE =
+  /(?:您?已?达[到成]?.{0,10}(?:用量|每日|今日|生成|调用|智能体|配额|额度)?(?:限额|上限|配额|额度)|超出.{0,8}(?:每日|今日|用量|使用|生成|请求)?(?:限额|上限|配额|额度)|(?:每日|今日|用量|使用|生成|请求|调用)(?:限额|上限|配额|额度)|(?:配额|额度|次数|点数)(?:已?用完|已?用尽|不足|耗尽|已满|上限|超限)|明天(?:再试|回来)|quota(?:\s+(?:exceeded|reached|exhausted|limit))?|daily\s+limit|usage\s+limit|limit\s+reached|rate\s+limit(?:ed)?|out\s+of\s+credits|insufficient\s+credits|not\s+enough\s+credits|too\s+many\s+requests|http\s*429)/i;
+export const FLOW_POLICY_ERROR_RE =
+  /(?:违[反背].{0,20}(?:政策|准则|条款|规定)|不符合.{0,20}(?:政策|准则|条款)|安全政策|内容政策|安全准则|内容准则|安全过滤|被安全.{0,8}(?:拦截|阻止|屏蔽)|政策.{0,12}(?:阻止|禁止|限制|屏蔽)|无法生成.{0,20}(?:政策|准则|安全)|已被屏蔽|受限内容|敏感内容|violates?\s+(?:our\s+)?(?:policies|policy|guidelines|terms)|policy\s+violation|safety\s+(?:policies|policy|guidelines|filter)|blocked\s+by\s+(?:safety|policy)|against\s+our\s+(?:policies|guidelines)|content\s+policy|unsafe\s+(?:generation|content|prompt))/i;
+export const FLOW_GENERATION_ERROR_RE =
+  /(?:出了点问题|请重试|请稍后重试|请稍后再试|生成失败|无法完成生成|无法生成|使用人数过多|访问量过大|同时进行的生成任务过多|服务暂时不可用|暂时不可用|something\s+went\s+wrong|unable\s+to\s+generate|failed\s+to\s+generate|generation\s+failed|please\s+try\s+again|try\s+again|temporarily\s+unavailable|service\s+unavailable|high\s+traffic|model\s+overloaded)/i;
 const FLOW_UPLOADED_ROW_RE = /已上传的图片|Uploaded image|Uploaded media/i;
 const FLOW_GENERATED_META_RE =
   /Nano Banana|Imagen|Veo|\b[124]K\b|思考等级|Thinking|重复使用提示|Reuse prompt|展开提示|Expand prompt/i;
+
+function extractErrorSnippet(raw, match, maxLen = 240) {
+  if (raw.length <= maxLen) return raw;
+  const idx = typeof match?.index === 'number' ? match.index : 0;
+  const start = Math.max(0, idx - 80);
+  const end = Math.min(raw.length, start + maxLen);
+  return raw.slice(start, end).trim();
+}
 
 export function classifyGenerationErrorText(text) {
   const raw = String(text || '').replace(/\s+/g, ' ').trim();
   if (!raw) return null;
   const qMatch = raw.match(FLOW_QUOTA_ERROR_RE);
   if (qMatch) {
-    return { kind: 'quota_exceeded', text: qMatch[1].trim().slice(0, 200) };
+    return { kind: 'quota_exceeded', text: extractErrorSnippet(raw, qMatch) };
   }
   const pMatch = raw.match(FLOW_POLICY_ERROR_RE);
   if (pMatch) {
-    return { kind: 'policy_blocked', text: pMatch[1].trim().slice(0, 200) };
+    return { kind: 'policy_blocked', text: extractErrorSnippet(raw, pMatch) };
   }
   const gMatch = raw.match(FLOW_GENERATION_ERROR_RE);
   if (gMatch) {
-    return { kind: 'generation_failed', text: gMatch[1].trim().slice(0, 200) };
+    return { kind: 'generation_failed', text: extractErrorSnippet(raw, gMatch) };
   }
   return null;
 }
 
 export function classifyFlowError(err) {
   const msg = String(err?.message || err || '');
-  if (/FLOW_QUOTA_EXCEEDED|QUOTA_EXCEEDED|用量限额|配额已用完|daily limit|usage limit/i.test(msg)) {
+  if (/FLOW_QUOTA_EXCEEDED|QUOTA_EXCEEDED/i.test(msg)) {
     return { code: EXIT_CODES.QUOTA_EXCEEDED, kind: 'quota_exceeded', retryable: false };
   }
   if (/AUTH_EXPIRED|accounts\.google\.com/i.test(msg)) {
@@ -163,6 +171,9 @@ export function classifyFlowError(err) {
   }
   if (/FLOW_GENERATION_FAILED/i.test(msg)) {
     return { code: EXIT_CODES.CONSECUTIVE_FAILS, kind: 'generation_failed', retryable: true };
+  }
+  if (FLOW_QUOTA_ERROR_RE.test(msg)) {
+    return { code: EXIT_CODES.QUOTA_EXCEEDED, kind: 'quota_exceeded', retryable: false };
   }
   if (/SINGLE_ITEM_3_FAILS|CONSECUTIVE_FAILS/i.test(msg)) {
     return { code: EXIT_CODES.CONSECUTIVE_FAILS, kind: 'consecutive_fails', retryable: false };
@@ -360,9 +371,43 @@ export function checkAuthAndErrors(page, orcaClient, { throwOnGenerationError = 
         }
         return out;
       };
+      const errorTileTexts = [];
+      for (const tile of document.querySelectorAll('flow-error-tile, .error-tile')) {
+        if (!isVisible(tile)) continue;
+        const target = tile.querySelector('.error-message') || tile.querySelector('.error-tile-content') || tile;
+        const t = (target.innerText || '').replace(/\\s+/g, ' ').trim();
+        if (t && !seen.has(t)) {
+          seen.add(t);
+          errorTileTexts.push(t);
+        }
+      }
+      const disclaimerParentTexts = [];
+      for (const el of document.querySelectorAll('.disclaimer-message, p, span, div')) {
+        if (el.children.length > 0 || !isVisible(el)) continue;
+        const leaf = (el.textContent || '').trim();
+        if (!/(?:本次生成不计费|not charged for this generation|you were not charged)/i.test(leaf)) continue;
+        let container = el.closest('flow-error-tile .error-message, flow-error-tile .error-tile-content, flow-error-tile, .error-tile, [role="alert"], [role="status"], .mat-mdc-snack-bar-container, .mdc-snackbar');
+        if (!container) {
+          let cur = el.parentElement;
+          for (let depth = 0; depth < 4 && cur && cur.tagName !== 'MAIN' && cur.tagName !== 'BODY'; depth++) {
+            const candidateTxt = (cur.innerText || '').replace(/\\s+/g, ' ').trim();
+            if (candidateTxt.length > leaf.length && candidateTxt.length <= 500) {
+              container = cur;
+            }
+            cur = cur.parentElement;
+          }
+        }
+        const full = ((container || el).innerText || '').replace(/\\s+/g, ' ').trim();
+        if (full && !seen.has(full)) {
+          seen.add(full);
+          disclaimerParentTexts.push(full);
+        }
+      }
       const bannerTexts = [
+        ...errorTileTexts,
+        ...disclaimerParentTexts,
         ...collectTexts('flow-agent-response-header .reply, flow-agent-response-header flow-markdown-content'),
-        ...collectTexts('[role="alert"], [role="status"], [aria-live], .mat-mdc-snack-bar-container, .mdc-snackbar, [class*="error-banner"], [class*="toast"]'),
+        ...collectTexts('[role="alert"], [role="status"], [aria-live], .mat-mdc-snack-bar-container, .mdc-snackbar, [class*="error-banner"], [class*="error-card"], [class*="toast"]'),
         ...collectTexts('flow-agent-response-header'),
       ];
       const alerts = [...document.querySelectorAll('[role="alert"], [role="status"], [aria-live]')]
@@ -376,7 +421,16 @@ export function checkAuthAndErrors(page, orcaClient, { throwOnGenerationError = 
       const captchaText = /verify you are human|unusual traffic|人机验证|请完成验证|请勾选此框/i.test(txt);
       const hasSettings = !!(document.querySelector('button[aria-label="设置触发器"], button[aria-label="Settings trigger"], button[aria-label="Generation settings"], button[aria-label="Settings"]'));
       const needLogin = href.includes('accounts.google.com') || ((/\\bSign in\\b|登录/i.test(txt)) && !hasSettings && !href.includes('/project/'));
-      const qMatch = txt.match(/[^\\n。]*(您已达到用量限额|已达到用量限额|已达到限额|用量限额|用量上限|配额已用完|额度已用完|本次生成不计费|daily limit|usage limit|limit reached|quota exceeded|rate limit|Too Many Requests|\\b429\\b)[^\\n]*/i);
+      const qRe = new RegExp(${JSON.stringify(FLOW_QUOTA_ERROR_RE.source)}, 'i');
+      const qMatch = txt.match(qRe);
+      let quotaText = '';
+      if (qMatch) {
+        const idx = qMatch.index || 0;
+        const lineStart = txt.lastIndexOf('\\n', idx);
+        const lineEnd = txt.indexOf('\\n', idx + qMatch[0].length);
+        const line = txt.slice(lineStart === -1 ? 0 : lineStart + 1, lineEnd === -1 ? txt.length : lineEnd).replace(/\\s+/g, ' ').trim();
+        quotaText = (line || qMatch[0]).slice(0, 240);
+      }
       const hasReportRetryHeader = [...document.querySelectorAll('flow-agent-response-header')].some((h) => {
         if (!isVisible(h)) return false;
         const hTxt = (h.innerText || '').replace(/\\s+/g, ' ').trim();
@@ -386,9 +440,11 @@ export function checkAuthAndErrors(page, orcaClient, { throwOnGenerationError = 
         href,
         needLogin,
         quotaErr: !!qMatch,
-        quotaText: qMatch ? qMatch[0].trim().slice(0, 200) : '',
+        quotaText,
         captcha: hasChallengeFrame || captchaText,
         bannerTexts,
+        errorTileTexts,
+        hasErrorTile: errorTileTexts.length > 0,
         hasReportRetryHeader,
       };
     })()`,
@@ -403,17 +459,27 @@ export function checkAuthAndErrors(page, orcaClient, { throwOnGenerationError = 
   } else if (Array.isArray(st?.bannerTexts)) {
     for (const bt of st.bannerTexts) {
       const classified = classifyGenerationErrorText(bt);
-      if (classified) {
+      if (classified?.kind === 'quota_exceeded') {
         genDetected = classified;
         break;
+      }
+      if (classified && !genDetected) {
+        genDetected = classified;
       }
     }
   } else if (st?.generationErrText) {
     genDetected = classifyGenerationErrorText(st.generationErrText);
   }
+  if (!genDetected && st?.hasErrorTile) {
+    const tileTxt =
+      (Array.isArray(st?.errorTileTexts) && st.errorTileTexts[0]) ||
+      (Array.isArray(st?.bannerTexts) && st.bannerTexts[0]) ||
+      'Flow error tile';
+    genDetected = { kind: 'generation_failed', text: tileTxt.slice(0, 240) };
+  }
   if (!genDetected && st?.hasReportRetryHeader) {
     const headerTxt = Array.isArray(st?.bannerTexts) && st.bannerTexts.length ? st.bannerTexts[0] : 'Flow report retry banner';
-    genDetected = { kind: 'generation_failed', text: headerTxt.slice(0, 200) };
+    genDetected = { kind: 'generation_failed', text: headerTxt.slice(0, 240) };
   }
 
   const enriched = {
@@ -427,8 +493,12 @@ export function checkAuthAndErrors(page, orcaClient, { throwOnGenerationError = 
 
   if (enriched.captcha) throw new Error('CAPTCHA_DETECTED');
   if (enriched.needLogin) throw new Error('AUTH_EXPIRED');
-  if (enriched.quotaErr || genDetected?.kind === 'quota_exceeded') {
-    throw new Error(`FLOW_QUOTA_EXCEEDED: ${enriched.quotaText || genDetected?.text || 'quota limit'}`);
+  if (genDetected?.kind === 'quota_exceeded' || enriched.quotaErr) {
+    const reasonText =
+      genDetected?.kind === 'quota_exceeded'
+        ? genDetected.text
+        : enriched.quotaText || 'quota limit';
+    throw new Error(`FLOW_QUOTA_EXCEEDED: ${reasonText}`);
   }
   if (throwOnGenerationError && enriched.generationErr) {
     const prefix = enriched.generationErrKind === 'policy_blocked' ? 'FLOW_POLICY_BLOCKED' : 'FLOW_GENERATION_FAILED';
