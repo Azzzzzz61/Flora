@@ -594,13 +594,12 @@ export async function updateSavedBouquetRecipe(
   card: BouquetRecipeCard,
   addIfMissing = false,
 ): Promise<SavedBouquetRecord> {
-  const { bouquetId, selectedPrefs, customNote, budget, pickupTime, greeting } = card;
+  const { bouquetId, selectedPrefs, customNote, budget, pickupTime } = card;
   const patch = {
     selectedPrefs: [...selectedPrefs],
     customNote,
     budget,
     pickupTime,
-    customGreeting: greeting,
   };
 
   if (!FEATURES.USE_MOCK_DATA) {

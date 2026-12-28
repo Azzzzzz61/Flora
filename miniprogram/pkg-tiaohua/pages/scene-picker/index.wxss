@@ -165,42 +165,6 @@
   transform: translateX(20px);
 }
 
-.greeting-strip {
-  padding: 10px 14px 14px;
-  border-radius: var(--radius-lg);
-  background-color: var(--flora-surface-blush);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.greeting-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.greeting-title {
-  font-size: var(--text-sm);
-  font-weight: 700;
-  color: var(--fg);
-}
-
-.greeting-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.greeting-paper {
-  display: block;
-  font-family: "Songti SC", STSong, Georgia, serif;
-  font-size: 15px;
-  line-height: 1.65;
-  color: var(--fg);
-}
-
 .result-section {
   display: flex;
   flex-direction: column;

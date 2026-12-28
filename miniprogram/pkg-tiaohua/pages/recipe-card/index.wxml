@@ -49,11 +49,6 @@
           <text class="flora-tag flora-tag-soft">{{recipe.vaseLife}}</text>
           <text wx:if="{{pet}}" class="flora-tag flora-tag-{{pet.tone}}" aria-label="{{pet.short}}">{{pet.short}}</text>
         </view>
-
-        <view wx:if="{{showGreeting}}" class="ticket-greeting">
-          <text class="greeting-k">附手写贺卡语</text>
-          <text class="greeting-v">「{{recipe.greeting}}」</text>
-        </view>
       </view>
 
       <view class="ticket-footer">

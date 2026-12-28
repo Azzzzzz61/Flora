@@ -85,45 +85,6 @@ export const SCENE_FORM_OPTIONS: readonly ScenePickerOption<BouquetFormFilter>[]
   { key: 'bucket', label: '抱抱桶' },
 ];
 
-export const SCENE_GREETINGS: Readonly<Record<RecipientKey | 'default', readonly string[]>> = {
-  default: [
-    '愿你手边有花，心里有光。',
-    '寻常日子，也值得一束花。',
-    '把好天气，留一份给你。',
-    '愿此刻的欢喜，慢慢开。',
-  ],
-  lover: [
-    '寻常的一天，因为是和你，就值得纪念。',
-    '偏爱不用等节日，今天也想把花送给你。',
-    '想把此刻的温柔和欢喜，都交到你手里。',
-    '四季流转，你在身边便是好风景。',
-  ],
-  mom: [
-    '愿花在案头慢慢开，愿您日日都有好心情。',
-    '不用忙碌的日子里，请先好好照顾自己。',
-    '把一份轻盈的好天气送给您，愿平安喜乐常伴。',
-    '感谢您一直以来的温柔照料，愿岁岁安康。',
-  ],
-  friend: [
-    '又是一年花开，愿你自在生长，事事明朗。',
-    '带来一点晴天，陪你度过今天。',
-    '愿你的小愿望，都有地方慢慢开花。',
-    '和合拍的人分享一束花，心情也会变轻盈。',
-  ],
-  male: [
-    '愿往后的日子，安静明亮，自在舒展。',
-    '祝新程顺遂，忙碌之余也有松弛时刻。',
-    '一束克制清爽的绿意与花影，祝今日好心情。',
-    '愿生活有条不紊，案头常有新意。',
-  ],
-  self: [
-    '一小束晴天，送给认真生活的自己。',
-    '把喜欢的颜色摆在窗边，今天也要轻盈度过。',
-    '不必等待特别的理由，今天本身就值得被犒赏。',
-    '愿屋里有花香，心里有留白。',
-  ],
-};
-
 export interface SpeciesFilterOption {
   readonly key: SpeciesFilterKey;
   readonly label: string;

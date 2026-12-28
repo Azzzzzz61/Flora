@@ -4,7 +4,7 @@
   <view class="picker-body">
     <view class="picker-intro">
       <text class="intro-title">按送礼场景，快选一束合拍的花</text>
-      <text class="intro-sub">点选对象、氛围与形态，即时匹配站内花束并搭配手写贺卡语</text>
+      <text class="intro-sub">点选对象、氛围与形态，即时匹配站内花束</text>
     </view>
 
     <!-- 1. 送给谁 -->
@@ -89,18 +89,6 @@
       </view>
     </view>
 
-    <!-- 手写贺卡灵感条 -->
-    <view class="greeting-strip">
-      <view class="greeting-head">
-        <text class="greeting-title">手写贺卡灵感</text>
-        <view class="greeting-actions">
-          <button class="text-action" bindtap="onNextGreeting" aria-label="换一句手写贺卡灵感">换一句</button>
-          <button class="text-action" bindtap="onCopyGreeting" aria-label="复制手写贺卡语">{{copied ? '已复制 ✓' : '复制'}}</button>
-        </view>
-      </view>
-      <text class="greeting-paper">{{currentGreeting}}</text>
-    </view>
-
     <!-- 实时推荐花束区 -->
     <view class="result-section">
       <view class="result-head">
@@ -165,8 +153,8 @@
               class="recipe-action"
               data-id="{{item.id}}"
               bindtap="onOpenRecipeCard"
-              aria-label="带贺卡看{{item.shortName}}花束卡"
-            ><text>带贺卡看花束卡</text></button>
+              aria-label="查看{{item.shortName}}花束卡"
+            ><text>查看花束卡</text></button>
           </view>
         </view>
       </view>

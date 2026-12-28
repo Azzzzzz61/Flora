@@ -96,7 +96,6 @@ export interface BouquetItem {
   readonly dailyLight: boolean;
   readonly petSafe: boolean;
   readonly recipeSummary: BouquetRecipeSummary;
-  readonly defaultGreeting: string;
   /** 仅限 Mock 历史数据结构兼容；公开云端 DTO 与前台展示禁止输出 */
   readonly aiReason?: string;
   readonly stems: readonly StemSpec[];
@@ -122,7 +121,6 @@ export interface BouquetRecipeCard {
   readonly vaseLife: string;
   readonly selectedPrefs: readonly RecipePrefTag[];
   readonly customNote: string;
-  readonly greeting: string;
   readonly budget: string;
   readonly pickupTime: string;
 }

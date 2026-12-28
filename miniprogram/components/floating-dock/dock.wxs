@@ -41,12 +41,10 @@ function move(event, owner) {
     state.dock.addClass('preview-' + state.index);
   }
 
-  var x = state.base + dx;
-  var max = LAST * UNIT;
-  if (x < 0) x = -Math.sqrt(-x) * 2;
-  if (x > max) x = max + Math.sqrt(x - max) * 2;
+  // 极端拖动也保留两端 4px 内边距。
+  var x = Math.max(0, Math.min(LAST * UNIT, state.base + dx));
   state.glass.setStyle({ transform: 'translate3d(' + (x - state.base) + 'px, 0, 0)' });
-  var next = Math.max(0, Math.min(LAST, Math.round(x / UNIT)));
+  var next = Math.round(x / UNIT);
   if (next !== state.index) {
     state.dock.removeClass('preview-' + state.index);
     state.index = next;

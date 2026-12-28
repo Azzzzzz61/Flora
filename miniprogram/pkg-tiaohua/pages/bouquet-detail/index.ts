@@ -41,7 +41,6 @@ function buildCraftMaterials(bouquet: BouquetItem): { role: string; content: str
 }
 
 Page({
-  customGreeting: '',
   saveVersion: 0,
   loadSeq: 0,
   similarSeq: 0,
@@ -69,12 +68,6 @@ Page({
   async onLoad(options: Record<string, string | undefined>) {
     const seq = ++this.loadSeq;
     try {
-      if (options.greeting) {
-        try { this.customGreeting = decodeURIComponent(options.greeting).slice(0, 120); }
-        catch { this.customGreeting = options.greeting.slice(0, 120); }
-      } else {
-        this.customGreeting = '';
-      }
       const bouquetId = options.id || 'marigold-sculpture';
       // 阶段 1：优先拉取主花束立即上屏（安全证据未齐前先保守显示 PET_UNVERIFIED）
       const bouquet = await getBouquetById(bouquetId);
@@ -357,8 +350,7 @@ Page({
   onOpenRecipeCard() {
     if (!this.data.bouquet) return;
     wx.navigateTo({
-      url: '/pkg-tiaohua/pages/recipe-card/index?bouquetId=' + encodeURIComponent(this.data.bouquet.id)
-        + (this.customGreeting ? '&greeting=' + encodeURIComponent(this.customGreeting) : ''),
+      url: '/pkg-tiaohua/pages/recipe-card/index?bouquetId=' + encodeURIComponent(this.data.bouquet.id),
     });
   },
 });

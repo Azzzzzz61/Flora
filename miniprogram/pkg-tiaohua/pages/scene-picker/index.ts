@@ -4,7 +4,6 @@ import { resolveMediaUrl } from '../../../config/media';
 import { getSeasonMeta } from '../../../config/seasons';
 import { isCatalogDegraded } from '../../../services/catalog-client';
 import {
-  getGreetingPool,
   getRecipientOptions,
   getSceneFormOptions,
   getVibeOptions,
@@ -34,7 +33,6 @@ interface RecommendationCardView {
 Page({
   requestSeq: 0,
   disposed: false,
-  copyTimer: undefined as ReturnType<typeof setTimeout> | undefined,
 
   data: {
     seasonClass: '',
@@ -51,9 +49,6 @@ Page({
     hasActiveFilters: false,
     recommendations: [] as RecommendationCardView[],
     totalMatched: 0,
-    greetingIndex: 0,
-    currentGreeting: getGreetingPool('')[0] || '',
-    copied: false,
   },
 
   onLoad() {
@@ -68,10 +63,6 @@ Page({
   onUnload() {
     this.disposed = true;
     this.requestSeq += 1;
-    if (this.copyTimer !== undefined) {
-      clearTimeout(this.copyTimer);
-      this.copyTimer = undefined;
-    }
   },
 
   syncSeason() {
@@ -85,10 +76,10 @@ Page({
   },
 
   async loadCatalog() {
-    await this.applyMatch(false);
+    await this.applyMatch();
   },
 
-  async applyMatch(resetGreetingIndex: boolean, changes: Partial<{
+  async applyMatch(changes: Partial<{
     recipient: RecipientKey | ''; vibe: VibeKey | ''; form: BouquetFormFilter; petSafeOnly: boolean;
   }> = {}) {
     const seq = ++this.requestSeq;
@@ -103,8 +94,6 @@ Page({
       if (this.disposed || seq !== this.requestSeq) return;
       const speciesList = [...speciesMap.values()];
 
-      const nextGreetingIndex = resetGreetingIndex ? 0 : this.data.greetingIndex % Math.max(1, result.greetingPool.length);
-      const currentGreeting = result.greetingPool[nextGreetingIndex] || '';
       const degraded = isCatalogDegraded();
       const recommendations: RecommendationCardView[] = result.items.map((rec) => {
         const b = rec.bouquet;
@@ -133,9 +122,6 @@ Page({
         loadFailed: false,
         recommendations,
         totalMatched: result.totalMatched,
-        greetingIndex: nextGreetingIndex,
-        currentGreeting,
-        copied: resetGreetingIndex ? false : this.data.copied,
       });
     } catch {
       if (!this.disposed && seq === this.requestSeq) {
@@ -182,20 +168,20 @@ Page({
     const key = (e.currentTarget.dataset as { key?: RecipientKey }).key;
     if (!key) return;
     const next = this.data.recipient === key ? '' : key;
-    return this.applyMatch(true, { recipient: next });
+    return this.applyMatch({ recipient: next });
   },
 
   onSelectVibe(e: WechatMiniprogram.BaseEvent) {
     const key = (e.currentTarget.dataset as { key?: VibeKey }).key;
     if (!key) return;
     const next = this.data.vibe === key ? '' : key;
-    return this.applyMatch(false, { vibe: next });
+    return this.applyMatch({ vibe: next });
   },
 
   onSelectForm(e: WechatMiniprogram.BaseEvent) {
     const key = (e.currentTarget.dataset as { key?: BouquetFormFilter }).key;
     if (!key || key === this.data.form) return;
-    return this.applyMatch(false, { form: key });
+    return this.applyMatch({ form: key });
   },
 
   onTogglePetSafe() {
@@ -203,7 +189,7 @@ Page({
       wx.showToast({ title: '目录待更新，暂时停用养宠安全筛选', icon: 'none' });
       return;
     }
-    return this.applyMatch(false, { petSafeOnly: !this.data.petSafeOnly });
+    return this.applyMatch({ petSafeOnly: !this.data.petSafeOnly });
   },
 
   async onRelaxFilters() {
@@ -215,7 +201,7 @@ Page({
     ];
     for (const step of steps) {
       if (!step) continue;
-      const pending = this.applyMatch('recipient' in step, step);
+      const pending = this.applyMatch(step);
       const seq = this.requestSeq;
       await pending;
       if (seq !== this.requestSeq || this.disposed || this.data.loadFailed || this.data.recommendations.length) return;
@@ -226,57 +212,22 @@ Page({
   },
 
   onResetFilters() {
-    return this.applyMatch(true, { recipient: '', vibe: '', form: 'all', petSafeOnly: false });
-  },
-
-  onNextGreeting() {
-    const pool = getGreetingPool(this.data.recipient);
-    if (!pool.length) return;
-    const nextIndex = (this.data.greetingIndex + 1) % pool.length;
-    this.setData({
-      greetingIndex: nextIndex,
-      currentGreeting: pool[nextIndex],
-      copied: false,
-    });
-  },
-
-  onCopyGreeting() {
-    const text = this.data.currentGreeting;
-    if (!text) return;
-    wx.setClipboardData({
-      data: text,
-      success: () => {
-        if (this.disposed) return;
-        if (this.copyTimer !== undefined) clearTimeout(this.copyTimer);
-        this.setData({ copied: true });
-        this.copyTimer = setTimeout(() => {
-          this.copyTimer = undefined;
-          if (!this.disposed) this.setData({ copied: false });
-        }, 2400);
-      },
-      fail: () => wx.showToast({ title: '复制未完成，请再点一次', icon: 'none' }),
-    });
+    return this.applyMatch({ recipient: '', vibe: '', form: 'all', petSafeOnly: false });
   },
 
   onOpenDetail(e: WechatMiniprogram.BaseEvent) {
     const id = (e.currentTarget.dataset as { id?: string }).id;
     if (!id) return;
-    const greeting = this.data.currentGreeting
-      ? '&greeting=' + encodeURIComponent(this.data.currentGreeting)
-      : '';
     wx.navigateTo({
-      url: `/pkg-tiaohua/pages/bouquet-detail/index?id=${encodeURIComponent(id)}${greeting}`,
+      url: `/pkg-tiaohua/pages/bouquet-detail/index?id=${encodeURIComponent(id)}`,
     });
   },
 
   onOpenRecipeCard(e: WechatMiniprogram.BaseEvent) {
     const id = (e.currentTarget.dataset as { id?: string }).id;
     if (!id) return;
-    const greeting = this.data.currentGreeting
-      ? '&greeting=' + encodeURIComponent(this.data.currentGreeting)
-      : '';
     wx.navigateTo({
-      url: `/pkg-tiaohua/pages/recipe-card/index?bouquetId=${encodeURIComponent(id)}${greeting}`,
+      url: `/pkg-tiaohua/pages/recipe-card/index?bouquetId=${encodeURIComponent(id)}`,
     });
   },
 });

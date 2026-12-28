@@ -716,16 +716,21 @@ export async function listBouquets(query: BouquetListQuery = {}): Promise<Bouque
     sizeSpec: '',
     vaseLife: '',
     recipeSummary: { main: '', secondary: '', foliage: '' },
-    defaultGreeting: '',
     stems: [],
   }));
+}
+
+// 只投影客户端使用的详情字段，历史快照的扩展字段不进入页面数据。
+function toBouquetDetail(item: BouquetItem): BouquetItem {
+  const { sizeSpec, vaseLife, recipeSummary, stems, plushiePlacement } = item;
+  return { ...toBouquetSummary(item), sizeSpec, vaseLife, recipeSummary, stems, plushiePlacement };
 }
 
 export async function getBouquetById(id: string): Promise<BouquetItem | null> {
   if (!id) return null;
   if (FEATURES.USE_MOCK_DATA) {
     const found = MOCK_DATA.bouquets.find((b) => b.id === id) || null;
-    return mockDelay(found ? { ...found, thumbImageKey: found.thumbImageKey || found.coverImageKey } : null);
+    return mockDelay(found ? toBouquetDetail(found) : null);
   }
   let knownDetailKey: string | undefined;
   try {
@@ -734,7 +739,8 @@ export async function getBouquetById(id: string): Promise<BouquetItem | null> {
   } catch {
     // 直接走 catalog.detail
   }
-  return getCatalogDetailObject<BouquetItem>('bouquet', id, knownDetailKey);
+  const item = await getCatalogDetailObject<BouquetItem>('bouquet', id, knownDetailKey);
+  return item ? toBouquetDetail(item) : null;
 }
 
 function cleanSummaryText(value?: string): string {
@@ -746,7 +752,6 @@ export async function getRecipeCardByBouquetId(
   overrides?: {
     readonly selectedPrefs?: readonly RecipePrefTag[];
     readonly customNote?: string;
-    readonly greeting?: string;
     readonly budget?: string;
     readonly pickupTime?: string;
   },
@@ -768,7 +773,6 @@ export async function getRecipeCardByBouquetId(
     vaseLife: bouquet.vaseLife,
     selectedPrefs: overrides?.selectedPrefs ?? ['允许当日同色系微调'],
     customNote: overrides?.customNote ?? '',
-    greeting: overrides?.greeting ?? bouquet.defaultGreeting,
     budget: overrides?.budget ?? '',
     pickupTime: overrides?.pickupTime ?? '',
   };

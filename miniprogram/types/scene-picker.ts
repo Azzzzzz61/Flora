@@ -30,5 +30,4 @@ export interface ScenePickerRecommendation {
 export interface ScenePickerMatchResult {
   readonly items: readonly ScenePickerRecommendation[];
   readonly totalMatched: number;
-  readonly greetingPool: readonly string[];
 }

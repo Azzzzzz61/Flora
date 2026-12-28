@@ -19,6 +19,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { checkMiniUi } from './check-mini-ui.cjs';
 import { withBuildOutput } from './build-output.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -493,6 +494,7 @@ function main() {
 
     // 校验 3：扁平结构、页面/组件四件套完整性、node --check 语法校验与相对 require 目标闭环
     verifyCompiledCloudPack(targetBase, scan);
+    checkMiniUi(targetBase, 'js');
 
     // 校验 4：同口径包体门禁（按最终扁平纯 JS 产物实测，排除 project.config.json）
     const appJson = JSON.parse(fs.readFileSync(path.join(targetBase, 'app.json'), 'utf8'));

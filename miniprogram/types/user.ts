@@ -30,7 +30,6 @@ export interface SavedBouquetRecord {
   readonly savedAt: string;
   readonly selectedPrefs: readonly RecipePrefTag[];
   readonly customNote: string;
-  readonly customGreeting?: string;
   readonly budget?: string;
   readonly pickupTime?: string;
 }

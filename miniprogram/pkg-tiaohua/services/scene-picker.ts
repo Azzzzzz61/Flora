@@ -2,7 +2,6 @@ import {
   FORM_LABEL_MAP,
   RECIPIENT_OPTIONS,
   SCENE_FORM_OPTIONS,
-  SCENE_GREETINGS,
   VIBE_OPTIONS,
 } from '../../config/catalog-constants';
 import { FEATURES } from '../../config/features';
@@ -64,10 +63,6 @@ export function getVibeOptions(): readonly ScenePickerOption<VibeKey>[] {
 
 export function getSceneFormOptions(): readonly ScenePickerOption<BouquetFormFilter>[] {
   return SCENE_FORM_OPTIONS;
-}
-
-export function getGreetingPool(recipient: RecipientKey | ''): readonly string[] {
-  return recipient ? SCENE_GREETINGS[recipient] : SCENE_GREETINGS.default;
 }
 
 export function isMildScentBouquet(
@@ -201,7 +196,6 @@ export function matchScenePickerBouquets(
   return {
     items,
     totalMatched: scored.length,
-    greetingPool: getGreetingPool(filter.recipient),
   };
 }
 
@@ -231,7 +225,7 @@ export async function matchScenePickerBouquetsAsync(
 
   const ptr = await bootstrapCatalog();
   if (ptr.empty || !ptr.version) {
-    return { items: [], totalMatched: 0, greetingPool: getGreetingPool(filter.recipient) };
+    return { items: [], totalMatched: 0 };
   }
 
   try {
@@ -256,7 +250,6 @@ export async function matchScenePickerBouquetsAsync(
     readonly version: string;
     readonly items: readonly ScenePickerRecommendation[];
     readonly total: number;
-    readonly greetingPool: readonly string[];
   }>('flora-catalog', 'catalog.scene', {
     version: ptr.version,
     recipient: filter.recipient,
@@ -268,6 +261,5 @@ export async function matchScenePickerBouquetsAsync(
   return {
     items: res.items || [],
     totalMatched: res.total ?? 0,
-    greetingPool: res.greetingPool?.length ? res.greetingPool : getGreetingPool(filter.recipient),
   };
 }

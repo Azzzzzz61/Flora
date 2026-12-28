@@ -1,12 +1,16 @@
 @import "../../styles/tokens.wxss";
 
+.dock-bottom-fade, .dock-root {
+  --dock-bottom: max(16px, calc(env(safe-area-inset-bottom) - 6px));
+}
+
 .dock-bottom-fade {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  height: calc(38px + max(14px, calc(env(safe-area-inset-bottom) - 14px)));
-  background: linear-gradient(to bottom, transparent, var(--surface));
+  height: calc(88px + var(--dock-bottom));
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.84) 32%, var(--surface) 76%);
   pointer-events: none;
   z-index: 39;
   transition: opacity var(--dock-reveal-ms, var(--motion-base)) var(--ease-standard);
@@ -23,7 +27,7 @@
   position: fixed;
   left: 0;
   right: 0;
-  bottom: max(14px, calc(env(safe-area-inset-bottom) - 14px));
+  bottom: var(--dock-bottom);
   z-index: 40;
   display: flex;
   justify-content: center;
@@ -53,6 +57,7 @@
   width: 284px;
   height: 60px;
   padding: 4px;
+  overflow: hidden;
   border-radius: var(--radius-pill);
   pointer-events: auto;
   display: flex;
@@ -82,26 +87,27 @@
   width: 92px;
   height: 52px;
   pointer-events: none;
-  z-index: 0;
+  z-index: 3;
   transition: left 220ms var(--ease-standard);
 }
 .dragging .dock-slider,
 .dragging .dock-slider-glass { transition: none; }
 
 .dock-slider-glass {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: transform 220ms var(--ease-standard);
   box-sizing: border-box;
   width: 100%;
   height: 100%;
   border-radius: var(--radius-pill);
-  background:
-    linear-gradient(180deg, var(--flora-surface-glass), rgba(255, 255, 255, 0.48)),
-    linear-gradient(155deg, var(--flora-wash-mid), var(--flora-wash-start));
+  background: linear-gradient(180deg, var(--surface), var(--flora-dock-bg));
   border: 1px solid rgba(255, 255, 255, 0.78);
   box-shadow:
     inset 0 1px 2px rgba(255, 255, 255, 0.94),
     inset 0 -1px 2px rgba(11, 5, 29, 0.06),
-    0 2px 8px rgba(11, 5, 29, 0.05);
+    0 1px 4px rgba(11, 5, 29, 0.10);
 }
 
 .dock-tab {
@@ -121,19 +127,16 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding-top: 2px;
-  opacity: 1;
-  transform: scale(1);
-  transition: opacity 200ms var(--ease-standard), transform 220ms var(--ease-standard);
 }
 
+/* 显隐互斥，避免新旧图标交叉淡入时同时亮起。 */
 .selected-0:not(.previewing) .tab-0 .dock-rest,
+.selected-1:not(.previewing) .tab-1 .dock-rest,
 .selected-2:not(.previewing) .tab-2 .dock-rest,
 .preview-0 .tab-0 .dock-rest,
+.preview-1 .tab-1 .dock-rest,
 .preview-2 .tab-2 .dock-rest {
-  opacity: 0;
-  transform: scale(0.74);
-  pointer-events: none;
+  display: none;
 }
 
 .dock-outline-ico {
@@ -151,35 +154,29 @@
 }
 
 .dock-hero-ico {
-  position: absolute;
-  top: 50%;
-  left: 50%;
+  display: none;
   width: 42px;
   height: 42px;
-  opacity: 0;
-  transform: translate(-50%, -50%) scale(0.58);
   pointer-events: none;
-  transition:
-    opacity 220ms var(--ease-standard),
-    transform 220ms var(--ease-dock-spring);
 }
 
-.tab-1 .dock-hero-ico {
-  opacity: 1;
-  transform: translate(-50%, calc(-50% - 1px));
+.selected-0:not(.previewing) .hero-0,
+.selected-1:not(.previewing) .hero-1,
+.selected-2:not(.previewing) .hero-2,
+.preview-0 .hero-0,
+.preview-1 .hero-1,
+.preview-2 .hero-2 {
+  display: block;
+  animation: dock-bloom var(--motion-base) var(--ease-dock-spring);
 }
-.selected-0:not(.previewing) .tab-0 .dock-hero-ico,
-.preview-0 .tab-0 .dock-hero-ico {
-  opacity: 1;
-  transform: translate(-50%, -50%);
-}
-.selected-2:not(.previewing) .tab-2 .dock-hero-ico,
-.preview-2 .tab-2 .dock-hero-ico {
-  opacity: 1;
-  transform: translate(-50%, calc(-50% - 3px));
+
+@keyframes dock-bloom {
+  from { transform: scale(0.82); }
+  to { transform: scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dock-root, .dock-bottom-fade, .dock-slider, .dock-slider-glass, .dock-rest, .dock-hero-ico { transition: none; }
+  .dock-root, .dock-bottom-fade, .dock-slider, .dock-slider-glass { transition: none; }
+  .dock-hero-ico { animation: none !important; }
   .dock-root.is-covered, .dock-root.is-hidden { transform: none; }
 }

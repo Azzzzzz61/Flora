@@ -10,7 +10,10 @@
       style="left: {{4 + selected * 92}}px;"
       aria-hidden="true"
     >
-      <view class="dock-slider-glass"></view>
+      <view class="dock-slider-glass">
+        <image wx:for="{{tabs}}" wx:key="key" class="dock-hero-ico hero-{{index}}"
+          src="{{item.heroIcon}}" mode="aspectFit" />
+      </view>
     </view>
 
     <view
@@ -23,7 +26,7 @@
       aria-selected="{{selected === index}}"
       aria-label="{{item.label}}"
     >
-      <view wx:if="{{index !== 1}}" class="dock-rest">
+      <view class="dock-rest">
         <image
           class="dock-outline-ico"
           src="{{item.outlineIcon}}"
@@ -31,11 +34,6 @@
         />
         <text class="dock-label">{{item.label}}</text>
       </view>
-      <image
-        class="dock-hero-ico"
-        src="{{item.heroIcon}}"
-        mode="aspectFit"
-      />
     </view>
   </view>
 </view>

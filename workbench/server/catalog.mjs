@@ -365,6 +365,34 @@ function catalogFileUrl(key) {
   return `/catalog-files/${segments}`;
 }
 
+// 仅用于工作台内置基准任务，保留小程序样例精简前的原始必填值。
+const BASELINE_GREETINGS = new Map([
+  ['marigold-sculpture', '把一团跃动如阳光的暖橘花云，摆在最显眼的窗边。'],
+  ['tulip-moss-box', '愿你像这盒春日小花园，天天明媚舒展又轻盈。'],
+  ['red-rose-wing-bucket', '愿你永远被坚定守候，像拥有一对洁白羽翼般自在耀眼。'],
+  ['pink-gerbera-leaf', '用一裙清新的绿叶与温柔烟粉，把自然气息捧在掌心。'],
+  ['white-orchid-vase', '把这一瓶会呼吸的纯净白兰，摆在每天抬头就能看见的地方。'],
+  ['pink-rose-basket', '把满满一篮温柔细致的偏爱送给你，愿每天都有花开好心情。'],
+  ['champagne-orchid-bouquet', '把这份像焦糖布丁般软糯温柔的心意，双手稳稳送到你面前。'],
+  ['red-rose-acrylic-box', '愿你如盒中盛开的红与白，热烈又纯净，从容耀眼。'],
+  ['noble-fir-bucket', '愿这个冬天既有清冽松香，也有像奶白绒结一样柔软的陪伴。'],
+  ['calla-green-cascade', '把轻盈灵动的一抹清透绿意，留作最难忘的纯净时刻。'],
+  ['lavender-iris-mini', '愿这一抹清透的紫蓝花意，替你吹散所有小乌云。'],
+  ['burgundy-anthurium-table', '愿这一抹热烈而克制的酒红，为你点亮生活高光。'],
+  ['ice-blue-rose-bouquet', '愿你心情如冰蓝晴空般清透，自在吹着属于自己的海风。'],
+  ['bunny-sweetpea-box', '把这份软绵绵的温暖送到你门口，愿今天有无数个小确幸。'],
+  ['calla-arc-bouquet', '顺着自然的弧度生长，愿你始终从容自在。'],
+  ['pink-yellow-tulip-mini', '愿你收下这捧小巧的春意，连心情也一起轻盈起来。'],
+  ['black-cone-red-rose', '小小一杯红玫瑰的心动，刚刚好填满今天的欢喜。'],
+  ['manta-oat-bouquet', '愿这抹沉静温柔的烟熏紫，为你的日子添一分雅致。'],
+  ['pink-orchid-pot', '愿美好与福气常伴左右，日子如兰花般优雅从容。'],
+  ['white-rose-ribbon-box', '愿这盒澄澈如初的黑白玫瑰，替我诉说不喧哗却坚定的心意。'],
+  ['blue-delphinium-basket', '把一整片澄澈的晴空装进花篮，愿你天天自在晴朗。'],
+  ['pink-dandelion-preserved', '把一团轻飘飘的奶粉色风雾，留驻在不变的时光里。'],
+  ['black-manta-bouquet', '愿你不必迎合所有目光，始终拥有独属于自己的高级与浪漫。'],
+  ['pink-peony-basket', '愿这篮层层叠叠的粉色芍药，把温柔和丰盈都留在你身边。'],
+]);
+
 function mapCatalogBouquet(raw) {
   const coverImageKey = typeof raw.coverImageKey === 'string' ? raw.coverImageKey : '';
   const coverPath = resolveMockAsset(coverImageKey);
@@ -396,7 +424,7 @@ function mapCatalogBouquet(raw) {
     dailyLight: raw.dailyLight === true,
     petSafe: raw.petSafe === true,
     recipeSummary,
-    defaultGreeting: typeof raw.defaultGreeting === 'string' ? raw.defaultGreeting : '',
+    defaultGreeting: typeof raw.defaultGreeting === 'string' ? raw.defaultGreeting : BASELINE_GREETINGS.get(raw.id) ?? '',
     aiReason: typeof raw.aiReason === 'string' ? raw.aiReason : '',
     coverPath: coverPath || '',
     coverExists: Boolean(coverPath && fs.existsSync(coverPath) && fs.statSync(coverPath).isFile()),

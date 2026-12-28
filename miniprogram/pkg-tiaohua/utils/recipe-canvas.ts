@@ -15,12 +15,10 @@ import { CANVAS_COLORS, CANVAS_DPR } from '../../utils/canvas-tokens';
 
 export const RECIPE_CANVAS_SPEC = {
   logicalWidth: 375,
-  logicalHeight: 660,
   pixelRatio: CANVAS_DPR,
   colors: {
     canvas: CANVAS_COLORS.canvas,
     surfaceSubtle: CANVAS_COLORS.surfaceSubtle,
-    surfaceBlush: CANVAS_COLORS.surfaceBlush,
     inkPrimary: CANVAS_COLORS.inkPrimary,
     inkSecondary: CANVAS_COLORS.inkSecondary,
     borderHairline: CANVAS_COLORS.borderHairline,
@@ -89,9 +87,6 @@ export function formatRecipePlainText(recipe: BouquetRecipeCard): string {
   if (secondary) lines.push(`配花：${secondary}`);
   if (foliage) lines.push(`叶材：${foliage}`);
   lines.push(`花期：${recipe.vaseLife}`);
-  if (recipe.greeting.trim()) {
-    lines.push(`贺卡语：「${recipe.greeting.trim()}」`);
-  }
   lines.push('灵感参考配方，实际花材可交由花店按当日鲜切微调 · 由 芙洛拉 Flora 生成');
   return lines.join('\n');
 }
@@ -335,20 +330,10 @@ export async function renderRecipeCardToTempFile(
     rowH = Math.max(rowH, h);
     x += w + 6;
   }
-  y += rowH;
-  if (recipe.greeting.trim()) {
-    y += 14;
-    const greetingTop = y;
-    const greetingIndex = paint.length;
-    paragraph('附手写贺卡语', left + 12, y + 10, inner - 24, 'bold 11px sans-serif', 16, colors.inkSecondary);
-    y += 30 + paragraph('「' + recipe.greeting + '」', left + 12, y + 30, inner - 24, '14px "Songti SC", STSong, serif', 21) + 10;
-    const greetingHeight = y - greetingTop;
-    paint.splice(greetingIndex, 0, () => box(ctx, left, greetingTop, inner, greetingHeight, 12, colors.surfaceBlush));
-  }
 
-  const footerTop = y + 20;
+  const footerTop = y + rowH + 14;
   paint.push(() => box(ctx, left, footerTop, inner, 1, 0, colors.borderHairline));
-  const footer = footerTop + 14;
+  const footer = footerTop + 10;
   const height = footer + 16 + 16;
   const footFont = '11px sans-serif';
   ctx.font = footFont;

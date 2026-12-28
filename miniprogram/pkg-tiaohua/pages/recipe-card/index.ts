@@ -35,7 +35,6 @@ function savedRecipe(record: SavedBouquetRecord) {
   return getRecipeCardByBouquetId(record.bouquetId, {
     selectedPrefs: record.selectedPrefs,
     customNote: record.customNote,
-    greeting: record.customGreeting,
     budget: record.budget,
     pickupTime: record.pickupTime,
   });
@@ -103,7 +102,6 @@ Page({
     fromSaved: false,
     ready: false,
     loggedIn: false,
-    showGreeting: false,
     pet: null as PetNote | null,
     history: [] as Array<{ id: string; label: string }>,
     undoName: '',
@@ -118,7 +116,6 @@ Page({
   historyItems: [] as HistoryItem[],
   cardCache: new Map<string, BouquetRecipeCard>(),
   petNotes: {} as Record<string, PetNote>,
-  customGreeting: '',
   undoEntry: null as UndoEntry | null,
   undoTimer: undefined as ReturnType<typeof setTimeout> | undefined,
   closed: false,
@@ -127,12 +124,6 @@ Page({
 
   async onLoad(options: Record<string, string | undefined>) {
     this.requestedId = options.bouquetId || '';
-    if (options.greeting) {
-      try { this.customGreeting = decodeURIComponent(options.greeting).slice(0, 120); }
-      catch { this.customGreeting = options.greeting.slice(0, 120); }
-    } else {
-      this.customGreeting = '';
-    }
     this.setData({ fromSaved: options.source === 'saved' });
     await this.loadCards();
   },
@@ -186,7 +177,7 @@ Page({
         }
         if (this.closed) return;
         this.setData({ ready: true });
-        this.display(current || null, this.customGreeting);
+        this.display(current || null);
         return;
       }
 
@@ -215,7 +206,7 @@ Page({
       }
       if (this.closed) return;
       this.setData({ loggedIn: session.isLoggedIn, ready: true });
-      this.display(current || null, '');
+      this.display(current || null);
     } catch {
       if (!this.closed) this.setData({ loadError: true });
     }
@@ -238,16 +229,12 @@ Page({
     }
   },
 
-  display(savedCard: BouquetRecipeCard | null, previewGreeting = '') {
-    const recipe = savedCard && previewGreeting && savedCard.greeting !== previewGreeting
-      ? { ...savedCard, greeting: previewGreeting }
-      : savedCard;
+  display(recipe: BouquetRecipeCard | null) {
     this.setData({
       recipe,
       retryAction: '',
       switchFailedId: '',
       coverError: false,
-      showGreeting: Boolean(recipe?.greeting.trim()),
       pet: recipe ? this.petNotes[recipe.bouquetId] || PET_UNVERIFIED : null,
       history: this.historyItems.map((item) => ({ id: item.id, label: item.label })),
       // 花束卡展示与导出强制使用高清 coverImageKey JPG

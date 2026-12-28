@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { checkMiniUi } from './check-mini-ui.cjs';
 
 import {
   buildSimilarBouquetsIndex,
@@ -164,7 +165,6 @@ global.wx = {
   reLaunch() {},
   navigateBack() {},
   previewImage() {},
-  setClipboardData({ success }) { success?.(); },
   enableAlertBeforeUnload() {},
   disableAlertBeforeUnload() {},
   showModal: async () => ({ confirm: true, cancel: false }),
@@ -526,7 +526,7 @@ async function publishRelease({ bouquets, species, sceneConfig, expectedEpoch })
       sizeSpec: b.sizeSpec,
       vaseLife: b.vaseLife,
       recipeSummary: b.recipeSummary,
-      defaultGreeting: b.defaultGreeting,
+      defaultGreeting: '历史快照字段',
       stems,
     };
     const detailObj = makeJsonObj(detail);
@@ -692,6 +692,7 @@ function configureValidCloud() {
 }
 
 function makeFakeCanvas() {
+  const draws = [];
   const ctx = {
     font: '12px sans-serif',
     fillStyle: '#FFFFFF',
@@ -700,7 +701,7 @@ function makeFakeCanvas() {
     textBaseline: 'top',
     globalAlpha: 1,
     measureText: (t) => ({ width: Array.from(String(t)).length * 8 }),
-    fillText() {},
+    fillText(text, x, y) { draws.push({ text, x, y }); },
     drawImage() {},
     createLinearGradient: () => ({ addColorStop() {} }),
     scale() {}, save() {}, restore() {}, arc() {}, arcTo() {}, moveTo() {},
@@ -740,7 +741,7 @@ function makeFakeCanvas() {
       return img;
     },
   };
-  return { canvas, createdSrcs };
+  return { canvas, createdSrcs, draws };
 }
 
 async function testConfigAndSingleInit() {
@@ -837,6 +838,7 @@ async function test24And1298PaginationAndParity() {
     rel24.speciesSummaries,
     { limit: 6, recipientAffinity: RECIPIENT_AFFINITY, vibeAffinity: VIBE_AFFINITY, defaultOrder: DEFAULT_PICKER_ORDER },
   );
+  assert.deepEqual(Object.keys(sceneRes).sort(), ['items', 'totalMatched']);
   assert.deepEqual(sceneRes.items.map((r) => r.bouquet.id), sharedScene.items.map((r) => r.bouquet.id));
   assert.ok(sceneRes.items.every((r) => r.matchReason && !/\bAI\b|人工智能/i.test(r.matchReason)), '场景快选理由使用审定规则且零 AI 话术');
   assert.equal(metrics.detailObjectFetches, 0, '列表/相似/计数/同属/场景快选全程 0 详情对象读取');
@@ -970,7 +972,9 @@ async function testDegradedMode(rel) {
   await speciesSvc.listSpeciesPage({}, null, 24);
   const firstPetSafe = rel.bouquetSummaries.find((b) => b.petSafe);
   assert.ok(firstPetSafe);
-  await bouquetSvc.getBouquetById(firstPetSafe.id);
+  const legacyDetail = await bouquetSvc.getBouquetById(firstPetSafe.id);
+  assert.equal(legacyDetail.id, firstPetSafe.id);
+  assert.ok(!('defaultGreeting' in legacyDetail), '历史字段不进入详情视图');
 
   // 推进时钟超出 60s TTL 并模拟断网
   fakeNowMs += 120 * 1000;
@@ -1204,7 +1208,9 @@ async function testIdentitySecurityConcurrencyAndUserFlows(rel) {
   // 云端花束卡普通预览秒开：仅按需 user.saved.get，绝不调用 user.saved.page 遍历 200 条收藏
   const beforeSavedPageCalls = metrics.userFnCalls.filter((op) => op === 'user.saved.page').length;
   const directRecipe = loadPage('pkg-tiaohua/pages/recipe-card');
-  await directRecipe.onLoad({ bouquetId: extraBouquets[0].id });
+  await directRecipe.onLoad({ bouquetId: extraBouquets[0].id, greeting: '%INVALID' });
+  assert.ok(directRecipe.data.coverUrl && directRecipe.data.recipe?.recipeSummary.main);
+  assert.doesNotMatch(JSON.stringify(directRecipe.data), /greeting|cardMessage|历史快照字段|%INVALID/i);
   const afterSavedPageCalls = metrics.userFnCalls.filter((op) => op === 'user.saved.page').length;
   assert.equal(afterSavedPageCalls, beforeSavedPageCalls, '云端普通花束卡预览绝不调用 user.saved.page');
   assert.equal(directRecipe.data.recipe?.bouquetId, extraBouquets[0].id);
@@ -1389,15 +1395,26 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
     vaseLife: '瓶插 5–7 天',
     selectedPrefs: ['允许当日同色系微调'],
     customNote: '',
-    greeting: '愿花常在。',
     budget: '',
     pickupTime: '',
   };
-  const { canvas: rCanvas } = makeFakeCanvas();
-  const rOut = await recipeCanvasMod.renderRecipeCardToTempFile(rCanvas, recipeCard, {
-    pet: { tone: 'success', short: '猫狗友好，仍请避免大量啃食' },
-  });
+  const { canvas: rCanvas, draws } = makeFakeCanvas();
+  const options = { pet: { tone: 'success', short: '猫狗友好，仍请避免大量啃食' } };
+  const rOut = await recipeCanvasMod.renderRecipeCardToTempFile(rCanvas, recipeCard, options);
   assert.equal(rOut.tempFilePath, 'memory.png');
+  const texts = draws.map(d => d.text);
+  for (const label of ['芙洛拉 · 花束卡', '主花', '配花', '叶材', ...Object.values(recipeCard.recipeSummary),
+    recipeCard.vaseLife, options.pet.short]) assert.ok(texts.includes(label), label);
+  const footerY = draws.find(d => d.text === '生成').y;
+  const tagY = draws.find(d => d.text === options.pet.short).y;
+  assert.ok(footerY - tagY >= 36 && footerY - tagY <= 46, '标签与页脚之间无空白区块');
+  assert.equal(rOut.height / recipeCanvasMod.RECIPE_CANVAS_SPEC.pixelRatio - footerY, 32);
+  const legacy = makeFakeCanvas();
+  const legacyOut = await recipeCanvasMod.renderRecipeCardToTempFile(legacy.canvas, {
+    ...recipeCard, greeting: '旧字段'.repeat(40), cardMessage: '旧卡片',
+  }, options);
+  assert.deepEqual(legacy.draws, draws);
+  assert.equal(legacyOut.height, rOut.height);
 
   const { canvas: nCanvas } = makeFakeCanvas();
   const { getSeasonMeta } = load('config/seasons');
@@ -1443,6 +1460,7 @@ async function testCloudLegalAndCompliance() {
 
 async function main() {
   try {
+    checkMiniUi(MP_ROOT, 'ts');
     await testConfigAndSingleInit();
     console.log('✓ [Cloud] configGuardAndSingleInit');
 
