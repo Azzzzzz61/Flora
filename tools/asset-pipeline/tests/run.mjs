@@ -21,6 +21,7 @@ import {
   resolveOrcaCli,
   resolveRepoRoot,
   resolveShopDir,
+  resolveSpeciesBatchDir,
   resolveWorkbenchDataDir,
   safeRealpath,
 } from '../lib/paths.mjs';
@@ -35,10 +36,15 @@ import {
   attachAssetsToPrompt,
   buildBouquetStudioPrompt,
   buildSpecies1kPrompt,
+  checkAuthAndErrors,
   classifyFlowError,
+  classifyGenerationErrorText,
+  clickLatestGeneratedDownload,
   ensureFlowSettings,
   ensureMinViewport,
   resolveUploadMediaSelector,
+  selectGeneratedDownloadCandidate,
+  waitForGeneratedDownload,
 } from '../lib/flow-driver.mjs';
 import { appendJsonlEvent, recomputeProgressFromLog, writeDerivedProgress } from '../lib/jsonl-log.mjs';
 import { STUDIO_BACKDROP_HEX, batchPrecheck, evaluateImageSuspects, inspectImage, sha256File } from '../lib/img-check.mjs';
@@ -1957,6 +1963,282 @@ await runTest('flow-driver: new Flow DOM selectors, min viewport guard, multi-as
   assert.equal(/bleach/i.test(rawOverridePrompt), false);
   assert.ok(rawOverridePrompt.includes('#F6F6F8'));
   assert.equal(rawOverridePrompt.includes('85mm studio lens'), false);
+});
+
+await runTest('flow-driver: filter 0x0 hidden & uploaded rows, SHA-256 ref guard, fast error banner exit & resolveSpeciesBatchDir', () => {
+  // 1. selectGeneratedDownloadCandidate mirrors live Flow 8-button gallery:
+  //    4 hidden 0x0 hover buttons + 3 visible uploaded reference rows + 1 visible generated row
+  const mockEntries = [
+    {
+      rowIdx: 0,
+      btnIdx: 0,
+      key: 'https://flow.google.com/asb/ref-mansfield',
+      infoText: 'download delete 创建时间：2026年12月28日 已上传的图片 crop_landscape 4:3',
+      isUploaded: true,
+      hasReusePrompt: false,
+      hasGenMetadata: false,
+      resolutionTag: null,
+      button: { visible: false, disabled: false, width: 0, height: 0, x: 0, y: 0, className: 'download-button dark' },
+    },
+    {
+      rowIdx: 0,
+      btnIdx: 1,
+      key: 'https://flow.google.com/asb/ref-mansfield',
+      infoText: 'download delete 创建时间：2026年12月28日 已上传的图片 crop_landscape 4:3',
+      isUploaded: true,
+      hasReusePrompt: false,
+      hasGenMetadata: false,
+      resolutionTag: null,
+      button: { visible: true, disabled: false, width: 28, height: 28, x: 852, y: 136, className: 'mat-mdc-tooltip-trigger' },
+    },
+    {
+      rowIdx: 1,
+      btnIdx: 0,
+      key: 'https://flow.google.com/asb/gen-macaron-1k',
+      infoText: 'download undo delete Strawberry Macaron ... Nano Banana 3 • 思考等级 高 • 1K crop_square 1:1',
+      isUploaded: false,
+      hasReusePrompt: true,
+      hasGenMetadata: true,
+      resolutionTag: '1K',
+      button: { visible: false, disabled: false, width: 0, height: 0, x: 0, y: 0, className: 'download-button dark' },
+    },
+    {
+      rowIdx: 1,
+      btnIdx: 1,
+      key: 'https://flow.google.com/asb/gen-macaron-1k',
+      infoText: 'download undo delete Strawberry Macaron ... Nano Banana 3 • 思考等级 高 • 1K crop_square 1:1',
+      isUploaded: false,
+      hasReusePrompt: true,
+      hasGenMetadata: true,
+      resolutionTag: '1K',
+      button: { visible: true, disabled: false, width: 28, height: 28, x: 852, y: 293, className: 'mat-mdc-tooltip-trigger' },
+    },
+    {
+      rowIdx: 2,
+      btnIdx: 0,
+      key: 'https://flow.google.com/asb/ref-macaron',
+      infoText: 'Uploaded image 4:3',
+      isUploaded: false, // test regex fallback when isUploaded flag wasn't pre-set
+      hasReusePrompt: false,
+      hasGenMetadata: false,
+      resolutionTag: null,
+      button: { visible: false, disabled: false, width: 0, height: 0, x: 0, y: 0, className: 'download-button dark' },
+    },
+    {
+      rowIdx: 2,
+      btnIdx: 1,
+      key: 'https://flow.google.com/asb/ref-macaron',
+      infoText: 'Uploaded image 4:3',
+      isUploaded: false,
+      hasReusePrompt: false,
+      hasGenMetadata: false,
+      resolutionTag: null,
+      button: { visible: true, disabled: false, width: 28, height: 28, x: 852, y: 547, className: 'mat-mdc-tooltip-trigger' },
+    },
+    {
+      rowIdx: 3,
+      btnIdx: 0,
+      key: 'https://flow.google.com/asb/ref-cocotte',
+      infoText: '已上传的图片 2:3',
+      isUploaded: true,
+      hasReusePrompt: false,
+      hasGenMetadata: false,
+      resolutionTag: null,
+      button: { visible: false, disabled: false, width: 0, height: 0, x: 0, y: 0, className: 'download-button dark' },
+    },
+    {
+      rowIdx: 3,
+      btnIdx: 1,
+      key: 'https://flow.google.com/asb/ref-cocotte',
+      infoText: '已上传的图片 2:3',
+      isUploaded: true,
+      hasReusePrompt: false,
+      hasGenMetadata: false,
+      resolutionTag: null,
+      button: { visible: true, disabled: false, width: 28, height: 28, x: 852, y: 703, className: 'mat-mdc-tooltip-trigger' },
+    },
+  ];
+
+  const picked = selectGeneratedDownloadCandidate(mockEntries, { expectedResolution: '1K' });
+  assert.ok(picked.candidate, 'Must locate the visible generated 1K button');
+  assert.equal(picked.candidate.key, 'https://flow.google.com/asb/gen-macaron-1k');
+  assert.equal(picked.candidate.button.width, 28);
+  assert.equal(picked.candidate.button.height, 28);
+  assert.equal(picked.stats.totalButtons, 8);
+  assert.equal(picked.stats.filteredHidden, 4);
+  assert.equal(picked.stats.filteredUploaded, 3);
+  assert.equal(picked.stats.eligibleCount, 1);
+
+  // Already-known generated key must be excluded so stale images are never re-downloaded
+  const skippedKnown = selectGeneratedDownloadCandidate(mockEntries, {
+    excludeKeys: ['https://flow.google.com/asb/gen-macaron-1k'],
+  });
+  assert.equal(skippedKnown.candidate, null);
+  assert.equal(skippedKnown.stats.filteredAlreadyKnown, 1);
+
+  // clickLatestGeneratedDownload must NOT silently swallow click exceptions
+  const clickFailMock = {
+    evalPage: (_p, expr) => {
+      if (expr.includes('parseResTag')) return { layout: 'batch-container', entries: mockEntries };
+      if (expr.includes('data-flora-download-target')) return { tagged: true, rect: { x: 852, y: 293, w: 28, h: 28 } };
+      return true;
+    },
+    click: () => {
+      throw new Error('CLICK_INTERCEPTED_BY_OVERLAY');
+    },
+  };
+  assert.throws(() => clickLatestGeneratedDownload('p1', clickFailMock), /CLICK_INTERCEPTED_BY_OVERLAY/);
+
+  // 2. Generation error banner classification & distinction from quota (42) / auth (43)
+  assert.equal(classifyGenerationErrorText('出了点问题，请重试。')?.kind, 'generation_failed');
+  assert.equal(classifyGenerationErrorText('Something went wrong. Please try again.')?.kind, 'generation_failed');
+  assert.equal(classifyGenerationErrorText('此提示违反了安全政策，无法生成。')?.kind, 'policy_blocked');
+  assert.equal(classifyGenerationErrorText('This prompt violates our content policy.')?.kind, 'policy_blocked');
+  assert.equal(classifyGenerationErrorText('您已达到用量限额，请稍后再试')?.kind, 'quota_exceeded');
+
+  assert.equal(classifyFlowError(new Error('FLOW_GENERATION_FAILED: 出了点问题，请重试。')).kind, 'generation_failed');
+  assert.equal(classifyFlowError(new Error('FLOW_GENERATION_FAILED: 出了点问题，请重试。')).retryable, true);
+  assert.equal(classifyFlowError(new Error('FLOW_POLICY_BLOCKED: safety policy')).kind, 'policy_blocked');
+  assert.equal(classifyFlowError(new Error('FLOW_POLICY_BLOCKED: safety policy')).retryable, true);
+  assert.equal(classifyFlowError(new Error('FLOW_QUOTA_EXCEEDED: 用量限额')).code, EXIT_CODES.QUOTA_EXCEEDED);
+  assert.equal(classifyFlowError(new Error('FLOW_QUOTA_EXCEEDED: 用量限额')).retryable, false);
+  assert.equal(classifyFlowError(new Error('AUTH_EXPIRED')).code, EXIT_CODES.AUTH_EXPIRED);
+  assert.equal(classifyFlowError(new Error('AUTH_EXPIRED')).retryable, false);
+
+  const bannerMockClient = {
+    evalPage: () => ({
+      href: 'https://flow.google.com/project/demo',
+      needLogin: false,
+      quotaErr: false,
+      quotaText: '',
+      captcha: false,
+      bannerTexts: ['出了点问题，请重试。'],
+      hasReportRetryHeader: true,
+    }),
+  };
+  const preSt = checkAuthAndErrors('p1', bannerMockClient);
+  assert.equal(preSt.generationErr, true);
+  assert.equal(preSt.generationErrKind, 'generation_failed');
+  assert.equal(preSt.generationErrText, '出了点问题，请重试。');
+  assert.throws(
+    () => checkAuthAndErrors('p1', bannerMockClient, { throwOnGenerationError: true }),
+    /FLOW_GENERATION_FAILED: 出了点问题，请重试。/,
+  );
+
+  // 3. waitForGeneratedDownload fast-fails immediately on error banner instead of 50-poll timeout
+  const tmpDl = makeTempDir('flow-dl');
+  try {
+    let pollCalls = 0;
+    const fastFailEvents = [];
+    const fastFailClient = {
+      evalPage: (_p, expr) => {
+        if (expr.includes('hasReportRetryHeader')) {
+          pollCalls += 1;
+          // Poll 1: generating=true (must NOT abort while generating); Poll 2: stopped + banner -> instant fail!
+          return {
+            href: 'https://flow.google.com/project/demo',
+            needLogin: false,
+            quotaErr: false,
+            quotaText: '',
+            captcha: false,
+            bannerTexts: ['出了点问题，请重试。'],
+            hasReportRetryHeader: true,
+          };
+        }
+        if (expr.includes('停止') && expr.includes('Stop')) {
+          return pollCalls === 1;
+        }
+        if (expr.includes('parseResTag')) {
+          return { layout: 'batch-container', entries: mockEntries };
+        }
+        return false;
+      },
+      click: () => assert.fail('Must not click when only already-known generated items exist'),
+    };
+    assert.throws(
+      () =>
+        waitForGeneratedDownload('p1', fastFailClient, {
+          downloadsDir: tmpDl,
+          excludeKeys: ['https://flow.google.com/asb/gen-macaron-1k'],
+          maxPolls: 50,
+          sleepImpl: () => {},
+          onEvent: (ev) => fastFailEvents.push(ev),
+        }),
+      /FLOW_GENERATION_FAILED: 出了点问题，请重试。/,
+    );
+    assert.equal(pollCalls, 2, 'Must exit right after generation stops with error banner (never wait 50 polls)');
+    assert.ok(fastFailEvents.some((e) => e.event === 'generation_error_banner' && e.kind === 'generation_failed'));
+
+    // 4. waitForGeneratedDownload SHA-256 anti-reference-reuse guard blocks matching ref hash
+    const refFile = path.join(tmpDl, 'ref-input.jpg');
+    fs.writeFileSync(refFile, Buffer.alloc(60000, 0xab));
+    const refHash = sha256File(refFile);
+    const dlBefore = new Map([[refFile, { mtimeMs: 0, size: 60000 }]]);
+    const refReuseClient = {
+      evalPage: (_p, expr) => {
+        if (expr.includes('hasReportRetryHeader')) {
+          return { href: 'https://flow.google.com/project/demo', needLogin: false, quotaErr: false, captcha: false, bannerTexts: [] };
+        }
+        if (expr.includes('停止') && expr.includes('Stop')) return false;
+        if (expr.includes('parseResTag')) return { layout: 'batch-container', entries: mockEntries };
+        if (expr.includes('data-flora-download-target')) return { tagged: true, rect: { x: 852, y: 293, w: 28, h: 28 } };
+        return true;
+      },
+      click: () => {
+        // Simulate browser writing a file with the exact same bytes as the uploaded reference
+        fs.writeFileSync(path.join(tmpDl, 'accidental-ref.jpg'), Buffer.alloc(60000, 0xab));
+      },
+    };
+    assert.throws(
+      () =>
+        waitForGeneratedDownload('p1', refReuseClient, {
+          downloadsDir: tmpDl,
+          beforeDownloads: dlBefore,
+          refFileHashes: [refHash],
+          minBytes: 50000,
+          maxPolls: 3,
+          downloadWaitPolls: 2,
+          sleepImpl: () => {},
+        }),
+      /DOWNLOAD_MATCHED_REFERENCE_SHA256/,
+    );
+  } finally {
+    fs.rmSync(tmpDl, { recursive: true, force: true });
+  }
+
+  // 5. resolveSpeciesBatchDir: prefers species/batches/<batchId>, defaults new batches there, falls back to legacy species/<batchId>
+  const tmpPaths = makeTempDir('sp-batch-dir');
+  try {
+    const assetsRoot = path.join(tmpPaths, 'Flora-Assets');
+    const env = { FLORA_ASSETS_ROOT: assetsRoot };
+
+    // Case A: neither exists -> defaults to species/batches/<batchId>
+    assert.equal(
+      resolveSpeciesBatchDir('new-batch-1', env),
+      path.join(safeRealpath(assetsRoot), 'species', 'batches', 'new-batch-1'),
+    );
+
+    // Case B: legacy species/<batchId> exists, batches/<batchId> does not -> falls back to legacy
+    const legacyDir = path.join(assetsRoot, 'species', 'legacy-batch');
+    fs.mkdirSync(legacyDir, { recursive: true });
+    assert.equal(resolveSpeciesBatchDir('legacy-batch', env), safeRealpath(legacyDir));
+
+    // Case C: both exist -> prefers species/batches/<batchId>
+    const modernDir = path.join(assetsRoot, 'species', 'batches', 'flooverish-3');
+    const legacyShadow = path.join(assetsRoot, 'species', 'flooverish-3');
+    fs.mkdirSync(modernDir, { recursive: true });
+    fs.mkdirSync(legacyShadow, { recursive: true });
+    assert.equal(resolveSpeciesBatchDir('flooverish-3', env), safeRealpath(modernDir));
+
+    // Case D: invalid batchId rejected & 'batches' does not collide with species/batches container
+    assert.throws(() => resolveSpeciesBatchDir('../escape', env), /Invalid species batch id/);
+    assert.equal(
+      resolveSpeciesBatchDir('batches', env),
+      path.join(safeRealpath(assetsRoot), 'species', 'batches', 'batches'),
+    );
+  } finally {
+    fs.rmSync(tmpPaths, { recursive: true, force: true });
+  }
 });
 
 const failed = results.filter((r) => !r.ok);

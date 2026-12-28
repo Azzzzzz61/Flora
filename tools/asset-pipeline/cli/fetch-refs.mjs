@@ -31,7 +31,7 @@ const COMMERCIAL_RESTRICTED_RE =
 const USAGE = `Usage: node tools/asset-pipeline/cli/fetch-refs.mjs --batch <batchId> [options]
 
 Options:
-  --batch <id>           Species batch ID under FLORA_ASSETS_ROOT/species/<id>
+  --batch <id>           Species batch ID under FLORA_ASSETS_ROOT/species/batches/<id> (legacy fallback: species/<id>)
   --batch-dir <dir>      Override species batch directory directly
   --prompts <file>       Override prompts-1k.json path
   --cache-dir <dir>      Override local reference cache dir (default: <assetsRoot>/_ref-cache)

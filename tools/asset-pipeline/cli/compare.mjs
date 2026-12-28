@@ -15,7 +15,7 @@ export const MAX_BOARD_BYTES = Math.floor(1.5 * 1024 * 1024);
 const USAGE = `Usage: node tools/asset-pipeline/cli/compare.mjs --batch <batchId> [options]
 
 Options:
-  --batch <id>           Species batch ID under FLORA_ASSETS_ROOT/species/<id>
+  --batch <id>           Species batch ID under FLORA_ASSETS_ROOT/species/batches/<id> (legacy fallback: species/<id>)
   --batch-dir <dir>      Override species batch directory directly
   --prompts <file>       Override prompts-1k.json path
   --out <file>           Override comparison JPEG output path

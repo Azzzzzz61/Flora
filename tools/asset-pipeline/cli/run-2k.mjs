@@ -28,9 +28,11 @@ import {
   fillPromptSafe,
   gotoProjectGallery,
   listDownloads,
+  snapshotGeneratedGallery,
+  waitForGeneratedDownload,
 } from '../lib/flow-driver.mjs';
 import { appendJsonlEvent, atomicWriteJson, writeDerivedProgress } from '../lib/jsonl-log.mjs';
-import { STUDIO_BACKDROP_HEX, batchPrecheck, buildHashIndex, inspectImage } from '../lib/img-check.mjs';
+import { STUDIO_BACKDROP_HEX, batchPrecheck, buildHashIndex, inspectImage, sha256File } from '../lib/img-check.mjs';
 import { validateAgainstSchema } from '../lib/schema-validator.mjs';
 
 const USAGE = `Usage: node tools/asset-pipeline/cli/run-2k.mjs --shop <slug> --wave W1 --page <pageId> [options]
@@ -238,20 +240,24 @@ export function runWave2k({
       clearStaleComposerChips(page, client, sleepImpl);
       ensureFlowSettings(page, client, { resolution: '2K', sleepImpl });
 
+      const refFileHashes = [];
       if (stagedNames.length > 0) {
         const missingLocal = stagedNames.filter((s) => !fs.existsSync(path.join(stageDir, s)));
         if (missingLocal.length > 0) {
           throw new Error(`MISSING_STAGED_SLIDE: ${missingLocal.join(', ')}`);
         }
-        attachAssetsToPrompt(
-          page,
-          stagedNames.map((s) => path.join(stageDir, s)),
-          client,
-          { sleepImpl },
-        );
+        const stagedAbsPaths = stagedNames.map((s) => path.join(stageDir, s));
+        attachAssetsToPrompt(page, stagedAbsPaths, client, { sleepImpl });
+        for (const p of stagedAbsPaths) {
+          refFileHashes.push(sha256File(p));
+        }
       }
 
       fillPromptSafe(page, fullPrompt, client, sleepImpl);
+      const preStatus = checkAuthAndErrors(page, client);
+      const knownGeneratedKeys = snapshotGeneratedGallery(page, client);
+      const dlBefore = listDownloads(downloadsDir);
+
       const genSel = FLOW_SELECTORS.generateButton.join(', ');
       client.click(page, genSel);
       appendJsonlEvent(logPath, {
@@ -266,36 +272,20 @@ export function runWave2k({
       sleepImpl(1500);
       checkAuthAndErrors(page, client);
 
-      // Wait for download appearance
-      const dlBefore = listDownloads(downloadsDir);
-      const dlSel = FLOW_SELECTORS.downloadButton.join(', ');
-      let dlFile = null;
-      for (let t = 0; t < 60; t++) {
-        sleepImpl(3000);
-        checkAuthAndErrors(page, client);
-        const generating = client.evalPage(
-          page,
-          `!!document.querySelector(${JSON.stringify(FLOW_SELECTORS.stopButton.join(', '))})`,
-        );
-        if (!generating) {
-          try {
-            client.click(page, dlSel);
-          } catch {
-            // retry next poll
-          }
-          sleepImpl(1500);
-          const dlNow = listDownloads(downloadsDir);
-          for (const [p, info] of dlNow.entries()) {
-            const prev = dlBefore.get(p);
-            if ((!prev || info.mtimeMs > prev.mtimeMs) && info.size > 100000) {
-              dlFile = p;
-              break;
-            }
-          }
-          if (dlFile) break;
-        }
-      }
-      if (!dlFile) throw new Error('STALLED_OR_TIMEOUT');
+      // Wait for new generated output, fast-fail on error banner, click visible generated download button
+      const dlResult = waitForGeneratedDownload(page, client, {
+        downloadsDir,
+        beforeDownloads: dlBefore,
+        excludeKeys: knownGeneratedKeys,
+        expectedResolution: '2K',
+        refFileHashes,
+        minBytes: 100000,
+        maxPolls: 60,
+        initialBannerSignature: preStatus?.generationErrSignature || '',
+        sleepImpl,
+        onEvent: (ev) => appendJsonlEvent(logPath, { runId, wave, id, ...ev }),
+      });
+      const dlFile = dlResult.filePath;
 
       const outPath = path.join(outDir, `${id}.png`);
       const tmpPath = path.join(outDir, `.${id}.tmp.png`);
@@ -342,7 +332,7 @@ export function runWave2k({
         exitCode = EXIT_CODES.QUOTA_EXCEEDED;
         break;
       }
-      appendJsonlEvent(logPath, { event: 'item_failed', runId, wave, id, error: err.message });
+      appendJsonlEvent(logPath, { event: 'item_failed', runId, wave, id, errorKind: cls.kind, error: err.message });
       if (!cls.retryable) {
         exitCode = cls.code;
         break;

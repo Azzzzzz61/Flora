@@ -28,15 +28,17 @@ import {
   fillPromptSafe,
   gotoProjectGallery,
   listDownloads,
+  snapshotGeneratedGallery,
+  waitForGeneratedDownload,
 } from '../lib/flow-driver.mjs';
 import { appendJsonlEvent, writeDerivedProgress } from '../lib/jsonl-log.mjs';
-import { SPECIMEN_BACKDROP_HEX, inspectImage } from '../lib/img-check.mjs';
+import { SPECIMEN_BACKDROP_HEX, buildHashIndex, inspectImage, sha256File } from '../lib/img-check.mjs';
 import { assertImg2ImgEligible } from './fetch-refs.mjs';
 
 const USAGE = `Usage: node tools/asset-pipeline/cli/run-1k.mjs --batch <batchId> --page <pageId> [options]
 
 Options:
-  --batch <id>           Species batch ID under FLORA_ASSETS_ROOT/species/<id>
+  --batch <id>           Species batch ID under FLORA_ASSETS_ROOT/species/batches/<id> (legacy fallback: species/<id>)
   --batch-dir <dir>      Override species batch directory directly
   --page <pageId>        Orca browser page ID (required unless --dry-run)
   --project-url <url>    Reuse existing Flow 1K project URL
@@ -147,11 +149,17 @@ export function runBatch1k({
       // HARD 1K LOCK (r1k=true, r2k=false)
       ensureFlowSettings(page, client, { resolution: '1K', sleepImpl });
 
+      const refFileHashes = [];
       if (item.refPath && fs.existsSync(item.refPath)) {
         attachAssetsToPrompt(page, [item.refPath], client, { sleepImpl });
+        refFileHashes.push(sha256File(item.refPath));
       }
 
       fillPromptSafe(page, item.prompt, client, sleepImpl);
+      const preStatus = checkAuthAndErrors(page, client);
+      const knownGeneratedKeys = snapshotGeneratedGallery(page, client);
+      const dlBefore = listDownloads(downloadsDir);
+
       client.click(page, FLOW_SELECTORS.generateButton.join(', '));
       submitted += 1;
       appendJsonlEvent(logPath, { event: 'submit', runId, wave: 'S1K', id: item.id, resolution: '1K', submitKind: 'initial' });
@@ -159,32 +167,19 @@ export function runBatch1k({
       sleepImpl(1500);
       checkAuthAndErrors(page, client);
 
-      const dlBefore = listDownloads(downloadsDir);
-      let dlFile = null;
-      for (let t = 0; t < 50; t++) {
-        sleepImpl(3000);
-        checkAuthAndErrors(page, client);
-        const generating = client.evalPage(
-          page,
-          `!!document.querySelector(${JSON.stringify(FLOW_SELECTORS.stopButton.join(', '))})`,
-        );
-        if (!generating) {
-          try {
-            client.click(page, FLOW_SELECTORS.downloadButton.join(', '));
-          } catch {}
-          sleepImpl(1500);
-          const dlNow = listDownloads(downloadsDir);
-          for (const [p, info] of dlNow.entries()) {
-            const prev = dlBefore.get(p);
-            if ((!prev || info.mtimeMs > prev.mtimeMs) && info.size > 50000) {
-              dlFile = p;
-              break;
-            }
-          }
-          if (dlFile) break;
-        }
-      }
-      if (!dlFile) throw new Error('STALLED_OR_TIMEOUT');
+      const dlResult = waitForGeneratedDownload(page, client, {
+        downloadsDir,
+        beforeDownloads: dlBefore,
+        excludeKeys: knownGeneratedKeys,
+        expectedResolution: '1K',
+        refFileHashes,
+        minBytes: 50000,
+        maxPolls: 50,
+        initialBannerSignature: preStatus?.generationErrSignature || '',
+        sleepImpl,
+        onEvent: (ev) => appendJsonlEvent(logPath, { runId, wave: 'S1K', id: item.id, ...ev }),
+      });
+      const dlFile = dlResult.filePath;
 
       const rawOut = path.join(rawDir, `${item.id}.png`);
       const tmpOut = path.join(rawDir, `.${item.id}.tmp.png`);
@@ -205,6 +200,12 @@ export function runBatch1k({
           height: inspected.height,
         });
         throw new Error(`UNEXPECTED_NON_1K_OUTPUT: got ${inspected.width}x${inspected.height}`);
+      }
+      const existingHashes = buildHashIndex(rawDir, { excludeId: item.id });
+      if (existingHashes.has(inspected.sha256)) {
+        const dupId = existingHashes.get(inspected.sha256);
+        try { fs.unlinkSync(tmpOut); } catch {}
+        throw new Error(`DUPLICATE_OUTPUT_HASH: matches ${dupId}`);
       }
       fs.renameSync(tmpOut, rawOut);
 
@@ -234,7 +235,7 @@ export function runBatch1k({
         exitCode = EXIT_CODES.QUOTA_EXCEEDED;
         break;
       }
-      appendJsonlEvent(logPath, { event: 'item_failed', runId, wave: 'S1K', id: item.id, error: err.message });
+      appendJsonlEvent(logPath, { event: 'item_failed', runId, wave: 'S1K', id: item.id, errorKind: cls.kind, error: err.message });
       if (!cls.retryable) {
         exitCode = cls.code;
         break;

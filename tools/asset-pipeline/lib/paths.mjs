@@ -102,7 +102,22 @@ export function resolveSpeciesBatchDir(batchId, env = process.env) {
     throw new Error(`Invalid species batch id: ${batchId}`);
   }
   const assetsRoot = resolveAssetsRoot(env);
-  return assertWithinRoot(path.join(assetsRoot, 'species'), path.join(assetsRoot, 'species', batchId), 'speciesBatchDir');
+  const speciesRoot = path.join(assetsRoot, 'species');
+  const batchesDir = assertWithinRoot(
+    path.join(speciesRoot, 'batches'),
+    path.join(speciesRoot, 'batches', batchId),
+    'speciesBatchDir',
+  );
+  if (fs.existsSync(batchesDir)) {
+    return batchesDir;
+  }
+  if (batchId.toLowerCase() !== 'batches') {
+    const legacyDir = assertWithinRoot(speciesRoot, path.join(speciesRoot, batchId), 'speciesBatchDir');
+    if (fs.existsSync(legacyDir)) {
+      return legacyDir;
+    }
+  }
+  return batchesDir;
 }
 
 export function resolveRegistryPath(env = process.env) {

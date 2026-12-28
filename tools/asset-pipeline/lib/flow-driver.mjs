@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sleepSync } from './orca.mjs';
-import { STUDIO_BACKDROP_HEX, SPECIMEN_BACKDROP_HEX } from './img-check.mjs';
+import { STUDIO_BACKDROP_HEX, SPECIMEN_BACKDROP_HEX, sha256File } from './img-check.mjs';
 
 /**
  * Exact Google Flow exit code contract (shared by run-2k and run-1k).
@@ -112,6 +112,34 @@ export const MATERIAL_TAILS = Object.freeze({
     'Faithfully preserve the authentic craft artificial floral textures (such as crepe paper, silk, crochet yarn, soap flower, or craft wire) and vessel exactly as shown in the reference photo—do NOT convert craft flowers into fresh cut flowers. Ultra-photorealistic commercial editorial product photography on a medium-format camera with 85mm studio lens, zero invented props or extra text.',
 });
 
+const FLOW_QUOTA_ERROR_RE =
+  /([^\n。]*(?:您已达到用量限额|已达到用量限额|已达到限额|用量限额|用量上限|配额已用完|额度已用完|本次生成不计费|daily limit|usage limit|limit reached|quota exceeded|rate limit|Too Many Requests|\b429\b)[^\n]*)/i;
+const FLOW_POLICY_ERROR_RE =
+  /([^\n。]*(?:违反.{0,20}政策|不符合.{0,20}(?:政策|准则)|安全政策|无法生成.{0,20}政策|受限内容|敏感内容|violates?\s+(?:our\s+)?(?:policies|policy|guidelines|terms)|safety\s+(?:policies|policy|guidelines|filter)|blocked\s+by\s+(?:safety|policy)|against\s+our\s+policies|content\s+policy)[^\n]*)/i;
+const FLOW_GENERATION_ERROR_RE =
+  /([^\n。]*(?:出了点问题[，,。\s]*请重试|出了点问题|Something went wrong|Unable to generate|Failed to generate|Generation failed|生成失败|无法完成生成|请稍后重试|Please try again)[^\n]*)/i;
+const FLOW_UPLOADED_ROW_RE = /已上传的图片|Uploaded image|Uploaded media/i;
+const FLOW_GENERATED_META_RE =
+  /Nano Banana|Imagen|Veo|\b[124]K\b|思考等级|Thinking|重复使用提示|Reuse prompt|展开提示|Expand prompt/i;
+
+export function classifyGenerationErrorText(text) {
+  const raw = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return null;
+  const qMatch = raw.match(FLOW_QUOTA_ERROR_RE);
+  if (qMatch) {
+    return { kind: 'quota_exceeded', text: qMatch[1].trim().slice(0, 200) };
+  }
+  const pMatch = raw.match(FLOW_POLICY_ERROR_RE);
+  if (pMatch) {
+    return { kind: 'policy_blocked', text: pMatch[1].trim().slice(0, 200) };
+  }
+  const gMatch = raw.match(FLOW_GENERATION_ERROR_RE);
+  if (gMatch) {
+    return { kind: 'generation_failed', text: gMatch[1].trim().slice(0, 200) };
+  }
+  return null;
+}
+
 export function classifyFlowError(err) {
   const msg = String(err?.message || err || '');
   if (/FLOW_QUOTA_EXCEEDED|QUOTA_EXCEEDED|用量限额|配额已用完|daily limit|usage limit/i.test(msg)) {
@@ -129,6 +157,12 @@ export function classifyFlowError(err) {
     )
   ) {
     return { code: EXIT_CODES.DOM_MISMATCH, kind: 'dom_mismatch', retryable: false };
+  }
+  if (/FLOW_POLICY_BLOCKED/i.test(msg)) {
+    return { code: EXIT_CODES.CONSECUTIVE_FAILS, kind: 'policy_blocked', retryable: true };
+  }
+  if (/FLOW_GENERATION_FAILED/i.test(msg)) {
+    return { code: EXIT_CODES.CONSECUTIVE_FAILS, kind: 'generation_failed', retryable: true };
   }
   if (/SINGLE_ITEM_3_FAILS|CONSECUTIVE_FAILS/i.test(msg)) {
     return { code: EXIT_CODES.CONSECUTIVE_FAILS, kind: 'consecutive_fails', retryable: false };
@@ -301,11 +335,36 @@ export function dismissNonAssetModals(page, orcaClient, sleepImpl = sleepSync) {
   return closed;
 }
 
-export function checkAuthAndErrors(page, orcaClient) {
+export function checkAuthAndErrors(page, orcaClient, { throwOnGenerationError = false } = {}) {
   const st = orcaClient.evalPage(
     page,
     `(() => {
       const href = location.href || '';
+      const isVisible = (el) => {
+        if (!el) return false;
+        if (el.classList && el.classList.contains('cdk-visually-hidden')) return false;
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return r.width > 1 && r.height > 1 && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+      };
+      const seen = new Set();
+      const collectTexts = (sel) => {
+        const out = [];
+        for (const el of document.querySelectorAll(sel)) {
+          if (!isVisible(el)) continue;
+          const t = (el.innerText || '').replace(/\\s+/g, ' ').trim();
+          if (t && !seen.has(t)) {
+            seen.add(t);
+            out.push(t);
+          }
+        }
+        return out;
+      };
+      const bannerTexts = [
+        ...collectTexts('flow-agent-response-header .reply, flow-agent-response-header flow-markdown-content'),
+        ...collectTexts('[role="alert"], [role="status"], [aria-live], .mat-mdc-snack-bar-container, .mdc-snackbar, [class*="error-banner"], [class*="toast"]'),
+        ...collectTexts('flow-agent-response-header'),
+      ];
       const alerts = [...document.querySelectorAll('[role="alert"], [role="status"], [aria-live]')]
         .map(e => (e.innerText || '').trim()).filter(Boolean).join(' | ');
       const txt = ((document.body?.innerText || '').slice(0, 5000) + ' ' + alerts);
@@ -318,19 +377,64 @@ export function checkAuthAndErrors(page, orcaClient) {
       const hasSettings = !!(document.querySelector('button[aria-label="设置触发器"], button[aria-label="Settings trigger"], button[aria-label="Generation settings"], button[aria-label="Settings"]'));
       const needLogin = href.includes('accounts.google.com') || ((/\\bSign in\\b|登录/i.test(txt)) && !hasSettings && !href.includes('/project/'));
       const qMatch = txt.match(/[^\\n。]*(您已达到用量限额|已达到用量限额|已达到限额|用量限额|用量上限|配额已用完|额度已用完|本次生成不计费|daily limit|usage limit|limit reached|quota exceeded|rate limit|Too Many Requests|\\b429\\b)[^\\n]*/i);
+      const hasReportRetryHeader = [...document.querySelectorAll('flow-agent-response-header')].some((h) => {
+        if (!isVisible(h)) return false;
+        const hTxt = (h.innerText || '').replace(/\\s+/g, ' ').trim();
+        return /\\breport\\b/i.test(hTxt) && /(重试|Retry|Try again)/i.test(hTxt);
+      });
       return {
         href,
         needLogin,
         quotaErr: !!qMatch,
         quotaText: qMatch ? qMatch[0].trim().slice(0, 200) : '',
         captcha: hasChallengeFrame || captchaText,
+        bannerTexts,
+        hasReportRetryHeader,
       };
     })()`,
   );
-  if (st?.captcha) throw new Error('CAPTCHA_DETECTED');
-  if (st?.needLogin) throw new Error('AUTH_EXPIRED');
-  if (st?.quotaErr) throw new Error(`FLOW_QUOTA_EXCEEDED: ${st.quotaText || 'quota limit'}`);
-  return st;
+
+  let genDetected = null;
+  if (st?.generationErr) {
+    genDetected = {
+      kind: st.generationErrKind || 'generation_failed',
+      text: String(st.generationErrText || '').trim(),
+    };
+  } else if (Array.isArray(st?.bannerTexts)) {
+    for (const bt of st.bannerTexts) {
+      const classified = classifyGenerationErrorText(bt);
+      if (classified) {
+        genDetected = classified;
+        break;
+      }
+    }
+  } else if (st?.generationErrText) {
+    genDetected = classifyGenerationErrorText(st.generationErrText);
+  }
+  if (!genDetected && st?.hasReportRetryHeader) {
+    const headerTxt = Array.isArray(st?.bannerTexts) && st.bannerTexts.length ? st.bannerTexts[0] : 'Flow report retry banner';
+    genDetected = { kind: 'generation_failed', text: headerTxt.slice(0, 200) };
+  }
+
+  const enriched = {
+    ...(st && typeof st === 'object' ? st : {}),
+    generationErr: Boolean(genDetected && genDetected.kind !== 'quota_exceeded'),
+    generationErrKind: genDetected && genDetected.kind !== 'quota_exceeded' ? genDetected.kind : null,
+    generationErrText: genDetected && genDetected.kind !== 'quota_exceeded' ? genDetected.text : '',
+    generationErrSignature:
+      genDetected && genDetected.kind !== 'quota_exceeded' ? `${genDetected.kind}:${genDetected.text}` : '',
+  };
+
+  if (enriched.captcha) throw new Error('CAPTCHA_DETECTED');
+  if (enriched.needLogin) throw new Error('AUTH_EXPIRED');
+  if (enriched.quotaErr || genDetected?.kind === 'quota_exceeded') {
+    throw new Error(`FLOW_QUOTA_EXCEEDED: ${enriched.quotaText || genDetected?.text || 'quota limit'}`);
+  }
+  if (throwOnGenerationError && enriched.generationErr) {
+    const prefix = enriched.generationErrKind === 'policy_blocked' ? 'FLOW_POLICY_BLOCKED' : 'FLOW_GENERATION_FAILED';
+    throw new Error(`${prefix}: ${enriched.generationErrText || 'generation failed'}`);
+  }
+  return enriched;
 }
 
 /**
@@ -808,6 +912,508 @@ export function listDownloads(downloadsDir) {
     }
   }
   return map;
+}
+
+export function hasInProgressDownloads(downloadsDir) {
+  if (!downloadsDir || !fs.existsSync(downloadsDir)) return false;
+  try {
+    return fs.readdirSync(downloadsDir).some((name) => /\.(crdownload|part|download)$/i.test(name));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Pure selection logic for Google Flow gallery download candidates:
+ * - Strictly filters out 0x0 / hidden / disabled download buttons (e.g. `download-button dark` hover overlay)
+ * - Strictly excludes uploaded reference image rows (`已上传的图片` / `Uploaded image`)
+ * - Requires positive generated-image metadata (`Nano Banana` / `1K` / `2K` / `undo` / `重复使用提示`)
+ * - Skips already-known generated items via `excludeKeys`
+ */
+export function selectGeneratedDownloadCandidate(
+  entries,
+  { excludeKeys = [], expectedResolution = null } = {},
+) {
+  const list = Array.isArray(entries) ? entries : [];
+  const excluded = new Set(Array.isArray(excludeKeys) ? excludeKeys : [...(excludeKeys || [])]);
+  const stats = {
+    totalButtons: list.length,
+    filteredHidden: 0,
+    filteredDisabled: 0,
+    filteredUploaded: 0,
+    filteredNoGenMeta: 0,
+    filteredAlreadyKnown: 0,
+    eligibleCount: 0,
+  };
+
+  const eligible = [];
+  for (const entry of list) {
+    const btn = entry?.button || {};
+    const width = Number(btn.width) || 0;
+    const height = Number(btn.height) || 0;
+    const visible = Boolean(btn.visible) && width > 0 && height > 0;
+    if (!visible) {
+      stats.filteredHidden += 1;
+      continue;
+    }
+    if (btn.disabled) {
+      stats.filteredDisabled += 1;
+      continue;
+    }
+    const infoText = String(entry?.infoText || '');
+    const isUploaded = Boolean(entry?.isUploaded) || FLOW_UPLOADED_ROW_RE.test(infoText);
+    if (isUploaded) {
+      stats.filteredUploaded += 1;
+      continue;
+    }
+    const hasGenSignal =
+      Boolean(entry?.hasReusePrompt) ||
+      Boolean(entry?.hasGenMetadata) ||
+      FLOW_GENERATED_META_RE.test(infoText);
+    if (!hasGenSignal) {
+      stats.filteredNoGenMeta += 1;
+      continue;
+    }
+    if (entry?.key && excluded.has(entry.key)) {
+      stats.filteredAlreadyKnown += 1;
+      continue;
+    }
+    eligible.push(entry);
+  }
+
+  stats.eligibleCount = eligible.length;
+  if (eligible.length === 0) {
+    return { candidate: null, stats };
+  }
+
+  // If multiple eligible candidates exist and an expected resolution is specified,
+  // prefer the newest entry explicitly tagged with that resolution; if only one
+  // new entry exists, pick it so inspectImage can still catch wrong-resolution outputs.
+  let picked = eligible[0];
+  if (eligible.length > 1 && expectedResolution) {
+    const resUpper = String(expectedResolution).toUpperCase();
+    const resMatched = eligible.find((e) => String(e.resolutionTag || '').toUpperCase() === resUpper);
+    if (resMatched) picked = resMatched;
+  }
+  return { candidate: picked, stats };
+}
+
+/**
+ * Inspect all download buttons in the Google Flow gallery, capturing row metadata
+ * (uploaded vs generated, resolution tag, tile img.src key, button visibility & rect).
+ */
+export function inspectFlowGalleryDownloads(page, orcaClient) {
+  const dlSel = FLOW_SELECTORS.downloadButton.join(', ');
+  const res = orcaClient.evalPage(
+    page,
+    `(() => {
+      const dlSel = ${JSON.stringify(dlSel)};
+      const isVisible = (el) => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return (
+          r.width > 0 &&
+          r.height > 0 &&
+          cs.display !== 'none' &&
+          cs.visibility !== 'hidden' &&
+          cs.opacity !== '0' &&
+          cs.pointerEvents !== 'none'
+        );
+      };
+      const parseResTag = (txt) => {
+        const m = String(txt || '').match(/\\b([124]K)\\b/i);
+        return m ? m[1].toUpperCase() : null;
+      };
+      const rows = [...document.querySelectorAll('.batch-container')];
+      const entries = [];
+      if (rows.length > 0) {
+        rows.forEach((row, rowIdx) => {
+          const infoEl = row.querySelector('flow-batch-info') || row;
+          const fullInfoText = (infoEl.innerText || row.innerText || '').replace(/\\s+/g, ' ').trim();
+          const infoText = fullInfoText.length > 420
+            ? fullInfoText.slice(0, 180) + ' ... ' + fullInfoText.slice(-220)
+            : fullInfoText;
+          const tileImg = row.querySelector('flow-image-tile img, flow-grid-tile-container img, img');
+          const imgSrc = tileImg ? String(tileImg.getAttribute('src') || '') : '';
+          const isUploaded = /已上传的图片|Uploaded image|Uploaded media/i.test(fullInfoText);
+          const hasReusePrompt =
+            !!row.querySelector('button[aria-label="重复使用提示"], button[aria-label="Reuse prompt"]') ||
+            [...row.querySelectorAll('.batch-toolbar mat-icon, .batch-toolbar button')].some((el) =>
+              /\\bundo\\b/i.test((el.innerText || '').trim())
+            );
+          const hasGenMetadata =
+            /Nano Banana|Imagen|Veo|\\b[124]K\\b|思考等级|Thinking|展开提示|Expand prompt/i.test(fullInfoText);
+          const resolutionTag = parseResTag(fullInfoText.slice(-260)) || parseResTag(fullInfoText);
+          const key = imgSrc || ('row:' + rowIdx + ':' + infoText.slice(0, 80));
+          const btns = [...row.querySelectorAll(dlSel)];
+          btns.forEach((btn, btnIdx) => {
+            const r = btn.getBoundingClientRect();
+            const vis = isVisible(btn);
+            entries.push({
+              rowIdx,
+              btnIdx,
+              domButtonIndex: -1,
+              key,
+              infoText,
+              imgSrc,
+              isUploaded,
+              hasReusePrompt,
+              hasGenMetadata,
+              resolutionTag,
+              inBatchToolbar: !!btn.closest('.batch-toolbar'),
+              button: {
+                visible: vis,
+                disabled: Boolean(btn.disabled),
+                width: Math.round(r.width),
+                height: Math.round(r.height),
+                x: Math.round(r.x),
+                y: Math.round(r.y),
+                className: typeof btn.className === 'string' ? btn.className : '',
+              },
+            });
+          });
+        });
+        return { layout: 'batch-container', entries };
+      }
+
+      // Fallback for non-batch-container / legacy gallery layouts
+      const allBtns = [...document.querySelectorAll(dlSel)];
+      allBtns.forEach((btn, domButtonIndex) => {
+        let container = btn.closest('flow-grid-tile-container, flow-tile-container, [role="listitem"], [role="group"]');
+        if (!container) {
+          let anc = btn.parentElement;
+          for (let d = 0; d < 8 && anc && anc.tagName !== 'BODY'; d++) {
+            if (anc.querySelector('img') && anc.querySelectorAll(dlSel).length <= 2) {
+              container = anc;
+              break;
+            }
+            anc = anc.parentElement;
+          }
+        }
+        const fullInfoText = ((container?.innerText || '').replace(/\\s+/g, ' ').trim());
+        const infoText = fullInfoText.length > 420
+          ? fullInfoText.slice(0, 180) + ' ... ' + fullInfoText.slice(-220)
+          : fullInfoText;
+        const tileImg = container ? container.querySelector('img') : null;
+        const imgSrc = tileImg ? String(tileImg.getAttribute('src') || '') : '';
+        const isUploaded = /已上传的图片|Uploaded image|Uploaded media/i.test(fullInfoText);
+        const hasReusePrompt = !!(container && container.querySelector('button[aria-label="重复使用提示"], button[aria-label="Reuse prompt"]'));
+        const hasGenMetadata = /Nano Banana|Imagen|Veo|\\b[124]K\\b|思考等级|Thinking|展开提示|Expand prompt/i.test(fullInfoText);
+        const resolutionTag = parseResTag(fullInfoText.slice(-260)) || parseResTag(fullInfoText);
+        const key = imgSrc || ('btn:' + domButtonIndex + ':' + infoText.slice(0, 80));
+        const r = btn.getBoundingClientRect();
+        entries.push({
+          rowIdx: -1,
+          btnIdx: -1,
+          domButtonIndex,
+          key,
+          infoText,
+          imgSrc,
+          isUploaded,
+          hasReusePrompt,
+          hasGenMetadata,
+          resolutionTag,
+          inBatchToolbar: !!btn.closest('.batch-toolbar'),
+          button: {
+            visible: isVisible(btn),
+            disabled: Boolean(btn.disabled),
+            width: Math.round(r.width),
+            height: Math.round(r.height),
+            x: Math.round(r.x),
+            y: Math.round(r.y),
+            className: typeof btn.className === 'string' ? btn.className : '',
+          },
+        });
+      });
+      return { layout: 'fallback', entries };
+    })()`,
+  );
+  return {
+    layout: res?.layout || 'fallback',
+    entries: Array.isArray(res?.entries) ? res.entries : [],
+  };
+}
+
+/**
+ * Snapshot all currently-present generated gallery keys before submitting a new
+ * prompt so we never re-download an older generated item on failure or stall.
+ */
+export function snapshotGeneratedGallery(page, orcaClient) {
+  const { entries } = inspectFlowGalleryDownloads(page, orcaClient);
+  const keys = new Set();
+  for (const entry of entries) {
+    const infoText = String(entry?.infoText || '');
+    const isUploaded = Boolean(entry?.isUploaded) || FLOW_UPLOADED_ROW_RE.test(infoText);
+    const hasGenSignal =
+      Boolean(entry?.hasReusePrompt) ||
+      Boolean(entry?.hasGenMetadata) ||
+      FLOW_GENERATED_META_RE.test(infoText);
+    if (!isUploaded && hasGenSignal && entry?.key) {
+      keys.add(entry.key);
+    }
+  }
+  return keys;
+}
+
+/**
+ * Locate and click the visible download button of the newest eligible generated
+ * image row (excluding 0x0 hidden hover buttons, uploaded reference rows, and
+ * previously-known items). Never silently swallows click failures.
+ */
+export function clickLatestGeneratedDownload(
+  page,
+  orcaClient,
+  { excludeKeys = [], expectedResolution = null } = {},
+) {
+  const scan = inspectFlowGalleryDownloads(page, orcaClient);
+  const { candidate, stats } = selectGeneratedDownloadCandidate(scan.entries, {
+    excludeKeys,
+    expectedResolution,
+  });
+  if (!candidate) {
+    return {
+      clicked: false,
+      reason: 'NO_NEW_GENERATED_DOWNLOAD_BUTTON',
+      layout: scan.layout,
+      candidate: null,
+      stats,
+    };
+  }
+
+  const dlSel = FLOW_SELECTORS.downloadButton.join(', ');
+  const tagged = orcaClient.evalPage(
+    page,
+    `(() => {
+      const dlSel = ${JSON.stringify(dlSel)};
+      const targetRowIdx = ${JSON.stringify(candidate.rowIdx)};
+      const targetBtnIdx = ${JSON.stringify(candidate.btnIdx)};
+      const targetDomIdx = ${JSON.stringify(candidate.domButtonIndex)};
+      const targetKey = ${JSON.stringify(candidate.key)};
+      for (const old of document.querySelectorAll('[data-flora-download-target="1"]')) {
+        old.removeAttribute('data-flora-download-target');
+      }
+      const isVisible = (el) => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return (
+          r.width > 0 &&
+          r.height > 0 &&
+          cs.display !== 'none' &&
+          cs.visibility !== 'hidden' &&
+          cs.opacity !== '0' &&
+          cs.pointerEvents !== 'none'
+        );
+      };
+      let btn = null;
+      const rows = [...document.querySelectorAll('.batch-container')];
+      if (rows.length > 0 && targetRowIdx >= 0) {
+        // Prefer matching by stable img.src key first in case virtual list shifted indices
+        let row = rows.find((r) => {
+          const im = r.querySelector('flow-image-tile img, flow-grid-tile-container img, img');
+          return im && String(im.getAttribute('src') || '') === targetKey;
+        }) || rows[targetRowIdx] || null;
+        if (row) {
+          const rowBtns = [...row.querySelectorAll(dlSel)];
+          const exact = targetBtnIdx >= 0 ? rowBtns[targetBtnIdx] : null;
+          btn = (exact && isVisible(exact) && !exact.disabled)
+            ? exact
+            : rowBtns.find((b) => isVisible(b) && !b.disabled) || null;
+        }
+      } else if (targetDomIdx >= 0) {
+        const allBtns = [...document.querySelectorAll(dlSel)];
+        const exact = allBtns[targetDomIdx] || null;
+        if (exact && isVisible(exact) && !exact.disabled) btn = exact;
+      }
+      if (!btn) return { tagged: false };
+      btn.scrollIntoView({ block: 'center', inline: 'nearest' });
+      btn.setAttribute('data-flora-download-target', '1');
+      const r = btn.getBoundingClientRect();
+      return {
+        tagged: r.width > 0 && r.height > 0,
+        rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
+      };
+    })()`,
+  );
+
+  if (!tagged?.tagged) {
+    throw new Error(
+      `DOM_MISMATCH: GENERATED_DOWNLOAD_BUTTON_NOT_TAGGABLE (key=${candidate.key}, layout=${scan.layout})`,
+    );
+  }
+
+  try {
+    orcaClient.click(page, 'button[data-flora-download-target="1"]');
+  } finally {
+    try {
+      orcaClient.evalPage(
+        page,
+        `(() => {
+          for (const el of document.querySelectorAll('[data-flora-download-target="1"]')) {
+            el.removeAttribute('data-flora-download-target');
+          }
+          return true;
+        })()`,
+      );
+    } catch {
+      // best-effort cleanup
+    }
+  }
+
+  return {
+    clicked: true,
+    layout: scan.layout,
+    candidate,
+    rect: tagged.rect || null,
+    stats,
+  };
+}
+
+/**
+ * Shared generation wait + fast error-banner exit + visible generated-image
+ * download + SHA-256 anti-reference-reuse guard (used by both run-1k and run-2k).
+ */
+export function waitForGeneratedDownload(
+  page,
+  orcaClient,
+  {
+    downloadsDir,
+    beforeDownloads,
+    excludeKeys = [],
+    expectedResolution = null,
+    refFileHashes = [],
+    minBytes = 50000,
+    maxPolls = 50,
+    pollIntervalMs = 3000,
+    downloadWaitPolls = 12,
+    downloadWaitIntervalMs = 1000,
+    initialBannerSignature = '',
+    sleepImpl = sleepSync,
+    onEvent = null,
+  } = {},
+) {
+  const refHashSet = new Set((refFileHashes || []).filter(Boolean));
+  const dlBefore = beforeDownloads || listDownloads(downloadsDir);
+  const stopSel = FLOW_SELECTORS.stopButton.join(', ');
+
+  let sawGenerating = false;
+  let bannerClearedSinceSubmit = !initialBannerSignature;
+  let staleBannerPolls = 0;
+  let downloadClickAttempts = 0;
+
+  const findNewDownloadFile = () => {
+    const dlNow = listDownloads(downloadsDir);
+    let newest = null;
+    for (const [p, info] of dlNow.entries()) {
+      const prev = dlBefore.get(p);
+      if ((!prev || info.mtimeMs > prev.mtimeMs) && info.size >= minBytes) {
+        if (!newest || info.mtimeMs > newest.mtimeMs) {
+          newest = { filePath: p, mtimeMs: info.mtimeMs, size: info.size };
+        }
+      }
+    }
+    return newest;
+  };
+
+  for (let t = 0; t < maxPolls; t++) {
+    sleepImpl(pollIntervalMs);
+    const status = checkAuthAndErrors(page, orcaClient);
+    const generating = Boolean(
+      orcaClient.evalPage(
+        page,
+        `(() => {
+          const sel = ${JSON.stringify(stopSel)};
+          return [...document.querySelectorAll(sel)].some((el) => {
+            const r = el.getBoundingClientRect();
+            const cs = getComputedStyle(el);
+            return r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden';
+          });
+        })()`,
+      ),
+    );
+
+    if (generating) {
+      sawGenerating = true;
+      if (!status.generationErr) bannerClearedSinceSubmit = true;
+      continue;
+    }
+
+    if (!status.generationErr) {
+      bannerClearedSinceSubmit = true;
+      staleBannerPolls = 0;
+    }
+
+    const clickRes = clickLatestGeneratedDownload(page, orcaClient, {
+      excludeKeys,
+      expectedResolution,
+    });
+
+    if (clickRes.clicked) {
+      downloadClickAttempts += 1;
+      onEvent?.({
+        event: 'download_clicked',
+        key: clickRes.candidate?.key || null,
+        resolutionTag: clickRes.candidate?.resolutionTag || null,
+        rect: clickRes.rect || null,
+        locatorStats: clickRes.stats,
+        attempt: downloadClickAttempts,
+      });
+
+      let extraWaits = 0;
+      for (let w = 0; w < downloadWaitPolls + extraWaits; w++) {
+        sleepImpl(downloadWaitIntervalMs);
+        const found = findNewDownloadFile();
+        if (found) {
+          const dlSha256 = sha256File(found.filePath);
+          if (refHashSet.has(dlSha256)) {
+            throw new Error(
+              `DOWNLOAD_MATCHED_REFERENCE_SHA256: ${path.basename(found.filePath)} matches uploaded reference (${dlSha256.slice(0, 12)})`,
+            );
+          }
+          return {
+            filePath: found.filePath,
+            size: found.size,
+            sha256: dlSha256,
+            candidate: clickRes.candidate,
+            locatorStats: clickRes.stats,
+          };
+        }
+        if (w === downloadWaitPolls - 1 && extraWaits < 8 && hasInProgressDownloads(downloadsDir)) {
+          extraWaits += 4;
+        }
+      }
+
+      if (downloadClickAttempts >= 3) {
+        throw new Error(
+          `DOWNLOAD_NOT_RECEIVED: clicked visible generated download button ${downloadClickAttempts} times with no file landed`,
+        );
+      }
+      continue;
+    }
+
+    // No new generated item in gallery yet and generation has stopped:
+    // fast-fail immediately when Flow shows a generation error or policy banner.
+    if (status.generationErr) {
+      const freshError =
+        sawGenerating ||
+        bannerClearedSinceSubmit ||
+        status.generationErrSignature !== initialBannerSignature;
+      if (freshError || ++staleBannerPolls >= 2) {
+        onEvent?.({
+          event: 'generation_error_banner',
+          kind: status.generationErrKind,
+          text: status.generationErrText,
+          poll: t + 1,
+          sawGenerating,
+        });
+        const prefix = status.generationErrKind === 'policy_blocked' ? 'FLOW_POLICY_BLOCKED' : 'FLOW_GENERATION_FAILED';
+        throw new Error(`${prefix}: ${status.generationErrText || 'generation failed'}`);
+      }
+    }
+  }
+
+  throw new Error('STALLED_OR_TIMEOUT');
 }
 
 export function createFlowProject(page, projectName, orcaClient, sleepImpl = sleepSync) {
