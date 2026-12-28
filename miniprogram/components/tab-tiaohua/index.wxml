@@ -7,9 +7,9 @@
           <view class="search-icon" aria-hidden="true"></view>
           <text class="search-placeholder">搜花束、花材…</text>
         </view>
-        <view class="scene-inline-pill" catchtap="onOpenScenePicker" aria-role="button" aria-label="打开场景快选挑花向导">
+        <view class="scene-inline-pill" catchtap="onOpenScenePicker" aria-role="button" aria-label="打开灵感挑花向导">
           <text class="scene-spark" aria-hidden="true">✦</text>
-          <text class="scene-help-label">场景快选</text>
+          <text class="scene-help-label">灵感挑花</text>
         </view>
       </view>
     </view>

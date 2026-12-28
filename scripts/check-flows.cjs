@@ -408,19 +408,33 @@ async function lockedPetFilters() {
   const match = service.matchScenePickerBouquetsAsync;
   const toast = wx.showToast;
   const picker = scenePickerComponent();
-  const empty = { items: [], totalMatched: 0 };
+  const empty = { items: [], totalMatched: 0, hasMore: false, offset: 0, limit: 12 };
   try {
     let message;
     wx.showToast = ({ title }) => { message = title; };
     const steps = [];
     service.matchScenePickerBouquetsAsync = async filter => { steps.push(filter); return empty; };
-    picker.setData({ recipient: 'mom', vibe: 'mild', form: 'mini', petSafeOnly: true });
+    picker.setData({
+      recipient: 'elder',
+      colorFamily: 'crimson',
+      form: 'mini',
+      mildScentOnly: true,
+      longLastingOnly: true,
+      petSafeOnly: true,
+    });
     await picker.onRelaxFilters();
-    assert.deepEqual(steps.map(x => [x.form, x.vibe, x.recipient, x.petSafeOnly]), [
-      ['all', 'mild', 'mom', true], ['all', '', 'mom', true], ['all', '', '', true],
-    ]);
+    assert.deepEqual(
+      steps.map(x => [x.form, x.longLastingOnly, x.mildScentOnly, x.colorFamily, x.recipient, x.petSafeOnly]),
+      [
+        ['all', true, true, 'crimson', 'elder', true],
+        ['all', false, true, 'crimson', 'elder', true],
+        ['all', false, false, 'crimson', 'elder', true],
+        ['all', false, false, '', 'elder', true],
+        ['all', false, false, '', '', true],
+      ],
+    );
     await picker.onRelaxFilters();
-    assert.equal(steps.length, 3);
+    assert.equal(steps.length, 5);
     assert.equal(message, '已保留养宠友好筛选，当前暂无更多可放宽条件');
     assert.equal(picker.data.petSafeOnly, true);
     let release;
@@ -432,20 +446,22 @@ async function lockedPetFilters() {
     assert.deepEqual(picker.data.recommendations, [], '更新开关同时清空旧结果');
     await latest;
     const active = picker.data.recommendations;
-    release(await match({ recipient: '', vibe: '', form: 'all', petSafeOnly: false }, 6));
+    release(await match({ recipient: '', colorFamily: '', form: 'all', petSafeOnly: false }, 12));
     await stale;
     assert.equal(picker.data.recommendations, active);
     assert.equal(picker.data.petSafeOnly, true);
     service.matchScenePickerBouquetsAsync = () => new Promise(resolve => { release = resolve; });
-    picker.setData({ recipient: 'mom', vibe: 'mild', form: 'mini' });
+    picker.setData({ recipient: 'elder', colorFamily: 'pink', form: 'mini', mildScentOnly: true, longLastingOnly: true });
     const relaxing = picker.onRelaxFilters();
     service.matchScenePickerBouquetsAsync = match;
     await picker.onSelectForm(tap({ key: 'basket' }));
     release(empty);
     await relaxing;
     assert.equal(picker.data.form, 'basket');
-    assert.equal(picker.data.vibe, 'mild');
-    assert.equal(picker.data.recipient, 'mom');
+    assert.equal(picker.data.colorFamily, 'pink');
+    assert.equal(picker.data.mildScentOnly, true);
+    assert.equal(picker.data.longLastingOnly, true);
+    assert.equal(picker.data.recipient, 'elder');
     assert.equal(picker.data.petSafeOnly, true);
   } finally {
     service.matchScenePickerBouquetsAsync = match;
@@ -861,16 +877,24 @@ async function huajian() {
   const scenePickerJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-scene-picker/index.json'), 'utf8');
   assert.ok(!scenePickerWxml.includes('flora-top-wash') && !scenePickerTs.includes('flora-top-wash')
     && !scenePickerWxss.includes('flora-top-wash') && !scenePickerWxss.includes('--flora-wash'),
-  '场景快选保持纯白画布不叠加流雾');
+  '灵感挑花保持纯白画布不叠加流雾');
   assert.ok(!scenePickerWxml.includes('mist-orb') && !scenePickerJson.includes('mist-orb')
+    && !scenePickerWxml.includes('compactTop')
     && !scenePickerWxml.includes('<input') && !scenePickerWxml.includes('<textarea')
-    && scenePickerWxml.includes('场景快选') && scenePickerWxml.includes('仅看猫狗友好')
-    && scenePickerWxml.includes('查看花束卡') && scenePickerWxml.includes('一键放宽条件')
+    && !scenePickerWxml.includes('场景快选') && !scenePickerWxml.includes('查看花束卡')
+    && !scenePickerWxml.includes('精选展示')
+    && scenePickerWxml.includes('灵感挑花') && scenePickerWxml.includes('scroll-x')
+    && scenePickerWxml.includes('对象') && scenePickerWxml.includes('花色') && scenePickerWxml.includes('形态')
+    && scenePickerWxml.includes('color-dot')
+    && scenePickerWxml.includes('猫狗友好') && scenePickerWxml.includes('淡雅低香') && scenePickerWxml.includes('耐放')
+    && scenePickerWxml.includes('换序') && scenePickerWxml.includes('onLoadMore')
+    && scenePickerWxml.includes('一键放宽条件')
     && scenePickerWxml.includes('mode="aspectFill"') && !scenePickerWxml.includes('mode="aspectFit"'),
-  '场景快选采用纯点选向导、零自由输入框、满幅 aspectFill 与查看花束卡');
-  assert.ok(scenePickerWxss.includes('var(--accent-on)')
+  '灵感挑花采用 3 排横滑筛选、花色圆点、3 颗轻偏好、满幅 aspectFill 双列画册与分批续载');
+  assert.ok(/grid-template-columns:\s*repeat\(2/.test(scenePickerWxss)
+    && /\.rec-media\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1/s.test(scenePickerWxss)
     && !/\.rec-card\s*\{[^}]*border:\s*1px/s.test(scenePickerWxss),
-  '场景快选无框浅底卡片与柔粉配墨黑字合规生效');
+  '灵感挑花双列 1:1 无框画册卡片合规生效');
 
   const searchWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-search/index.wxml'), 'utf8');
   const searchTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-search/index.ts'), 'utf8');
@@ -1801,52 +1825,124 @@ async function search() {
 
 async function scenePicker() {
   const bouquets = await catalog.listBouquets();
+  const species = await load('services/species').listSpecies();
+  const sceneSvc = load('pkg-tiaohua/services/scene-picker');
+  const stackApi = load('utils/overlay-stack');
   const byId = new Map(bouquets.map(b => [b.id, b]));
-  const picker = scenePickerComponent().attach();
+  const picker = scenePickerComponent({ overlayMode: true, overlayKey: 'picker-test' }).attach();
   await tick();
-  assert.equal(picker.data.ready, true, '场景快选加载完成后立即可用');
-  assert.ok(picker.data.recommendations.length >= 3 && picker.data.recommendations.length <= 6, '默认展示 3-6 款精选花束');
+  assert.equal(picker.data.ready, true, '灵感挑花加载完成后立即可用');
+  assert.equal(picker.data.recommendations.length, 12, '首屏默认直出 12 束灵感');
+  assert.equal(picker.data.hasMore, true);
+  assert.equal(picker.data.totalMatched, bouquets.length);
+
+  // 0) 分批续载突破旧 6 束上限 + 滚动同步 overlay-host
+  await picker.onLoadMore();
+  assert.equal(picker.data.recommendations.length, bouquets.length, '下滑续载应突破旧 6 束上限直至全量展示');
+  assert.equal(picker.data.hasMore, false);
   assert.equal(picker.data.scrolled, false);
   picker.onScroll({ detail: { scrollTop: 8 } });
   assert.equal(picker.data.scrolled, false);
   picker.onScroll({ detail: { scrollTop: 9 } });
   assert.equal(picker.data.scrolled, true);
+  assert.deepEqual(picker.events.at(-1), ['scrolltop', { key: 'picker-test', scrollTop: 9 }]);
   picker.onScroll({ detail: { scrollTop: 0 } });
   assert.equal(picker.data.scrolled, false);
 
-  // 1) 送给谁单选与再点取消
-  await picker.onSelectRecipient(tap({ key: 'mom' }));
-  assert.equal(picker.data.recipient, 'mom');
-  assert.ok(picker.data.recommendations.length > 0);
-  await picker.onSelectRecipient(tap({ key: 'mom' }));
-  assert.equal(picker.data.recipient, '', '再次点击当前对象取消选中');
+  // 1) 空 sceneConfig 下全部 5 对象与 6 花色均能召回真实结果（彻底杜绝 0 束回归）
+  for (const recipient of ['lover', 'elder', 'friend', 'male', 'self']) {
+    const res = sceneSvc.matchScenePickerBouquets(
+      { recipient, colorFamily: '', form: 'all', petSafeOnly: false },
+      bouquets,
+      species,
+      {},
+    );
+    assert.ok(res.totalMatched > 0 && res.items.length > 0, '空 sceneConfig 下对象必须召回真实花束: ' + recipient);
+  }
+  for (const colorFamily of ['pink', 'cream', 'peach', 'crimson', 'cool', 'green']) {
+    const res = sceneSvc.matchScenePickerBouquets(
+      { recipient: '', colorFamily, form: 'all', petSafeOnly: false },
+      bouquets,
+      species,
+      {},
+    );
+    assert.ok(res.totalMatched > 0 && res.items.length > 0, '空 sceneConfig 下花色必须召回真实花束: ' + colorFamily);
+  }
 
-  // 2) 氛围、形态与养宠安全严格过滤
+  // 2) 对象 / 花色 / 形态单选与再点恢复全部
+  await picker.onSelectRecipient(tap({ key: 'elder' }));
+  assert.equal(picker.data.recipient, 'elder');
+  assert.ok(picker.data.recommendations.length > 0);
+  await picker.onSelectRecipient(tap({ key: 'elder' }));
+  assert.equal(picker.data.recipient, '', '再次点击当前对象恢复全部');
+
+  await picker.onSelectColor(tap({ key: 'pink' }));
+  assert.equal(picker.data.colorFamily, 'pink');
+  assert.ok(picker.data.recommendations.length > 0);
+  await picker.onSelectColor(tap({ key: 'pink' }));
+  assert.equal(picker.data.colorFamily, '', '再次点击当前花色恢复全部');
+
+  // 3) 换序按钮触发微震动并递增 shuffleSeed 重排高分灵感
+  const prevVibrate = wx.vibrateShort;
+  const vibCalls = [];
+  wx.vibrateShort = opts => vibCalls.push(opts);
+  try {
+    const beforeShuffleIds = picker.data.recommendations.map(card => card.id);
+    await picker.onShuffle();
+    assert.equal(picker.data.shuffleSeed, 1);
+    assert.deepEqual(vibCalls, [{ type: 'light' }], '点击换序应触发轻触感反馈');
+    const afterShuffleIds = picker.data.recommendations.map(card => card.id);
+    assert.notDeepEqual(afterShuffleIds, beforeShuffleIds, '换序应重排首屏高分花束顺序');
+  } finally {
+    if (prevVibrate === undefined) delete wx.vibrateShort;
+    else wx.vibrateShort = prevVibrate;
+  }
+
+  // 4) 猫狗友好 / 淡雅低香 / 耐放与严格养宠锁定放宽
   await picker.onTogglePetSafe();
   assert.equal(picker.data.petSafeOnly, true);
   assert.ok(picker.data.recommendations.length > 0);
-  assert.ok(picker.data.recommendations.every(card => byId.get(card.id)?.petSafe === true),
-    '开启仅看猫狗友好后必须 100% 仅返回 petSafe === true 的花束');
+  assert.ok(picker.data.recommendations.every(card => byId.get(card.id)?.petSafe === true && card.showPetBadge === true),
+    '开启猫狗友好后必须 100% 仅返回 petSafe === true 且展示安全绿轻标');
 
   await picker.onSelectForm(tap({ key: 'mini' }));
   assert.ok(picker.data.recommendations.every(card => byId.get(card.id)?.form === 'mini' && byId.get(card.id)?.petSafe === true));
-  await picker.onSelectVibe(tap({ key: 'mild' }));
-  assert.equal(picker.data.recommendations.length, 0, '严苛组合无完全匹配时返回空数组供优雅引导');
+  await picker.onToggleMildScent();
+  await picker.onToggleLongLasting();
+  assert.equal(picker.data.recommendations.length, 0, '严苛组合无完全匹配时返回空数组供温和放宽引导');
   await picker.onRelaxFilters();
-  assert.equal(picker.data.petSafeOnly, true, '一键放宽条件严格保留用户的养宠安全开关');
+  assert.equal(picker.data.petSafeOnly, true, '一键放宽条件绝对锁定 petSafeOnly 永不关闭');
   assert.ok(picker.data.recommendations.length > 0, '放宽条件后立即召回安全推荐');
   assert.ok(picker.data.recommendations.every(card => byId.get(card.id)?.petSafe === true),
-    '放宽条件后仍严格保证猫狗友好');
+    '放宽条件后仍严格保证 100% 猫狗友好');
 
-  // 3) 直达与经详情页跳转都只传花束编号。
-  const pickId = picker.data.recommendations[0].id;
+  // 5) 点卡打包 seed 跳 bouquet-detail 且仅传 id
+  const pickCard = picker.data.recommendations[0];
+  const pickId = pickCard.id;
   const parseQuery = url => Object.fromEntries(url.split('?')[1].split('&').map(kv => {
     const idx = kv.indexOf('=');
     return [kv.slice(0, idx), kv.slice(idx + 1)];
   }));
-  picker.onOpenRecipeCard(tap({ id: pickId }));
-  assert.deepEqual(parseQuery(route), { bouquetId: pickId });
-  assert.equal((await openRecipe(parseQuery(route))).data.recipe.bouquetId, pickId);
+  const prevGetPages = global.getCurrentPages;
+  try {
+    stackApi.resetOverlayStackForTest();
+    global.getCurrentPages = () => [{ route: 'pages/tiaohua/index' }];
+    picker.onOpenDetail(tap({ id: pickId }));
+    const entry = stackApi.getOverlayStack().at(-1);
+    assert.equal(entry.kind, 'bouquet-detail');
+    assert.deepEqual(entry.params, { id: pickId }, '跳 bouquet-detail 仅传 id');
+    assert.deepEqual(entry.seed, {
+      coverUrl: pickCard.coverUrl,
+      name: pickCard.name,
+      shortName: pickCard.shortName,
+      badgeText: pickCard.badgeText,
+      badgeTone: pickCard.badgeTone,
+    }, '点卡必须透传完整 seed 保障零白闪展开');
+  } finally {
+    stackApi.resetOverlayStackForTest();
+    global.getCurrentPages = prevGetPages;
+  }
+
   picker.onOpenDetail(tap({ id: pickId }));
   assert.deepEqual(parseQuery(route), { id: pickId });
   const detail = page('bouquet-detail');
@@ -1854,8 +1950,10 @@ async function scenePicker() {
   detail.onOpenRecipeCard();
   assert.deepEqual(parseQuery(route), { bouquetId: pickId });
   assert.equal((await openRecipe(parseQuery(route))).data.recipe.bouquetId, pickId);
+
   await picker.onResetFilters();
   assert.equal(picker.data.hasActiveFilters, false);
+  assert.equal(picker.data.shuffleSeed, 0);
   picker.detach();
 }
 
@@ -3389,16 +3487,17 @@ async function personalSubjectCompliance() {
   assert.ok(!tiaohuaSub.pages.includes('pages/ai-advisor/index'), '严禁恢复 ai-advisor');
   assert.ok(!tiaohuaSub.pages.includes('pages/form-category/index'), '严禁恢复孤立页 form-category');
 
-  // 2) 首页「✦ 场景快选」入口与合法文案检查
+  // 2) 首页「✦ 灵感挑花」入口与合法文案检查
   const tiaohuaWxml = fs.readFileSync(nodePath.join(mpRoot, 'components/tab-tiaohua/index.wxml'), 'utf8');
-  assert.ok(tiaohuaWxml.includes('场景快选') && tiaohuaWxml.includes('aria-label="打开场景快选挑花向导"'),
-    '首页顶栏必须展示「场景快选」并具备准确无障碍标签');
+  assert.ok(tiaohuaWxml.includes('灵感挑花') && tiaohuaWxml.includes('aria-label="打开灵感挑花向导"') && !tiaohuaWxml.includes('场景快选'),
+    '首页顶栏必须展示「灵感挑花」并具备准确无障碍标签');
   const legalTs = fs.readFileSync(nodePath.join(mpRoot, 'pkg-wode/pages/legal/index.ts'), 'utf8');
-  assert.ok(legalTs.includes('场景快选与花束灵感参考')
+  assert.ok(legalTs.includes('灵感挑花与花束灵感参考')
+    && !legalTs.includes('场景快选')
     && legalTs.includes('不构成兽医诊疗建议')
     && legalTs.includes('本机微信小程序存储')
     && !/\bAI\b|人工智能|智能顾问|大模型/.test(legalTs),
-  '协议与隐私政策须含场景快选、养宠科普免责、本机存储说明且零 AI 措辞');
+  '协议与隐私政策须含灵感挑花、养宠科普免责、本机存储说明且零 AI 措辞');
 
   // 3) 递归扫描 miniprogram/ 文本源码防回流
   const bannedVisibleAi = /\bAI\b|AI\s*帮挑|人工智能|花艺顾问|智能顾问|大模型/;
@@ -3696,8 +3795,9 @@ async function milestone2Polish() {
     catalog.listBouquetPage = origListBq2;
   }
   assert.ok(read('pkg-tiaohua/components/overlay-search/index.wxml').includes('已展示')
-    && read('pkg-tiaohua/components/overlay-scene-picker/index.wxml').includes('精选展示'),
-  '搜索已展示/总计口径与场景快选精选展示文案到位');
+    && read('pkg-tiaohua/components/overlay-scene-picker/index.wxml').includes('已看完这批')
+    && read('pkg-tiaohua/components/overlay-scene-picker/index.wxml').includes('{{totalMatched}} 束'),
+  '搜索已展示/总计口径与灵感挑花计数及尾注文案到位');
 
   // 4) 全站图片单次回退与终态重试占位 + 徽章防溢
   await searchTiao.runSearch('玫瑰');

@@ -1,34 +1,26 @@
 <view class="flora-page picker-page {{activeSeasonClass}} {{overlayMode ? 'overlay-mode' : 'page-mode'}}">
   <top-nav
-    title="场景快选"
+    title="灵感挑花"
     showBack="{{true}}"
-    bordered="{{scrolled}}"
+    bordered="{{false}}"
     overlayMode="{{overlayMode}}"
     inlineLayout="{{true}}"
     bind:back="onBack"
   />
 
-  <scroll-view
-    class="picker-scroll"
-    scroll-y="{{true}}"
-    enhanced="{{true}}"
-    show-scrollbar="{{false}}"
-    scroll-top="{{scrollTarget}}"
-    bindscroll="onScroll"
-  >
-    <view class="picker-body">
-      <view class="picker-intro">
-        <text class="intro-title">按送礼场景，快选一束合拍的花</text>
-        <text class="intro-sub">点选对象、氛围与形态，即时匹配站内花束</text>
-      </view>
-
-      <!-- 1. 送给谁 -->
-      <view class="filter-section">
-        <view class="section-head">
-          <text class="section-label">送给谁</text>
-          <text class="section-hint">单选 · 再点可取消</text>
-        </view>
-        <view class="chip-grid" aria-role="group" aria-label="选择送给谁">
+  <!-- 紧凑顶区横滑筛选（3 排极简横滑 + 1 行轻偏好与状态控制） -->
+  <view class="filter-deck {{scrolled ? 'is-scrolled' : ''}}">
+    <!-- 1. 对象 -->
+    <view class="filter-row">
+      <text class="filter-anchor">对象</text>
+      <scroll-view
+        class="filter-scroll"
+        scroll-x="{{true}}"
+        enable-flex="{{true}}"
+        enhanced="{{true}}"
+        show-scrollbar="{{false}}"
+      >
+        <view class="filter-track" aria-role="group" aria-label="选择心意对象">
           <view
             wx:for="{{recipientOptions}}"
             wx:key="key"
@@ -42,36 +34,55 @@
             aria-pressed="{{recipient === item.key}}"
           >{{item.label}}</view>
         </view>
-      </view>
+      </scroll-view>
+    </view>
 
-      <!-- 2. 氛围与香调 -->
-      <view class="filter-section">
-        <view class="section-head">
-          <text class="section-label">氛围与香调</text>
-          <text class="section-hint">单选 · 再点可取消</text>
-        </view>
-        <view class="chip-grid" aria-role="group" aria-label="选择氛围与香调">
+    <!-- 2. 花色 -->
+    <view class="filter-row">
+      <text class="filter-anchor">花色</text>
+      <scroll-view
+        class="filter-scroll"
+        scroll-x="{{true}}"
+        enable-flex="{{true}}"
+        enhanced="{{true}}"
+        show-scrollbar="{{false}}"
+      >
+        <view class="filter-track" aria-role="group" aria-label="选择花色灵感">
           <view
-            wx:for="{{vibeOptions}}"
+            wx:for="{{colorOptions}}"
             wx:key="key"
-            class="filter-chip {{vibe === item.key ? 'active' : ''}}"
+            class="filter-chip {{colorFamily === item.key ? 'active' : ''}}"
             hover-class="is-pressed"
             hover-start-time="20"
             hover-stay-time="100"
             data-key="{{item.key}}"
-            bindtap="onSelectVibe"
+            bindtap="onSelectColor"
             aria-role="button"
-            aria-pressed="{{vibe === item.key}}"
-          >{{item.label}}</view>
+            aria-pressed="{{colorFamily === item.key}}"
+          >
+            <view
+              wx:if="{{item.color}}"
+              class="color-dot {{item.key === 'cream' ? 'color-dot--cream' : ''}}"
+              style="background-color: {{item.color}};"
+              aria-hidden="true"
+            ></view>
+            <text>{{item.label}}</text>
+          </view>
         </view>
-      </view>
+      </scroll-view>
+    </view>
 
-      <!-- 3. 花礼形态 -->
-      <view class="filter-section">
-        <view class="section-head">
-          <text class="section-label">花礼形态</text>
-        </view>
-        <view class="chip-grid" aria-role="group" aria-label="选择花礼形态">
+    <!-- 3. 形态 -->
+    <view class="filter-row">
+      <text class="filter-anchor">形态</text>
+      <scroll-view
+        class="filter-scroll"
+        scroll-x="{{true}}"
+        enable-flex="{{true}}"
+        enhanced="{{true}}"
+        show-scrollbar="{{false}}"
+      >
+        <view class="filter-track" aria-role="group" aria-label="选择花礼形态">
           <view
             wx:for="{{formOptions}}"
             wx:key="key"
@@ -85,95 +96,167 @@
             aria-pressed="{{form === item.key}}"
           >{{item.label}}</view>
         </view>
+      </scroll-view>
+    </view>
+
+    <!-- 4. 极简轻偏好与状态行 -->
+    <view class="pref-bar">
+      <view class="pref-group" aria-role="group" aria-label="偏好筛选">
+        <view
+          class="pref-chip pref-chip--pet {{petSafeOnly ? 'is-pet-on' : ''}} {{catalogDegraded ? 'is-disabled' : ''}}"
+          hover-class="is-pressed"
+          hover-start-time="20"
+          hover-stay-time="100"
+          bindtap="onTogglePetSafe"
+          aria-role="switch"
+          aria-checked="{{petSafeOnly}}"
+          aria-disabled="{{catalogDegraded}}"
+          aria-label="仅看猫狗友好花束"
+        >
+          <view class="pet-pill-ico pet-pill-ico--paw" aria-hidden="true"></view>
+          <text>猫狗友好</text>
+        </view>
+        <view
+          class="pref-chip {{mildScentOnly ? 'is-on' : ''}}"
+          hover-class="is-pressed"
+          hover-start-time="20"
+          hover-stay-time="100"
+          bindtap="onToggleMildScent"
+          aria-role="switch"
+          aria-checked="{{mildScentOnly}}"
+          aria-label="仅看淡雅低香花束"
+        >淡雅低香</view>
+        <view
+          class="pref-chip {{longLastingOnly ? 'is-on' : ''}}"
+          hover-class="is-pressed"
+          hover-start-time="20"
+          hover-stay-time="100"
+          bindtap="onToggleLongLasting"
+          aria-role="switch"
+          aria-checked="{{longLastingOnly}}"
+          aria-label="仅看耐放花束"
+        >耐放</view>
       </view>
 
-      <!-- 4. 养宠安全开关 -->
-      <view
-        class="pet-switch-row {{petSafeOnly ? 'is-on' : ''}}"
-        bindtap="onTogglePetSafe"
-        aria-role="switch"
-        aria-checked="{{petSafeOnly}}"
-        aria-label="仅看猫狗友好花束"
-      >
-        <view class="pet-switch-copy">
-          <text class="pet-switch-title">仅看猫狗友好</text>
-          <text class="pet-switch-sub">开启后严格仅推荐全束猫狗友好花材</text>
-        </view>
-        <view class="pet-track {{petSafeOnly ? 'is-on' : ''}}" aria-hidden="true">
-          <view class="pet-thumb"></view>
+      <view class="status-actions">
+        <text wx:if="{{ready && !loadFailed}}" class="status-count tabular">{{totalMatched}} 束</text>
+        <view
+          wx:if="{{ready && !loadFailed && totalMatched > 6}}"
+          class="status-action"
+          hover-class="is-pressed"
+          hover-start-time="20"
+          hover-stay-time="100"
+          bindtap="onShuffle"
+          aria-role="button"
+          aria-label="换一换灵感排序"
+        >换序</view>
+        <view
+          wx:if="{{hasActiveFilters}}"
+          class="status-action status-action--reset"
+          hover-class="is-pressed"
+          hover-start-time="20"
+          hover-stay-time="100"
+          bindtap="onResetFilters"
+          aria-role="button"
+          aria-label="重置全部筛选条件"
+        >重置</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 首屏直出双列 1:1 高清画册网格 -->
+  <scroll-view
+    class="picker-scroll"
+    scroll-y="{{true}}"
+    enhanced="{{true}}"
+    show-scrollbar="{{false}}"
+    scroll-top="{{scrollTarget}}"
+    scroll-with-animation="{{scrollAnimated}}"
+    lower-threshold="180"
+    bindscroll="onScroll"
+    bindscrolltolower="onLoadMore"
+  >
+    <view class="picker-gallery">
+      <view wx:if="{{loadFailed}}" class="flora-empty">
+        <text class="flora-empty__title">花束库加载失败</text>
+        <text class="flora-empty__sub">请稍后重试读取标准化花束</text>
+        <button class="empty-cta" bindtap="loadCatalog" aria-label="重新加载">重新加载</button>
+      </view>
+
+      <view wx:elif="{{!ready}}" class="rec-grid" aria-hidden="true">
+        <view wx:for="{{[1, 2, 3, 4]}}" wx:key="*this" class="skel-card">
+          <view class="skel-media flora-skeleton"></view>
+          <view class="skel-line skel-lg flora-skeleton"></view>
+          <view class="skel-line skel-sm flora-skeleton"></view>
         </view>
       </view>
 
-      <!-- 实时推荐花束区 -->
-      <view class="result-section">
-        <view class="result-head">
-          <view class="result-title-group">
-            <text class="result-title">为你匹配的花束</text>
-            <text wx:if="{{ready && totalMatched > recommendations.length}}" class="result-count tabular">精选展示 {{recommendations.length}} / 共 {{totalMatched}} 款</text>
-            <text wx:elif="{{ready}}" class="result-count tabular">精选展示 {{recommendations.length}} 款</text>
-          </view>
-          <button wx:if="{{hasActiveFilters}}" class="text-action" bindtap="onResetFilters" aria-label="重置全部筛选条件">重置筛选</button>
-        </view>
+      <view wx:elif="{{recommendations.length === 0}}" class="flora-empty">
+        <text class="flora-empty__title">当前组合暂无完全匹配的花束</text>
+        <text wx:if="{{petSafeOnly && !canRelaxFilters}}" class="flora-empty__sub">已保留养宠友好筛选，当前暂无更多可放宽条件</text>
+        <text wx:else class="flora-empty__sub">{{petSafeOnly ? '已为你严格锁定猫狗友好花束，试试一键放宽其他条件' : '试试一键放宽花礼形态或偏好条件'}}</text>
+        <button class="empty-cta" bindtap="onRelaxFilters" aria-label="一键放宽条件">一键放宽条件</button>
+      </view>
 
-        <view wx:if="{{loadFailed}}" class="flora-empty">
-          <text class="flora-empty__title">花束库加载失败</text>
-          <text class="flora-empty__sub">请稍后重试读取标准化花束</text>
-          <button class="flora-empty__action" bindtap="loadCatalog" aria-label="重新加载">重新加载</button>
-        </view>
-
-        <view wx:elif="{{!ready}}" class="skel-list" aria-hidden="true">
-          <view wx:for="{{[1, 2, 3]}}" wx:key="*this" class="skel-item">
-            <view class="skel-thumb flora-skeleton"></view>
-            <view class="skel-lines">
-              <view class="skel-line skel-lg flora-skeleton"></view>
-              <view class="skel-line skel-sm flora-skeleton"></view>
-            </view>
-          </view>
-        </view>
-
-        <view wx:elif="{{recommendations.length === 0}}" class="flora-empty">
-          <text class="flora-empty__title">当前组合暂无完全匹配的花束</text>
-          <text wx:if="{{petSafeOnly && form === 'all' && !vibe && !recipient}}" class="flora-empty__sub">已保留养宠友好筛选，当前暂无更多可放宽条件</text>
-          <text wx:else class="flora-empty__sub">{{petSafeOnly ? '已为你严格锁定猫狗友好花束，试试放宽形态或氛围条件' : '试试放宽花礼形态或氛围条件'}}</text>
-          <button class="flora-empty__action" bindtap="onRelaxFilters" aria-label="一键放宽条件">一键放宽条件</button>
-        </view>
-
-        <view wx:else class="rec-list">
-          <view wx:for="{{recommendations}}" wx:key="id" class="rec-card">
-            <view class="rec-top">
-              <view class="rec-media" data-id="{{item.id}}" bindtap="onOpenDetail">
-                <image wx:if="{{!item.imageError}}" class="rec-img" src="{{item.coverUrl}}" data-id="{{item.id}}" data-tick="{{item.retryTick || 0}}" binderror="onRecImageError" mode="aspectFill" aria-label="{{item.shortName}}" />
-                <view wx:else class="flora-img-retry" data-id="{{item.id}}" catchtap="onRetryRecImage" aria-role="button" aria-label="重新加载{{item.shortName}}图片">
-                  <text>加载失败</text>
-                  <text class="flora-img-retry__action">重试</text>
-                </view>
+      <block wx:else>
+        <view class="rec-grid {{listAnimTick % 2 === 0 ? 'rec-grid--a' : 'rec-grid--b'}}">
+          <view
+            wx:for="{{recommendations}}"
+            wx:key="id"
+            class="rec-card"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            data-id="{{item.id}}"
+            bindtap="onOpenDetail"
+            aria-role="button"
+            aria-label="查看{{item.shortName}}详情"
+          >
+            <view class="rec-media">
+              <image
+                wx:if="{{!item.imageError}}"
+                class="rec-img"
+                src="{{item.coverUrl}}"
+                data-id="{{item.id}}"
+                data-tick="{{item.retryTick || 0}}"
+                binderror="onRecImageError"
+                mode="aspectFill"
+                lazy-load="{{true}}"
+                aria-label="{{item.shortName}}"
+              />
+              <view
+                wx:else
+                class="flora-img-retry"
+                data-id="{{item.id}}"
+                catchtap="onRetryRecImage"
+                aria-role="button"
+                aria-label="重新加载{{item.shortName}}图片"
+              >
+                <text>加载失败</text>
+                <text class="flora-img-retry__action">重试</text>
               </view>
-              <view class="rec-info">
-                <text class="rec-name">{{item.shortName}}</text>
-                <view class="rec-meta-pills">
-                  <text class="flora-badge flora-badge--neutral">{{item.formLabel}}</text>
-                  <text class="flora-tag flora-tag-{{item.petTone}}">{{item.petPillLabel}}</text>
-                </view>
+            </view>
+            <view class="rec-info">
+              <text class="rec-name">{{item.shortName}}</text>
+              <view class="rec-meta-row">
                 <text class="rec-why">{{item.matchReason}}</text>
+                <text wx:if="{{item.showPetBadge}}" class="rec-pet-tag">养宠友好</text>
               </view>
-            </view>
-            <view class="rec-actions">
-              <button
-                class="text-action"
-                data-id="{{item.id}}"
-                bindtap="onOpenDetail"
-                aria-label="看{{item.shortName}}详情"
-              >看详情 ›</button>
-              <button
-                class="recipe-action"
-                data-id="{{item.id}}"
-                bindtap="onOpenRecipeCard"
-                aria-label="查看{{item.shortName}}花束卡"
-              ><text>查看花束卡</text></button>
             </view>
           </view>
         </view>
-      </view>
+
+        <view class="gallery-footer">
+          <text wx:if="{{loadingMore}}" class="gallery-footer__text">正在加载更多灵感…</text>
+          <button
+            wx:elif="{{loadMoreFailed}}"
+            class="flora-list-footer__retry"
+            bindtap="onRetryLoadMore"
+            aria-label="重新加载更多灵感"
+          >加载失败，轻点重试</button>
+          <text wx:elif="{{!hasMore}}" class="gallery-footer__text tabular">已看完这批 {{totalMatched}} 束灵感</text>
+        </view>
+      </block>
     </view>
   </scroll-view>
 </view>

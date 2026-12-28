@@ -316,7 +316,7 @@ button::after {
   --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8.5' r='3.5'/%3E%3Cpath d='M5 19.5c0-3.6 3.1-6 7-6s7 2.4 7 6'/%3E%3C/svg%3E");
 }
 
-/* 统一业务徽章（挑花卡片 / 花束详情 / 场景快选卡 / 我的收藏卡单一语义映射） */
+/* 统一业务徽章（挑花卡片 / 花束详情 / 灵感挑花卡 / 我的收藏卡单一语义映射） */
 .flora-badge {
   display: inline-flex;
   align-items: center;

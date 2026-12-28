@@ -953,6 +953,24 @@ async function test24And1298PaginationAndParity() {
     assert.deepEqual(await sceneSvc.matchScenePickerBouquetsAsync(query), expected, JSON.stringify(query));
   }
 
+  // 1,286 束空 sceneConfig 下组件级端到端回归：首屏 12 束、续载破 6 束上限、对象/花色召回、换序与养宠锁死
+  const cloudPicker = loadComponent('pkg-tiaohua/components/overlay-scene-picker', { overlayMode: true, overlayKey: 'picker-1286' });
+  await cloudPicker.loadCatalog();
+  assert.equal(cloudPicker.data.recommendations.length, 12);
+  assert.equal(cloudPicker.data.hasMore, true);
+  assert.equal(cloudPicker.data.totalMatched, 1286);
+  await cloudPicker.onLoadMore();
+  assert.equal(cloudPicker.data.recommendations.length, 24);
+  await cloudPicker.onSelectRecipient({ currentTarget: { dataset: { key: 'male' } } });
+  assert.equal(cloudPicker.data.totalMatched, 1286);
+  assert.equal(cloudPicker.data.recommendations.length, 12);
+  await cloudPicker.onSelectColor({ currentTarget: { dataset: { key: 'pink' } } });
+  assert.ok(cloudPicker.data.totalMatched > 0 && cloudPicker.data.recommendations.length > 0);
+  await cloudPicker.onTogglePetSafe();
+  assert.ok(cloudPicker.data.recommendations.every((card) =>
+    rel1298.bouquetSummaries.find((b) => b.id === card.id)?.petSafe === true));
+  assert.equal(metrics.detailObjectFetches, 0, '1,286 束灵感挑花组件全流程保持 0 详情对象读取');
+
   // 筛选分页一致性（形态 + 养宠 + 关键词）
   for (const q of [
     { form: 'bouquet' },
@@ -1467,6 +1485,7 @@ async function testCloudLegalAndCompliance() {
   assert.ok(allText.includes('跨设备同步'), 'Cloud 模式法律文案须披露跨设备同步用途');
   assert.ok(allText.includes('删除全部云端账号数据') || allText.includes('清除云端名片资料'), 'Cloud 模式须提供清除与删除入口说明');
   assert.ok(!allText.includes('不上传外部服务器'), 'Cloud 模式严禁宣称不上传外部服务器');
+  assert.ok(allText.includes('灵感挑花') && !allText.includes('场景快选'), 'Cloud 模式法律文案须统一更名为灵感挑花');
   assert.ok(!/\bAI\b|人工智能|智能顾问|大模型/.test(allText), 'Cloud 模式法律文案零 AI 话术');
 
   // 2) 个人主体核心开关与零本地 .webp 复核

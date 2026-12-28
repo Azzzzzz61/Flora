@@ -119,7 +119,7 @@ function checkMiniUi(root, extension) {
   assert.doesNotMatch(detailWxss, /\.detail-shell\.overlay-mode\s+\.detail-nav/,
     '花束详情全屏浮层禁止覆盖紧凑顶栏高度，必须按 getNavMetrics() 对齐胶囊中线');
   assert.doesNotMatch(speciesWxml + recipe + pickerWxml, /compactTop/,
-    '单花详情、花束卡与场景快选全屏浮层必须取消 compactTop，恢复完整状态栏安全区');
+    '单花详情、花束卡与灵感挑花全屏浮层必须取消 compactTop，恢复完整状态栏安全区');
   assert.ok(topNavWxml.includes('padding-top: {{statusBarHeight}}px;') && !topNavWxml.includes('compactTop'),
     'top-nav 必须始终遵循 statusBarHeight 严防撞灵动岛与微信胶囊');
   assert.ok(overlayHostWxml.includes('src="./overlay-drag.wxs"')
@@ -143,6 +143,55 @@ function checkMiniUi(root, extension) {
     '全屏浮层打开时底层主页保持安静原貌，严禁缩窄变黑边或切圆角');
   assert.match(shellWxss, /\.shell-underlay--covered\s*\{[^}]*pointer-events:\s*none;/s,
     '全屏浮层打开时底层主页须维持安静禁交互状态');
+
+  // 灵感挑花全站更名 + 高定画册排版与零红线约束（TS 源码与 Cloud 扁平 JS 包同口径验证）
+  const tiaohuaWxml = read('components/tab-tiaohua/index.wxml');
+  const legalSrc = read(`pkg-wode/pages/legal/index.${extension}`);
+  const pickerWxss = read('pkg-tiaohua/components/overlay-scene-picker/index.wxss');
+  const pickerJson = read('pkg-tiaohua/components/overlay-scene-picker/index.json');
+  assert.ok(
+    tiaohuaWxml.includes('灵感挑花')
+      && tiaohuaWxml.includes('aria-label="打开灵感挑花向导"')
+      && !tiaohuaWxml.includes('场景快选'),
+    '首页顶栏入口必须统一更名为「灵感挑花」并配置准确无障碍标签',
+  );
+  assert.ok(
+    legalSrc.includes('灵感挑花') && !legalSrc.includes('场景快选'),
+    '协议与隐私政策文案必须统一更名为「灵感挑花」',
+  );
+  for (const token of [
+    'title="灵感挑花"',
+    'scroll-x',
+    '对象',
+    '花色',
+    '形态',
+    'color-dot',
+    '猫狗友好',
+    '淡雅低香',
+    '耐放',
+    '换序',
+    'onLoadMore',
+    '已看完这批',
+    '一键放宽条件',
+    'mode="aspectFill"',
+  ]) {
+    assert.ok(pickerWxml.includes(token), '灵感挑花模板缺少 ' + token);
+  }
+  assert.doesNotMatch(
+    pickerWxml,
+    /场景快选|查看花束卡|精选展示|<input\b|<textarea\b|flora-top-wash|mist-orb|mode="aspectFit"|\bAI\b|人工智能|智能顾问|花艺顾问|大模型/i,
+    '灵感挑花模板违反纯点选高定画册或零 AI/零流雾红线',
+  );
+  assert.ok(!pickerJson.includes('mist-orb'), '灵感挑花组件禁止声明 mist-orb');
+  assert.match(pickerWxss, /grid-template-columns:\s*repeat\(2/, '灵感挑花必须采用双列画册网格');
+  assert.match(pickerWxss, /\.rec-media\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1/s, '灵感挑花卡片封面须为 1:1 正方形');
+  assert.ok(
+    pickerWxss.includes('.color-dot')
+      && !pickerWxss.includes('flora-top-wash')
+      && !pickerWxss.includes('--flora-wash')
+      && !/\.rec-card\s*\{[^}]*border:\s*1px/s.test(pickerWxss),
+    '灵感挑花必须保持纯白无流雾画布、花色实色圆点与无框 .rec-card 画册卡片',
+  );
 }
 
 module.exports = { checkMiniUi };
