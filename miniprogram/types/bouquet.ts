@@ -52,7 +52,7 @@ export interface BouquetSummary {
   readonly shortName: string;
   readonly name: string;
   readonly stemsSummary: string;
-  /** 列表缩略图键（Cloud 480px WebP；Mock 指向同款 JPG） */
+  /** 列表缩略图键（Cloud 640px WebP；Mock 指向同款 JPG） */
   readonly thumbImageKey: string;
   /** 详情、预览、配方卡与名片导出高清 JPG 键 */
   readonly coverImageKey: string;

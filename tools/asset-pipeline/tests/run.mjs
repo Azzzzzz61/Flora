@@ -26,6 +26,7 @@ import {
   safeRealpath,
 } from '../lib/paths.mjs';
 import { createCloudbaseAdminTransport, loadRepoDotEnv } from '../lib/cloudbase-transport.mjs';
+import { MEDIA_ENCODER_SPEC, sha256Buffer, transcodeMediaBatch } from '../lib/cloudbase-media.mjs';
 import { parseSyncCliArgs, publishBundle } from '../cli/sync-cloudbase.mjs';
 import { freezePlan } from '../../../cloudfunctions/_shared/release-integrity.mjs';
 import { createOrcaClient, isTransientOrcaError } from '../lib/orca.mjs';
@@ -2238,6 +2239,95 @@ await runTest('flow-driver: filter 0x0 hidden & uploaded rows, SHA-256 ref guard
     );
   } finally {
     fs.rmSync(tmpPaths, { recursive: true, force: true });
+  }
+});
+
+await runTest('cloudbase-media: Plan A spec (640px WebP q80 + 1200/960px progressive JPG q85) & cache invalidation', () => {
+  assert.deepEqual(MEDIA_ENCODER_SPEC, {
+    specVersion: 'flora-media-v2',
+    thumbMaxWidth: 640,
+    webpQuality: 80,
+    bouquetMainMaxWidth: 1200,
+    speciesMainMaxWidth: 960,
+    jpegQuality: 85,
+  });
+
+  const tmp = makeTempDir('cb-media-plan-a');
+  try {
+    const bqSrc = path.join(tmp, 'bq-1200.jpg');
+    const spSrc = path.join(tmp, 'sp-1200.jpg');
+    const cacheDir = path.join(tmp, 'cache');
+    fs.mkdirSync(cacheDir, { recursive: true });
+    makeTestJpg(bqSrc, { width: 1200, height: 1200, color: [246, 246, 248] });
+    makeTestJpg(spSrc, { width: 1200, height: 1200, color: [255, 255, 255] });
+
+    // Seed a legacy flora-media-v1 cache entry for the exact same source bytes: must NOT be reused
+    const bqSha = sha256Buffer(fs.readFileSync(bqSrc));
+    const legacySpec = {
+      specVersion: 'flora-media-v1',
+      thumbMaxWidth: 480,
+      webpQuality: 80,
+      bouquetMainMaxWidth: 1080,
+      speciesMainMaxWidth: 960,
+      jpegQuality: 78,
+    };
+    const legacyKey = sha256Buffer(
+      Buffer.from(JSON.stringify({ sourceSha256: bqSha, kind: 'bouquet', spec: legacySpec }), 'utf8'),
+    );
+    const fakeBytes = Buffer.from('legacy-v1-stale');
+    const fakeSha = sha256Buffer(fakeBytes);
+    fs.writeFileSync(path.join(cacheDir, `${legacyKey}.thumb.webp`), fakeBytes);
+    fs.writeFileSync(path.join(cacheDir, `${legacyKey}.main.jpg`), fakeBytes);
+    fs.writeFileSync(
+      path.join(cacheDir, `${legacyKey}.meta.json`),
+      JSON.stringify({
+        sourceSha256: bqSha,
+        sourceWidth: 1200,
+        sourceHeight: 1200,
+        thumb: { sha256: fakeSha, bytes: fakeBytes.length, width: 480, height: 480 },
+        main: { sha256: fakeSha, bytes: fakeBytes.length, width: 1080, height: 1080 },
+      }),
+    );
+
+    const first = transcodeMediaBatch(
+      [
+        { refId: 'bouquet:demo', kind: 'bouquet', sourcePath: bqSrc },
+        { refId: 'species:demo', kind: 'species', sourcePath: spSrc },
+      ],
+      { cacheDir },
+    );
+    assert.equal(first.encodedCount, 2, 'Legacy v1 cache must be bypassed and re-encoded under v2 spec');
+    assert.equal(first.cachedCount, 0);
+
+    const bqRes = first.resultsById.get('bouquet:demo');
+    const spRes = first.resultsById.get('species:demo');
+    assert.equal(bqRes.thumb.width, 640);
+    assert.equal(bqRes.thumb.height, 640);
+    assert.equal(bqRes.main.width, 1200);
+    assert.equal(bqRes.main.height, 1200);
+    assert.equal(spRes.thumb.width, 640);
+    assert.equal(spRes.thumb.height, 640);
+    assert.equal(spRes.main.width, 960);
+    assert.equal(spRes.main.height, 960);
+
+    // Verify progressive JPEG (SOF2 marker 0xFF 0xC2) on main outputs
+    const bqMainBuf = first.objects.get(bqRes.mainKey).buffer;
+    const spMainBuf = first.objects.get(spRes.mainKey).buffer;
+    assert.ok(bqMainBuf.includes(Buffer.from([0xff, 0xc2])), 'Bouquet main JPG must be progressive');
+    assert.ok(spMainBuf.includes(Buffer.from([0xff, 0xc2])), 'Species main JPG must be progressive');
+
+    // Second run with same cacheDir must hit v2 cache cleanly
+    const second = transcodeMediaBatch(
+      [
+        { refId: 'bouquet:demo', kind: 'bouquet', sourcePath: bqSrc },
+        { refId: 'species:demo', kind: 'species', sourcePath: spSrc },
+      ],
+      { cacheDir },
+    );
+    assert.equal(second.encodedCount, 0);
+    assert.equal(second.cachedCount, 2);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 

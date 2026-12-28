@@ -12,10 +12,10 @@ Flora CloudBase 混合媒体转码与复验批处理引擎（Pillow + cwebp）
         "sourcePath": "/abs/path/to/cover.jpg",
         "thumbOutPath": "/tmp/.../thumb.webp",
         "mainOutPath": "/tmp/.../main.jpg",
-        "thumbMaxWidth": 480,
-        "mainMaxWidth": 1080 | 960,
+        "thumbMaxWidth": 640,
+        "mainMaxWidth": 1200 | 960,
         "webpQuality": 80,
-        "jpegQuality": 78
+        "jpegQuality": 85
       }
     ]
   }
@@ -24,7 +24,7 @@ Flora CloudBase 混合媒体转码与复验批处理引擎（Pillow + cwebp）
   1. 按 EXIF 方向规范化并转为 sRGB RGB，彻底清除 EXIF / GPS / XMP / 注释等所有元数据；
   2. 不拉伸、不放大（保持原宽高比，仅在宽度超出目标时等比缩小）；
   3. 保留中性棚底 #F6F6F8（花束）与纯白底 #FFFFFF（单花），不加滤镜；
-  4. 生成 480px WebP q80（调用本机 cwebp -metadata none）与渐进 JPEG q78（1080px / 960px）；
+  4. 生成 640px WebP q80（调用本机 cwebp -metadata none）与渐进 JPEG q85（1200px / 960px）；
   5. 对每个输出文件复验魔数、格式、解码宽高、像素与字节上限及边缘底色纯净度，输出真实 SHA-256。
 """
 import hashlib
@@ -83,10 +83,10 @@ def process_item(item: dict, cwebp_bin: str) -> dict:
     kind = item["kind"]
     thumb_out = item["thumbOutPath"]
     main_out = item["mainOutPath"]
-    thumb_w = int(item.get("thumbMaxWidth", 480))
-    main_w = int(item.get("mainMaxWidth", 1080 if kind == "bouquet" else 960))
+    thumb_w = int(item.get("thumbMaxWidth", 640))
+    main_w = int(item.get("mainMaxWidth", 1200 if kind == "bouquet" else 960))
     webp_q = int(item.get("webpQuality", 80))
-    jpeg_q = int(item.get("jpegQuality", 78))
+    jpeg_q = int(item.get("jpegQuality", 85))
 
     if not os.path.isfile(src):
         return {"id": item["id"], "ok": False, "error": "source_missing"}
@@ -111,7 +111,7 @@ def process_item(item: dict, cwebp_bin: str) -> dict:
     os.makedirs(os.path.dirname(main_out), exist_ok=True)
     os.makedirs(os.path.dirname(thumb_out), exist_ok=True)
 
-    # 1. 渐进 JPEG q78（无 EXIF / XMP / comment）
+    # 1. 渐进 JPEG q85（无 EXIF / XMP / comment）
     main_img.save(
         main_out,
         format="JPEG",
@@ -121,7 +121,7 @@ def process_item(item: dict, cwebp_bin: str) -> dict:
         subsampling="4:2:0",
     )
 
-    # 2. 480px WebP q80（经本机 cwebp -metadata none 编码）
+    # 2. 640px WebP q80（经本机 cwebp -metadata none 编码）
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_png:
         tmp_png_path = tmp_png.name
     try:

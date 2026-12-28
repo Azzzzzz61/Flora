@@ -56,7 +56,7 @@ export interface SpeciesSummary {
   readonly vibe: string;
   readonly shortMeta?: string;
   readonly meaningShort: string;
-  /** 列表缩略图键（Cloud 480px WebP；Mock 指向同款 JPG） */
+  /** 列表缩略图键（Cloud 640px WebP；Mock 指向同款 JPG） */
   readonly thumbImageKey: string;
   /** 详情与大图预览高清 960px JPG 键 */
   readonly imageKey: string;

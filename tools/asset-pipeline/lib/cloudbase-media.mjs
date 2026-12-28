@@ -9,12 +9,12 @@ const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TRANSCODE_PY = path.join(THIS_DIR, 'cloudbase-transcode.py');
 
 export const MEDIA_ENCODER_SPEC = Object.freeze({
-  specVersion: 'flora-media-v1',
-  thumbMaxWidth: 480,
+  specVersion: 'flora-media-v2',
+  thumbMaxWidth: 640,
   webpQuality: 80,
-  bouquetMainMaxWidth: 1080,
+  bouquetMainMaxWidth: 1200,
   speciesMainMaxWidth: 960,
-  jpegQuality: 78,
+  jpegQuality: 85,
 });
 
 const SAFE_JOB_ID_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}$/;

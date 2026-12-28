@@ -986,7 +986,7 @@ export function buildCloudbaseReleaseBundle({
     };
   }
 
-  // 5. 混合媒体转码（480px WebP q80 + 1080/960px 渐进 JPG q78，内容寻址去重）
+  // 5. 混合媒体转码（640px WebP q80 + 1200/960px 渐进 JPG q85，内容寻址去重）
   const mediaBatch = transcodeMediaBatch([...speciesMediaSources, ...bouquetMediaSources], {
     cacheDir,
     cwebpBin,

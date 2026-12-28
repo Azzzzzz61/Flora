@@ -68,7 +68,8 @@
 
 .photo-box {
   position: relative;
-  height: 248px;
+  width: 100%;
+  aspect-ratio: 1 / 1;
   border-radius: var(--radius-sm);
   overflow: hidden;
   background-color: var(--surface-warm);
@@ -173,7 +174,7 @@
   left: -9999px;
   top: 0;
   width: 375px;
-  height: 660px;
+  height: 760px;
 }
 
 .bottom-bar {
@@ -263,7 +264,7 @@
   flex-direction: column;
   gap: 14px;
 }
-.recipe-skel-photo { height: 248px; border-radius: var(--radius-sm); }
+.recipe-skel-photo { width: 100%; aspect-ratio: 1 / 1; border-radius: var(--radius-sm); }
 .recipe-skel-lines { display: flex; flex-direction: column; gap: 10px; }
 .recipe-skel-line { height: 14px; border-radius: var(--radius-pill); }
 .recipe-skel-lg { width: 64%; height: 18px; }

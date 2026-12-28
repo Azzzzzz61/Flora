@@ -40,13 +40,19 @@ function checkMiniUi(root, extension) {
   }
 
   const recipe = read('pkg-tiaohua/pages/recipe-card/index.wxml');
+  const recipeWxss = read('pkg-tiaohua/pages/recipe-card/index.wxss');
   const canvas = read('pkg-tiaohua/utils/recipe-canvas.' + extension);
   for (const token of ['recipe.name', 'recipe.recipeSummary.main', 'recipe.recipeSummary.secondary',
     'recipe.recipeSummary.foliage', 'recipe.vaseLife', 'pet.short', 'recipeExportCanvas']) {
     assert.ok(recipe.includes(token), '花束卡缺少 ' + token);
   }
+  assert.match(recipe, /mode="aspectFit"/, '花束卡封面图需完整展示零裁切');
+  assert.match(recipeWxss, /aspect-ratio:\s*1\s*\/\s*1/, '花束卡封面图框需为 1:1 正方形');
+  assert.doesNotMatch(recipeWxss, /height:\s*248px/, '花束卡封面图框禁止固定 248px 裁切高度');
   assert.match(recipe, /{{pet.short}}<\/text>\s*<\/view>\s*<\/view>\s*<view class="ticket-footer">/);
   assert.match(canvas, /renderRecipeCardToTempFile/);
+  assert.match(canvas, /const photoH = photoW;/, '花束卡导出图封面框需为 1:1 正方形');
+  assert.match(canvas, /fitImage\(ctx, image, x, y, w, h\);/, '花束卡导出图封面需零裁切完整绘制');
   assert.match(canvas, /const footerTop = y \+ rowH \+ 14;/, '花束卡页脚紧接末行标签');
 }
 

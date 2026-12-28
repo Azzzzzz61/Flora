@@ -26,7 +26,7 @@
 
       <view class="ticket-visuals single">
         <view class="photo-box photo-cover">
-          <image wx:if="{{!coverError}}" class="photo-img" src="{{coverUrl}}" data-tick="{{coverRetryTick}}" binderror="onCoverImageError" mode="aspectFill" aria-label="{{recipe.name}}成品参考" />
+          <image wx:if="{{!coverError}}" class="photo-img" src="{{coverUrl}}" data-tick="{{coverRetryTick}}" binderror="onCoverImageError" mode="aspectFit" aria-label="{{recipe.name}}成品参考" />
           <view wx:else class="flora-img-retry" catchtap="onRetryCoverImage" aria-role="button" aria-label="重新加载花束成品图">
             <text>图片加载失败</text>
             <text class="flora-img-retry__action">轻点重试</text>

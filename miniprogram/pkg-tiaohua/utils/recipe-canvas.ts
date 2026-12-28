@@ -168,13 +168,6 @@ function fitOneLine(ctx: Context, text: string, width: number, font: string): st
   return chars.join('') + '…';
 }
 
-function coverImage(ctx: Context, image: Photo, x: number, y: number, w: number, h: number) {
-  const scale = Math.max(w / image.width, h / image.height);
-  const dw = image.width * scale;
-  const dh = image.height * scale;
-  ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-}
-
 function photoBox(
   ctx: Context,
   image: Photo,
@@ -188,7 +181,7 @@ function photoBox(
   ctx.save();
   box(ctx, x, y, w, h, 12, colors.surfaceSubtle);
   ctx.clip();
-  coverImage(ctx, image, x, y, w, h);
+  fitImage(ctx, image, x, y, w, h);
   box(ctx, x + 8, y + h - 28, 60, 20, 10, colors.inkPrimary);
   ctx.font = '11px sans-serif';
   ctx.fillStyle = colors.canvas;
@@ -271,7 +264,7 @@ export async function renderRecipeCardToTempFile(
   paint.push(() => box(ctx, left, headerRuleY, inner, 1, 0, colors.borderHairline));
   const photoY = headerRuleY + 13;
   const photoW = inner;
-  const photoH = 248;
+  const photoH = photoW;
   paint.push(() => {
     photoBox(ctx, cover, left, photoY, photoW, photoH, iconMono, en);
   });

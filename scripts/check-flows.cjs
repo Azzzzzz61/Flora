@@ -741,14 +741,16 @@ async function huajian() {
     && !recipeWxss.includes('.note-input') && !recipeWxss.includes('.order-fields')
     && !recipeWxss.includes('.save-draft'),
   '花束卡底栏白雾过渡、去框与废弃表单样式清理完成');
-  assert.ok(recipeWxml.includes('mode="aspectFill"')
+  assert.ok(recipeWxml.includes('mode="aspectFit"')
+    && recipeWxss.includes('aspect-ratio: 1 / 1')
+    && !recipeWxss.includes('height: 248px')
     && !recipeWxml.includes('explodedUrl') && !recipeWxml.includes('花材拆解')
     && !recipeWxml.includes('recipeSummary.wrapping') && !recipeWxml.includes('>包装<')
     && recipeWxml.includes('photo-cover')
     && !recipeWxml.includes('selectedPrefs') && !recipeWxml.includes('wx:for="{{notes}}"')
     && !recipeTs.includes('getRecipeNotes') && !recipeTs.includes('notes:')
     && !recipeTs.includes('explodedUrl'),
-  '花束卡为单张正面成品铺满 aspectFill，且已彻底移除爆炸图、包装行与旧偏好标签');
+  '花束卡为 1:1 正方形完整展示 aspectFit，且已彻底移除爆炸图、包装行与旧偏好标签');
   assert.ok(recipeWxml.includes('<flora-watermark')
     && bouquetDetailWxml.includes('<flora-watermark')
     && speciesDetailWxml.includes('<flora-watermark')
@@ -761,11 +763,13 @@ async function huajian() {
   '花束详情/单花详情/双列卡片/花束卡及 Canvas 均接入 28% 单色右下角暗印，花鉴三列小格保持纯净');
   const recipeCanvasTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/utils/recipe-canvas.ts'), 'utf8');
   const recipeRenderTs = recipeCanvasTs.slice(recipeCanvasTs.indexOf('export async function renderRecipeCardToTempFile'));
-  assert.ok(recipeCanvasTs.includes('function coverImage')
-    && recipeCanvasTs.includes('Math.max(w / image.width, h / image.height)')
+  assert.ok(recipeCanvasTs.includes('function fitImage')
+    && recipeCanvasTs.includes('Math.min(w / image.width, h / image.height)')
     && recipeRenderTs.includes('芙洛拉 · 花束卡')
     && !recipeCanvasTs.includes('花束定制参考单')
-    && recipeCanvasTs.includes('coverImage(ctx, image, x, y, w, h)')
+    && recipeCanvasTs.includes('fitImage(ctx, image, x, y, w, h)')
+    && recipeRenderTs.includes('const photoH = photoW;')
+    && !recipeRenderTs.includes('photoH = 248')
     && !recipeCanvasTs.includes('explodedUrl')
     && !recipeCanvasTs.includes('花材拆解')
     && !recipeCanvasTs.includes('summary.wrapping')
@@ -775,7 +779,7 @@ async function huajian() {
     && !recipeRenderTs.includes('selectedPrefs')
     && !recipeCanvasTs.includes('ctx.strokeStyle')
     && !recipeCanvasTs.includes('ctx.stroke()'),
-  'Canvas 花束卡导出与页面预览 1:1 一致：新标题、单正面成品图、去爆炸图/包装/彩球/旧标签');
+  'Canvas 花束卡导出与页面预览 1:1 一致：新标题、1:1 正方形单正面成品图零裁切、去爆炸图/包装/彩球/旧标签');
   const scenePickerWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/scene-picker/index.wxml'), 'utf8');
   const scenePickerTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/scene-picker/index.ts'), 'utf8');
   const scenePickerWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/scene-picker/index.wxss'), 'utf8');
