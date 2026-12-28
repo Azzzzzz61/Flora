@@ -17,10 +17,11 @@ import { createOrcaClient, sleepSync } from '../lib/orca.mjs';
 import {
   EXIT_CODES,
   FLOW_SELECTORS,
+  attachAssetsToPrompt,
   buildBouquetStudioPrompt,
   checkAuthAndErrors,
   classifyFlowError,
-  countComposerChips,
+  clearStaleComposerChips,
   createFlowProject,
   dismissNonAssetModals,
   ensureFlowSettings,
@@ -234,6 +235,7 @@ export function runWave2k({
       gotoProjectGallery(page, activeProjectUrl, client, { sleepImpl });
       checkAuthAndErrors(page, client);
       dismissNonAssetModals(page, client, sleepImpl);
+      clearStaleComposerChips(page, client, sleepImpl);
       ensureFlowSettings(page, client, { resolution: '2K', sleepImpl });
 
       if (stagedNames.length > 0) {
@@ -241,19 +243,12 @@ export function runWave2k({
         if (missingLocal.length > 0) {
           throw new Error(`MISSING_STAGED_SLIDE: ${missingLocal.join(', ')}`);
         }
-        const uploadSel = FLOW_SELECTORS.uploadMediaButton.join(', ');
-        const addSel = FLOW_SELECTORS.addAssetButton.join(', ');
-        client.click(page, addSel);
-        sleepImpl(600);
-        client.upload(page, uploadSel, stagedNames.map((s) => path.join(stageDir, s)));
-        sleepImpl(2500);
-        client.keypress(page, 'Escape');
-        sleepImpl(400);
-
-        const chips = countComposerChips(page, client);
-        if (chips !== stagedNames.length) {
-          throw new Error(`CHIP_COUNT_MISMATCH: got ${chips}, expected ${stagedNames.length}`);
-        }
+        attachAssetsToPrompt(
+          page,
+          stagedNames.map((s) => path.join(stageDir, s)),
+          client,
+          { sleepImpl },
+        );
       }
 
       fillPromptSafe(page, fullPrompt, client, sleepImpl);

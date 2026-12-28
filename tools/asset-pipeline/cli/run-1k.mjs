@@ -17,10 +17,11 @@ import { createOrcaClient, sleepSync } from '../lib/orca.mjs';
 import {
   EXIT_CODES,
   FLOW_SELECTORS,
+  attachAssetsToPrompt,
   buildSpecies1kPrompt,
   checkAuthAndErrors,
   classifyFlowError,
-  countComposerChips,
+  clearStaleComposerChips,
   createFlowProject,
   dismissNonAssetModals,
   ensureFlowSettings,
@@ -142,22 +143,12 @@ export function runBatch1k({
       gotoProjectGallery(page, activeProjectUrl, client, { sleepImpl });
       checkAuthAndErrors(page, client);
       dismissNonAssetModals(page, client, sleepImpl);
+      clearStaleComposerChips(page, client, sleepImpl);
       // HARD 1K LOCK (r1k=true, r2k=false)
       ensureFlowSettings(page, client, { resolution: '1K', sleepImpl });
 
       if (item.refPath && fs.existsSync(item.refPath)) {
-        const addSel = FLOW_SELECTORS.addAssetButton.join(', ');
-        const uploadSel = FLOW_SELECTORS.uploadMediaButton.join(', ');
-        client.click(page, addSel);
-        sleepImpl(600);
-        client.upload(page, uploadSel, [item.refPath]);
-        sleepImpl(2500);
-        client.keypress(page, 'Escape');
-        sleepImpl(400);
-        const chips = countComposerChips(page, client);
-        if (chips !== 1) {
-          throw new Error(`CHIP_COUNT_MISMATCH: expected 1 real-ref chip, got ${chips}`);
-        }
+        attachAssetsToPrompt(page, [item.refPath], client, { sleepImpl });
       }
 
       fillPromptSafe(page, item.prompt, client, sleepImpl);

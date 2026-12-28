@@ -31,10 +31,14 @@ import { createOrcaClient, isTransientOrcaError } from '../lib/orca.mjs';
 import {
   EXIT_CODES,
   FLOW_SELECTORS,
+  MIN_FLOW_VIEWPORT,
+  attachAssetsToPrompt,
   buildBouquetStudioPrompt,
   buildSpecies1kPrompt,
   classifyFlowError,
   ensureFlowSettings,
+  ensureMinViewport,
+  resolveUploadMediaSelector,
 } from '../lib/flow-driver.mjs';
 import { appendJsonlEvent, recomputeProgressFromLog, writeDerivedProgress } from '../lib/jsonl-log.mjs';
 import { STUDIO_BACKDROP_HEX, batchPrecheck, evaluateImageSuspects, inspectImage, sha256File } from '../lib/img-check.mjs';
@@ -1814,6 +1818,145 @@ im.save(cfg["path"], "JPEG", quality=92)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+await runTest('flow-driver: new Flow DOM selectors, min viewport guard, multi-asset attach, prompt dedupe & zero bleach', () => {
+  // 1. Selector compatibility: new Flow sidebar-upload-btn + detail-add-to-prompt-btn + legacy fallbacks
+  assert.ok(FLOW_SELECTORS.uploadMediaButton.includes('button.sidebar-upload-btn'));
+  assert.ok(FLOW_SELECTORS.uploadMediaButton.includes('div.sidebar-footer button.sidebar-upload-btn'));
+  assert.ok(FLOW_SELECTORS.uploadMediaButton.some((s) => s.includes('上传媒体')));
+  assert.ok(FLOW_SELECTORS.uploadMediaButton.some((s) => s.includes('Upload media')));
+  assert.ok(FLOW_SELECTORS.confirmAddToPromptButton.includes('button.detail-add-to-prompt-btn'));
+  assert.ok(FLOW_SELECTORS.assetChipButton.includes('button.chip-container'));
+  assert.equal(MIN_FLOW_VIEWPORT.width, 1280);
+  assert.equal(MIN_FLOW_VIEWPORT.height, 900);
+
+  // 2. Auto viewport guard resizes narrow tabs (e.g. 132x857 -> 1280x900) and skips wide tabs
+  const resizedCalls = [];
+  const narrowMock = {
+    evalPage: () => ({ width: 132, height: 857 }),
+    setViewport: (_p, w, h, s) => resizedCalls.push([w, h, s]),
+  };
+  const vpRes1 = ensureMinViewport('p1', narrowMock, { sleepImpl: () => {} });
+  assert.equal(vpRes1.resized, true);
+  assert.deepEqual(resizedCalls, [[1280, 900, 1]]);
+
+  const wideMock = {
+    evalPage: () => ({ width: 1440, height: 960 }),
+    setViewport: () => assert.fail('Must not resize when viewport already >= 1280x900'),
+  };
+  const vpRes2 = ensureMinViewport('p1', wideMock, { sleepImpl: () => {} });
+  assert.equal(vpRes2.resized, false);
+
+  // 3. New Flow popover upload + detail-add-to-prompt-btn confirmation for 2 reference files
+  let chips = 0;
+  let pickerOpen = false;
+  let uploadingPolls = 0;
+  const uploadedFiles = [];
+  const newFlowMock = {
+    click: (_p, sel) => {
+      if (sel.includes('在提示框中添加素材')) pickerOpen = true;
+    },
+    upload: (_p, sel, files) => {
+      assert.equal(sel, 'div.sidebar-footer button.sidebar-upload-btn');
+      uploadedFiles.push(...files);
+      uploadingPolls = 2; // simulate 1 uploading poll before ready
+    },
+    keypress: (_p, key) => {
+      if (key === 'Escape') pickerOpen = false;
+    },
+    evalPage: (_p, expr) => {
+      if (expr.includes('data-flora-upload-btn')) {
+        return pickerOpen ? 'div.sidebar-footer button.sidebar-upload-btn' : null;
+      }
+      if (expr.includes('anc.tagName !== \'MAIN\'')) {
+        return chips;
+      }
+      if (expr.includes('clickedConfirm')) {
+        if (uploadingPolls > 1) {
+          uploadingPolls -= 1;
+          return { pickerOpen: true, hasConfirmBtn: true, disabled: true, optUploading: true, hasProgress: true };
+        }
+        chips += 1;
+        pickerOpen = false;
+        return { pickerOpen: true, hasConfirmBtn: true, clickedConfirm: true };
+      }
+      if (expr.includes('button.sidebar-upload-btn, button[aria-label="上传媒体"]')) {
+        return pickerOpen;
+      }
+      return false;
+    },
+  };
+  const attachedCount = attachAssetsToPrompt('p1', ['/tmp/slide-01.jpg', '/tmp/slide-02.jpg'], newFlowMock, {
+    sleepImpl: () => {},
+    uploadTimeoutMs: 5000,
+  });
+  assert.equal(attachedCount, 2);
+  assert.deepEqual(uploadedFiles, ['/tmp/slide-01.jpg', '/tmp/slide-02.jpg']);
+
+  // 4. Legacy auto-attach UI & fallback upload selector compatibility
+  let legacyChips = 0;
+  let legacyDialogOpen = false;
+  const legacyMock = {
+    click: () => { legacyDialogOpen = true; },
+    upload: (_p, sel) => {
+      assert.equal(sel, 'button[data-flora-upload-btn="1"]');
+      legacyChips += 1;
+    },
+    keypress: (_p, key) => {
+      if (key === 'Escape') legacyDialogOpen = false;
+    },
+    evalPage: (_p, expr) => {
+      if (expr.includes('data-flora-upload-btn')) {
+        return legacyDialogOpen ? 'button[data-flora-upload-btn="1"]' : null;
+      }
+      if (expr.includes('anc.tagName !== \'MAIN\'')) return legacyChips;
+      return legacyDialogOpen;
+    },
+  };
+  assert.equal(resolveUploadMediaSelector('p1', legacyMock), null);
+  const legacyCount = attachAssetsToPrompt('p1', ['/tmp/ref.jpg'], legacyMock, { sleepImpl: () => {}, uploadTimeoutMs: 3000 });
+  assert.equal(legacyCount, 1);
+  assert.equal(legacyDialogOpen, false);
+
+  // 5. buildBouquetStudioPrompt: zero bleach, zero 漂白, and strict idempotency (no tail doubling)
+  const rawDraft = {
+    draftId: 'demo-bleach-001',
+    form: 'bouquet',
+    materialType: 'dried-preserved',
+    plushiePlacement: 'embedded',
+    stemsSummary: '漂白蓬莱松（白羽叶材）',
+    wrapTag: '柔粉韩系哑光折纸',
+    promptNote: 'Soft pastel bouquet with dyed preserved asparagus fern.',
+  };
+  const shopCfg = { brandEraseTerms: ['DemoBrand'] };
+  const firstPrompt = buildBouquetStudioPrompt(rawDraft, shopCfg);
+  assert.equal(/bleach/i.test(firstPrompt), false, 'Prompt must contain zero bleach wording');
+  assert.equal(firstPrompt.includes('漂白'), false, 'Prompt must sanitize 漂白 wording');
+  assert.ok(firstPrompt.includes('NEVER wash out or lighten dark or colored wrapping paper into white'));
+
+  // Simulate stage1-build saving studioPrompt (including legacy NEVER bleach wording) and run-2k rebuilding it
+  const legacyStage1Draft = {
+    ...rawDraft,
+    studioPrompt: firstPrompt.replace(
+      'NEVER wash out or lighten dark or colored wrapping paper into white',
+      'NEVER bleach dark or colored wrapping paper into white',
+    ),
+  };
+  const secondPrompt = buildBouquetStudioPrompt(legacyStage1Draft, shopCfg);
+  assert.equal(secondPrompt, firstPrompt, 'Passing stage1 studioPrompt into buildBouquetStudioPrompt must be idempotent and never double tails');
+  assert.equal((secondPrompt.match(/Place the entire floral arrangement centered upright/g) || []).length, 1);
+  assert.equal((secondPrompt.match(/85mm studio lens/g) || []).length, 1);
+  assert.equal(/bleach/i.test(secondPrompt), false);
+
+  // Raw override with legacy bleach must also be sanitized without appending tails
+  const rawOverridePrompt = buildBouquetStudioPrompt(rawDraft, shopCfg, {
+    raw: true,
+    prompt: 'Custom prompt on #F8F7F5 — NEVER bleach dark paper.',
+  });
+  assert.equal(/bleach/i.test(rawOverridePrompt), false);
+  assert.ok(rawOverridePrompt.includes('#F6F6F8'));
+  assert.equal(rawOverridePrompt.includes('85mm studio lens'), false);
 });
 
 const failed = results.filter((r) => !r.ok);

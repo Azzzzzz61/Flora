@@ -16,7 +16,16 @@ export const EXIT_CODES = Object.freeze({
 });
 
 /**
- * Bilingual (Chinese + English) aria-label fallbacks for Google Flow DOM controls.
+ * Minimum safe viewport for Google Flow composer & asset picker controls
+ * (prevents narrow-viewport settings-summary wrapping from occluding add-asset button).
+ */
+export const MIN_FLOW_VIEWPORT = Object.freeze({
+  width: 1280,
+  height: 900,
+});
+
+/**
+ * Bilingual (Chinese + English) aria-label & new Flow DOM fallbacks for Google Flow controls.
  */
 export const FLOW_SELECTORS = Object.freeze({
   settingsTrigger: [
@@ -31,11 +40,23 @@ export const FLOW_SELECTORS = Object.freeze({
     'button[aria-label="Add assets to prompt"]',
     'button[aria-label="Add to prompt"]',
   ],
+  assetPickerContainer: [
+    '.add-menu-popover-container',
+    '.flow-menu-panel',
+    '[role="dialog"]',
+  ],
   uploadMediaButton: [
+    'div.sidebar-footer button.sidebar-upload-btn',
+    'button.sidebar-upload-btn',
     '[role=dialog] button[aria-label="上传媒体"]',
     '[role=dialog] button[aria-label="Upload media"]',
     'button[aria-label="上传媒体"]',
     'button[aria-label="Upload media"]',
+  ],
+  confirmAddToPromptButton: [
+    'button.detail-add-to-prompt-btn',
+    'button[aria-label="添加到提示"]',
+    'button[aria-label="Add to prompt"]',
   ],
   searchAssetsInput: [
     'input[aria-label="搜索资源"]',
@@ -54,9 +75,13 @@ export const FLOW_SELECTORS = Object.freeze({
   ],
   aspectRatioPrefix: ['宽高比', 'Aspect ratio'],
   assetChipButton: [
+    'button.chip-container[aria-label="素材"]',
+    'button.chip-container[aria-label="Asset"]',
+    'button.chip-container[aria-label="Reference"]',
     'button[aria-label="素材"]',
     'button[aria-label="Asset"]',
     'button[aria-label="Reference"]',
+    'button.chip-container',
   ],
   generateButton: [
     'button[aria-label="开始生成"]',
@@ -139,30 +164,50 @@ export function buildBouquetStudioPrompt(draft, shopConfig = {}, overridePrompt 
 
   const commonTail =
     `Place the entire floral arrangement centered upright in a front-facing slightly elevated (~12 deg) full-frame composition with ~10% clean breathing margin on all four sides—never cropping any petal, foliage tip, paper wing, vessel base, basket handle, or ribbon tail—against a seamless, perfectly uniform light-neutral gallery studio backdrop (${backdropHex}) with soft diffused daylight softbox lighting and a gentle natural grounded contact shadow beneath the base. ` +
-    'Faithfully preserve the exact arrangement form, exact flower species and natural colors, and exact wrapping paper color, folds, vessels, and ribbons—NEVER bleach dark or colored wrapping paper into white. ' +
+    'Faithfully preserve the exact arrangement form, exact flower species and natural colors, and exact wrapping paper color, folds, vessels, and ribbons—NEVER wash out or lighten dark or colored wrapping paper into white. ' +
     plushieClause +
     brandClause +
     ipCardClause +
     'ZERO text, ZERO logo, ZERO shop tag, ZERO watermark, ZERO background distraction anywhere.';
 
-  const normalizeBackdrop = (text) =>
+  const COMMON_TAIL_REGEX =
+    /\s*Place the entire floral arrangement centered upright in a front-facing[\s\S]*?ZERO background distraction anywhere\.?\s*/gi;
+  const MATERIAL_TAIL_REGEX =
+    /\s*(?:Keep the authentic matte, papery, crisp dried and preserved botanical textures[\s\S]*?|Faithfully preserve the authentic craft artificial floral textures[\s\S]*?)?Ultra-photorealistic commercial (?:botanical )?editorial (?:product )?photography on a medium-format camera with 85mm studio lens[\s\S]*?zero invented props or extra text\.?\s*/gi;
+
+  const sanitizeStudioText = (text) =>
     String(text || '')
       .replace(/#F8F7F5/gi, backdropHex)
       .replace(/soft warm-white gallery studio (?:product photograph|backdrop)/gi, `light-neutral gallery studio backdrop`)
       .replace(/pure-?white(?: seamless)? (?:studio )?(?:gallery )?back(?:ground|drop)\s*\(#FFFFFF\)/gi, `light-neutral gallery studio backdrop (${backdropHex})`)
       .replace(/#FFFFFF/gi, backdropHex)
+      .replace(/\bNEVER\s+bleach\b/gi, 'NEVER wash out or lighten')
+      .replace(/\bbleached\b/gi, 'ivory-whitened')
+      .replace(/\bbleach(?:ing|es)?\b/gi, 'wash out')
+      .replace(/漂白/g, '白羽')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const stripExistingStudioTails = (text) =>
+    String(text || '')
+      .replace(COMMON_TAIL_REGEX, ' ')
+      .replace(MATERIAL_TAIL_REGEX, ' ')
+      .replace(/\s+/g, ' ')
       .trim();
 
   if (overridePrompt) {
     if (typeof overridePrompt === 'object' && overridePrompt.raw && overridePrompt.prompt) {
-      return normalizeBackdrop(overridePrompt.prompt);
+      return sanitizeStudioText(overridePrompt.prompt);
     }
-    return `${normalizeBackdrop(overridePrompt)} ${commonTail} ${matTail}`.replace(/\s+/g, ' ').trim();
+    const cleanOverride = stripExistingStudioTails(sanitizeStudioText(overridePrompt));
+    return `${cleanOverride} ${commonTail} ${matTail}`.replace(/\s+/g, ' ').trim();
   }
 
   const base = draft?.studioPrompt
-    ? normalizeBackdrop(draft.studioPrompt)
-    : `Seamless light-neutral gallery studio product photograph (${backdropHex} background) of the exact ${draft?.form || 'bouquet'} floral arrangement (${draft?.stemsSummary || 'mixed botanicals'}) with ${draft?.wrapTag || draft?.wrappingStyle || 'original wrapping'} from the reference photo. ${draft?.promptNote || ''}`;
+    ? stripExistingStudioTails(sanitizeStudioText(draft.studioPrompt))
+    : sanitizeStudioText(
+        `Seamless light-neutral gallery studio product photograph (${backdropHex} background) of the exact ${draft?.form || 'bouquet'} floral arrangement (${draft?.stemsSummary || 'mixed botanicals'}) with ${draft?.wrapTag || draft?.wrappingStyle || 'original wrapping'} from the reference photo. ${draft?.promptNote || ''}`,
+      );
 
   return `${base} ${commonTail} ${matTail}`.replace(/\s+/g, ' ').trim();
 }
@@ -187,6 +232,39 @@ export function buildSpecies1kPrompt(spec) {
 }
 
 /**
+ * Enforce minimum viewport dimensions (>= 1280x900) before Flow interactions so
+ * narrow viewports cannot wrap settings-summary over the add-asset button.
+ */
+export function ensureMinViewport(
+  page,
+  orcaClient,
+  { minWidth = MIN_FLOW_VIEWPORT.width, minHeight = MIN_FLOW_VIEWPORT.height, scale = 1, sleepImpl = sleepSync } = {},
+) {
+  if (typeof orcaClient?.setViewport !== 'function') {
+    return { resized: false, skipped: true };
+  }
+  const vp = orcaClient.evalPage(
+    page,
+    `({ width: Number(window.innerWidth) || 0, height: Number(window.innerHeight) || 0 })`,
+  );
+  if (!vp || typeof vp.width !== 'number' || typeof vp.height !== 'number') {
+    return { resized: false, skipped: true };
+  }
+  if (vp.width >= minWidth && vp.height >= minHeight) {
+    return { resized: false, before: vp, after: vp };
+  }
+  const targetWidth = Math.max(vp.width, minWidth);
+  const targetHeight = Math.max(vp.height, minHeight);
+  orcaClient.setViewport(page, targetWidth, targetHeight, scale);
+  sleepImpl(350);
+  return {
+    resized: true,
+    before: vp,
+    after: { width: targetWidth, height: targetHeight },
+  };
+}
+
+/**
  * Close any stray non-asset dialogs/popovers (e.g. promo banners, tips, settings popovers)
  * before starting an interaction on Google Flow.
  */
@@ -200,7 +278,8 @@ export function dismissNonAssetModals(page, orcaClient, sleepImpl = sleepSync) {
         const r = dlg.getBoundingClientRect();
         if (r.width < 40 || r.height < 40) continue;
         const isAssetPicker = !!(
-          dlg.querySelector('button[aria-label="上传媒体"], button[aria-label="Upload media"]') ||
+          dlg.matches('.add-menu-popover-container, .flow-menu-panel') ||
+          dlg.querySelector('button.sidebar-upload-btn, button[aria-label="上传媒体"], button[aria-label="Upload media"]') ||
           dlg.querySelector('[role="listbox"]') ||
           dlg.querySelector('input[aria-label="搜索资源"], input[aria-label="Search assets"]')
         );
@@ -255,18 +334,19 @@ export function checkAuthAndErrors(page, orcaClient) {
 }
 
 /**
- * Narrow-viewport-safe composer chip count: only counts asset chips sharing a
- * 6-level ancestor chain with the prompt textbox (ignores gallery tiles).
+ * Narrow-viewport-safe composer chip count: only counts asset chips sharing an
+ * 8-level ancestor chain (within <main>) with the prompt textbox (ignores gallery tiles).
  */
 export function countComposerChips(page, orcaClient) {
+  const chipSel = FLOW_SELECTORS.assetChipButton.join(', ');
   return Number(
     orcaClient.evalPage(
       page,
       `(() => {
-        const btns = [...document.querySelectorAll('button[aria-label="素材"], button[aria-label="Asset"], button[aria-label="Reference"]')];
+        const btns = [...new Set([...document.querySelectorAll(${JSON.stringify(chipSel)})])];
         return btns.filter(b => {
           let anc = b.parentElement;
-          for (let i = 0; i < 6 && anc; i++) {
+          for (let i = 0; i < 8 && anc && anc.tagName !== 'MAIN' && anc.tagName !== 'BODY'; i++) {
             if (anc.querySelector('[role=textbox][contenteditable=true], textarea')) return true;
             anc = anc.parentElement;
           }
@@ -275,6 +355,204 @@ export function countComposerChips(page, orcaClient) {
       })()`,
     ) || 0,
   );
+}
+
+/**
+ * Clear leftover composer chips before ensureFlowSettings (note: Clear prompt also
+ * clears /image command, so callers should invoke this BEFORE ensureFlowSettings).
+ */
+export function clearStaleComposerChips(page, orcaClient, sleepImpl = sleepSync) {
+  const existing = countComposerChips(page, orcaClient);
+  if (existing <= 0) return 0;
+  const clearSel = FLOW_SELECTORS.clearPromptButton.join(', ');
+  const cleared = orcaClient.evalPage(
+    page,
+    `(() => {
+      const btn = document.querySelector(${JSON.stringify(clearSel)});
+      if (btn && !btn.disabled) { btn.click(); return true; }
+      return false;
+    })()`,
+  );
+  if (cleared) sleepImpl(350);
+  return existing;
+}
+
+/**
+ * Resolve the active upload-media trigger selector inside Google Flow's asset picker,
+ * checking new/legacy CSS selectors first and falling back to visible text/icon matching.
+ */
+export function resolveUploadMediaSelector(page, orcaClient) {
+  const selectors = FLOW_SELECTORS.uploadMediaButton;
+  return orcaClient.evalPage(
+    page,
+    `(() => {
+      const isVisible = (el) => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
+      };
+      for (const sel of ${JSON.stringify(selectors)}) {
+        const match = [...document.querySelectorAll(sel)].find(isVisible);
+        if (match) return sel;
+      }
+      const scopes = [
+        ...document.querySelectorAll('.add-menu-popover-container, .flow-menu-panel, .sidebar-footer, [role="dialog"]'),
+      ];
+      const candidates = scopes.length
+        ? scopes.flatMap((root) => [...root.querySelectorAll('button')])
+        : [...document.querySelectorAll('button')];
+      const fallback = candidates.find((btn) => {
+        if (!isVisible(btn)) return false;
+        const label = ((btn.getAttribute('aria-label') || '') + ' ' + (btn.innerText || '')).trim();
+        if (/上传媒体|Upload media/i.test(label)) return true;
+        const iconText = [...btn.querySelectorAll('mat-icon, [role="img"]')]
+          .map((i) => (i.innerText || '').trim())
+          .join(' ');
+        return /\\bupload\\b/i.test(iconText) && /上传|upload/i.test(label);
+      });
+      if (fallback) {
+        for (const old of document.querySelectorAll('[data-flora-upload-btn="1"]')) {
+          old.removeAttribute('data-flora-upload-btn');
+        }
+        fallback.setAttribute('data-flora-upload-btn', '1');
+        return 'button[data-flora-upload-btn="1"]';
+      }
+      return null;
+    })()`,
+  );
+}
+
+/**
+ * Upload and attach one or more reference image files to the Google Flow composer.
+ * Supports both:
+ * - New Flow popover (.add-menu-popover-container + button.sidebar-upload-btn + button.detail-add-to-prompt-btn)
+ * - Legacy Flow auto-attach dialog ([role=dialog] button[aria-label="上传媒体"])
+ */
+export function attachAssetsToPrompt(
+  page,
+  filePaths,
+  orcaClient,
+  { sleepImpl = sleepSync, uploadTimeoutMs = 30000 } = {},
+) {
+  const list = Array.isArray(filePaths) ? filePaths.filter(Boolean) : [];
+  if (list.length === 0) return 0;
+
+  const addSel = FLOW_SELECTORS.addAssetButton.join(', ');
+  const confirmSels = FLOW_SELECTORS.confirmAddToPromptButton;
+  const pickerSels = FLOW_SELECTORS.assetPickerContainer.join(', ');
+  const pollIntervalMs = 500;
+  const maxPolls = Math.max(4, Math.ceil(uploadTimeoutMs / pollIntervalMs));
+
+  for (const filePath of list) {
+    const fileName = path.basename(filePath);
+    const chipsBefore = countComposerChips(page, orcaClient);
+
+    let uploadSel = resolveUploadMediaSelector(page, orcaClient);
+    if (!uploadSel) {
+      orcaClient.click(page, addSel);
+      sleepImpl(600);
+      for (let i = 0; i < 6 && !uploadSel; i++) {
+        uploadSel = resolveUploadMediaSelector(page, orcaClient);
+        if (!uploadSel) sleepImpl(350);
+      }
+    }
+    if (!uploadSel) {
+      throw new Error('DOM_MISMATCH: UPLOAD_MEDIA_BUTTON_MISSING');
+    }
+
+    orcaClient.upload(page, uploadSel, [filePath]);
+    sleepImpl(700);
+
+    let attached = false;
+    let confirmClicked = false;
+    for (let poll = 0; poll < maxPolls; poll++) {
+      const chipsNow = countComposerChips(page, orcaClient);
+      if (chipsNow >= chipsBefore + 1) {
+        attached = true;
+        break;
+      }
+
+      if (!confirmClicked) {
+        const status = orcaClient.evalPage(
+          page,
+          `(() => {
+            const isVisible = (el) => {
+              if (!el) return false;
+              const r = el.getBoundingClientRect();
+              const cs = getComputedStyle(el);
+              return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
+            };
+            const picker = [...document.querySelectorAll(${JSON.stringify(pickerSels)})].find(isVisible);
+            if (!picker) return { pickerOpen: false };
+            const options = [...picker.querySelectorAll('[role="listbox"] [role="option"], button.asset-item')];
+            const targetName = ${JSON.stringify(fileName)};
+            const matchedOpt = options.find((o) => (o.innerText || '').includes(targetName)) || options[0] || null;
+            const optText = matchedOpt ? (matchedOpt.innerText || '').trim() : '';
+            const optUploading = /正在上传|Uploading/i.test(optText);
+            const hasProgress = [...picker.querySelectorAll('[role="progressbar"]')].some(isVisible);
+            if (
+              matchedOpt &&
+              !optUploading &&
+              !matchedOpt.classList.contains('asset-item-active') &&
+              matchedOpt.getAttribute('aria-selected') !== 'true'
+            ) {
+              matchedOpt.click();
+              return { pickerOpen: true, selectedOption: true, clickedConfirm: false };
+            }
+            let confirmBtn = null;
+            for (const sel of ${JSON.stringify(confirmSels)}) {
+              confirmBtn = [...picker.querySelectorAll(sel)].find(isVisible) || null;
+              if (confirmBtn) break;
+            }
+            if (!confirmBtn) {
+              confirmBtn = [...picker.querySelectorAll('button')].find((b) =>
+                isVisible(b) && /^(添加到提示|Add to prompt)$/i.test((b.innerText || '').trim())
+              ) || null;
+            }
+            if (!confirmBtn) {
+              return { pickerOpen: true, hasConfirmBtn: false, optUploading, hasProgress };
+            }
+            if (confirmBtn.disabled || optUploading || hasProgress) {
+              return { pickerOpen: true, hasConfirmBtn: true, disabled: true, optUploading, hasProgress };
+            }
+            confirmBtn.click();
+            return { pickerOpen: true, hasConfirmBtn: true, clickedConfirm: true };
+          })()`,
+        );
+
+        if (status?.clickedConfirm) {
+          confirmClicked = true;
+          sleepImpl(600);
+          continue;
+        }
+      }
+
+      sleepImpl(pollIntervalMs);
+    }
+
+    const stillOpen = orcaClient.evalPage(
+      page,
+      `(() => [...document.querySelectorAll(${JSON.stringify(pickerSels)})].some((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 40 && r.height > 40 && !!el.querySelector('button.sidebar-upload-btn, button[aria-label="上传媒体"], button[aria-label="Upload media"], [role="listbox"], input[aria-label="搜索资源"], input[aria-label="Search assets"]');
+      }))()`,
+    );
+    if (stillOpen) {
+      orcaClient.keypress(page, 'Escape');
+      sleepImpl(400);
+    }
+
+    if (!attached && countComposerChips(page, orcaClient) < chipsBefore + 1) {
+      throw new Error(`CHIP_COUNT_MISMATCH: failed to attach ${fileName} (expected >= ${chipsBefore + 1})`);
+    }
+  }
+
+  const finalChips = countComposerChips(page, orcaClient);
+  if (finalChips !== list.length) {
+    throw new Error(`CHIP_COUNT_MISMATCH: got ${finalChips}, expected ${list.length}`);
+  }
+  return finalChips;
 }
 
 /**
@@ -336,6 +614,7 @@ export function ensureFlowSettings(page, orcaClient, { resolution = '2K', sleepI
   if (resolution !== '2K' && resolution !== '1K') {
     throw new Error(`Unsupported Flow resolution: ${resolution}`);
   }
+  ensureMinViewport(page, orcaClient, { sleepImpl });
   dismissNonAssetModals(page, orcaClient, sleepImpl);
 
   const settingsSelJoined = FLOW_SELECTORS.settingsTrigger.join(', ');
@@ -532,6 +811,7 @@ export function listDownloads(downloadsDir) {
 }
 
 export function createFlowProject(page, projectName, orcaClient, sleepImpl = sleepSync) {
+  ensureMinViewport(page, orcaClient, { sleepImpl });
   orcaClient.goto(page, 'https://flow.google.com/');
   sleepImpl(3200);
   checkAuthAndErrors(page, orcaClient);
@@ -602,6 +882,7 @@ export function createFlowProject(page, projectName, orcaClient, sleepImpl = sle
 }
 
 export function gotoProjectGallery(page, projectUrl, orcaClient, { forceReload = false, sleepImpl = sleepSync } = {}) {
+  ensureMinViewport(page, orcaClient, { sleepImpl });
   const addSel = FLOW_SELECTORS.addAssetButton.join(', ');
   const setSel = FLOW_SELECTORS.settingsTrigger.join(', ');
   const alreadyReady =
