@@ -77,7 +77,7 @@ function checkMiniUi(root, extension) {
   assert.match(profileEditWxss, /\.actions\s*\{[^}]*background:\s*var\(--bg\);[^}]*border-top:\s*1px solid var\(--border-soft\);[^}]*box-shadow:\s*0 -4px 16px rgba\(24,\s*20,\s*32,\s*0\.04\);/s,
     '编辑资料底部操作栏需同步纯白实底 + 1px 发丝线 + 轻向上投影');
 
-  // 全部 5 类全屏画册浮层宿主容器、零拖拽条、安全区对齐、WXS 动态圆角下拉、floating-dock 解耦与薄页面壳复用约束
+  // 全部 6 类全屏画册浮层宿主容器、零拖拽条、安全区对齐、WXS 动态圆角下拉、floating-dock 解耦与薄页面壳复用约束
   const overlayHostJson = JSON.parse(read('components/overlay-host/index.json'));
   const overlayHostWxml = read('components/overlay-host/index.wxml');
   const overlayHostWxss = read('components/overlay-host/index.wxss');
@@ -87,7 +87,10 @@ function checkMiniUi(root, extension) {
   const topNavWxml = read('components/top-nav/index.wxml');
   const speciesWxml = read('pkg-tiaohua/components/overlay-species-detail/index.wxml');
   const pickerWxml = read('pkg-tiaohua/components/overlay-scene-picker/index.wxml');
-  for (const kind of ['search', 'scene-picker', 'bouquet-detail', 'species-detail', 'recipe-card']) {
+  const collectionWxml = read('pkg-tiaohua/components/overlay-collection/index.wxml');
+  const collectionWxss = read('pkg-tiaohua/components/overlay-collection/index.wxss');
+  const collectionJson = read('pkg-tiaohua/components/overlay-collection/index.json');
+  for (const kind of ['search', 'scene-picker', 'collection', 'bouquet-detail', 'species-detail', 'recipe-card']) {
     const compName = 'overlay-' + kind;
     assert.equal(overlayHostJson.usingComponents?.[compName], `/pkg-tiaohua/components/${compName}/index`);
     assert.equal(overlayHostJson.componentPlaceholder?.[compName], 'view', compName + ' 必须声明合法异步占位');
@@ -118,8 +121,8 @@ function checkMiniUi(root, extension) {
     '全屏模式禁止残留顶部拖拽小条、顶部黑缝变量或旧半屏卡片样式');
   assert.doesNotMatch(detailWxss, /\.detail-shell\.overlay-mode\s+\.detail-nav/,
     '花束详情全屏浮层禁止覆盖紧凑顶栏高度，必须按 getNavMetrics() 对齐胶囊中线');
-  assert.doesNotMatch(speciesWxml + recipe + pickerWxml, /compactTop/,
-    '单花详情、花束卡与灵感挑花全屏浮层必须取消 compactTop，恢复完整状态栏安全区');
+  assert.doesNotMatch(speciesWxml + recipe + pickerWxml + collectionWxml, /compactTop/,
+    '单花详情、花束卡、灵感挑花与专题页全屏浮层必须取消 compactTop，恢复完整状态栏安全区');
   assert.ok(topNavWxml.includes('padding-top: {{statusBarHeight}}px;') && !topNavWxml.includes('compactTop'),
     'top-nav 必须始终遵循 statusBarHeight 严防撞灵动岛与微信胶囊');
   assert.ok(overlayHostWxml.includes('src="./overlay-drag.wxs"')
@@ -216,6 +219,57 @@ function checkMiniUi(root, extension) {
     speciesWxss,
     /\.wiki-scroll[^{]*\{[^}]*mask-image/s,
     '单花详情相关花束横滑栏禁止直接在 scroll-view 上使用 mask-image',
+  );
+
+  // 挑花首页去紫下划线解耦 + 5 大独立全屏专题页 overlay-collection 排版与 Retina 防糊守卫
+  const tiaohuaWxss = read('components/tab-tiaohua/index.wxss');
+  assert.ok(
+    tiaohuaWxml.includes('king-zone') && !tiaohuaWxml.includes('king-bar') && !tiaohuaWxml.includes('activeKing'),
+    '挑花首页 5 图标必须彻底移除紫下划线与 activeKing 原地切换态',
+  );
+  assert.ok(!tiaohuaWxss.includes('.king-bar'), '挑花首页样式禁止残留 .king-bar 紫下划线');
+  for (const token of [
+    'title="{{channelMeta.title}}"',
+    'scroll-x',
+    'filter-scroll-wrap',
+    'pet-trust-pill',
+    'onSelectSubTab',
+    'onLoadMore',
+    'onOpenBouquet',
+    'mode="aspectFill"',
+    '联网刷新后可查看养宠友好花束',
+    '已看完本专题全部',
+  ]) {
+    assert.ok(collectionWxml.includes(token), '专题页模板缺少 ' + token);
+  }
+  assert.doesNotMatch(
+    collectionWxml,
+    /<input\b|<textarea\b|flora-top-wash|mist-orb|mode="aspectFit"|\bAI\b|人工智能|智能顾问|花艺顾问|大模型/i,
+    '专题页模板违反纯白画布、零输入、零流雾或零 AI 红线',
+  );
+  assert.ok(!collectionJson.includes('mist-orb'), '专题页组件禁止声明 mist-orb');
+  assert.match(collectionWxss, /grid-template-columns:\s*repeat\(2/, '专题页必须采用双列画册网格');
+  assert.match(collectionWxss, /\.col-media\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1/s, '专题页卡片封面须为 1:1 正方形');
+  assert.ok(
+    !collectionWxss.includes('flora-top-wash')
+      && !collectionWxss.includes('--flora-wash')
+      && !/\.col-card\s*\{[^}]*border:\s*1px/s.test(collectionWxss),
+    '专题页必须保持纯白无流雾画布与无框 .col-card 画册卡片',
+  );
+  assert.doesNotMatch(
+    collectionWxss,
+    /\.filter-scroll\s*\{[^}]*mask-image/s,
+    '专题页横滑 scroll-view 禁止直接使用 mask-image，避免高分屏文字发糊',
+  );
+  assert.match(
+    collectionWxss,
+    /\.filter-scroll-wrap::after\s*\{[^}]*pointer-events:\s*none/s,
+    '专题页横滑右缘渐隐须由外层非滚动包裹容器的 ::after 独立渲染',
+  );
+  assert.doesNotMatch(
+    collectionWxss,
+    /font-size:\s*\d+\.\d+px/,
+    '专题页所有字号必须使用整数像素，严禁小数像素导致文字发糊',
   );
 }
 

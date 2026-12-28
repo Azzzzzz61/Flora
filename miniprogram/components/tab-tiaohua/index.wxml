@@ -30,10 +30,9 @@
       <view class="catalog-main {{splashPhase === 'enter' || splashPhase === 'exiting' ? 'is-splash-concealed' : ''}} {{splashPhase === 'reveal' || splashPhase === 'handoff' ? 'is-splash-revealing' : ''}}">
         <button wx:if="{{speciesId}}" class="flora-cta-outline" bindtap="onClearSpecies">已按花材筛选 · 清除</button>
         <view class="king-zone" aria-role="group" aria-label="挑花主题精选">
-          <view wx:for="{{kingTabs}}" wx:key="key" class="king-item {{activeKing === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="onSelectKing" aria-role="button" aria-label="{{item.label}}" aria-pressed="{{activeKing === item.key}}">
+          <view wx:for="{{kingTabs}}" wx:key="key" class="king-item" data-key="{{item.key}}" bindtap="onSelectKing" aria-role="button" aria-label="{{item.label}}">
             <image class="king-icon" src="{{item.icon}}" mode="aspectFit" />
             <text class="king-label">{{item.label}}</text>
-            <view class="king-bar" aria-hidden="true"></view>
           </view>
         </view>
         <view wx:if="{{loadFailed}}" class="flora-empty">
@@ -53,9 +52,9 @@
         </view>
         <view wx:else class="catalog-wrap catalog-grid dock-safe-pad">
           <view wx:if="{{bouquets.length === 0}}" class="flora-empty">
-            <text class="flora-empty__title">{{activeForm === 'all' && !activeKing && !speciesId ? '花束正在上新中' : '暂时没有符合条件的花束'}}</text>
-            <text wx:if="{{activeForm !== 'all' || activeKing || speciesId}}" class="flora-empty__sub">换个形态分类或主题试试</text>
-            <button wx:if="{{activeForm !== 'all' || activeKing || speciesId}}" class="flora-empty__action" bindtap="onResetFilters" aria-label="清空筛选">清空筛选</button>
+            <text class="flora-empty__title">{{activeForm === 'all' && !speciesId ? '花束正在上新中' : '暂时没有符合条件的花束'}}</text>
+            <text wx:if="{{activeForm !== 'all' || speciesId}}" class="flora-empty__sub">换个形态分类试试</text>
+            <button wx:if="{{activeForm !== 'all' || speciesId}}" class="flora-empty__action" bindtap="onResetFilters" aria-label="清空筛选">清空筛选</button>
           </view>
           <bouquet-card class="tab-entry" wx:for="{{bouquets}}" wx:key="id" item="{{item}}" index="{{index}}" bind:tap="onOpenBouquet" />
           <view wx:if="{{bouquets.length > 0 && (loadingMore || loadMoreFailed)}}" class="flora-list-footer">

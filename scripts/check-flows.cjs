@@ -652,25 +652,30 @@ async function huajian() {
   ctx.onTabTap({ index: 0 });
   assert.equal(ctx.data.selected, 1);
   assert.deepEqual(events, [['scrolltop', { index: 1 }], ['select', { index: 2 }]]);
-  // 1) 挑花：集中声明的 5 枚得物式金刚区图标与无框入口
+  // 1) 挑花：集中声明的 5 枚全新 3D 专题图标与无紫下划线独立入口
   const media = load('config/media');
   assert.deepEqual(media.TIAOHUA_KING_ICONS, {
-    hot: '/assets/tiaohua/king-hot.png',
-    season: '/assets/tiaohua/king-season.png',
-    gift: '/assets/tiaohua/king-gift.png',
     daily: '/assets/tiaohua/king-daily.png',
+    festival: '/assets/tiaohua/king-festival.png',
+    season: '/assets/tiaohua/king-season.png',
+    cool: '/assets/tiaohua/king-cool.png',
     pet: '/assets/tiaohua/king-pet.png',
   });
   for (const iconPath of Object.values(media.TIAOHUA_KING_ICONS)) {
     assert.ok(fs.existsSync(require.resolve('../miniprogram' + iconPath)), iconPath);
   }
+  assert.ok(!fs.existsSync(nodePath.join(__dirname, '../miniprogram/assets/tiaohua/king-hot.png')), '已清理废弃旧图标 king-hot.png');
+  assert.ok(!fs.existsSync(nodePath.join(__dirname, '../miniprogram/assets/tiaohua/king-gift.png')), '已清理废弃旧图标 king-gift.png');
   const home = tabView('tiaohua');
-  assert.deepEqual(home.data.kingTabs.map(t => t.key), ['hot', 'season', 'gift', 'daily', 'pet']);
-  assert.deepEqual(home.data.kingTabs.map(t => t.label), ['热门款式', '当季主花', '送礼精选', '日常轻束', '养宠友好']);
+  assert.deepEqual(home.data.kingTabs.map(t => t.key), ['daily', 'festival', 'season', 'cool', 'pet']);
+  assert.deepEqual(home.data.kingTabs.map(t => t.label), ['日常见面', '节日限定', '当季花信', '冷感酷黑', '养宠友好']);
   assert.ok(home.data.kingTabs.every(t => t.icon.startsWith('/assets/tiaohua/king-')));
   const homeWxml = fs.readFileSync(require.resolve('../miniprogram/components/tab-tiaohua/index.wxml'), 'utf8');
+  const homeWxss = fs.readFileSync(require.resolve('../miniprogram/components/tab-tiaohua/index.wxss'), 'utf8');
   assert.ok(!homeWxml.includes('当季花材') && !homeWxml.includes('精选花束'), '挑花已移除与花鉴重合的区块与多余标题');
   assert.ok(homeWxml.includes('king-zone') && homeWxml.includes('清空筛选'));
+  assert.ok(!homeWxml.includes('king-bar') && !homeWxml.includes('activeKing') && !homeWxss.includes('.king-bar'),
+    '挑花首页已彻底移除紫下划线与原地 activeKing 切换态');
 
   // 2) 花鉴：顶部 7 项「时令花历」横滑分类 + 纯净三列图鉴墙
   const wall = tabView('huajian');
@@ -1344,48 +1349,139 @@ async function huajian() {
   assert.equal(home.data.hasMore, true);
   await drainPagination(home);
   assert.equal(home.data.bouquets.length, 24);
-  const springMonths = [3, 4, 5];
-  const expectedKing = {
-    hot: catalog.rankBouquetsForShelf(bouquets.filter(b => /爆款|人气|热推|热选/.test(b.badgeText)), { strictClusterCap: false }).map(b => b.id),
-    season: catalog.rankBouquetsForShelf(bouquets.filter(b => b.speciesIds.some(id => {
-      const sp = all.find(s => s.id === id);
-      return sp && sp.peakMonths.some(m => springMonths.includes(m));
-    })), { strictClusterCap: false }).map(b => b.id),
-    gift: catalog.rankBouquetsForShelf(bouquets.filter(b => b.subFilters.includes('gift') || /礼|生日|送|闺蜜/.test(b.badgeText)), { strictClusterCap: false }).map(b => b.id),
-    daily: catalog.rankBouquetsForShelf(bouquets.filter(b => b.dailyLight === true), { strictClusterCap: false }).map(b => b.id),
-    pet: catalog.rankBouquetsForShelf(bouquets.filter(b => b.petSafe), { strictClusterCap: false }).map(b => b.id),
-  };
-  assert.ok(expectedKing.daily.length >= 5, '日常轻束至少命中 5 款');
-  assert.equal(expectedKing.hot.length, 8, '热门款式命中 8 款门面精选');
-  for (const key of ['hot', 'season', 'gift', 'daily', 'pet']) {
-    assert.ok(expectedKing[key].length > 0, key);
-    home.onSelectKing(tap({ key }));
-    await drainPagination(home);
-    assert.equal(home.data.activeKing, key);
-    assert.deepEqual(home.data.bouquets.map(b => b.id), expectedKing[key], key);
-    home.onSelectKing(tap({ key }));
-    await drainPagination(home);
-    assert.equal(home.data.activeKing, '');
-    assert.equal(home.data.bouquets.length, 24);
+  assert.equal('activeKing' in home.data, false, '挑花首页不再维护 activeKing');
+  // 首页点击 5 个 3D 专题图标直接进入独立全屏专题页，首页列表与滚动位 100% 原地保留
+  const stackMod = load('utils/overlay-stack');
+  const prevPagesForKing = global.getCurrentPages;
+  try {
+    stackMod.resetOverlayStackForTest();
+    global.getCurrentPages = () => [{ route: 'pages/tiaohua/index' }];
+    home.onScroll({ detail: { scrollTop: 320 } });
+    const homeIdsBefore = home.data.bouquets.map(b => b.id);
+    for (const key of ['daily', 'festival', 'season', 'cool', 'pet']) {
+      home.onSelectKing(tap({ key }));
+      const topEntry = stackMod.getOverlayStack().at(-1);
+      assert.equal(topEntry.kind, 'collection');
+      assert.equal(topEntry.motionType, 'fullscreen-airy');
+      assert.equal(topEntry.params.channel, key);
+      assert.equal(home.data._top, 320, '进入专题页不重置首页滚动位置');
+      assert.deepEqual(home.data.bouquets.map(b => b.id), homeIdsBefore, '进入专题页不改写首页发现流');
+      stackMod.popOverlay();
+    }
+    home.onScroll({ detail: { scrollTop: 0 } });
+  } finally {
+    stackMod.resetOverlayStackForTest();
+    global.getCurrentPages = prevPagesForKing;
   }
+
+  // 独立全屏专题组件 overlay-collection 5 频道 + 页内轻筛 + 触底分页 + 点卡 seed 跳详情 + 薄壳分享回归
+  const collectionService = load('pkg-tiaohua/services/collection');
+  const { COLLECTION_CHANNELS } = load('config/catalog-constants');
+  const channelItemSets = {};
+  for (const ch of COLLECTION_CHANNELS) {
+    const col = mountComponent('pkg-tiaohua/components/overlay-collection', {
+      overlayMode: true,
+      overlayKey: 'col-' + ch.key,
+      channel: ch.key,
+    }).attach();
+    await tick();
+    await tick();
+    assert.equal(col.data.ready, true);
+    assert.equal(col.data.channelKey, ch.key);
+    assert.equal(col.data.channelMeta.title, ch.title);
+    assert.ok(col.data.items.length > 0 && col.data.totalMatched >= col.data.items.length, ch.key + ' 首屏有真实花束');
+    if (ch.key === 'season') {
+      assert.equal(col.data.activeSubTab, app.globalData.season, '当季花信默认自动选中当前全局季节');
+    } else {
+      assert.equal(col.data.activeSubTab, 'all');
+    }
+    if (col.data.hasMore) {
+      const beforeLen = col.data.items.length;
+      await col.onLoadMore();
+      assert.ok(col.data.items.length > beforeLen, ch.key + ' 触底续载增加花束');
+    }
+    assert.equal(col.data.items.length, col.data.totalMatched, ch.key + ' 翻完后总数精准一致');
+    channelItemSets[ch.key] = new Set(col.data.items.map(i => i.id));
+    if (ch.key === 'pet') {
+      assert.ok(col.data.items.every(i => bouquets.find(b => b.id === i.id)?.petSafe === true), '养宠友好专题 100% petSafe');
+    }
+    // 切换页内轻筛子标签
+    const secondSub = ch.subTabs[1];
+    if (secondSub) {
+      await col.onSelectSubTab(tap({ key: secondSub.key }));
+      assert.equal(col.data.activeSubTab, secondSub.key);
+      const expectedSub = collectionService.queryCollectionBouquets(bouquets, all, {
+        channel: ch.key,
+        subTab: secondSub.key,
+        season: ch.key === 'season' ? secondSub.key : app.globalData.season,
+        offset: 0,
+        limit: 12,
+      });
+      assert.deepEqual(col.data.items.map(i => i.id), expectedSub.items.map(i => i.id), ch.key + ':' + secondSub.key);
+    }
+    // 滚动上报与点卡 seed 跳详情
+    col.onScroll({ detail: { scrollTop: 96 } });
+    assert.equal(col.data.scrolled, true);
+    assert.ok(col.events.some(([ev, payload]) => ev === 'scrolltop' && payload.scrollTop === 96));
+    col.detach();
+  }
+  // 日常与节日交集严格为 0
+  for (const id of channelItemSets.daily) {
+    assert.ok(!channelItemSets.festival.has(id), '日常见面与节日限定 0 重合: ' + id);
+  }
+  // 专题页点花束卡透传完整 seed 叠入全屏 bouquet-detail
+  try {
+    stackMod.resetOverlayStackForTest();
+    global.getCurrentPages = () => [{ route: 'pages/tiaohua/index' }];
+    const colTap = mountComponent('pkg-tiaohua/components/overlay-collection', {
+      overlayMode: true,
+      overlayKey: 'col-tap-seed',
+      channel: 'cool',
+    }).attach();
+    await tick();
+    await tick();
+    const firstCard = colTap.data.items[0];
+    colTap.onOpenBouquet(tap({ id: firstCard.id }));
+    const opened = stackMod.getOverlayStack().at(-1);
+    assert.equal(opened.kind, 'bouquet-detail');
+    assert.equal(opened.params.id, firstCard.id);
+    assert.equal(opened.seed.coverUrl, firstCard.coverUrl);
+    assert.equal(opened.seed.name, firstCard.name);
+    assert.equal(opened.seed.shortName, firstCard.shortName);
+    assert.equal(opened.seed.badgeText, firstCard.badgeText);
+    assert.equal(opened.seed.badgeTone, firstCard.badgeTone);
+    colTap.detach();
+  } finally {
+    stackMod.resetOverlayStackForTest();
+    global.getCurrentPages = prevPagesForKing;
+  }
+  // 独立薄壳页面冷启、旧入参兼容（hot/gift -> festival）与 5 专题独立微信转发
+  for (const ch of COLLECTION_CHANNELS) {
+    const colPage = thinPage('pkg-tiaohua/pages/collection');
+    colPage.onLoad({ channel: ch.key });
+    assert.equal(colPage.data.ready, true);
+    assert.equal(colPage.data.channel, ch.key);
+    const share = colPage.onShareAppMessage();
+    assert.equal(share.title, '芙洛拉 · ' + ch.title);
+    assert.equal(share.path, '/pkg-tiaohua/pages/collection/index?channel=' + ch.key);
+  }
+  for (const legacy of ['hot', 'gift']) {
+    const legacyPage = thinPage('pkg-tiaohua/pages/collection');
+    legacyPage.onLoad({ channel: legacy });
+    assert.equal(legacyPage.data.channel, 'festival', '旧入参 ' + legacy + ' 平滑映射至 festival');
+  }
+
   assert.deepEqual(home.data.formTabs.map(t => t.id), ['all', 'bouquet', 'bucket', 'basket', 'box', 'table', 'mini'],
     '挑花顶栏已精简为推荐 + 6 个核心高频形态');
   home.onSelectForm(tap({ form: 'mini' }));
   await drainPagination(home);
-  home.onSelectKing(tap({ key: 'daily' }));
-  await drainPagination(home);
-  assert.deepEqual(home.data.bouquets.map(b => b.id), ['pink-yellow-tulip-mini']);
-  home.onSelectKing(tap({ key: 'daily' }));
-  await drainPagination(home);
-  home.onSelectForm(tap({ form: 'mini' }));
-  await drainPagination(home);
-  home.onSelectKing(tap({ key: 'hot' }));
-  await drainPagination(home);
-  assert.equal(home.data.bouquets.length, 0, '空组合显示空态');
+  assert.deepEqual(
+    home.data.bouquets.map(b => b.id),
+    catalog.rankBouquetsForShelf(bouquets.filter(b => b.form === 'mini'), { strictClusterCap: false }).map(b => b.id),
+  );
   home.onResetFilters();
   await drainPagination(home);
   assert.equal(home.data.activeForm, 'all');
-  assert.equal(home.data.activeKing, '');
   assert.equal(home.data.bouquets.length, 24);
 
   // 4) 花材详情：花语故事 / 买养百科 双面切换与数据完整
@@ -1520,15 +1616,28 @@ async function huajian() {
   assert.equal(me.view(2).data.seasonClass, 'season-summer');
   await home.activate();
   assert.equal(home.data.seasonClass, 'season-summer');
-  home.onSelectKing(tap({ key: 'season' }));
-  await drainPagination(home);
-  const summerMonths = [6, 7, 8];
-  assert.deepEqual(home.data.bouquets.map(b => b.id), catalog.rankBouquetsForShelf(bouquets.filter(b => b.speciesIds.some(id => {
-    const sp = all.find(s => s.id === id);
-    return sp && sp.peakMonths.some(m => summerMonths.includes(m));
-  })), { strictClusterCap: false }).map(b => b.id));
-  home.onResetFilters();
-  await drainPagination(home);
+  // 切换至夏季后，「当季花信」专题页自动默认选中夏花，并支持页内切四季
+  const summerCol = mountComponent('pkg-tiaohua/components/overlay-collection', {
+    overlayMode: true,
+    overlayKey: 'col-summer-check',
+    channel: 'season',
+  }).attach();
+  await tick();
+  await tick();
+  assert.equal(summerCol.data.activeSubTab, 'summer', '全局夏季时当季花信默认自动选中夏花');
+  assert.deepEqual(
+    summerCol.data.items.map(b => b.id),
+    collectionService.queryCollectionBouquets(bouquets, all, { channel: 'season', subTab: 'summer', season: 'summer', offset: 0, limit: 12 }).items.map(b => b.id),
+  );
+  for (const sKey of ['autumn', 'winter', 'spring']) {
+    await summerCol.onSelectSubTab(tap({ key: sKey }));
+    assert.equal(summerCol.data.activeSubTab, sKey);
+    assert.deepEqual(
+      summerCol.data.items.map(b => b.id),
+      collectionService.queryCollectionBouquets(bouquets, all, { channel: 'season', subTab: sKey, season: sKey, offset: 0, limit: 12 }).items.map(b => b.id),
+    );
+  }
+  summerCol.detach();
   await wall.activate();
   assert.equal(wall.data.seasonClass, 'season-summer');
   wall.onCategory(tap({ key: 'hot' }));
@@ -1590,25 +1699,26 @@ async function browse() {
     assert.equal(home.data._top, 0);
   }
   home.onScroll({ detail: { scrollTop: 20 } });
-  home.onSelectKing(tap({ key: 'gift' }));
-  verifyReset();
-  await drainPagination(home);
-  assert.equal(home.data.activeKing, 'gift');
-  assert.ok(home.data.bouquets.length > 0 && home.data.bouquets.length < 24);
-  home.onSelectKing(tap({ key: 'gift' }));
-  await drainPagination(home);
-  assert.equal(home.data.activeKing, '');
-  assert.equal(home.data.bouquets.length, 24);
-  home.onSelectKing(tap({ key: 'gift' }));
-  await drainPagination(home);
-  assert.equal(home.targets.length, 0, '已在顶部时不重复回顶');
-  home.onSelectKing(tap({ key: 'gift' }));
-  await drainPagination(home);
+  const stackForBrowse = load('utils/overlay-stack');
+  const prevPagesBrowse = global.getCurrentPages;
+  try {
+    stackForBrowse.resetOverlayStackForTest();
+    global.getCurrentPages = () => [{ route: 'pages/tiaohua/index' }];
+    home.onSelectKing(tap({ key: 'festival' }));
+    assert.equal(stackForBrowse.getOverlayStack().at(-1)?.kind, 'collection');
+    assert.equal(stackForBrowse.getOverlayStack().at(-1)?.params.channel, 'festival');
+    assert.equal(home.data._top, 20, '点专题图标打开浮层不改变首页滚动位');
+    assert.equal(home.data.bouquets.length, 24, '点专题图标不清空首页发现精选');
+    assert.equal(home.targets.length, 0, '点专题图标不触发首页回顶');
+    stackForBrowse.closeAllOverlays();
+  } finally {
+    stackForBrowse.resetOverlayStackForTest();
+    global.getCurrentPages = prevPagesBrowse;
+  }
   home.onScroll({ detail: { scrollTop: 70 } });
   home.onSelectForm(tap({ form: 'bouquet' }));
   verifyReset();
   await drainPagination(home);
-  assert.equal(home.data.activeKing, '');
   assert.equal(home.data.bouquets.length, 8);
   home.onScroll({ detail: { scrollTop: 80 } });
   assert.equal(home.data.navSolid, true);
@@ -1636,10 +1746,8 @@ async function browse() {
   assert.equal(home.data.bouquets.length, 24);
   home.onSelectForm(tap({ form: 'mini' }));
   await drainPagination(home);
-  home.onSelectKing(tap({ key: 'hot' }));
-  await drainPagination(home);
   assert.equal(home.data.catalogReady, true);
-  assert.equal(home.data.bouquets.length, 0);
+  assert.equal(home.data.bouquets.length, allBouquets.filter(item => item.form === 'mini').length);
   home.onResetFilters();
   await drainPagination(home);
   assert.equal(home.data.scrollIntoTabId, 'form-tab-all');
@@ -3483,6 +3591,7 @@ async function personalSubjectCompliance() {
   assert.deepEqual(subRoots, ['pkg-tiaohua', 'pkg-wode'], '个人主体仅保留 pkg-tiaohua 与 pkg-wode 两个分包');
   const tiaohuaSub = appJson.subpackages.find(s => s.root === 'pkg-tiaohua');
   assert.ok(tiaohuaSub.pages.includes('pages/scene-picker/index'), 'pkg-tiaohua 必须注册 scene-picker');
+  assert.ok(tiaohuaSub.pages.includes('pages/collection/index'), 'pkg-tiaohua 必须注册 collection');
   assert.ok(tiaohuaSub.pages.includes('pages/search/index'), 'pkg-tiaohua 必须注册 search');
   assert.ok(!tiaohuaSub.pages.includes('pages/ai-advisor/index'), '严禁恢复 ai-advisor');
   assert.ok(!tiaohuaSub.pages.includes('pages/form-category/index'), '严禁恢复孤立页 form-category');
@@ -3866,10 +3975,11 @@ async function overlayTransitionsStage2() {
     wx.navigateBack = () => { localBackCount += 1; };
     wx.vibrateShort = opts => vibCalls.push(opts);
 
-    // 1) 全部 5 类高频主体验浮层全开 + 100% 边到边全屏画册微浮柔展与原位搜索动效映射
+    // 1) 全部 6 类高频主体验浮层全开 + 100% 边到边全屏画册微浮柔展与原位搜索动效映射
     assert.deepEqual(stackApi.DEFAULT_OVERLAY_MOTION, {
       search: 'in-place',
       'scene-picker': 'fullscreen-airy',
+      collection: 'fullscreen-airy',
       'bouquet-detail': 'fullscreen-airy',
       'species-detail': 'fullscreen-airy',
       'recipe-card': 'fullscreen-airy',
@@ -3881,6 +3991,7 @@ async function overlayTransitionsStage2() {
     assert.deepEqual(stackApi.OVERLAY_ENABLED_KINDS, {
       search: true,
       'scene-picker': true,
+      collection: true,
       'bouquet-detail': true,
       'species-detail': true,
       'recipe-card': true,
@@ -4185,6 +4296,14 @@ async function overlayTransitionsStage2() {
     const thinPicker = thinPage('pkg-tiaohua/pages/scene-picker');
     thinPicker.onLoad();
     assert.equal(thinPicker.data.seasonClass, '');
+    const thinCol = thinPage('pkg-tiaohua/pages/collection');
+    thinCol.onLoad({ channel: 'pet' });
+    assert.equal(thinCol.data.ready, true);
+    assert.equal(thinCol.data.channel, 'pet');
+    assert.deepEqual(thinCol.onShareAppMessage(), {
+      title: '芙洛拉 · 养宠友好',
+      path: '/pkg-tiaohua/pages/collection/index?channel=pet',
+    });
 
     global.getCurrentPages = () => [{ route: 'pkg-tiaohua/pages/bouquet-detail/index' }];
     assert.equal(stackApi.openFloraRoute('species-detail', { id: 'rose' }).mode, 'navigate', '冷启独立页时自动走原生跳转');

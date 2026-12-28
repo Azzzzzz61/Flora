@@ -689,6 +689,7 @@ const catalogClient = load('services/catalog-client');
 const bouquetSvc = load('services/bouquet');
 const speciesSvc = load('services/species');
 const sceneSvc = load('pkg-tiaohua/services/scene-picker');
+const collectionSvc = load('pkg-tiaohua/services/collection');
 const userSvc = load('services/user');
 const mediaMod = load('config/media');
 const canvasImgMod = load('utils/canvas-image');
@@ -971,6 +972,42 @@ async function test24And1298PaginationAndParity() {
     rel1298.bouquetSummaries.find((b) => b.id === card.id)?.petSafe === true));
   assert.equal(metrics.detailObjectFetches, 0, '1,286 束灵感挑花组件全流程保持 0 详情对象读取');
 
+  // 1,286 束独立专题页 5 频道 + 触底续载 + 养宠 100% 校验 + 0 详情对象下载
+  const { COLLECTION_CHANNELS } = load('config/catalog-constants');
+  for (const ch of COLLECTION_CHANNELS) {
+    const colComp = loadComponent('pkg-tiaohua/components/overlay-collection', {
+      overlayMode: true,
+      overlayKey: `col-1286-${ch.key}`,
+      channel: ch.key,
+    });
+    colComp.initChannel(ch.key);
+    await colComp.loadFirstPage();
+    assert.equal(colComp.data.ready, true);
+    assert.equal(colComp.data.loadFailed, false);
+    assert.equal(colComp.data.degradedBlocked, false);
+    if (colComp.data.hasMore) {
+      const before = colComp.data.items.length;
+      await colComp.onLoadMore();
+      assert.ok(colComp.data.items.length > before, `1,286 束 ${ch.key} 触底续载正常`);
+    }
+    if (ch.key === 'pet') {
+      assert.ok(colComp.data.items.length > 0);
+      assert.ok(colComp.data.items.every((card) => {
+        const b = rel1298.bouquetSummaries.find((x) => x.id === card.id);
+        return b && b.petSafe === true && b.materialType !== 'artificial';
+      }), '1,286 束养宠友好专题 100% 严格 petSafe 且隔离仿真');
+    }
+    const directPage = await collectionSvc.listCollectionBouquetPage({
+      channel: ch.key,
+      subTab: colComp.data.activeSubTab,
+      season: appInstance.globalData.season,
+      offset: 0,
+      limit: 12,
+    });
+    assert.equal(directPage.totalMatched, colComp.data.totalMatched);
+  }
+  assert.equal(metrics.detailObjectFetches, 0, '1,286 束 5 专题组件与服务全流程保持 0 详情对象下载');
+
   // 筛选分页一致性（形态 + 养宠 + 关键词）
   for (const q of [
     { form: 'bouquet' },
@@ -1049,16 +1086,55 @@ async function testDegradedMode(rel) {
       (err) => err.code === requestMod.ERROR_CODES.SERVICE_UNAVAILABLE,
     );
 
-    // 3) 详情页自动屏蔽正向养宠安全标签
+    // 3) 详情页与养宠专题页自动屏蔽正向养宠安全标签与列表
     const detail = loadComponent('pkg-tiaohua/components/overlay-bouquet-detail');
     await detail.loadBouquet(firstPetSafe.id);
     assert.notEqual(detail.data.pet?.tone, 'success', '降级待更新态严禁显示绿色猫狗友好标签');
+
+    await assert.rejects(
+      collectionSvc.listCollectionBouquetPage({ channel: 'pet', offset: 0, limit: 12 }),
+      (err) => err.code === requestMod.ERROR_CODES.SERVICE_UNAVAILABLE,
+      '降级态养宠专题服务必须拦截',
+    );
+    const petCol = loadComponent('pkg-tiaohua/components/overlay-collection', {
+      overlayMode: true,
+      overlayKey: 'col-pet-degraded',
+      channel: 'pet',
+    });
+    petCol.initChannel('pet');
+    await petCol.loadFirstPage();
+    assert.equal(petCol.data.degradedBlocked, true, '降级态养宠专题组件必须进入安全拦截态');
+    assert.equal(petCol.data.items.length, 0, '降级态养宠专题严禁展示未核验花束');
+    assert.equal(petCol.data.totalMatched, 0);
+
+    const degradedHome = loadComponent('tab-tiaohua');
+    let petToast = '';
+    const origToast = wx.showToast;
+    wx.showToast = ({ title }) => { petToast = title; };
+    try {
+      degradedHome.onSelectKing({ currentTarget: { dataset: { key: 'pet' } } });
+      assert.match(petToast, /暂时停用养宠安全筛选/, '降级态首页点击养宠专题必须温和提示拦截');
+    } finally {
+      wx.showToast = origToast;
+    }
   } finally {
     forceOfflineHttp = false;
     fakeNowMs += 1000;
     await catalogClient.bootstrapCatalog({ force: true });
     assert.equal(catalogClient.isCatalogDegraded(), false, '恢复联网后自动退出降级态');
   }
+  // 恢复联网后养宠专题一键重试恢复展示
+  const recoveredPetCol = loadComponent('pkg-tiaohua/components/overlay-collection', {
+    overlayMode: true,
+    overlayKey: 'col-pet-recovered',
+    channel: 'pet',
+  });
+  recoveredPetCol.initChannel('pet');
+  recoveredPetCol.setData({ degradedBlocked: true });
+  await recoveredPetCol.onRetry();
+  assert.equal(recoveredPetCol.data.degradedBlocked, false);
+  assert.ok(recoveredPetCol.data.items.length > 0 && recoveredPetCol.data.items.every((c) =>
+    rel.bouquetSummaries.find((b) => b.id === c.id)?.petSafe === true));
 }
 
 async function testIdentitySecurityConcurrencyAndUserFlows(rel) {
@@ -1550,11 +1626,23 @@ async function testOverlayStage2AndPackPlaceholderGuard(rel) {
     assert.equal(inScope, recipeComp, 'Cloud 模式组件态花束卡导出必须显式绑定 .in(this)');
 
     global.getCurrentPages = () => [{ route: 'pages/tiaohua/index' }];
-    for (const kind of ['search', 'scene-picker', 'bouquet-detail', 'species-detail', 'recipe-card']) {
-      assert.equal(stackApi.openFloraRoute(kind, { id: sampleBq.id, bouquetId: sampleBq.id }).mode, 'overlay', `Cloud 模式 ${kind} 走浮层`);
+    for (const kind of ['search', 'scene-picker', 'collection', 'bouquet-detail', 'species-detail', 'recipe-card']) {
+      assert.equal(
+        stackApi.openFloraRoute(kind, { id: sampleBq.id, bouquetId: sampleBq.id, channel: 'cool' }).mode,
+        'overlay',
+        `Cloud 模式 ${kind} 走浮层`,
+      );
     }
-    assert.equal(stackApi.getOverlayStack().length, 5);
+    assert.equal(stackApi.getOverlayStack().length, 6);
     assert.equal(stackApi.getOverlayStackSnapshot().visibleWindow.length, 2);
+
+    const cloudColPage = loadPage('pkg-tiaohua/pages/collection');
+    cloudColPage.onLoad({ channel: 'cool' });
+    assert.equal(cloudColPage.data.channel, 'cool');
+    assert.deepEqual(cloudColPage.onShareAppMessage(), {
+      title: '芙洛拉 · 冷感酷黑',
+      path: '/pkg-tiaohua/pages/collection/index?channel=cool',
+    });
 
     global.getCurrentPages = () => [{ route: 'pkg-tiaohua/pages/bouquet-detail/index' }];
     assert.equal(stackApi.openFloraRoute('species-detail', { id: 'rose' }).mode, 'navigate');

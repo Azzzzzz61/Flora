@@ -4,6 +4,7 @@
   "usingComponents": {
     "overlay-search": "/pkg-tiaohua/components/overlay-search/index",
     "overlay-scene-picker": "/pkg-tiaohua/components/overlay-scene-picker/index",
+    "overlay-collection": "/pkg-tiaohua/components/overlay-collection/index",
     "overlay-bouquet-detail": "/pkg-tiaohua/components/overlay-bouquet-detail/index",
     "overlay-species-detail": "/pkg-tiaohua/components/overlay-species-detail/index",
     "overlay-recipe-card": "/pkg-tiaohua/components/overlay-recipe-card/index"
@@ -11,6 +12,7 @@
   "componentPlaceholder": {
     "overlay-search": "view",
     "overlay-scene-picker": "view",
+    "overlay-collection": "view",
     "overlay-bouquet-detail": "view",
     "overlay-species-detail": "view",
     "overlay-recipe-card": "view"

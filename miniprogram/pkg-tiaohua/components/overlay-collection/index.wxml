@@ -1,0 +1,156 @@
+<view class="flora-page collection-page {{activeSeasonClass}} {{overlayMode ? 'overlay-mode' : 'page-mode'}}">
+  <top-nav
+    title="{{channelMeta.title}}"
+    showBack="{{true}}"
+    bordered="{{false}}"
+    overlayMode="{{overlayMode}}"
+    inlineLayout="{{true}}"
+    bind:back="onBack"
+  />
+
+  <!-- 高定极简专题顶区（1 行安心背书或策展导语 + 1 排横滑轻筛条） -->
+  <view class="collection-deck {{scrolled ? 'is-scrolled' : ''}}">
+    <view wx:if="{{channelKey === 'pet' && ready && !degradedBlocked && !catalogDegraded && !loadFailed}}" class="pet-trust-row">
+      <view class="pet-trust-pill">
+        <view class="pet-pill-ico pet-pill-ico--paw" aria-hidden="true"></view>
+        <text class="pet-trust-text">{{channelMeta.petSafetyNotice}}</text>
+      </view>
+      <text class="collection-count tabular">{{totalMatched}} 束</text>
+    </view>
+
+    <view wx:elif="{{channelKey !== 'pet'}}" class="editorial-row">
+      <text class="editorial-sub">{{channelMeta.subtitle}}</text>
+      <text wx:if="{{ready && !loadFailed}}" class="collection-count tabular">{{totalMatched}} 束</text>
+    </view>
+
+    <view wx:if="{{!degradedBlocked}}" class="subtab-row">
+      <view class="filter-scroll-wrap">
+        <scroll-view
+          class="filter-scroll"
+          scroll-x="{{true}}"
+          enable-flex="{{true}}"
+          enhanced="{{true}}"
+          show-scrollbar="{{false}}"
+        >
+          <view class="filter-track" aria-role="group" aria-label="{{channelMeta.title}}分类轻筛">
+            <view
+              wx:for="{{channelMeta.subTabs}}"
+              wx:key="key"
+              class="filter-chip {{activeSubTab === item.key ? 'active' : ''}}"
+              hover-class="is-pressed"
+              hover-start-time="20"
+              hover-stay-time="100"
+              data-key="{{item.key}}"
+              bindtap="onSelectSubTab"
+              aria-role="button"
+              aria-pressed="{{activeSubTab === item.key}}"
+            >{{item.label}}</view>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 首屏直出双列 1:1 高清画册网格 -->
+  <scroll-view
+    class="collection-scroll"
+    scroll-y="{{true}}"
+    enhanced="{{true}}"
+    show-scrollbar="{{false}}"
+    scroll-top="{{scrollTarget}}"
+    scroll-with-animation="{{scrollAnimated}}"
+    lower-threshold="180"
+    bindscroll="onScroll"
+    bindscrolltolower="onLoadMore"
+  >
+    <view class="collection-gallery">
+      <view wx:if="{{degradedBlocked}}" class="flora-empty">
+        <text class="flora-empty__title">养宠友好专题暂不可用</text>
+        <text class="flora-empty__sub">联网刷新后可查看养宠友好花束</text>
+        <button class="empty-cta" bindtap="onRetry" aria-label="联网刷新养宠友好花束">联网刷新</button>
+      </view>
+
+      <view wx:elif="{{loadFailed}}" class="flora-empty">
+        <text class="flora-empty__title">专题花束加载失败</text>
+        <text class="flora-empty__sub">请检查网络后重试</text>
+        <button class="empty-cta" bindtap="onRetry" aria-label="重新加载专题花束">重新加载</button>
+      </view>
+
+      <view wx:elif="{{!ready}}" class="col-grid" aria-hidden="true">
+        <view wx:for="{{[1, 2, 3, 4]}}" wx:key="*this" class="skel-card">
+          <view class="skel-media flora-skeleton"></view>
+          <view class="skel-line skel-lg flora-skeleton"></view>
+          <view class="skel-line skel-sm flora-skeleton"></view>
+        </view>
+      </view>
+
+      <view wx:elif="{{items.length === 0}}" class="flora-empty">
+        <text class="flora-empty__title">当前分类暂无匹配花束</text>
+        <text class="flora-empty__sub">换个轻筛标签看看本专题其他花礼</text>
+        <button
+          wx:if="{{channelKey !== 'season' && activeSubTab !== 'all'}}"
+          class="empty-cta"
+          bindtap="onResetSubTab"
+          aria-label="查看本专题全部花束"
+        >查看全部</button>
+      </view>
+
+      <block wx:else>
+        <view class="col-grid {{listAnimTick % 2 === 0 ? 'col-grid--a' : 'col-grid--b'}}">
+          <view
+            wx:for="{{items}}"
+            wx:key="id"
+            class="col-card"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            data-id="{{item.id}}"
+            bindtap="onOpenBouquet"
+            aria-role="button"
+            aria-label="查看{{item.shortName}}详情"
+          >
+            <view class="col-media">
+              <image
+                wx:if="{{!item.imageError}}"
+                class="col-img"
+                src="{{item.coverUrl}}"
+                data-id="{{item.id}}"
+                data-tick="{{item.retryTick || 0}}"
+                binderror="onCardImageError"
+                mode="aspectFill"
+                lazy-load="{{true}}"
+                aria-label="{{item.shortName}}"
+              />
+              <view
+                wx:else
+                class="flora-img-retry"
+                data-id="{{item.id}}"
+                catchtap="onRetryCardImage"
+                aria-role="button"
+                aria-label="重新加载{{item.shortName}}图片"
+              >
+                <text>加载失败</text>
+                <text class="flora-img-retry__action">重试</text>
+              </view>
+            </view>
+            <view class="col-info">
+              <text class="col-name">{{item.shortName}}</text>
+              <text class="col-stems">{{item.stemsBrief}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="gallery-footer">
+          <text wx:if="{{loadingMore}}" class="gallery-footer__text">正在加载更多花束…</text>
+          <button
+            wx:elif="{{loadMoreFailed}}"
+            class="flora-list-footer__retry"
+            bindtap="onRetryLoadMore"
+            aria-label="重新加载更多专题花束"
+          >加载失败，轻点重试</button>
+          <text wx:elif="{{!hasMore}}" class="gallery-footer__text tabular">已看完本专题全部 {{totalMatched}} 束</text>
+        </view>
+      </block>
+    </view>
+  </scroll-view>
+</view>

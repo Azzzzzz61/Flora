@@ -25,10 +25,10 @@ export const SPLASH_BLOOM_ASSETS: Record<SeasonKey, string> = {
 };
 
 export const TIAOHUA_KING_ICONS = {
-  hot: '/assets/tiaohua/king-hot.png',
-  season: '/assets/tiaohua/king-season.png',
-  gift: '/assets/tiaohua/king-gift.png',
   daily: '/assets/tiaohua/king-daily.png',
+  festival: '/assets/tiaohua/king-festival.png',
+  season: '/assets/tiaohua/king-season.png',
+  cool: '/assets/tiaohua/king-cool.png',
   pet: '/assets/tiaohua/king-pet.png',
 } as const;
 

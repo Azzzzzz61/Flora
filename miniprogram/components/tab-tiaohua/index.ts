@@ -1,5 +1,6 @@
 import { scrollData, scrollMethods } from '../../utils/tab-scroll';
 import type { FloraAppOption } from '../../app';
+import { COLLECTION_CHANNELS } from '../../config/catalog-constants';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { TIAOHUA_KING_ICONS, resolveMediaUrl, type TiaohuaKingKey } from '../../config/media';
 import { getSeasonMeta } from '../../config/seasons';
@@ -17,17 +18,10 @@ interface KingTabView {
   readonly icon: string;
 }
 
-const KING_TABS: readonly { readonly key: TiaohuaKingKey; readonly label: string }[] = [
-  { key: 'hot', label: '热门款式' },
-  { key: 'season', label: '当季主花' },
-  { key: 'gift', label: '送礼精选' },
-  { key: 'daily', label: '日常轻束' },
-  { key: 'pet', label: '养宠友好' },
-];
-
-const KING_TAB_VIEWS: readonly KingTabView[] = KING_TABS.map((tab) => ({
-  ...tab,
-  icon: resolveMediaUrl(TIAOHUA_KING_ICONS[tab.key]),
+const KING_TAB_VIEWS: readonly KingTabView[] = COLLECTION_CHANNELS.map((channel) => ({
+  key: channel.key,
+  label: channel.title,
+  icon: resolveMediaUrl(TIAOHUA_KING_ICONS[channel.key]),
 }));
 
 const PAGE_LIMIT = 12;
@@ -56,7 +50,6 @@ Component({
     kingTabs: KING_TAB_VIEWS,
     scrollIntoTabId: '',
     activeForm: 'all' as BouquetFormFilter,
-    activeKing: '' as TiaohuaKingKey | '',
     bouquets: [] as BouquetCard[],
     speciesId: '',
   },
@@ -112,13 +105,12 @@ Component({
       return {
         form: this.data.activeForm,
         speciesId: this.data.speciesId || undefined,
-        king: this.data.activeKing || undefined,
         season: this.data._currentSeason,
       };
     },
 
     queryFingerprint(): string {
-      return `${this.data._currentSeason}|${this.data.activeForm}|${this.data.activeKing}|${this.data.speciesId}`;
+      return `${this.data._currentSeason}|${this.data.activeForm}|${this.data.speciesId}`;
     },
 
     async loadFirstPage() {
@@ -251,14 +243,11 @@ Component({
         wx.showToast({ title: '目录待更新，暂时停用养宠安全筛选', icon: 'none' });
         return;
       }
-      const activeKing = this.data.activeKing === key ? '' : key;
-      this.setData({ activeKing });
-      this.resetScroll();
-      this.loadFirstPage();
+      openFloraRoute('collection', { channel: key });
     },
 
     onResetFilters() {
-      this.setData({ activeForm: 'all', speciesId: '', activeKing: '', scrollIntoTabId: 'form-tab-all' });
+      this.setData({ activeForm: 'all', speciesId: '', scrollIntoTabId: 'form-tab-all' });
       this.resetScroll();
       this.loadFirstPage();
     },

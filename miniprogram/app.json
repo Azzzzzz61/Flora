@@ -10,6 +10,7 @@
       "name": "pkgTiaohua",
       "pages": [
         "pages/scene-picker/index",
+        "pages/collection/index",
         "pages/search/index",
         "pages/bouquet-detail/index",
         "pages/species-detail/index",

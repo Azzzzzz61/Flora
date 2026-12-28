@@ -1,0 +1,7 @@
+<overlay-collection
+  wx:if="{{ready}}"
+  id="collection-view"
+  overlay-mode="{{false}}"
+  channel="{{channel}}"
+  season-class="{{seasonClass}}"
+/>

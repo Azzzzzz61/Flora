@@ -1,4 +1,4 @@
-export type OverlayKind = 'search' | 'scene-picker' | 'bouquet-detail' | 'species-detail' | 'recipe-card';
+export type OverlayKind = 'search' | 'scene-picker' | 'collection' | 'bouquet-detail' | 'species-detail' | 'recipe-card';
 export type MotionType = 'in-place' | 'fullscreen-airy';
 export type OverlayPhase = 'entering' | 'open' | 'leaving';
 export type OverlayLeavingMode = 'default' | 'drag';
@@ -62,6 +62,7 @@ const RAPID_DEDUP_WINDOW_MS = 260;
 export const DEFAULT_OVERLAY_MOTION: Readonly<Record<OverlayKind, MotionType>> = {
   search: 'in-place',
   'scene-picker': 'fullscreen-airy',
+  collection: 'fullscreen-airy',
   'bouquet-detail': 'fullscreen-airy',
   'species-detail': 'fullscreen-airy',
   'recipe-card': 'fullscreen-airy',
@@ -80,10 +81,11 @@ export const OVERLAY_LEAVE_DURATION_MS: Readonly<Record<MotionType, number>> = {
 export const OVERLAY_DRAG_LEAVE_MS = 240;
 export const OVERLAY_LEAVE_BUFFER_MS = 60;
 
-// 路线 B2 全量开放 5 类高频主体验浮层。
+// 路线 B2 全量开放 6 类高频主体验浮层。
 export const OVERLAY_ENABLED_KINDS: Readonly<Record<OverlayKind, boolean>> = {
   search: true,
   'scene-picker': true,
+  collection: true,
   'bouquet-detail': true,
   'species-detail': true,
   'recipe-card': true,
@@ -92,6 +94,7 @@ export const OVERLAY_ENABLED_KINDS: Readonly<Record<OverlayKind, boolean>> = {
 export const OVERLAY_ROUTE_MAP: Readonly<Record<OverlayKind, string>> = {
   search: '/pkg-tiaohua/pages/search/index',
   'scene-picker': '/pkg-tiaohua/pages/scene-picker/index',
+  collection: '/pkg-tiaohua/pages/collection/index',
   'bouquet-detail': '/pkg-tiaohua/pages/bouquet-detail/index',
   'species-detail': '/pkg-tiaohua/pages/species-detail/index',
   'recipe-card': '/pkg-tiaohua/pages/recipe-card/index',

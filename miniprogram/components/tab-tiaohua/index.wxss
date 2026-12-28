@@ -28,14 +28,6 @@
 .king-item:active { transform: scale(0.96); }
 .king-icon { display: block; width: 44px; height: 44px; }
 .king-label { font-size: var(--text-xs); line-height: 16px; font-weight: 500; color: var(--fg); white-space: nowrap; }
-.king-item.active .king-label { font-weight: 700; color: var(--fg); }
-.king-bar {
-  width: 16px; height: 2.5px; border-radius: var(--radius-pill);
-  background-color: var(--flora-accent-iris);
-  opacity: 0; transform: scaleX(0.4);
-  transition: opacity var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
-}
-.king-item.active .king-bar { opacity: 1; transform: scaleX(1); }
 
 .catalog-wrap { position: relative; z-index: 5; padding-top: 4px; padding-left: 16px; padding-right: 16px; }
 .catalog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -49,7 +41,7 @@
 .skel-badge { width: 62px; height: 22px; border-radius: var(--radius-pill); }
 
 @media (prefers-reduced-motion: reduce) {
-  .header-mist-veil, .scene-inline-pill, .form-tab, .king-item, .king-bar { transition: none; }
+  .header-mist-veil, .scene-inline-pill, .form-tab, .king-item { transition: none; }
   .scene-inline-pill:active, .king-item:active { transform: none; }
   .catalog-header.is-splash-concealed, .catalog-main.is-splash-concealed { transform: none; }
   .catalog-header.is-splash-revealing, .catalog-main.is-splash-revealing { transform: none; transition: opacity 220ms var(--ease-standard); }

@@ -1,0 +1,6 @@
+{
+  "disableScroll": true,
+  "usingComponents": {
+    "overlay-collection": "../../components/overlay-collection/index"
+  }
+}
