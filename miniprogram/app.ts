@@ -1,5 +1,6 @@
 import { ensureCloudInit, FEATURES, type SeasonKey } from './config/features';
 import { getNavMetrics, type NavMetrics } from './utils/nav';
+import { markLazyLoadFallback } from './utils/overlay-stack';
 import { readStorage, STORAGE_KEYS, writeStorage } from './utils/storage';
 
 export { ensureCloudInit };
@@ -35,6 +36,13 @@ App<FloraAppOption>({
       this.globalData.cloudReady = false;
       this.globalData.cloudError = '';
     }
+
+    const wxLazy = wx as typeof wx & {
+      onLazyLoadError?: (cb: (res: { errMsg?: string }) => void) => void;
+    };
+    wxLazy.onLazyLoadError?.((res) => {
+      markLazyLoadFallback(res?.errMsg || 'lazy_load_error');
+    });
   },
 
   setSeason(season: SeasonKey) {

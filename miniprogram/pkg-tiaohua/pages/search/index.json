@@ -1,5 +1,6 @@
 {
+  "disableScroll": true,
   "usingComponents": {
-    "top-nav": "/components/top-nav/index"
+    "overlay-search": "../../components/overlay-search/index"
   }
 }

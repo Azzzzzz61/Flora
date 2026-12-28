@@ -1,3 +1,5 @@
+import { closeAllOverlays } from './overlay-stack';
+
 export type TabIndex = 0 | 1 | 2;
 export const SHELL_ROUTE = 'pages/tiaohua/index';
 
@@ -35,6 +37,7 @@ export function goToTab(tab: TabIndex, options: Omit<TabIntent, 'tab'> = {}) {
   const pages = getCurrentPages();
   const host = pages.findIndex(page => page.route === SHELL_ROUTE);
   if (host < 0) {
+    closeAllOverlays();
     pendingTabIntent = undefined;
     const params = [];
     if (tab !== 1) params.push('tab=' + tab);
@@ -46,6 +49,7 @@ export function goToTab(tab: TabIndex, options: Omit<TabIntent, 'tab'> = {}) {
   }
   const delta = pages.length - 1 - host;
   if (!delta) {
+    closeAllOverlays();
     (pages[host] as unknown as { applyIntent(intent: TabIntent): void }).applyIntent(intent);
     return;
   }

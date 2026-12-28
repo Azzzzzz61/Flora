@@ -311,7 +311,7 @@ function collectRelativeRequires(jsFile) {
   return specs;
 }
 
-function verifyCompiledCloudPack(targetBase, scan) {
+export function verifyCompiledCloudPack(targetBase, scan) {
   if (fs.existsSync(path.join(targetBase, 'miniprogram'))) {
     throw new Error('Cloud 裁剪包必须为扁平根目录结构，禁止嵌套 miniprogram/ 子目录');
   }
@@ -364,7 +364,7 @@ function verifyCompiledCloudPack(targetBase, scan) {
       fs.existsSync(path.join(targetBase, 'custom-tab-bar'))) {
     throw new Error('云端包必须使用单宿主与唯一悬浮底栏');
   }
-  for (const component of ['floating-dock', 'tab-huajian', 'tab-tiaohua', 'tab-wode', 'settings-sheet', 'flora-splash']) {
+  for (const component of ['floating-dock', 'tab-huajian', 'tab-tiaohua', 'tab-wode', 'settings-sheet', 'flora-splash', 'overlay-host']) {
     assertQuadruplet(targetBase, 'components/' + component + '/index', '常驻宿主组件');
   }
   for (const module of ['services/scene-picker.js', 'utils/recipe-canvas.js']) {
@@ -388,6 +388,20 @@ function verifyCompiledCloudPack(targetBase, scan) {
   for (const page of pageEntries) {
     assertQuadruplet(targetBase, page, '页面');
   }
+  const BUILTIN_PLACEHOLDERS = new Set(['view', 'text', 'block', 'cover-view', 'scroll-view']);
+  function hasValidAsyncPlaceholder(jsonFile, compName, placeholders, using) {
+    if (!placeholders || typeof placeholders !== 'object') return false;
+    const holder = placeholders[compName];
+    if (typeof holder !== 'string' || !holder.trim() || holder === compName) return false;
+    if (BUILTIN_PLACEHOLDERS.has(holder)) return true;
+    const holderPath = using[holder];
+    if (typeof holderPath !== 'string') return false;
+    const holderBase = holderPath.startsWith('/')
+      ? path.join(targetBase, holderPath.slice(1))
+      : path.resolve(path.dirname(jsonFile), holderPath);
+    const holderTarget = isFileInside(targetBase, `${holderBase}.js`) ? holderBase : path.join(holderBase, 'index');
+    return !inSub(holderTarget) && isFileInside(targetBase, `${holderTarget}.js`);
+  }
   for (const jsonFile of scan.jsonFiles) {
     const parsed = JSON.parse(fs.readFileSync(jsonFile, 'utf8'));
     if (parsed.component === true) {
@@ -396,13 +410,18 @@ function verifyCompiledCloudPack(targetBase, scan) {
     }
     const using = parsed.usingComponents;
     if (using && typeof using === 'object') {
+      const placeholders = parsed.componentPlaceholder && typeof parsed.componentPlaceholder === 'object'
+        ? parsed.componentPlaceholder
+        : null;
       for (const [compName, compPath] of Object.entries(using)) {
         if (typeof compPath !== 'string' || /^(?:plugin|ext|weui-miniprogram):\/\//.test(compPath)) continue;
         const base = compPath.startsWith('/')
           ? path.join(targetBase, compPath.slice(1))
           : path.resolve(path.dirname(jsonFile), compPath);
         const targetBasePath = isFileInside(targetBase, `${base}.js`) ? base : path.join(base, 'index');
-        checkDependency(jsonFile, targetBasePath);
+        if (!hasValidAsyncPlaceholder(jsonFile, compName, placeholders, using)) {
+          checkDependency(jsonFile, targetBasePath);
+        }
         const relBase = path.relative(targetBase, targetBasePath).replace(/\\/g, '/');
         if (relBase.startsWith('..')) {
           throw new Error(`Cloud 裁剪包组件引用越界 (${path.relative(targetBase, jsonFile)} -> ${compName}: ${compPath})`);
@@ -532,4 +551,6 @@ function main() {
   });
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

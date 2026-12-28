@@ -15,10 +15,12 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { verifyCompiledCloudPack } from './build-cloud-pack.mjs';
 import { checkMiniUi } from './check-mini-ui.cjs';
 
 import {
@@ -335,17 +337,28 @@ global.wx = {
 
 const load = (rel) => require(path.join(MP_ROOT, rel));
 
-function loadComponent(name) {
-  const full = require.resolve(path.join(MP_ROOT, 'components', name, 'index.ts'));
+function loadComponent(name, props = {}) {
+  const rel = name.includes('/') ? name : path.join('components', name);
+  const full = require.resolve(path.join(MP_ROOT, rel, 'index.ts'));
   delete require.cache[full];
   require(full);
+  const propValues = {};
+  for (const [k, spec] of Object.entries(lastComponent.properties || {})) {
+    if (k in props) propValues[k] = props[k];
+    else if (spec && typeof spec === 'object' && 'value' in spec) propValues[k] = structuredClone(spec.value);
+    else propValues[k] = spec === Boolean ? false : spec === Number ? 0 : '';
+  }
   return {
     ...lastComponent.methods,
-    data: structuredClone(lastComponent.data),
+    properties: propValues,
+    data: { ...structuredClone(lastComponent.data), ...propValues },
+    triggerEvent() {},
     createSelectorQuery() {
       return { select() { return this; }, scrollOffset() { return { exec() {} }; } };
     },
     setData(changes, done) { applySetDataPatch(this.data, changes); done?.(); },
+    attach() { lastComponent.lifetimes?.attached?.call(this); return this; },
+    detach() { lastComponent.lifetimes?.detached?.call(this); },
   };
 }
 
@@ -826,7 +839,7 @@ async function test24And1298PaginationAndParity() {
   const siblings = await speciesSvc.listCultivarSiblingsBySpeciesId('rose');
   assert.equal(siblings.length, 13, '同属轻索引无需详情即命中 13 款玫瑰');
   const sceneRes = await sceneSvc.matchScenePickerBouquetsAsync({ recipient: 'mom', vibe: '', form: 'all', petSafeOnly: false }, 6);
-  const picker = loadPage('scene-picker');
+  const picker = loadComponent('pkg-tiaohua/components/overlay-scene-picker');
   await picker.onTogglePetSafe();
   await picker.onRelaxFilters();
   assert.equal(picker.data.petSafeOnly, true, '仅有安全条件时也不可关闭');
@@ -1458,6 +1471,124 @@ async function testCloudLegalAndCompliance() {
   assert.equal(webpFiles.length, 0, 'miniprogram/ 必须 0 个本地 .webp');
 }
 
+async function testOverlayStage1AndPackPlaceholderGuard() {
+  const stackApi = load('utils/overlay-stack');
+  const prevPages = global.getCurrentPages;
+  const prevNav = wx.navigateTo;
+  const prevRedir = wx.redirectTo;
+  const navUrls = [];
+  const redirUrls = [];
+  try {
+    stackApi.resetOverlayStackForTest();
+    wx.navigateTo = ({ url }) => navUrls.push(url);
+    wx.redirectTo = ({ url }) => redirUrls.push(url);
+
+    // 1) Cloud 模式下 overlay-search 与 overlay-scene-picker 正常运行且点击结果走 openFloraRoute
+    const searchComp = loadComponent('pkg-tiaohua/components/overlay-search', { scope: 'huajian', overlayMode: true, overlayKey: 'search-cloud' }).attach();
+    await searchComp.runSearch('玫瑰');
+    assert.ok(searchComp.data.speciesResults.length > 0, 'Cloud 模式 overlay-search 命中单花结果');
+    assert.equal(searchComp.data.speciesFirst, true);
+
+    global.getCurrentPages = () => [{ route: 'pages/tiaohua/index' }];
+    assert.equal(stackApi.openFloraRoute('search', { scope: 'tiaohua' }).mode, 'overlay');
+    assert.equal(stackApi.openFloraRoute('scene-picker').mode, 'overlay');
+    assert.equal(stackApi.openFloraRoute('bouquet-detail', { id: 'rose-1' }).mode, 'navigate');
+    assert.equal(navUrls.at(-1), '/pkg-tiaohua/pages/bouquet-detail/index?id=rose-1');
+
+    global.getCurrentPages = () => Array.from({ length: 8 }, () => ({ route: 'pkg-tiaohua/pages/bouquet-detail/index' }));
+    assert.equal(stackApi.openFloraRoute('species-detail', { id: 'rose' }).mode, 'redirect');
+    assert.equal(redirUrls.at(-1), '/pkg-tiaohua/pages/species-detail/index?id=rose');
+
+    // 2) build-cloud-pack 构包守卫真负例校验：
+    //    仅当 componentPlaceholder 声明合法主包/内置占位时放行跨分包组件，
+    //    缺占位、指向分包占位、或主包 .js 静态 require 分包必须继续严格拦截！
+    const makeMiniPackFixture = ({ placeholder, badJsRequire = false }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-pack-guard-'));
+      fs.chmodSync(dir, 0o755);
+      const write = (rel, content) => {
+        const full = path.join(dir, rel);
+        fs.mkdirSync(path.dirname(full), { recursive: true });
+        fs.writeFileSync(full, content, 'utf8');
+      };
+      const writeQuad = (base, jsonObj = { component: true }, jsCode = 'Component({});\n') => {
+        write(base + '.js', jsCode);
+        write(base + '.wxml', '<view></view>\n');
+        write(base + '.wxss', '\n');
+        write(base + '.json', JSON.stringify(jsonObj, null, 2));
+      };
+      write('project.config.json', JSON.stringify({
+        appid: APP_ID,
+        compileType: 'miniprogram',
+        libVersion: '3.7.0',
+        packOptions: { ignore: [], include: [] },
+        projectname: 'flora-miniprogram',
+        setting: { urlCheck: true, useCompilerPlugins: false, es6: true, enhance: true, uploadWithSourceMap: false },
+      }));
+      write('app.js', 'App({});\n');
+      write('app.wxss', '\n');
+      write('sitemap.json', '{}');
+      write('app.json', JSON.stringify({
+        pages: ['pages/tiaohua/index'],
+        subpackages: [{ root: 'pkg-tiaohua', pages: ['pages/search/index'] }],
+      }));
+      writeQuad('pages/tiaohua/index', { usingComponents: { 'overlay-host': '/components/overlay-host/index' } }, 'Page({});\n');
+      for (const comp of ['floating-dock', 'tab-huajian', 'tab-tiaohua', 'tab-wode', 'settings-sheet', 'flora-splash']) {
+        writeQuad(`components/${comp}/index`);
+      }
+      writeQuad('pkg-tiaohua/pages/search/index', {}, 'Page({});\n');
+      writeQuad('pkg-tiaohua/components/overlay-search/index');
+      write('pkg-tiaohua/services/scene-picker.js', 'module.exports = {};\n');
+      write('pkg-tiaohua/utils/recipe-canvas.js', 'module.exports = {};\n');
+
+      const hostJson = {
+        component: true,
+        usingComponents: { 'overlay-search': '/pkg-tiaohua/components/overlay-search/index' },
+        ...(placeholder ? { componentPlaceholder: placeholder } : {}),
+      };
+      const hostJs = badJsRequire
+        ? 'const bad = require("../../pkg-tiaohua/services/scene-picker"); Component({ bad });\n'
+        : 'Component({});\n';
+      writeQuad('components/overlay-host/index', hostJson, hostJs);
+
+      const jsFiles = [];
+      const jsonFiles = [];
+      const walk = (d) => {
+        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+          const f = path.join(d, e.name);
+          if (e.isDirectory()) walk(f);
+          else if (e.name.endsWith('.js')) jsFiles.push(f);
+          else if (e.name.endsWith('.json') && path.relative(dir, f) !== 'project.config.json') jsonFiles.push(f);
+        }
+      };
+      walk(dir);
+      return { dir, scan: { tsFiles: [], mapFiles: [], jsFiles, jsonFiles } };
+    };
+
+    const runFixture = (opts) => {
+      const { dir, scan } = makeMiniPackFixture(opts);
+      try {
+        verifyCompiledCloudPack(dir, scan);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    // 合法内置占位 "view" 放行
+    runFixture({ placeholder: { 'overlay-search': 'view' } });
+    // 缺 componentPlaceholder -> 严格拦截
+    assert.throws(() => runFixture({ placeholder: null }), /主包禁止倒引分包/);
+    // 非法占位（不存在的组件）-> 严格拦截
+    assert.throws(() => runFixture({ placeholder: { 'overlay-search': 'nonexistent-holder' } }), /主包禁止倒引分包/);
+    // 静态 .js require 倒引分包即使有合法 componentPlaceholder 也必须严格拦截
+    assert.throws(() => runFixture({ placeholder: { 'overlay-search': 'view' }, badJsRequire: true }), /主包禁止倒引分包/);
+  } finally {
+    stackApi.resetOverlayStackForTest();
+    global.getCurrentPages = prevPages;
+    wx.navigateTo = prevNav;
+    wx.redirectTo = prevRedir;
+  }
+}
+
 async function main() {
   try {
     checkMiniUi(MP_ROOT, 'ts');
@@ -1478,6 +1609,9 @@ async function main() {
 
     await testCloudLegalAndCompliance();
     console.log('✓ [Cloud] cloudLegalCopyAndPersonalSubjectCompliance');
+
+    await testOverlayStage1AndPackPlaceholderGuard();
+    console.log('✓ [Cloud] overlayStage1AndPackPlaceholderGuard');
   } finally {
     Date.now = realDateNow;
   }

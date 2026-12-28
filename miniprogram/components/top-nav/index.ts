@@ -8,6 +8,9 @@ Component({
 
   properties: {
     interceptBack: Boolean,
+    overlayMode: Boolean,
+    compactTop: Boolean,
+    inlineLayout: Boolean,
     title: {
       type: String,
       value: '',
@@ -60,7 +63,7 @@ Component({
     },
 
     onBackTap() {
-      if (this.data.interceptBack) {
+      if (this.data.overlayMode || this.data.interceptBack) {
         this.triggerEvent('back');
         return;
       }

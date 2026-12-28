@@ -1,0 +1,12 @@
+{
+  "component": true,
+  "styleIsolation": "apply-shared",
+  "usingComponents": {
+    "overlay-search": "/pkg-tiaohua/components/overlay-search/index",
+    "overlay-scene-picker": "/pkg-tiaohua/components/overlay-scene-picker/index"
+  },
+  "componentPlaceholder": {
+    "overlay-search": "view",
+    "overlay-scene-picker": "view"
+  }
+}

@@ -1,0 +1,53 @@
+@import "../../styles/tokens.wxss";
+
+.overlay-host { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60; overflow: hidden; }
+.overlay-scrim { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--flora-scrim); opacity: 0; transition: opacity 220ms var(--ease-standard); }
+.overlay-scrim.scrim--in-place { background: rgba(11, 5, 29, 0.14); }
+.overlay-scrim.is-visible { opacity: 1; }
+.overlay-scrim.is-leaving { opacity: 0; pointer-events: none; }
+.overlay-scrim.is-dragging, .overlay-layer.is-dragging { transition: none; }
+
+.overlay-layer {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  background-color: var(--bg); overflow: hidden; will-change: transform, opacity;
+  transition: transform 240ms var(--ease-standard), opacity 200ms var(--ease-standard), border-radius 240ms var(--ease-standard);
+}
+.overlay-layer.is-under, .overlay-layer.phase-leaving { pointer-events: none; }
+
+.overlay-motion--in-place { top: 0; opacity: 1; transform: translate3d(0, 0, 0); }
+.overlay-motion--in-place.phase-entering { animation: overlayInPlaceEnter 200ms var(--ease-standard) both; }
+.overlay-motion--in-place.phase-leaving { opacity: 0; transform: translate3d(0, 8px, 0); transition: opacity 180ms var(--ease-standard), transform 180ms var(--ease-standard); }
+
+.overlay-motion--gallery-zoom { top: 0; opacity: 1; transform: scale(1); }
+.overlay-motion--gallery-zoom.phase-entering { animation: overlayGalleryZoomEnter 240ms var(--ease-standard) both; }
+.overlay-motion--gallery-zoom.phase-leaving { opacity: 0; transform: scale(0.94); transition: opacity 200ms var(--ease-standard), transform 200ms var(--ease-standard); }
+.overlay-motion--gallery-zoom.is-dragging { border-radius: var(--flora-radius-xl); box-shadow: var(--flora-shadow-sheet); }
+
+.overlay-motion--bottom-sheet {
+  top: var(--sheet-top, 44px);
+  border-radius: var(--flora-radius-xl) var(--flora-radius-xl) 0 0;
+  box-shadow: var(--flora-shadow-sheet);
+  transform: translate3d(0, 0, 0);
+}
+.overlay-motion--bottom-sheet.phase-entering { animation: overlayBottomSheetEnter 280ms var(--ease-standard) both; }
+.overlay-motion--bottom-sheet.phase-leaving { transform: translate3d(0, 100%, 0); transition: transform 220ms var(--ease-standard); }
+
+.sheet-drag-bar {
+  position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+  width: 36px; height: 4px; border-radius: var(--radius-pill);
+  background: var(--flora-border-control); z-index: 40; pointer-events: none;
+}
+
+@keyframes overlayInPlaceEnter { 0% { opacity: 0; transform: translate3d(0, 10px, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes overlayGalleryZoomEnter { 0% { opacity: 0; transform: scale(0.94); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes overlayBottomSheetEnter { 0% { transform: translate3d(0, 100%, 0); } 100% { transform: translate3d(0, 0, 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-scrim, .overlay-layer,
+  .overlay-motion--in-place.phase-entering, .overlay-motion--in-place.phase-leaving,
+  .overlay-motion--gallery-zoom.phase-entering, .overlay-motion--gallery-zoom.phase-leaving,
+  .overlay-motion--bottom-sheet.phase-entering, .overlay-motion--bottom-sheet.phase-leaving {
+    animation: none; transition: none;
+  }
+  .overlay-layer.phase-leaving { opacity: 0; transform: none; }
+}

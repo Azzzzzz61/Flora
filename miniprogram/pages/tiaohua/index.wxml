@@ -1,23 +1,26 @@
 <page-meta page-style="height: 100vh; overflow: hidden;" />
-<view class="flora-page shell {{seasonClass}} {{splashVisible || settingsOpen ? 'splash-lock' : ''}}" style="{{mistStyle}}{{splashVisible ? '--splash-reveal-ms:' + splashRevealMs + 'ms;--splash-handoff-ms:' + splashHandoffMs + 'ms;' : ''}}">
-  <view class="flora-top-wash {{splashPhase !== 'idle' ? 'is-splash-holding' : ''}} {{splashPhase === 'handoff' ? 'is-splash-handoff' : ''}}" aria-hidden="true"></view>
-  <view wx:if="{{splashVisible}}" class="splash-back-mist splash--{{splashMode}} {{splashPhase !== 'idle' && splashPhase !== 'enter' ? 'is-exiting' : ''}} {{splashSkipExit ? 'is-skip-exit' : ''}} {{splashPhase === 'handoff' ? 'is-handoff' : ''}}" aria-hidden="true">
-    <view class="splash-top-tint" style="{{splashMist.topTintStyle}}"></view>
-    <view class="splash-mist-track splash-mist-track--a"><view class="splash-mist splash-mist--a" style="{{splashMist.mistAStyle}}"></view></view>
-    <view class="splash-mist-track splash-mist-track--b"><view class="splash-mist splash-mist--b" style="{{splashMist.mistBStyle}}"></view></view>
+<view class="flora-page shell {{seasonClass}} {{splashVisible || settingsOpen || overlayActive ? 'splash-lock' : ''}}" style="{{mistStyle}}{{splashVisible ? '--splash-reveal-ms:' + splashRevealMs + 'ms;--splash-handoff-ms:' + splashHandoffMs + 'ms;' : ''}}">
+  <view class="shell-underlay {{overlayActive ? 'shell-underlay--receded' : ''}}" aria-hidden="{{overlayActive}}">
+    <view class="flora-top-wash {{splashPhase !== 'idle' ? 'is-splash-holding' : ''}} {{splashPhase === 'handoff' ? 'is-splash-handoff' : ''}}" aria-hidden="true"></view>
+    <view wx:if="{{splashVisible}}" class="splash-back-mist splash--{{splashMode}} {{splashPhase !== 'idle' && splashPhase !== 'enter' ? 'is-exiting' : ''}} {{splashSkipExit ? 'is-skip-exit' : ''}} {{splashPhase === 'handoff' ? 'is-handoff' : ''}}" aria-hidden="true">
+      <view class="splash-top-tint" style="{{splashMist.topTintStyle}}"></view>
+      <view class="splash-mist-track splash-mist-track--a"><view class="splash-mist splash-mist--a" style="{{splashMist.mistAStyle}}"></view></view>
+      <view class="splash-mist-track splash-mist-track--b"><view class="splash-mist splash-mist--b" style="{{splashMist.mistBStyle}}"></view></view>
+    </view>
+    <view class="pane {{activeTab === 0 ? 'active' : ''}}" aria-hidden="{{activeTab !== 0 || splashVisible || settingsOpen || overlayActive}}">
+      <tab-huajian wx:if="{{mounted[0]}}" id="tab-0" locked="{{splashVisible || settingsOpen || overlayActive}}" />
+    </view>
+    <view class="pane {{activeTab === 1 ? 'active' : ''}}" aria-hidden="{{activeTab !== 1 || splashVisible || settingsOpen || overlayActive}}">
+      <tab-tiaohua wx:if="{{mounted[1]}}" id="tab-1" locked="{{splashVisible || settingsOpen || overlayActive}}" splash-phase="{{splashPhase}}" />
+    </view>
+    <view class="pane {{activeTab === 2 ? 'active' : ''}}" aria-hidden="{{activeTab !== 2 || splashVisible || settingsOpen || overlayActive}}">
+      <tab-wode wx:if="{{mounted[2]}}" id="tab-2" locked="{{splashVisible || settingsOpen || overlayActive}}" bind:settings="onOpenSettings" />
+    </view>
+    <floating-dock selected="{{activeTab}}" covered="{{settingsOpen || overlayActive}}" season="{{currentSeason}}"
+      concealed="{{splashPhase === 'enter' || splashPhase === 'exiting'}}" reveal-ms="{{splashVisible ? splashRevealMs : 0}}"
+      bind:select="onDockIntent" bind:scrolltop="onDockIntent" />
   </view>
-  <view class="pane {{activeTab === 0 ? 'active' : ''}}" aria-hidden="{{activeTab !== 0 || splashVisible || settingsOpen}}">
-    <tab-huajian wx:if="{{mounted[0]}}" id="tab-0" locked="{{splashVisible || settingsOpen}}" />
-  </view>
-  <view class="pane {{activeTab === 1 ? 'active' : ''}}" aria-hidden="{{activeTab !== 1 || splashVisible || settingsOpen}}">
-    <tab-tiaohua wx:if="{{mounted[1]}}" id="tab-1" locked="{{splashVisible || settingsOpen}}" splash-phase="{{splashPhase}}" />
-  </view>
-  <view class="pane {{activeTab === 2 ? 'active' : ''}}" aria-hidden="{{activeTab !== 2 || splashVisible || settingsOpen}}">
-    <tab-wode wx:if="{{mounted[2]}}" id="tab-2" locked="{{splashVisible || settingsOpen}}" bind:settings="onOpenSettings" />
-  </view>
-  <floating-dock selected="{{activeTab}}" covered="{{settingsOpen}}" season="{{currentSeason}}"
-    concealed="{{splashPhase === 'enter' || splashPhase === 'exiting'}}" reveal-ms="{{splashVisible ? splashRevealMs : 0}}"
-    bind:select="onDockIntent" bind:scrolltop="onDockIntent" />
+  <overlay-host season-class="{{seasonClass}}" refresh-tick="{{overlayRefreshTick}}" />
   <settings-sheet visible="{{settingsOpen}}" is-logged-in="{{isLoggedIn}}" masked-phone="{{maskedPhone}}"
     seasons="{{seasons}}" current-season="{{currentSeason}}" current-season-label="{{currentSeasonLabel}}"
     bind:close="onCloseSettings" bind:login="onOpenLogin" bind:legal="onOpenLegal"

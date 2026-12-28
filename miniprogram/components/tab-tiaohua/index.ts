@@ -9,6 +9,7 @@ import { isCatalogDegraded } from '../../services/catalog-client';
 import { ERROR_CODES, FloraApiError } from '../../services/request';
 import type { BouquetFormFilter } from '../../types/bouquet';
 import { getHeaderLayout } from '../../utils/catalog-header';
+import { openFloraRoute } from '../../utils/overlay-stack';
 
 interface KingTabView {
   readonly key: TiaohuaKingKey;
@@ -263,19 +264,17 @@ Component({
     },
 
     onOpenScenePicker() {
-      wx.navigateTo({ url: '/pkg-tiaohua/pages/scene-picker/index' });
+      openFloraRoute('scene-picker');
     },
 
     onOpenSearch() {
-      wx.navigateTo({ url: '/pkg-tiaohua/pages/search/index?scope=tiaohua' });
+      openFloraRoute('search', { scope: 'tiaohua' });
     },
 
     onOpenBouquet(e: WechatMiniprogram.CustomEvent<{ id: string }>) {
       const { id } = e.detail;
       if (!id) return;
-      wx.navigateTo({
-        url: `/pkg-tiaohua/pages/bouquet-detail/index?id=${encodeURIComponent(id)}`,
-      });
+      openFloraRoute('bouquet-detail', { id });
     },
   },
 });

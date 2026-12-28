@@ -6,6 +6,7 @@
     "tab-huajian": "/components/tab-huajian/index",
     "tab-tiaohua": "/components/tab-tiaohua/index",
     "floating-dock": "/components/floating-dock/index",
-    "flora-splash": "/components/flora-splash/index"
+    "flora-splash": "/components/flora-splash/index",
+    "overlay-host": "/components/overlay-host/index"
   }
 }

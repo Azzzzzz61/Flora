@@ -131,6 +131,37 @@ async function openRecipe(params) {
   return card;
 }
 
+function mountComponent(relPath, props = {}) {
+  const def = component(relPath);
+  const propValues = {};
+  for (const [key, spec] of Object.entries(def.properties || {})) {
+    if (key in props) propValues[key] = props[key];
+    else if (spec && typeof spec === 'object' && 'value' in spec) propValues[key] = structuredClone(spec.value);
+    else propValues[key] = spec === Boolean ? false : spec === Number ? 0 : '';
+  }
+  const data = { ...structuredClone(def.data || {}), ...propValues };
+  const events = [];
+  const inst = {
+    ...def.methods,
+    properties: propValues,
+    data,
+    events,
+    triggerEvent(name, detail) { events.push([name, detail]); },
+    setData(changes, done) { applySetDataPatch(this.data, changes); done?.(); },
+    attach() { def.lifetimes?.attached?.call(this); return this; },
+    detach() { def.lifetimes?.detached?.call(this); },
+  };
+  return inst;
+}
+
+function searchComponent(props = {}) {
+  return mountComponent('pkg-tiaohua/components/overlay-search', props);
+}
+
+function scenePickerComponent(props = {}) {
+  return mountComponent('pkg-tiaohua/components/overlay-scene-picker', props);
+}
+
 function tabView(name) {
   const def = component('components/tab-' + name);
   const data = structuredClone(def.data);
@@ -159,7 +190,7 @@ function shellPage(query = {}) {
     applySetDataPatch(host.data, patch);
     host.data.mounted.forEach((mounted, index) => {
       if (mounted && !views[index]) views[index] = tabView(['huajian', 'tiaohua', 'wode'][index]);
-      if (mounted) views[index].data.locked = host.data.splashVisible || host.data.settingsOpen;
+      if (mounted) views[index].data.locked = host.data.splashVisible || host.data.settingsOpen || host.data.overlayActive;
     });
     done?.();
   };
@@ -185,7 +216,7 @@ async function shellContracts() {
       assert.equal(typeof handlers[method], 'function', path + ' 缺少事件方法 ' + method);
     }
   }
-  for (const token of ['<page-meta', '<settings-sheet', '<flora-splash', '<floating-dock', 'class="flora-top-wash']) {
+  for (const token of ['<page-meta', '<settings-sheet', '<flora-splash', '<floating-dock', '<overlay-host', 'class="flora-top-wash']) {
     assert.equal(host.split(token).length, 2, token + ' 仅存在一份');
   }
   assert.ok(style.includes('opacity 140ms ease-out') && style.includes('pointer-events: none') && style.includes('--tab-motion: paused'));
@@ -332,7 +363,7 @@ async function lockedPetFilters() {
   const service = load('pkg-tiaohua/services/scene-picker');
   const match = service.matchScenePickerBouquetsAsync;
   const toast = wx.showToast;
-  const picker = page('scene-picker');
+  const picker = scenePickerComponent();
   const empty = { items: [], totalMatched: 0 };
   try {
     let message;
@@ -779,10 +810,10 @@ async function huajian() {
     && !recipeCanvasTs.includes('ctx.strokeStyle')
     && !recipeCanvasTs.includes('ctx.stroke()'),
   'Canvas 花束卡导出与页面预览 1:1 一致：新标题、1:1 正方形单正面成品图零裁切、去爆炸图/包装/彩球/旧标签');
-  const scenePickerWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/scene-picker/index.wxml'), 'utf8');
-  const scenePickerTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/scene-picker/index.ts'), 'utf8');
-  const scenePickerWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/scene-picker/index.wxss'), 'utf8');
-  const scenePickerJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/scene-picker/index.json'), 'utf8');
+  const scenePickerWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-scene-picker/index.wxml'), 'utf8');
+  const scenePickerTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-scene-picker/index.ts'), 'utf8');
+  const scenePickerWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-scene-picker/index.wxss'), 'utf8');
+  const scenePickerJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-scene-picker/index.json'), 'utf8');
   assert.ok(!scenePickerWxml.includes('flora-top-wash') && !scenePickerTs.includes('flora-top-wash')
     && !scenePickerWxss.includes('flora-top-wash') && !scenePickerWxss.includes('--flora-wash'),
   '场景快选保持纯白画布不叠加流雾');
@@ -796,11 +827,11 @@ async function huajian() {
     && !/\.rec-card\s*\{[^}]*border:\s*1px/s.test(scenePickerWxss),
   '场景快选无框浅底卡片与柔粉配墨黑字合规生效');
 
-  const searchWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/search/index.wxml'), 'utf8');
-  const searchTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/search/index.ts'), 'utf8');
-  const searchWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/search/index.wxss'), 'utf8');
+  const searchWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-search/index.wxml'), 'utf8');
+  const searchTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-search/index.ts'), 'utf8');
+  const searchWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-search/index.wxss'), 'utf8');
   assert.ok(searchTs.includes('养宠|猫|狗|宠物'), '搜索页仍支持搜养宠/猫狗');
-  assert.ok(searchTs.includes('onPageScroll') && searchTs.includes('searched: false') && searchTs.includes('searched: true')
+  assert.ok(searchTs.includes('onScroll') && searchTs.includes('searched: false') && searchTs.includes('searched: true')
     && searchWxml.includes('bordered="{{scrolled}}"') && !searchWxml.includes('bordered="{{true}}"'),
   '搜索页顶栏滚动浮线与 searched 状态就绪');
   assert.ok(searchWxml.includes('wx:if="{{!searched && !loading && !keyword}}"')
@@ -1344,7 +1375,7 @@ async function huajian() {
   assert.equal(detail.data.showAttrStrip, true);
 
   // 5) 搜索支持星座 / 诞生月 / 花语 / 赠礼场景
-  const searchPage = page('pkg-tiaohua/pages/search');
+  const searchPage = searchComponent();
   for (const keyword of ['养宠', '猫狗友好', '水养绿枝', '马醉木', '温柔百搭']) {
     searchPage.setData({ keyword });
     await searchPage.runSearch();
@@ -1664,13 +1695,13 @@ async function mediaSafety() {
 }
 
 async function search() {
-  const s = page('pkg-tiaohua/pages/search');
+  const s = searchComponent();
   assert.equal(s.data.searched, false);
-  s.onPageScroll({ scrollTop: 8 });
+  s.onScroll({ detail: { scrollTop: 8 } });
   assert.equal(s.data.scrolled, false);
-  s.onPageScroll({ scrollTop: 9 });
+  s.onScroll({ detail: { scrollTop: 9 } });
   assert.equal(s.data.scrolled, true);
-  s.onPageScroll({ scrollTop: 0 });
+  s.onScroll({ detail: { scrollTop: 0 } });
   assert.equal(s.data.scrolled, false);
   const query = keyword => { s.onInput(field('keyword', keyword)); return s.runSearch(); };
   for (const [term, count] of [['手捧花', 8], ['花盒', 4], ['桌花', 4], ['郁金香 手捧花', 1]]) {
@@ -1699,7 +1730,7 @@ async function search() {
   assert.equal(s.data.keyword, '玫');
 
   // 竞态回归：模拟异步 setData 回调，onPickHot 后立刻输入未确认新词，不得提交新词
-  const race = page('pkg-tiaohua/pages/search');
+  const race = searchComponent();
   const deferredCallbacks = [];
   race.setData = function setData(changes, done) {
     Object.assign(this.data, changes);
@@ -1726,17 +1757,16 @@ async function search() {
 async function scenePicker() {
   const bouquets = await catalog.listBouquets();
   const byId = new Map(bouquets.map(b => [b.id, b]));
-  const picker = page('scene-picker');
-  picker.onLoad();
+  const picker = scenePickerComponent().attach();
   await tick();
   assert.equal(picker.data.ready, true, '场景快选加载完成后立即可用');
   assert.ok(picker.data.recommendations.length >= 3 && picker.data.recommendations.length <= 6, '默认展示 3-6 款精选花束');
   assert.equal(picker.data.scrolled, false);
-  picker.onPageScroll({ scrollTop: 8 });
+  picker.onScroll({ detail: { scrollTop: 8 } });
   assert.equal(picker.data.scrolled, false);
-  picker.onPageScroll({ scrollTop: 9 });
+  picker.onScroll({ detail: { scrollTop: 9 } });
   assert.equal(picker.data.scrolled, true);
-  picker.onPageScroll({ scrollTop: 0 });
+  picker.onScroll({ detail: { scrollTop: 0 } });
   assert.equal(picker.data.scrolled, false);
 
   // 1) 送给谁单选与再点取消
@@ -1781,7 +1811,7 @@ async function scenePicker() {
   assert.equal((await openRecipe(parseQuery(route))).data.recipe.bouquetId, pickId);
   await picker.onResetFilters();
   assert.equal(picker.data.hasActiveFilters, false);
-  picker.onUnload();
+  picker.detach();
 }
 
 // 同时记录文字和图片绘制范围，检查长备注的高度与图片比例（按 3x DPR 还原逻辑像素）。
@@ -2562,8 +2592,7 @@ async function wave2Polish() {
   await roseDetail.onLoad({ id: 'rose' });
   assert.equal(roseDetail.data.petTone, 'success');
   // P1-13：无关键词进搜索页自动聚焦弹键盘
-  const freshSearch = page('pkg-tiaohua/pages/search');
-  freshSearch.onLoad({});
+  const freshSearch = searchComponent().attach();
   assert.equal(freshSearch.data.focus, true);
   // P1-15：资料编辑键盘适配状态切换
   const editor = page('pkg-wode/pages/profile-edit');
@@ -3353,9 +3382,10 @@ async function personalSubjectCompliance() {
   };
   walkSource(mpRoot);
 
-  // 4) 场景快选页面零自由文本输入框
+  // 4) 场景快选页面与组件零自由文本输入框
   const pickerWxml = fs.readFileSync(nodePath.join(mpRoot, 'pkg-tiaohua/pages/scene-picker/index.wxml'), 'utf8');
-  assert.ok(!/<input\b|<textarea\b/i.test(pickerWxml), '场景快选严禁引入自由文本输入框');
+  const pickerCompWxml = fs.readFileSync(nodePath.join(mpRoot, 'pkg-tiaohua/components/overlay-scene-picker/index.wxml'), 'utf8');
+  assert.ok(!/<input\b|<textarea\b/i.test(pickerWxml + pickerCompWxml), '场景快选严禁引入自由文本输入框');
 }
 
 // 里程碑 2（模块 3 顶部空气水彩雾双态柔化 + 模块 4 P1 五项真机瑕疵 + 模块 5 P2 五项提速与全站微交互）回归
@@ -3602,11 +3632,9 @@ async function milestone2Polish() {
   }
 
   // 3) 搜索来源排序、已展示/总计口径、空态推荐容错与场景快选「精选展示」文案
-  const searchHua = page('pkg-tiaohua/pages/search');
-  searchHua.onLoad({ scope: 'huajian' });
+  const searchHua = searchComponent({ scope: 'huajian' }).attach();
   assert.equal(searchHua.data.speciesFirst, true, '从花鉴进搜索优先展示单花');
-  const searchTiao = page('pkg-tiaohua/pages/search');
-  searchTiao.onLoad({ scope: 'tiaohua' });
+  const searchTiao = searchComponent({ scope: 'tiaohua' }).attach();
   assert.equal(searchTiao.data.speciesFirst, false, '从挑花进搜索优先展示花束');
   const origListBq2 = catalog.listBouquetPage;
   try {
@@ -3623,8 +3651,8 @@ async function milestone2Polish() {
   } finally {
     catalog.listBouquetPage = origListBq2;
   }
-  assert.ok(read('pkg-tiaohua/pages/search/index.wxml').includes('已展示')
-    && read('pkg-tiaohua/pages/scene-picker/index.wxml').includes('精选展示'),
+  assert.ok(read('pkg-tiaohua/components/overlay-search/index.wxml').includes('已展示')
+    && read('pkg-tiaohua/components/overlay-scene-picker/index.wxml').includes('精选展示'),
   '搜索已展示/总计口径与场景快选精选展示文案到位');
 
   // 4) 全站图片单次回退与终态重试占位 + 徽章防溢
@@ -3672,9 +3700,215 @@ async function milestone2Polish() {
   '全站按压反馈与收藏星标动效样式完备');
 }
 
+async function overlayTransitionsStage1() {
+  const stackApi = load('utils/overlay-stack');
+  const tabs = load('utils/tab-shell');
+  const prevGetPages = global.getCurrentPages;
+  const prevNavigateTo = wx.navigateTo;
+  const prevRedirectTo = wx.redirectTo;
+  const prevNavigateBack = wx.navigateBack;
+  const prevVibrate = wx.vibrateShort;
+
+  const navCalls = [];
+  const redirectCalls = [];
+  const vibCalls = [];
+  let localBackCount = 0;
+
+  try {
+    stackApi.resetOverlayStackForTest();
+    wx.navigateTo = ({ url }) => { navCalls.push(url); route = url; };
+    wx.redirectTo = ({ url }) => { redirectCalls.push(url); redirectRoute = url; route = url; };
+    wx.navigateBack = () => { localBackCount += 1; };
+    wx.vibrateShort = opts => vibCalls.push(opts);
+
+    // 1) 默认动效映射与阶段 1 开关表
+    assert.deepEqual(stackApi.DEFAULT_OVERLAY_MOTION, {
+      search: 'in-place',
+      'scene-picker': 'bottom-sheet',
+      'bouquet-detail': 'gallery-zoom',
+      'species-detail': 'gallery-zoom',
+      'recipe-card': 'bottom-sheet',
+    });
+    assert.deepEqual(stackApi.OVERLAY_ENABLED_KINDS, {
+      search: true,
+      'scene-picker': true,
+      'bouquet-detail': false,
+      'species-detail': false,
+      'recipe-card': false,
+    });
+
+    // 2) 进出栈、DOM 仅挂载栈顶 2 层、栈深上限 6 智能淘汰与滚动位快照恢复
+    const e1 = stackApi.openOverlay('search', { scope: 'tiaohua' });
+    stackApi.updateOverlayScrollTop(e1.key, 320);
+    const e2 = stackApi.openOverlay('scene-picker');
+    stackApi.updateOverlayScrollTop(e2.key, 180);
+    const e3 = stackApi.openOverlay('bouquet-detail', { id: 'b1' });
+    const e4 = stackApi.openOverlay('species-detail', { id: 'rose' });
+    assert.equal(stackApi.getOverlayStack().length, 4);
+    assert.deepEqual(stackApi.getOverlayStackSnapshot().visibleWindow.map(x => x.key), [e3.key, e4.key], '仅挂载栈顶 2 层 DOM');
+
+    const e5 = stackApi.openOverlay('recipe-card', { bouquetId: 'b1' });
+    const e6 = stackApi.openOverlay('bouquet-detail', { id: 'b2' });
+    assert.equal(stackApi.getOverlayStack().length, 6);
+    // 第 7 层继续压入 bouquet-detail -> 智能淘汰最旧同类型 e3，总深度严格封顶 6
+    const e7 = stackApi.openOverlay('bouquet-detail', { id: 'b3' });
+    assert.equal(stackApi.getOverlayStack().length, 6, '栈深严格不超过 6');
+    assert.ok(!stackApi.getOverlayStack().some(x => x.key === e3.key), '超限时智能淘汰最旧同类型');
+    assert.equal(stackApi.getOverlayStack().at(-1).key, e7.key);
+
+    // replaceTopOverlay 原地替换栈顶
+    const e8 = stackApi.replaceTopOverlay('species-detail', { id: 'tulip' });
+    assert.equal(stackApi.getOverlayStack().length, 6);
+    assert.equal(stackApi.getOverlayStack().at(-1).key, e8.key);
+
+    // 逐层出栈回到 e2 / e1，验证下层 scrollTop 快照无损恢复
+    stackApi.popOverlay(); // pop e8
+    stackApi.popOverlay(); // pop e6
+    stackApi.popOverlay(); // pop e5
+    stackApi.popOverlay(); // pop e4
+    const snapAfterPop = stackApi.getOverlayStackSnapshot();
+    assert.deepEqual(snapAfterPop.visibleWindow.map(x => x.key), [e1.key, e2.key]);
+    assert.equal(snapAfterPop.visibleWindow[0].scrollTop, 320, '底层 search 滚动位快照恢复');
+    assert.equal(snapAfterPop.visibleWindow[1].scrollTop, 180, '次层 scene-picker 滚动位快照恢复');
+    stackApi.closeAllOverlays();
+    assert.equal(stackApi.getOverlayStack().length, 0);
+
+    // 3) openFloraRoute 智能路由：宿主在栈顶 -> 轻浮层进栈，详情走原生；栈深 >= 8 -> redirectTo；独立页/懒加载熔断 -> 原生回退
+    const host = shellPage();
+    host.onSplashFinish();
+    global.getCurrentPages = () => [host];
+
+    const rSearch = stackApi.openFloraRoute('search', { scope: 'huajian' });
+    assert.equal(rSearch.mode, 'overlay');
+    assert.equal(rSearch.entry.motionType, 'in-place');
+    assert.equal(host.data.overlayActive, true, '开启浮层后宿主页景深微退标志激活');
+
+    // tab-tiaohua / tab-huajian 入口统一走 openFloraRoute
+    const homeTab = tabView('tiaohua');
+    const wallTab = tabView('huajian');
+    homeTab.onOpenScenePicker();
+    assert.equal(stackApi.getOverlayStack().at(-1).kind, 'scene-picker');
+    assert.equal(stackApi.getOverlayStack().at(-1).motionType, 'bottom-sheet');
+    wallTab.onOpenSearch();
+    assert.equal(stackApi.getOverlayStack().at(-1).kind, 'search');
+    assert.equal(stackApi.getOverlayStack().at(-1).params.scope, 'huajian');
+
+    // 阶段 1 详情仍自动走 wx.navigateTo；栈深 >= 8 自动降级 wx.redirectTo
+    const rDetail = stackApi.openFloraRoute('bouquet-detail', { id: 'marigold-sculpture' });
+    assert.equal(rDetail.mode, 'navigate');
+    assert.equal(navCalls.at(-1), '/pkg-tiaohua/pages/bouquet-detail/index?id=marigold-sculpture');
+
+    global.getCurrentPages = () => Array.from({ length: 8 }, () => ({ route: 'pkg-tiaohua/pages/bouquet-detail/index' }));
+    const rDeep = stackApi.openFloraRoute('species-detail', { id: 'rose' });
+    assert.equal(rDeep.mode, 'redirect', '栈深 >= 8 自动降级 wx.redirectTo 防止触碰 10 层上限');
+    assert.equal(redirectCalls.at(-1), '/pkg-tiaohua/pages/species-detail/index?id=rose');
+
+    // 冷启在独立分包页（宿主页不在栈顶）时，search / scene-picker 也走原生跳转
+    global.getCurrentPages = () => [{ route: 'pkg-tiaohua/pages/bouquet-detail/index' }];
+    const rStandalone = stackApi.openFloraRoute('search', { scope: 'tiaohua' });
+    assert.equal(rStandalone.mode, 'navigate');
+    assert.equal(navCalls.at(-1), '/pkg-tiaohua/pages/search/index?scope=tiaohua');
+
+    // 宿主页 onShow（如从登录页返回且无 tabIntent）必须保留浮层栈并广播刷新信号
+    global.getCurrentPages = () => [host];
+    const stackBeforeShow = stackApi.getOverlayStack().length;
+    const tickBeforeShow = host.data.overlayRefreshTick;
+    host.onShow();
+    assert.equal(stackApi.getOverlayStack().length, stackBeforeShow, '普通返回宿主页保留当前浮层栈');
+    assert.equal(host.data.overlayRefreshTick, tickBeforeShow + 1, '普通返回宿主页广播刷新信号');
+
+    // goToTab 切主视图时自动顺滑清空浮层栈
+    tabs.goToTab(0);
+    assert.equal(stackApi.getOverlayStack().length, 0, 'goToTab 切主 Tab 前清空浮层栈');
+    assert.equal(host.data.overlayActive, false);
+    assert.equal(host.data.activeTab, 0);
+
+    // 4) overlay-host 订阅与顶部下拉关闭手势防误触校验
+    const hostComp = mountComponent('components/overlay-host').attach();
+    const pickerEntry = stackApi.openOverlay('scene-picker');
+    assert.equal(hostComp.data.visibleWindow.length, 1);
+    assert.equal(hostComp.data.topMotion, 'bottom-sheet');
+
+    // 当 scrollTop > 2 时下拉绝不误触关闭
+    stackApi.updateOverlayScrollTop(pickerEntry.key, 48);
+    const dsPicker = { key: pickerEntry.key, motion: 'bottom-sheet' };
+    hostComp.onLayerTouchStart({ currentTarget: { dataset: dsPicker }, touches: [{ clientX: 180, clientY: 200 }] });
+    hostComp.onLayerTouchMove({ touches: [{ clientX: 180, clientY: 340 }] });
+    hostComp.onLayerTouchEnd();
+    assert.equal(hostComp.data.draggingKey, '', 'scrollTop > 2 时下拉绝不激活关闭手势');
+    assert.equal(stackApi.getOverlayStack().length, 1);
+
+    // scrollTop <= 2 但未超过 90px 且慢速 -> 回弹不关闭
+    stackApi.updateOverlayScrollTop(pickerEntry.key, 0);
+    const nowOrig = Date.now;
+    let fakeTime = 10000;
+    Date.now = () => fakeTime;
+    try {
+      hostComp.onLayerTouchStart({ currentTarget: { dataset: dsPicker }, touches: [{ clientX: 180, clientY: 120 }] });
+      fakeTime += 400;
+      hostComp.onLayerTouchMove({ touches: [{ clientX: 184, clientY: 180 }] });
+      assert.equal(hostComp.data.draggingKey, pickerEntry.key, '顶部向下拖拽激活跟手位移');
+      hostComp.onLayerTouchEnd();
+      assert.equal(hostComp.data.draggingKey, '', '未过阈值松手回弹');
+      assert.equal(stackApi.getOverlayStack()[0].phase, 'open', '未过阈值不触发关闭');
+
+      // 拉过 90px -> 轻震动并进入 leaving 关闭
+      const vibBefore = vibCalls.length;
+      hostComp.onLayerTouchStart({ currentTarget: { dataset: dsPicker }, touches: [{ clientX: 180, clientY: 120 }] });
+      fakeTime += 300;
+      hostComp.onLayerTouchMove({ touches: [{ clientX: 182, clientY: 240 }] });
+      hostComp.onLayerTouchEnd();
+      assert.equal(vibCalls.length, vibBefore + 1, '下拉达阈值触发轻触感反馈');
+      assert.deepEqual(vibCalls.at(-1), { type: 'light' });
+      assert.equal(stackApi.getOverlayStack()[0].phase, 'leaving', '下拉达阈值进入优雅退场');
+      stackApi.finishPopOverlay(pickerEntry.key);
+      assert.equal(stackApi.getOverlayStack().length, 0);
+    } finally {
+      Date.now = nowOrig;
+    }
+
+    // 5) top-nav overlayMode 返回触发事件而非 wx.navigateBack
+    const navOverlay = mountComponent('components/top-nav', { overlayMode: true, showBack: true });
+    navOverlay.onBackTap();
+    assert.equal(localBackCount, 0, '浮层模式返回绝不调用 wx.navigateBack');
+    assert.deepEqual(navOverlay.events, [['back', undefined]]);
+    const navNative = mountComponent('components/top-nav', { overlayMode: false, showBack: true });
+    global.getCurrentPages = () => [{}, {}];
+    navNative.onBackTap();
+    assert.equal(localBackCount, 1, '独立页模式返回走 wx.navigateBack');
+
+    // 6) 薄页面壳参数透传与双通检查
+    const thinSearch = page('pkg-tiaohua/pages/search');
+    thinSearch.onLoad({ scope: 'huajian', keyword: '玫瑰' });
+    assert.deepEqual(thinSearch.data, { ready: true, scope: 'huajian', initialKeyword: '玫瑰' });
+    const thinPicker = page('pkg-tiaohua/pages/scene-picker');
+    thinPicker.onLoad();
+    assert.equal(thinPicker.data.seasonClass, '');
+
+    // 7) wx.onLazyLoadError 熔断后自动降级走 wx.navigateTo
+    global.getCurrentPages = () => [host];
+    stackApi.markLazyLoadFallback('subpackage_timeout');
+    assert.equal(stackApi.isLazyLoadFallbackActive(), true);
+    const rFallback = stackApi.openFloraRoute('search', { scope: 'tiaohua' });
+    assert.equal(rFallback.mode, 'navigate', '触发懒加载熔断后自动回退原生跳转');
+    assert.equal(navCalls.at(-1), '/pkg-tiaohua/pages/search/index?scope=tiaohua');
+
+    hostComp.detach();
+    host.onUnload();
+  } finally {
+    stackApi.resetOverlayStackForTest();
+    global.getCurrentPages = prevGetPages;
+    wx.navigateTo = prevNavigateTo;
+    wx.redirectTo = prevRedirectTo;
+    wx.navigateBack = prevNavigateBack;
+    if (prevVibrate === undefined) delete wx.vibrateShort;
+    else wx.vibrateShort = prevVibrate;
+  }
+}
+
 (async () => {
   console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
-  for (const test of [tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, personalSubjectCompliance, milestone2Polish]) {
+  for (const test of [tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, personalSubjectCompliance, milestone2Polish, overlayTransitionsStage1]) {
     await test();
     console.log('✓ [Mock] ' + test.name);
   }

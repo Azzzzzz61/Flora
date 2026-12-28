@@ -17,6 +17,11 @@
   background-color: var(--flora-nav-surface, var(--bg));
 }
 
+.top-nav-shell.inline {
+  flex-shrink: 0;
+  background-color: var(--flora-nav-surface, var(--bg));
+}
+
 .top-nav-shell.bordered {
   background-color: var(--bg);
   border-bottom-color: var(--border-soft);

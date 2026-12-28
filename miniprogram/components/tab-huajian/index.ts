@@ -8,6 +8,7 @@ import { ERROR_CODES, FloraApiError } from '../../services/request';
 import { HUAJIAN_SEASON_TABS, listSpeciesPage } from '../../services/species';
 import type { SpeciesSeasonFilter, SpeciesSummary } from '../../types/species';
 import { getHeaderLayout } from '../../utils/catalog-header';
+import { openFloraRoute } from '../../utils/overlay-stack';
 
 const PAGE_LIMIT = 24;
 
@@ -270,11 +271,13 @@ Component({
     },
 
     onOpenSearch() {
-      wx.navigateTo({ url: '/pkg-tiaohua/pages/search/index?scope=huajian' });
+      openFloraRoute('search', { scope: 'huajian' });
     },
 
     onOpenSpecies(e: WechatMiniprogram.BaseEvent) {
-      wx.navigateTo({ url: '/pkg-tiaohua/pages/species-detail/index?id=' + encodeURIComponent(e.currentTarget.dataset.id) });
+      const id = String((e.currentTarget.dataset as { id?: string }).id || '');
+      if (!id) return;
+      openFloraRoute('species-detail', { id });
     },
   },
 });

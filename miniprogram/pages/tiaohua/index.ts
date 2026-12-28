@@ -2,6 +2,13 @@ import type { FloraAppOption } from '../../app';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { getSeasonMeta, SEASON_CONFIG, SEASON_ORDER } from '../../config/seasons';
 import { getTabMist } from '../../utils/tab-mist';
+import {
+  closeAllOverlays,
+  getOverlayStack,
+  getOverlayStackSnapshot,
+  notifyOverlayHostRefresh,
+  subscribeOverlayStack,
+} from '../../utils/overlay-stack';
 import { parseTabIntent, takeTabIntent, type TabIndex, type TabIntent } from '../../utils/tab-shell';
 import { buildSplashMistStyles, consumeStartupSplashMode, SPLASH_DURATIONS, type SplashPhase } from '../../utils/splash';
 
@@ -25,6 +32,7 @@ Page({
   initial: undefined as TabIntent | undefined,
   revision: 0,
   releaseHidden: undefined as (() => void) | undefined,
+  unsubOverlay: undefined as (() => void) | undefined,
 
   data: {
     ...getTabMist(),
@@ -35,6 +43,8 @@ Page({
     currentSeasonLabel: '',
     seasons: SEASON_ORDER.map(key => ({ key, shortLabel: SEASON_CONFIG[key].shortLabel })),
     settingsOpen: false,
+    overlayActive: false,
+    overlayRefreshTick: 0,
     isLoggedIn: false,
     maskedPhone: '',
     splashVisible: false,
@@ -62,11 +72,27 @@ Page({
       }
     };
     wx.onMemoryWarning?.(this.releaseHidden);
+    const syncOverlay = (active: boolean) => {
+      if (active !== this.data.overlayActive) {
+        this.setData({ overlayActive: active });
+      }
+    };
+    syncOverlay(getOverlayStackSnapshot().activeCount > 0);
+    this.unsubOverlay = subscribeOverlayStack((snapshot) => {
+      syncOverlay(snapshot.activeCount > 0);
+    });
   },
 
   onShow() {
     if (!this.initial) this.syncSeason();
-    const intent = this.initial || takeTabIntent() || { tab: this.data.activeTab };
+    const pendingIntent = this.initial ? undefined : takeTabIntent();
+    if (pendingIntent) {
+      closeAllOverlays();
+    } else if (getOverlayStack().length > 0) {
+      const tick = notifyOverlayHostRefresh();
+      this.setData({ overlayRefreshTick: tick });
+    }
+    const intent = this.initial || pendingIntent || { tab: this.data.activeTab };
     this.initial = undefined;
     this.applyIntent(intent);
   },
@@ -81,6 +107,10 @@ Page({
   onUnload() {
     this.onHide();
     if (this.releaseHidden) wx.offMemoryWarning?.(this.releaseHidden);
+    if (this.unsubOverlay) {
+      this.unsubOverlay();
+      this.unsubOverlay = undefined;
+    }
   },
 
   onResize() {
@@ -115,7 +145,7 @@ Page({
   },
 
   onDockIntent(e: WechatMiniprogram.CustomEvent<{ index: TabIndex }>) {
-    if (this.data.settingsOpen || this.data.splashVisible) return;
+    if (this.data.settingsOpen || this.data.splashVisible || this.data.overlayActive) return;
     // 连点时组件属性可能尚未追上宿主，以宿主当前槽位裁定。
     if (e.detail.index !== this.data.activeTab) this.applyIntent({ tab: e.detail.index });
     else this.view()?.resetScroll();
@@ -137,7 +167,7 @@ Page({
   },
 
   onOpenSettings(e: WechatMiniprogram.CustomEvent<{ isLoggedIn: boolean; maskedPhone: string }>) {
-    if (this.data.activeTab !== 2) return;
+    if (this.data.activeTab !== 2 || this.data.overlayActive) return;
     const { isLoggedIn, maskedPhone } = e.detail;
     this.setData({ settingsOpen: true, isLoggedIn, maskedPhone });
   },
