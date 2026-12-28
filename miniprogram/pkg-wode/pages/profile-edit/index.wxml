@@ -40,7 +40,7 @@
               <text>{{item.shortName}}</text>
             </view>
           </view>
-          <navigator wx:else class="empty" url="/pages/tiaohua/index" open-type="switchTab">去挑花收藏你喜欢的花束 ›</navigator>
+          <button wx:else class="empty" bindtap="onGoTiaohua">去挑花收藏你喜欢的花束 ›</button>
           <view class="imprint"><view><text>在微信打开 芙洛拉 Flora</text><text class="nc-bio tabular">已收藏 {{total}} 款花束配方</text></view>
             <view class="seal"><image src="{{brandAssets.icon}}" mode="aspectFit" /></view>
           </view>

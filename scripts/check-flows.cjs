@@ -26,7 +26,7 @@ global.wx = {
   removeStorageSync: key => store.delete(key),
   showToast() {},
   pageScrollTo(options) { pageScrolls.push(options); },
-  switchTab: ({ url }) => { route = url; },
+  reLaunch: ({ url }) => { route = url; },
   navigateTo: ({ url }) => { route = url; },
   redirectTo: ({ url }) => { redirectRoute = url; route = url; },
   navigateBack: () => { backCount++; },
@@ -88,7 +88,7 @@ FEATURES.MOCK_LATENCY_MS = 0;
 const catalog = load('services/bouquet');
 const account = load('services/user');
 const { STORAGE_KEYS } = load('utils/storage');
-const { renderRecipeCardToTempFile } = load('utils/recipe-canvas');
+const { renderRecipeCardToTempFile } = load('pkg-tiaohua/utils/recipe-canvas');
 const tap = dataset => ({ currentTarget: { dataset } });
 const field = (key, value) => ({ ...tap({ field: key }), detail: { value } });
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -131,44 +131,305 @@ async function openRecipe(params) {
   return card;
 }
 
+function tabView(name) {
+  const def = component('components/tab-' + name);
+  const data = structuredClone(def.data);
+  return {
+    ...def.methods, data, targets: [], triggerEvent() {},
+    createSelectorQuery() {
+      return {
+        select(selector) { assert.equal(selector, '.tab-scroll'); return this; },
+        scrollOffset() { return { exec() {} }; },
+      };
+    },
+    setData(changes, done) {
+      if ("scrollTarget" in changes) this.targets.push([changes.scrollTarget, changes.animated]);
+      applySetDataPatch(this.data, changes);
+      done?.();
+    },
+  };
+}
+
+function shellPage(query = {}) {
+  const host = page('pages/tiaohua');
+  host.route = 'pages/tiaohua/index';
+  const views = [];
+  host.selectComponent = selector => views[Number(selector.slice(-1))] || null;
+  host.setData = (patch, done) => {
+    applySetDataPatch(host.data, patch);
+    host.data.mounted.forEach((mounted, index) => {
+      if (mounted && !views[index]) views[index] = tabView(['huajian', 'tiaohua', 'wode'][index]);
+      if (mounted) views[index].data.locked = host.data.splashVisible || host.data.settingsOpen;
+    });
+    done?.();
+  };
+  host.onLoad(query);
+  host.onShow();
+  return host;
+}
+
+async function shellContracts() {
+  const read = rel => fs.readFileSync(nodePath.resolve(__dirname, '../miniprogram', rel), 'utf8');
+  const root = nodePath.resolve(__dirname, '../miniprogram');
+  const host = read('pages/tiaohua/index.wxml');
+  const style = read('pages/tiaohua/index.wxss');
+  assert.match(host, /^<page-meta\b/);
+  assert.ok(host.includes('masked-phone="{{maskedPhone}}"'));
+  for (const [path, handlers] of [
+    ['pages/tiaohua', page('pages/tiaohua')],
+    ...['huajian', 'tiaohua', 'wode'].map(name => ['components/tab-' + name, tabView(name)]),
+  ]) {
+    const markup = read(path + '/index.wxml');
+    for (const [, method] of markup.matchAll(/(?:bind|catch):?\w+="(\w+)"/g)) {
+      assert.equal(typeof handlers[method], 'function', path + ' 缺少事件方法 ' + method);
+    }
+  }
+  for (const token of ['<page-meta', '<settings-sheet', '<flora-splash', '<floating-dock', 'class="flora-top-wash']) {
+    assert.equal(host.split(token).length, 2, token + ' 仅存在一份');
+  }
+  assert.ok(style.includes('opacity 140ms ease-out') && style.includes('pointer-events: none') && style.includes('--tab-motion: paused'));
+  assert.ok(host.includes('selected="{{activeTab}}"') && host.includes('bind:scrolltop="onDockIntent"'));
+  assert.equal(load('pages/tiaohua/index.json').disableScroll, true);
+  for (const [index, name] of ['huajian', 'tiaohua', 'wode'].entries()) {
+    assert.ok(host.includes('wx:if="{{mounted[' + index + ']}}"'));
+    assert.ok(host.includes('aria-hidden="{{activeTab !== ' + index));
+    const markup = read('components/tab-' + name + '/index.wxml');
+    assert.doesNotMatch(markup, /page-meta|flora-top-wash|floating-dock|settings-sheet|flora-splash/);
+    for (const attr of ['height: 100vh', 'scroll-y="{{!locked}}"', 'enhanced="{{true}}"', 'show-scrollbar="{{false}}"',
+      'bindscroll="onScroll"', 'bindscrolltolower="onReachBottom"', 'scroll-top="{{scrollTarget}}"', 'scroll-with-animation="{{animated}}"']) {
+      assert.ok(markup.includes(attr), name + ' 缺少 ' + attr);
+    }
+  }
+  const css = read('components/floating-dock/index.wxss');
+  const dock = read('components/floating-dock/index.wxml');
+  assert.match(css, /\.floating-dock\s*\{[^}]*width: 284px;[^}]*height: 60px;[^}]*padding: 4px;/);
+  assert.match(css, /\.dock-tab\s*\{[^}]*flex: 0 0 92px;[^}]*width: 92px;/);
+  assert.match(css, /\.dock-slider\s*\{[^}]*top: 4px;[^}]*left: 4px;[^}]*width: 92px;[^}]*height: 52px;/);
+  assert.ok(css.includes('translate3d(calc(var(--selected) * 92px), 0, 0)') && css.includes('transform 220ms'));
+  assert.ok(css.includes('bottom: max(14px, calc(env(safe-area-inset-bottom) - 14px))'));
+  assert.match(css, /\.dock-hero-ico\s*\{[^}]*top: 50%;[^}]*left: 50%;[^}]*width: 42px;/);
+  assert.ok(css.includes('translate(-50%, calc(-50% - 1px))'));
+  assert.ok(dock.includes('wx:if="{{index !== 1}}"') && dock.includes('bindtouchcancel="{{dock.cancel}}"'));
+  assert.doesNotMatch(css + dock + read('components/floating-dock/index.ts'), /arrival|420ms|dock-travel/);
+  assert.ok(!fs.existsSync(nodePath.join(root, 'custom-tab-bar')));
+  for (const rel of ['services/scene-picker.ts', 'utils/recipe-canvas.ts']) {
+    assert.ok(!fs.existsSync(nodePath.join(root, rel)));
+    assert.ok(fs.existsSync(nodePath.join(root, 'pkg-tiaohua', rel)));
+  }
+  for (const rel of fs.readdirSync(root, { recursive: true })) {
+    if (!/\.(?:ts|wxml|wxs)$/.test(rel)) continue;
+    const source = read(rel);
+    assert.doesNotMatch(source, /wx\.switchTab|getTabBar|open-type="switchTab"/, rel);
+    if (rel.startsWith('pkg-') || !rel.endsWith('.ts')) continue;
+    for (const { fileName } of ts.preProcessFile(source).importedFiles) {
+      const target = nodePath.posix.join(nodePath.posix.dirname(rel), fileName);
+      assert.doesNotMatch(target, /^pkg-/, rel + ' 倒引 ' + target);
+    }
+  }
+  const tabs = load('utils/tab-shell');
+  const stack = getCurrentPages;
+  const back = wx.navigateBack;
+  try {
+    global.getCurrentPages = () => [{}];
+    for (const [name, tab] of [['huajian', 0], ['wode', 2]]) {
+      page('pages/' + name).onLoad();
+      assert.equal(route, '/pages/tiaohua/index?tab=' + tab);
+      const linked = shellPage({ tab: String(tab) });
+      assert.deepEqual(linked.data.mounted, [tab === 0, false, tab === 2]);
+      assert.equal(linked.data.activeTab, tab);
+    }
+    tabs.goToTab(1, { speciesId: 'rose&tab=2' });
+    assert.equal(route, '/pages/tiaohua/index');
+    tabs.goToTab(1, { speciesId: 'rose' });
+    assert.equal(route, '/pages/tiaohua/index?speciesId=rose');
+    const shell = shellPage({ speciesId: 'rose' });
+    await tick();
+    assert.equal(shell.view().currentQuery().speciesId, 'rose');
+    shell.view().onClearSpecies();
+    await tick();
+    shell.onHide();
+    global.getCurrentPages = () => [shell, {}];
+    wx.navigateBack = options => options.fail();
+    tabs.goToTab(2);
+    assert.equal(tabs.takeTabIntent(), undefined, '失败意图不可残留');
+    shell.onShow();
+    assert.equal(shell.view().currentQuery().speciesId, undefined);
+    assert.equal(shell.data.activeTab, 1);
+    wx.navigateBack = ({ delta }) => assert.equal(delta, 1);
+    page('pages/wode').onLoad();
+    shell.onShow();
+    assert.equal(shell.data.activeTab, 2);
+    shell.onOpenSettings({ detail: { isLoggedIn: true, maskedPhone: '' } });
+    shell.onDockIntent({ detail: { index: 0 } });
+    assert.equal(shell.data.activeTab, 2);
+    assert.equal(shell.view().data.locked, true);
+    shell.onCloseSettings();
+    shell.view().onScroll({ detail: { scrollTop: 64 } });
+    shell.applyIntent({ tab: 0 });
+    shell.releaseHidden();
+    assert.equal(shell.view(2).data.renderList, false);
+    assert.equal(shell.view(0).data.renderList, true);
+    shell.applyIntent({ tab: 2 });
+    assert.equal(shell.view().data.scrollTarget, 64);
+    assert.deepEqual(shell.data.mounted, [true, true, true]);
+    assert.equal(shell.view().data.renderList, true);
+  } finally {
+    global.getCurrentPages = stack;
+    wx.navigateBack = back;
+  }
+}
+
+async function memoryWarning() {
+  const wall = tabView('huajian');
+  await wall.activate();
+  await drainPagination(wall);
+  const anchor = wall.data.tiles[30].id;
+  wall.onScroll({ detail: { scrollTop: 1500 } });
+  wall.releaseNodes();
+  assert.equal(wall.data.tiles.length, 63, '活动列表不可回收');
+  wall.deactivate();
+  wall.data._idleSince -= 61000;
+  let measures = 0;
+  wall.createSelectorQuery = () => ({
+    selectAll(selector) { assert.equal(selector, '.tab-entry'); return this; },
+    boundingClientRect(callback) {
+      return { exec() {
+        const offset = measures++ === 0 ? 1500 : 0;
+        callback(wall.data.tiles.map((_, index) => {
+          const top = wall.headerBottom() + Math.floor(index / 3) * 150 - offset;
+          return { top, bottom: top + 144 };
+        }));
+      } };
+    },
+  });
+  wall.releaseNodes();
+  assert.equal(wall.data._bookmark.id, anchor);
+  assert.equal(wall.data.tiles.length, 0);
+  assert.equal(wall.data.renderList, false);
+  await wall.activate();
+  assert.equal(wall.data.tiles[30].id, anchor);
+  assert.equal(wall.data.renderList, true);
+  assert.equal(wall.data.scrollTarget, 1500);
+  assert.equal(wall.data._bookmark, null);
+  assert.equal(measures, 2);
+}
+
+async function lockedPetFilters() {
+  const service = load('pkg-tiaohua/services/scene-picker');
+  const match = service.matchScenePickerBouquetsAsync;
+  const toast = wx.showToast;
+  const picker = page('scene-picker');
+  const empty = { items: [], totalMatched: 0, greetingPool: [] };
+  try {
+    let message;
+    wx.showToast = ({ title }) => { message = title; };
+    const steps = [];
+    service.matchScenePickerBouquetsAsync = async filter => { steps.push(filter); return empty; };
+    picker.setData({ recipient: 'mom', vibe: 'mild', form: 'mini', petSafeOnly: true });
+    await picker.onRelaxFilters();
+    assert.deepEqual(steps.map(x => [x.form, x.vibe, x.recipient, x.petSafeOnly]), [
+      ['all', 'mild', 'mom', true], ['all', '', 'mom', true], ['all', '', '', true],
+    ]);
+    await picker.onRelaxFilters();
+    assert.equal(steps.length, 3);
+    assert.equal(message, '已保留养宠友好筛选，当前暂无更多可放宽条件');
+    assert.equal(picker.data.petSafeOnly, true);
+    let release;
+    service.matchScenePickerBouquetsAsync = () => new Promise(resolve => { release = resolve; });
+    picker.setData({ recommendations: [{ id: 'old' }], petSafeOnly: false });
+    const stale = picker.onSelectForm(tap({ key: 'mini' }));
+    service.matchScenePickerBouquetsAsync = match;
+    const latest = picker.onTogglePetSafe();
+    assert.deepEqual(picker.data.recommendations, [], '更新开关同时清空旧结果');
+    await latest;
+    const active = picker.data.recommendations;
+    release(await match({ recipient: '', vibe: '', form: 'all', petSafeOnly: false }, 6));
+    await stale;
+    assert.equal(picker.data.recommendations, active);
+    assert.equal(picker.data.petSafeOnly, true);
+    service.matchScenePickerBouquetsAsync = () => new Promise(resolve => { release = resolve; });
+    picker.setData({ recipient: 'mom', vibe: 'mild', form: 'mini' });
+    const relaxing = picker.onRelaxFilters();
+    service.matchScenePickerBouquetsAsync = match;
+    await picker.onSelectForm(tap({ key: 'basket' }));
+    release(empty);
+    await relaxing;
+    assert.equal(picker.data.form, 'basket');
+    assert.equal(picker.data.vibe, 'mild');
+    assert.equal(picker.data.recipient, 'mom');
+    assert.equal(picker.data.petSafeOnly, true);
+  } finally {
+    service.matchScenePickerBouquetsAsync = match;
+    wx.showToast = toast;
+  }
+}
+
 async function tabMist() {
   const now = Date.now;
   const start = now();
+  const stack = getCurrentPages;
+  const back = wx.navigateBack;
   let elapsed = 0;
   Date.now = () => start + elapsed;
   try {
-    const home = page('pages/tiaohua');
-    home.createSelectorQuery = () => ({
-      selectViewport() { return this; },
-      scrollOffset() { return { exec() {} }; },
-    });
-    home.onShow();
-    const first = home.data.mistAlternate;
-    elapsed = 6200; // 两团雾都已转向，不能按单程取余。
-    const me = page('pages/wode');
-    me.onShow();
-    assert.match(me.data.mistStyle, /--mist-a-delay:-6200ms;--mist-b-delay:-6200ms;/);
-    home.onShow();
-    const wall = page('pages/huajian');
-    await wall.onShow();
-    assert.equal(home.data.mistStyle, me.data.mistStyle, '同一时刻三个入口的雾位置和方向一致');
-    assert.equal(wall.data.mistStyle, home.data.mistStyle);
-    assert.notEqual(home.data.mistAlternate, first, '缓存页重新对时');
-    elapsed = 12000;
-    me.onShow();
-    assert.match(me.data.mistStyle, /--mist-a-delay:-480ms;--mist-b-delay:-2720ms;/);
-    const beforeScroll = me.data.mistStyle;
-    me.onPageScroll({ scrollTop: 90 });
-    assert.equal(me.data.mistStyle, beforeScroll, '显露顶栏不重置雾效');
+    const host = shellPage();
+    host.onSplashFinish();
+    const mist = host.data.mistStyle;
+    const home = host.view(1);
+    assert.deepEqual(host.data.mounted, [false, true, false]);
     await tick();
+    assert.equal(home.data.bouquets.length, 12);
+    home.onScroll({ detail: { scrollTop: 151 } });
+    const select = index => host.onDockIntent({ detail: { index } });
+    elapsed = 6200;
+    assert.match(load('utils/tab-mist').getTabMist().mistStyle, /--mist-a-delay:-6200ms;--mist-b-delay:-6200ms;/);
+    select(0);
+    assert.deepEqual(host.data.mounted, [true, true, false]);
+    const wall = host.view(0);
+    await tick();
+    assert.equal(wall.data.tiles.length, 24);
+    wall.onScroll({ detail: { scrollTop: 90 } });
+    await home.onReachBottom();
+    assert.equal(home.data.bouquets.length, 12, '失活不分页');
+    for (let i = 0; i < 5; i++) { select(1); select(0); }
+    assert.equal(host.view(), wall);
+    assert.equal(host.view(1), home);
+    assert.equal(wall.data._top, 90);
+    assert.equal(home.data._top, 151);
+    assert.equal(host.data.mistStyle, mist);
+    elapsed = 12000;
+    assert.match(load('utils/tab-mist').getTabMist().mistStyle, /--mist-a-delay:-480ms;--mist-b-delay:-2720ms;/);
+    host.onHide();
+    host.onShow();
+    assert.equal(host.view(), wall, '普通分包返回恢复原视图');
+    assert.equal(wall.data._top, 90);
+    const tabs = load('utils/tab-shell');
+    let delta;
+    global.getCurrentPages = () => [host, {}, {}];
+    wx.navigateBack = options => { delta = options.delta; };
+    host.onHide();
+    tabs.goToTab(1);
+    assert.equal(delta, 2);
+    host.onShow();
+    assert.equal(host.view(), home);
+    assert.equal(home.data._top, 151);
+    assert.equal(tabs.takeTabIntent(), undefined);
+    host.onDockIntent({ detail: { index: 1 } });
+    assert.equal(home.data._top, 0);
+    assert.equal(home.data.animated, true);
+    home.onScroll({ detail: { scrollTop: 0 } });
+    assert.equal(home.data.bouquets.length, 12);
+    assert.equal(host.data.mistStyle, mist, '切换、滚动和返回均不重置唯一雾层');
   } finally {
     Date.now = now;
+    global.getCurrentPages = stack;
+    wx.navigateBack = back;
   }
 }
 
 function checkDockGestures() {
-  const dock = load('custom-tab-bar/dock.wxs');
-  const css = fs.readFileSync(require.resolve('../miniprogram/custom-tab-bar/index.wxss'), 'utf8');
+  const dock = load('components/floating-dock/dock.wxs');
+  const css = fs.readFileSync(require.resolve('../miniprogram/components/floating-dock/index.wxss'), 'utf8');
   const width = Number(css.match(/\.floating-dock\s*\{[^}]*width: (\d+)px/)[1]);
   assert.equal(width, 284);
   for (const windowWidth of [375, 430]) {
@@ -192,11 +453,22 @@ function checkDockGestures() {
       const touch = index => ({ identifier: 1, pageX: windowWidth / 2 + (index - 1) * 92 });
       dock.start({ currentTarget: { dataset: { selected: from } }, touches: [touch(from)] }, owner);
       dock.move({ touches: [touch(to)] }, owner);
+      assert.equal(transform, 'translate3d(' + 92 * to + 'px, 0, 0)');
       dock.finish({ changedTouches: [touch(to)] }, owner);
       assert.equal(committed, to);
-      assert.equal(transform, 'translateX(' + (4 + 92 * to) + 'px)');
-      assert.ok(css.includes('.selected-' + to + ' .dock-slider { transform: ' + transform));
-      dock.sync(1, 0, owner);
+      assert.equal(transform, '');
+      committed = undefined;
+      for (const finish of [dock.cancel, dock.finish, (e, ctx) => dock.sync(1, 0, ctx)]) {
+        dock.start({ currentTarget: { dataset: { selected: from } }, touches: [touch(from)] }, owner);
+        dock.move({ touches: [touch(to)] }, owner);
+        finish({ changedTouches: [] }, owner);
+        assert.equal(committed, undefined);
+        assert.equal(transform, '');
+      }
+      dock.start({ currentTarget: { dataset: { selected: from } }, touches: [touch(from)] }, owner);
+      dock.move({ touches: [touch(to)] }, owner);
+      owner.callMethod = () => { throw Error('提交失败'); };
+      assert.throws(() => dock.finish({ changedTouches: [touch(to)] }, owner), /提交失败/);
       assert.equal(transform, '');
     }
   }
@@ -208,9 +480,19 @@ async function huajian() {
   checkDockGestures();
   const config = load('app.json');
   assert.equal(config.pages[0], 'pages/tiaohua/index');
-  assert.deepEqual(config.tabBar.list.map(tab => tab.pagePath),
-    ['pages/huajian/index', 'pages/tiaohua/index', 'pages/wode/index']);
-
+  assert.equal(config.tabBar, undefined);
+  assert.deepEqual(config.pages, ['pages/tiaohua/index', 'pages/huajian/index', 'pages/wode/index']);
+  assert.deepEqual(config.preloadRule[config.pages[0]].packages, ['pkgTiaohua', 'pkgWode']);
+  const dock = component('components/floating-dock');
+  assert.deepEqual(dock.data.tabs.map(t => t.label), ['花鉴', '挑花', '我的']);
+  const events = [];
+  const ctx = { ...dock.methods, data: { selected: 1 }, triggerEvent: (...args) => events.push(args) };
+  ctx.onTabTap({ index: 1 });
+  ctx.onDragCommit({ index: 2 });
+  ctx.data.covered = true;
+  ctx.onTabTap({ index: 0 });
+  assert.equal(ctx.data.selected, 1);
+  assert.deepEqual(events, [['scrolltop', { index: 1 }], ['select', { index: 2 }]]);
   // 1) 挑花：集中声明的 5 枚得物式金刚区图标与无框入口
   const media = load('config/media');
   assert.deepEqual(media.TIAOHUA_KING_ICONS, {
@@ -223,23 +505,17 @@ async function huajian() {
   for (const iconPath of Object.values(media.TIAOHUA_KING_ICONS)) {
     assert.ok(fs.existsSync(require.resolve('../miniprogram' + iconPath)), iconPath);
   }
-  const calls = [];
-  const bar = () => ({ syncState: (...args) => calls.push(args) });
-  const home = page('pages/tiaohua');
-  home.getTabBar = bar;
-  home.syncViewport = () => {};
-  home.onShow();
+  const home = tabView('tiaohua');
   assert.deepEqual(home.data.kingTabs.map(t => t.key), ['hot', 'season', 'gift', 'daily', 'pet']);
   assert.deepEqual(home.data.kingTabs.map(t => t.label), ['热门款式', '当季主花', '送礼精选', '日常轻束', '养宠友好']);
   assert.ok(home.data.kingTabs.every(t => t.icon.startsWith('/assets/tiaohua/king-')));
-  const homeWxml = fs.readFileSync(require.resolve('../miniprogram/pages/tiaohua/index.wxml'), 'utf8');
+  const homeWxml = fs.readFileSync(require.resolve('../miniprogram/components/tab-tiaohua/index.wxml'), 'utf8');
   assert.ok(!homeWxml.includes('当季花材') && !homeWxml.includes('精选花束'), '挑花已移除与花鉴重合的区块与多余标题');
   assert.ok(homeWxml.includes('king-zone') && homeWxml.includes('清空筛选'));
 
   // 2) 花鉴：顶部 7 项「时令花历」横滑分类 + 纯净三列图鉴墙
-  const wall = page('pages/huajian');
-  wall.getTabBar = bar;
-  await wall.onShow();
+  const wall = tabView('huajian');
+  await wall.activate();
   const seasonApi = load('services/species');
   assert.deepEqual(seasonApi.HUAJIAN_SEASON_TABS.map(t => t.key),
     ['all', 'hot', 'spring', 'summer', 'autumn', 'winter', 'evergreen']);
@@ -253,7 +529,7 @@ async function huajian() {
   assert.ok(!('collections' in wall.data) && !('filters' in wall.data)
     && !('categories' in wall.data) && !('petSafeOnly' in wall.data),
   '花鉴首页不再挂载专题、快捷筛选、旧分类与猫狗开关');
-  const wallWxml = fs.readFileSync(require.resolve('../miniprogram/pages/huajian/index.wxml'), 'utf8');
+  const wallWxml = fs.readFileSync(require.resolve('../miniprogram/components/tab-huajian/index.wxml'), 'utf8');
   assert.ok(!wallWxml.includes('精选专题') && !wallWxml.includes('全部花材'));
   assert.ok(!wallWxml.includes('仅看猫狗友好') && !wallWxml.includes('pet-toggle') && !wallWxml.includes('pet-dot')
     && !wallWxml.includes('summary-count') && !wallWxml.includes('filter-row'),
@@ -264,7 +540,7 @@ async function huajian() {
   assert.ok(wallWxml.includes('meaningShort') && !wallWxml.includes('petSafe ?')
     && !wallWxml.includes('class="dot"') && !wallWxml.includes('item.petSafe') && !wallWxml.includes('共 '),
   '花材卡片只展示花图（无绿点）、花名与短花语');
-  const wallWxss = fs.readFileSync(require.resolve('../miniprogram/pages/huajian/index.wxss'), 'utf8');
+  const wallWxss = fs.readFileSync(require.resolve('../miniprogram/components/tab-huajian/index.wxss'), 'utf8');
   assert.ok(!wallWxss.includes('pet-dot') && !wallWxss.includes('.dot') && !wallWxss.includes('pet-toggle'),
     '花鉴样式已移除绿点与仅看猫狗开关');
   const speciesDetailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxml'), 'utf8');
@@ -330,7 +606,7 @@ async function huajian() {
     && bouquetDetailWxml.includes('padding-right: {{nav.rightSafePadding}}px')
     && bouquetDetailWxml.includes('aria-label="返回"')
     && bouquetDetailTs.includes('getCurrentPages().length > 1')
-    && bouquetDetailTs.includes("wx.switchTab({ url: '/pages/tiaohua/index' })"),
+    && bouquetDetailTs.includes("goToTab(1)"),
   '花束详情具备动态 nav 沉浸导航层与安全返回');
   const appWxss = fs.readFileSync(require.resolve('../miniprogram/app.wxss'), 'utf8');
   assert.ok(bouquetDetailWxss.includes('.detail-nav.scrolled')
@@ -411,11 +687,11 @@ async function huajian() {
     && fs.readFileSync(require.resolve('../miniprogram/components/bouquet-card/index.wxml'), 'utf8').includes('<flora-watermark')
     && ['huajian', 'wode'].every(tab =>
       !/flora-watermark|<bouquet-card/.test(fs.readFileSync(require.resolve('../miniprogram/pages/' + tab + '/index.wxml'), 'utf8')))
-    && fs.readFileSync(require.resolve('../miniprogram/utils/recipe-canvas.ts'), 'utf8').includes('ctx.globalAlpha = 0.28;')
-    && fs.readFileSync(require.resolve('../miniprogram/utils/recipe-canvas.ts'), 'utf8').includes('brandIconMonoUrl')
+    && fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/utils/recipe-canvas.ts'), 'utf8').includes('ctx.globalAlpha = 0.28;')
+    && fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/utils/recipe-canvas.ts'), 'utf8').includes('brandIconMonoUrl')
     && fs.readFileSync(require.resolve('../miniprogram/components/flora-watermark/index.wxss'), 'utf8').includes('opacity: 0.28'),
   '花束详情/单花详情/双列卡片/花束卡及 Canvas 均接入 28% 单色右下角暗印，花鉴三列小格保持纯净');
-  const recipeCanvasTs = fs.readFileSync(require.resolve('../miniprogram/utils/recipe-canvas.ts'), 'utf8');
+  const recipeCanvasTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/utils/recipe-canvas.ts'), 'utf8');
   const recipeRenderTs = recipeCanvasTs.slice(recipeCanvasTs.indexOf('export async function renderRecipeCardToTempFile'));
   assert.ok(recipeCanvasTs.includes('function coverImage')
     && recipeCanvasTs.includes('Math.max(w / image.width, h / image.height)')
@@ -858,7 +1134,7 @@ async function huajian() {
   const hotBySeason = {};
   for (const season of ['spring', 'summer', 'autumn', 'winter']) {
     app.setSeason(season);
-    await wall.onShow();
+    await wall.activate();
     await drainPagination(wall);
     const ids = wall.data.tiles.map(t => t.id);
     assert.ok(ids.length > 0, '热门非空: ' + season);
@@ -867,14 +1143,14 @@ async function huajian() {
   }
   assert.equal(new Set(Object.values(hotBySeason)).size, 1, '热门在不同季节皮肤下结果完全一致');
   app.setSeason('spring');
-  await wall.onShow();
+  await wall.activate();
   await drainPagination(wall);
   assert.deepEqual(wall.data.tiles.map(t => t.id), hotExpected);
 
   // 切换时令分类时如已滚动则平滑回顶
-  wall.onPageScroll({ scrollTop: 80 });
+  wall.onScroll({ detail: { scrollTop: 80 } });
   assert.equal(wall.data.navSolid, true);
-  const scrollBefore = pageScrolls.length;
+  const scrollBefore = wall.targets.length;
   wall.onCategory(tap({ key: 'all' }));
   await tick();
   assert.equal(wall.data.category, 'all');
@@ -883,9 +1159,9 @@ async function huajian() {
   assert.equal(wall.data.hasMore, true);
   await drainPagination(wall);
   assert.equal(wall.data.tiles.length, 63);
-  assert.equal(pageScrolls.length, scrollBefore + 1, '切换分类时平滑回顶');
-  assert.deepEqual(pageScrolls[scrollBefore], { scrollTop: 0, duration: 180 });
-  pageScrolls.pop();
+  assert.equal(wall.targets.length, scrollBefore + 2, '切换分类时平滑回顶');
+  assert.deepEqual(wall.targets.slice(scrollBefore), [[80, false], [0, true]]);
+  wall.onScroll({ detail: { scrollTop: 0 } });
   assert.equal(wall.data.navSolid, false);
   wall.onReset();
   await drainPagination(wall);
@@ -893,7 +1169,7 @@ async function huajian() {
   assert.equal(wall.data.tiles.length, 63);
 
   // 3) 挑花 5 个金刚区入口：首屏分页 12 条 + 触底追加 24 条、命中非空、再次点击取消、与形态组合、空态重置
-  await home.onLoad();
+  await home.activate();
   await tick();
   assert.equal(home.data.bouquets.length, 12, '挑花首屏固定分页 12 条');
   assert.equal(home.data.totalCount, 24);
@@ -1035,11 +1311,11 @@ async function huajian() {
   }
 
   // 6) 我的：四季流雾移入设置弹层，并通过弹层触发全站换季
-  const wodeWxml = fs.readFileSync(require.resolve('../miniprogram/pages/wode/index.wxml'), 'utf8');
-  const wodeWxss = fs.readFileSync(require.resolve('../miniprogram/pages/wode/index.wxss'), 'utf8');
-  const wodeTs = fs.readFileSync(require.resolve('../miniprogram/pages/wode/index.ts'), 'utf8');
+  const wodeWxml = fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.wxml'), 'utf8');
+  const wodeWxss = fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.wxss'), 'utf8');
+  const wodeTs = fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.ts'), 'utf8');
   assert.ok(!wodeWxml.includes('season-switcher') && !wodeWxss.includes('.season-switcher'));
-  assert.ok(wodeWxml.includes('bind:seasonchange="onSwitchSeason"'));
+  assert.ok(fs.readFileSync(require.resolve('../miniprogram/pages/tiaohua/index.wxml'), 'utf8').includes('bind:seasonchange="onSwitchSeason"'));
   assert.ok(wodeWxml.includes('收藏花束、随时查看和分享花束卡')
     && wodeWxml.includes('aria-label="打开{{item.name}}花束卡"')
     && wodeWxml.includes('flora-badge flora-badge--soft recipe-chip')
@@ -1066,18 +1342,15 @@ async function huajian() {
   const sheetWxml = fs.readFileSync(require.resolve('../miniprogram/components/settings-sheet/index.wxml'), 'utf8');
   assert.ok(sheetWxml.includes('四季流雾') && sheetWxml.includes('aria-pressed'));
 
-  const me = page('pages/wode');
-  me.getTabBar = bar;
-  me.onShow();
-  calls.length = 0;
+  const me = shellPage({ tab: '2' });
   me.onSwitchSeason({ currentTarget: { dataset: {} }, detail: sheetEvent.detail });
   assert.equal(app.globalData.season, 'summer');
   assert.equal(store.get(STORAGE_KEYS.SEASON), 'summer');
   assert.equal(me.data.currentSeason, 'summer');
   assert.equal(me.data.seasonClass, 'season-summer');
   assert.equal(me.data.currentSeasonLabel, '夏 · 晴空荷露');
-  assert.deepEqual(calls, [[2, 'summer']]);
-  await home.onShow();
+  assert.equal(me.view(2).data.seasonClass, 'season-summer');
+  await home.activate();
   assert.equal(home.data.seasonClass, 'season-summer');
   home.onSelectKing(tap({ key: 'season' }));
   await drainPagination(home);
@@ -1088,7 +1361,7 @@ async function huajian() {
   })), { strictClusterCap: false }).map(b => b.id));
   home.onResetFilters();
   await drainPagination(home);
-  await wall.onShow();
+  await wall.activate();
   assert.equal(wall.data.seasonClass, 'season-summer');
   wall.onCategory(tap({ key: 'hot' }));
   await drainPagination(wall);
@@ -1097,17 +1370,22 @@ async function huajian() {
   assert.deepEqual(wall.data.tiles.map(t => t.id), hotExpected);
   wall.onCategory(tap({ key: 'all' }));
   await drainPagination(wall);
-  assert.deepEqual(calls, [[2, 'summer'], [1, 'summer'], [0, 'summer']]);
+  for (const tab of [2, 1, 0]) {
+    me.applyIntent({ tab });
+    assert.equal(me.data.activeTab, tab);
+    assert.equal(me.data.currentSeason, 'summer');
+    assert.equal(me.view().data.seasonClass, 'season-summer');
+  }
   me.onSwitchSeason({ currentTarget: { dataset: {} }, detail: { season: 'spring' } });
   assert.equal(app.globalData.season, 'spring');
   assert.equal(store.get(STORAGE_KEYS.SEASON), 'spring');
 }
 
 async function browse() {
-  const home = page('pages/tiaohua');
+  const home = tabView('tiaohua');
   let viewportTop = 0;
   home.createSelectorQuery = () => ({
-    selectViewport() { return this; },
+    select(selector) { assert.equal(selector, '.tab-scroll'); return this; },
     scrollOffset(callback) { return { exec: () => callback({ scrollTop: viewportTop }) }; },
   });
   for (const [windowWidth, statusBarHeight, top, width, right] of [[375, 20, 26, 87, 365], [430, 59, 63, 92, 418]]) {
@@ -1121,29 +1399,29 @@ async function browse() {
   }
   delete wx.getWindowInfo;
   delete wx.getMenuButtonBoundingClientRect;
-  home.onShow();
-  await home.onLoad();
+  await home.activate();
   await tick();
   assert.equal(home.data.bouquets.length, 12, '挑花首屏仅渲染 12 张卡');
   await drainPagination(home);
   assert.equal(home.data.bouquets.length, 24);
   const initialHeaderHeight = home.data.headerHeight;
   for (const [scrollTop, solid] of [[-5, false], [5, false], [10, false], [11, true], [1910, true], [12, true], [10, false]]) {
-    home.onPageScroll({ scrollTop });
+    home.onScroll({ detail: { scrollTop } });
     assert.equal(home.data.navSolid, solid);
     assert.equal(home.data.headerHeight, initialHeaderHeight, '上滑和回顶不改动顶栏占位');
   }
   function verifyReset() {
-    assert.deepEqual(pageScrolls.shift(), { scrollTop: 0, duration: 180 });
-    assert.equal(home.lastScrollTop, 0);
+    assert.ok(home.targets.shift()[0] > 0);
+    assert.deepEqual(home.targets.shift(), [0, true]);
+    assert.equal(home.data._top, 0);
     assert.equal(home.data.navSolid, false);
-    home.onPageScroll({ scrollTop: 32 });
+    home.onScroll({ detail: { scrollTop: 32 } });
     assert.equal(home.data.navSolid, false, '回顶中间帧不能重新显示遮罩');
-    home.onPageScroll({ scrollTop: 0 });
+    home.onScroll({ detail: { scrollTop: 0 } });
     assert.equal(home.data.navSolid, false);
-    assert.equal(home.lastScrollTop, 0);
+    assert.equal(home.data._top, 0);
   }
-  home.onPageScroll({ scrollTop: 20 });
+  home.onScroll({ detail: { scrollTop: 20 } });
   home.onSelectKing(tap({ key: 'gift' }));
   verifyReset();
   await drainPagination(home);
@@ -1155,16 +1433,16 @@ async function browse() {
   assert.equal(home.data.bouquets.length, 24);
   home.onSelectKing(tap({ key: 'gift' }));
   await drainPagination(home);
-  assert.equal(pageScrolls.length, 0, '已在顶部时不重复回顶');
+  assert.equal(home.targets.length, 0, '已在顶部时不重复回顶');
   home.onSelectKing(tap({ key: 'gift' }));
   await drainPagination(home);
-  home.onPageScroll({ scrollTop: 70 });
+  home.onScroll({ detail: { scrollTop: 70 } });
   home.onSelectForm(tap({ form: 'bouquet' }));
   verifyReset();
   await drainPagination(home);
   assert.equal(home.data.activeKing, '');
   assert.equal(home.data.bouquets.length, 8);
-  home.onPageScroll({ scrollTop: 80 });
+  home.onScroll({ detail: { scrollTop: 80 } });
   assert.equal(home.data.navSolid, true);
   assert.deepEqual(home.data.formTabs, catalog.getFormTabs());
   const allBouquets = await catalog.listBouquets();
@@ -1177,15 +1455,15 @@ async function browse() {
       catalog.rankBouquetsForShelf(allBouquets.filter(item => item.form === id), { strictClusterCap: false }).map(item => item.id));
   }
   assert.equal(home.data.activeForm, 'mini');
-  home.onPageScroll({ scrollTop: 80 });
+  home.onScroll({ detail: { scrollTop: 80 } });
   home.onSelectForm(tap({ form: 'all' }));
   verifyReset();
   await drainPagination(home);
   viewportTop = 160;
-  home.onShow();
+  home.activate();
   assert.equal(home.data.navSolid, true);
   viewportTop = 0;
-  home.onShow();
+  home.activate();
   assert.equal(home.data.navSolid, false, '切回首页后按实际位置关闭遮罩');
   assert.equal(home.data.bouquets.length, 24);
   home.onSelectForm(tap({ form: 'mini' }));
@@ -1450,7 +1728,7 @@ async function scenePicker() {
 
 // 同时记录文字和图片绘制范围，检查长备注的高度与图片比例（按 3x DPR 还原逻辑像素）。
 function fakeCanvas() {
-  const { RECIPE_CANVAS_SPEC } = load('utils/recipe-canvas');
+  const { RECIPE_CANVAS_SPEC } = load('pkg-tiaohua/utils/recipe-canvas');
   const dpr = RECIPE_CANVAS_SPEC.pixelRatio;
   const lines = [];
   const ctx = {
@@ -1599,7 +1877,7 @@ async function recipes() {
     exported.includes(long.recipeSummary.main) && !/\d+\s*[枝支片扎朵把束]/.test(exported),
     '花束卡 Canvas 导出仅含纯品种名、零数量词',
   );
-  const plainText = load('utils/recipe-canvas').formatRecipePlainText(long);
+  const plainText = load('pkg-tiaohua/utils/recipe-canvas').formatRecipePlainText(long);
   assert.ok(
     plainText.includes(long.recipeSummary.main) && !/\d+\s*[枝支片扎朵把束]/.test(plainText),
     '花束卡纯文本格式化仅含纯品种名、零数量词',
@@ -1618,7 +1896,7 @@ async function withStorageFull(run) {
 async function profileAndLogin() {
   // 1) 未设置资料态下，「我的」页直接展示本机收藏花束
   store.delete(STORAGE_KEYS.SESSION);
-  const me = page('pages/wode');
+  const me = tabView('wode');
   await me.refresh();
   assert.equal(me.data.isLoggedIn, false, '未设置资料时处于访客态');
   assert.equal(me.data.profile, null);
@@ -2237,12 +2515,12 @@ async function wave3Polish() {
   for (const token of ['--text-2xs:', '--text-md:', '--text-display-sm:', '--flora-shadow-pill:', '--flora-fade-white:']) {
     assert.ok(tokensCss.includes(token) && tokensWxss.includes(token), '令牌双向同步: ' + token);
   }
-  const { RECIPE_CANVAS_SPEC } = load('utils/recipe-canvas');
+  const { RECIPE_CANVAS_SPEC } = load('pkg-tiaohua/utils/recipe-canvas');
   const { CANVAS_DPR, CANVAS_COLORS } = load('utils/canvas-tokens');
   assert.equal(CANVAS_DPR, 3);
   assert.equal(RECIPE_CANVAS_SPEC.pixelRatio, 3);
   assert.equal(RECIPE_CANVAS_SPEC.colors.canvas, CANVAS_COLORS.canvas);
-  const dockWxml = fs.readFileSync(require.resolve('../miniprogram/custom-tab-bar/index.wxml'), 'utf8');
+  const dockWxml = fs.readFileSync(require.resolve('../miniprogram/components/floating-dock/index.wxml'), 'utf8');
   assert.ok(!dockWxml.includes('wx:if="{{!covered}}"') && dockWxml.includes("covered ? 'is-covered' : ''"));
   const loginPage = page('pkg-wode/pages/login');
   assert.equal(loginPage.data.previewUrl, '', 'P2-11 登录页默认头像使用中性人像轮廓而非品牌图标');
@@ -2740,33 +3018,29 @@ async function splash() {
     assert.equal(mod.consumeStartupSplashMode(day2), 'short');
     assert.deepEqual(store.get(STORAGE_KEYS.SPLASH_STATE), { seenIntro: true, lastShownDay: '2026-12-26' });
 
-    // 重播请求消费
-    assert.equal(mod.consumeReplaySplashRequest(), false);
+    // 分包重播意图只消费一次。
+    const tabs = load('utils/tab-shell');
+    const stack = getCurrentPages;
+    global.getCurrentPages = () => [{ route: tabs.SHELL_ROUTE }, {}];
+    assert.equal(tabs.takeTabIntent(), undefined);
     mod.requestSplashReplay();
-    assert.equal(mod.consumeReplaySplashRequest(), true);
-    assert.equal(mod.consumeReplaySplashRequest(), false);
+    assert.deepEqual(tabs.takeTabIntent(), { tab: 1, scrollTop: true, replaySplash: true, speciesId: undefined });
+    assert.equal(tabs.takeTabIntent(), undefined);
+    global.getCurrentPages = stack;
 
-    // 4) 页面与底栏协同：tiaohua 冷启触发 -> exiting -> reveal 同步浮现首页与底栏 -> handoff -> finish；none 直出；onHide/onUnload 兜底
     store.delete(STORAGE_KEYS.SPLASH_STATE);
     reloadSplash();
-    const hiddenEvents = [];
-    const mockTabBar = () => ({
-      syncState() {},
-      setHidden(v, ms) { hiddenEvents.push({ hidden: v, durationMs: ms }); },
-    });
-
-    const home = page('pages/tiaohua');
-    home.getTabBar = mockTabBar;
-    home.syncViewport = () => {};
-    await home.onLoad();
+    const home = shellPage();
+    const concealed = () => ['enter', 'exiting'].includes(home.data.splashPhase);
+    await tick();
     assert.equal(home.data.splashVisible, true);
     assert.equal(home.data.splashPhase, 'enter', '开屏拉起进入 enter 阶段（底层晨雾 + 前景隐匿）');
     assert.equal(home.data.splashMode, 'full');
-    assert.equal(home.data.catalogReady, true, '开屏不阻塞挑花目录数据加载');
-    assert.equal(hiddenEvents.at(-1).hidden, true, '开屏拉起时隐藏底栏');
+    assert.equal(home.view(1).data.catalogReady, true, '开屏不阻塞挑花目录数据加载');
+    assert.equal(concealed(), true, '开屏拉起时隐藏底栏');
 
     home.onShow();
-    assert.equal(hiddenEvents.at(-1).hidden, true, 'enter 阶段 onShow 保持底栏隐藏');
+    assert.equal(concealed(), true, 'enter 阶段 onShow 保持底栏隐藏');
     home.onSplashPhaseChange({ detail: { phase: 'exiting', skipExit: false } });
     assert.equal(home.data.splashPhase, 'exiting');
     assert.equal(home.data.splashSkipExit, false);
@@ -2774,7 +3048,7 @@ async function splash() {
     home.onSplashPhaseChange({ detail: { phase: 'reveal', revealMs: 480 } });
     assert.equal(home.data.splashPhase, 'reveal', 'reveal 阶段首页与底栏在雾前同步浮现');
     assert.equal(home.data.splashRevealMs, 480);
-    assert.deepEqual(hiddenEvents.at(-1), { hidden: false, durationMs: 480 }, 'reveal 节点同步唤起底栏并传递浮现时长');
+    assert.deepEqual([concealed(), home.data.splashRevealMs], [false, 480], 'reveal 节点同步唤起底栏并传递浮现时长');
 
     home.onSplashPhaseChange({ detail: { phase: 'handoff', handoffMs: 220 } });
     assert.equal(home.data.splashPhase, 'handoff', 'handoff 阶段同层 z-index:0 晨雾与顶雾互补交接');
@@ -2783,45 +3057,37 @@ async function splash() {
     home.onSplashFinish();
     assert.equal(home.data.splashVisible, false);
     assert.equal(home.data.splashPhase, 'idle', 'finish 归于稳态 idle');
-    assert.equal(hiddenEvents.at(-1).hidden, false, 'finish 后底栏保持可见');
+    assert.equal(concealed(), false, 'finish 后底栏保持可见');
 
     // 同次启动再次 onLoad（startupMode === 'none'）直接处于 idle，零隐藏延迟
-    const homeIdle = page('pages/tiaohua');
-    homeIdle.getTabBar = mockTabBar;
-    homeIdle.syncViewport = () => {};
-    await homeIdle.onLoad();
+    const homeIdle = shellPage();
     assert.equal(homeIdle.data.splashVisible, false);
     assert.equal(homeIdle.data.splashPhase, 'idle', 'none 模式首帧即 idle，零隐匿');
 
     const prevSeason = app.globalData.season;
     app.globalData.season = 'autumn';
-    const me = page('pages/wode');
-    me.getTabBar = mockTabBar;
-    me.onShow();
-    assert.equal(hiddenEvents.at(-1).hidden, false, '我的页 onShow 兜底恢复底栏');
-    route = '';
-    me.onReplaySplash();
-    assert.equal(route, '/pages/tiaohua/index');
-
-    // 模拟滚动态从「我的」重看开屏：必须立即回顶并关闭 navSolid，防止 header-mist-veil 抢镜
-    home.lastScrollTop = 180;
-    home.setData({ navSolid: true });
-    const scrollCountBefore = pageScrolls.length;
+    const catalogView = home.view();
+    catalogView.onScroll({ detail: { scrollTop: 180 } });
+    home.applyIntent({ tab: 2 });
     home.onShow();
-    assert.equal(home.data.navSolid, false, '重看开屏必须关闭 navSolid');
-    assert.equal(home.lastScrollTop, 0, '重看开屏必须清零 lastScrollTop');
-    assert.equal(pageScrolls.length, scrollCountBefore + 1);
-    assert.deepEqual(pageScrolls.at(-1), { scrollTop: 0, duration: 0 });
+    assert.equal(concealed(), false, '我的页显示底栏');
+    global.getCurrentPages = () => [home];
+    home.view().onReplaySplash();
+    global.getCurrentPages = stack;
+    assert.equal(home.data.activeTab, 1);
+    assert.equal(catalogView.data.navSolid, false, '重看开屏必须关闭遮罩');
+    assert.equal(catalogView.data._top, 0);
+    assert.deepEqual(catalogView.targets, [[180, false], [0, false]]);
     assert.equal(home.data.splashVisible, true);
     assert.equal(home.data.splashPhase, 'enter');
     assert.equal(home.data.splashMode, 'full');
     assert.equal(home.data.splashSeason, 'autumn', '重看开屏动画同步最新四季主题');
     assert.ok(home.data.splashMist.mistAStyle.includes('246,200,143'), '底层晨雾同步切换秋季色板');
-    assert.equal(hiddenEvents.at(-1).hidden, true);
+    assert.equal(concealed(), true);
     home.onHide();
     assert.equal(home.data.splashVisible, false);
     assert.equal(home.data.splashPhase, 'idle', 'onHide 必须复位 splashPhase=idle 防卡死');
-    assert.equal(hiddenEvents.at(-1).hidden, false, 'onHide 立即恢复底栏防止卡死');
+    assert.equal(concealed(), false, 'onHide 立即恢复底栏防止卡死');
 
     // onUnload 兜底同样复位全部开屏阶段与底栏
     home.openSplash('short', 'summer');
@@ -2829,12 +3095,10 @@ async function splash() {
     home.onUnload();
     assert.equal(home.data.splashVisible, false);
     assert.equal(home.data.splashPhase, 'idle');
-    assert.equal(hiddenEvents.at(-1).hidden, false);
+    assert.equal(concealed(), false);
 
-    const wall = page('pages/huajian');
-    wall.getTabBar = mockTabBar;
-    await wall.onShow();
-    assert.equal(hiddenEvents.at(-1).hidden, false, '花鉴页 onShow 兜底恢复底栏');
+    homeIdle.applyIntent({ tab: 0 });
+    assert.equal(homeIdle.data.splashPhase, 'idle', '花鉴页显示底栏');
     app.globalData.season = prevSeason;
   } finally {
     if (savedSplashState === undefined) store.delete(STORAGE_KEYS.SPLASH_STATE);
@@ -2927,42 +3191,44 @@ async function splash() {
     && !splashWxml.includes('bindload'),
   'flora-splash 具备 detached 清理定时器、phasechange 派发且不依赖 bindload 保底倒计时');
 
-  const dockTs = fs.readFileSync(require.resolve('../miniprogram/custom-tab-bar/index.ts'), 'utf8');
-  const dockWxml = fs.readFileSync(require.resolve('../miniprogram/custom-tab-bar/index.wxml'), 'utf8');
-  const dockWxss = fs.readFileSync(require.resolve('../miniprogram/custom-tab-bar/index.wxss'), 'utf8');
+  const dockTs = fs.readFileSync(require.resolve('../miniprogram/components/floating-dock/index.ts'), 'utf8');
+  const dockWxml = fs.readFileSync(require.resolve('../miniprogram/components/floating-dock/index.wxml'), 'utf8');
+  const dockWxss = fs.readFileSync(require.resolve('../miniprogram/components/floating-dock/index.wxss'), 'utf8');
   const tiaohuaTs = fs.readFileSync(require.resolve('../miniprogram/pages/tiaohua/index.ts'), 'utf8');
   const tiaohuaWxml = fs.readFileSync(require.resolve('../miniprogram/pages/tiaohua/index.wxml'), 'utf8');
   const tiaohuaWxss = fs.readFileSync(require.resolve('../miniprogram/pages/tiaohua/index.wxss'), 'utf8');
-  const huajianTs = fs.readFileSync(require.resolve('../miniprogram/pages/huajian/index.ts'), 'utf8');
-  const wodeWxml = fs.readFileSync(require.resolve('../miniprogram/pages/wode/index.wxml'), 'utf8');
-  const wodeTs = fs.readFileSync(require.resolve('../miniprogram/pages/wode/index.ts'), 'utf8');
-  assert.ok(dockTs.includes('setHidden(') && dockWxml.includes("hidden ? 'is-hidden' : ''")
+  const viewMarkup = fs.readFileSync(require.resolve('../miniprogram/components/tab-tiaohua/index.wxml'), 'utf8');
+  const viewStyles = fs.readFileSync(require.resolve('../miniprogram/components/tab-tiaohua/index.wxss'), 'utf8');
+  const wodeWxml = fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.wxml'), 'utf8');
+  const wodeTs = fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.ts'), 'utf8');
+  assert.ok(dockTs.includes('concealed: Boolean') && dockWxml.includes("concealed ? 'is-hidden' : ''")
     && dockWxml.includes('--dock-reveal-ms')
     && dockWxss.includes('translate3d(0, 24rpx, 0)')
     && !/\.dock-root\.is-hidden\s*\{[^}]*visibility:\s*hidden/s.test(dockWxss),
-  'custom-tab-bar 具备与 reveal 同步的 24rpx 上浮柔显过渡且不破坏点击弹性曲线');
+  'components/floating-dock 具备与 reveal 同步的 24rpx 上浮柔显过渡且不破坏点击弹性曲线');
   assert.ok(tiaohuaWxml.includes('<flora-splash') && tiaohuaWxml.includes('splash-lock')
     && tiaohuaWxml.includes('splash-back-mist')
     && tiaohuaWxml.includes('splash-top-tint')
     && tiaohuaWxml.includes('splash-mist-track--a')
     && tiaohuaWxml.includes('splash-mist-track--b')
-    && tiaohuaWxml.includes('catalog-main')
-    && tiaohuaWxml.includes('is-splash-concealed')
-    && tiaohuaWxml.includes('is-splash-revealing')
+    && viewMarkup.includes('catalog-main')
+    && viewMarkup.includes('is-splash-concealed')
+    && viewMarkup.includes('is-splash-revealing')
     && tiaohuaWxml.includes('bind:phasechange="onSplashPhaseChange"')
     && tiaohuaWxml.includes('is-splash-holding') && tiaohuaWxml.includes('is-splash-handoff')
     && /\.splash-back-mist\s*\{[^}]*z-index:\s*0/s.test(tiaohuaWxss)
     && tiaohuaWxss.includes('cubic-bezier(0.32, 0.08, 0.24, 1)')
-    && tiaohuaWxss.includes('.catalog-header.is-splash-concealed')
-    && tiaohuaWxss.includes('.catalog-main.is-splash-concealed')
-    && tiaohuaWxss.includes('.catalog-header.is-splash-revealing')
-    && tiaohuaWxss.includes('.catalog-main.is-splash-revealing')
+    && viewStyles.includes('.catalog-header.is-splash-concealed')
+    && viewStyles.includes('.catalog-main.is-splash-concealed')
+    && viewStyles.includes('.catalog-header.is-splash-revealing')
+    && viewStyles.includes('.catalog-main.is-splash-revealing')
     && !/filter\s*:\s*blur/i.test(tiaohuaWxss)
     && !tiaohuaWxss.includes('--ease-dock-spring')
     && tiaohuaWxss.includes('prefers-reduced-motion')
     && tiaohuaTs.includes('onHide()') && tiaohuaTs.includes('onUnload()') && tiaohuaTs.includes('closeSplash()')
-    && tiaohuaTs.includes('onSplashPhaseChange(') && tiaohuaTs.includes('this.setTabBarHidden(false, ms)')
-    && huajianTs.includes('setHidden?.(false)') && wodeTs.includes('setHidden?.(false)'),
+    && tiaohuaTs.includes('onSplashPhaseChange(') && tiaohuaTs.includes('splashRevealMs: ms')
+    && tiaohuaWxml.includes("concealed=\"{{splashPhase === 'enter' || splashPhase === 'exiting'}}\"")
+    && tiaohuaWxml.includes('reveal-ms="{{splashVisible ? splashRevealMs : 0}}"'),
   '底层 z-index:0 晨雾、首页独立隐现上浮、底栏同步柔浮、零 filter:blur 与全路径防卡死完备');
   assert.ok(wodeWxml.includes('重看开屏动画') && wodeWxml.includes('bindtap="onReplaySplash"')
     && wodeTs.includes('requestSplashReplay()'),
@@ -2985,7 +3251,7 @@ async function personalSubjectCompliance() {
   assert.ok(!tiaohuaSub.pages.includes('pages/form-category/index'), '严禁恢复孤立页 form-category');
 
   // 2) 首页「✦ 场景快选」入口与合法文案检查
-  const tiaohuaWxml = fs.readFileSync(nodePath.join(mpRoot, 'pages/tiaohua/index.wxml'), 'utf8');
+  const tiaohuaWxml = fs.readFileSync(nodePath.join(mpRoot, 'components/tab-tiaohua/index.wxml'), 'utf8');
   assert.ok(tiaohuaWxml.includes('场景快选') && tiaohuaWxml.includes('aria-label="打开场景快选挑花向导"'),
     '首页顶栏必须展示「场景快选」并具备准确无障碍标签');
   const legalTs = fs.readFileSync(nodePath.join(mpRoot, 'pkg-wode/pages/legal/index.ts'), 'utf8');
@@ -3028,7 +3294,7 @@ async function personalSubjectCompliance() {
 
 (async () => {
   console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
-  for (const test of [tabMist, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, personalSubjectCompliance]) {
+  for (const test of [tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, personalSubjectCompliance]) {
     await test();
     console.log('✓ [Mock] ' + test.name);
   }

@@ -1,3 +1,4 @@
+import { confirmProfileAction } from '../../utils/profile-action';
 import { FEATURES } from '../../config/features';
 
 Component({
@@ -12,7 +13,7 @@ Component({
     currentSeason: String,
     currentSeasonLabel: String,
   },
-  data: { enablePhoneAuth: FEATURES.ENABLE_PHONE_AUTH },
+  data: { isLocalMode: FEATURES.USE_MOCK_DATA, enablePhoneAuth: FEATURES.ENABLE_PHONE_AUTH },
   methods: {
     noop() {},
     close() { this.triggerEvent('close'); },
@@ -32,15 +33,8 @@ Component({
         confirmText: '知道了',
       });
     },
-    confirmLogout() {
-      wx.showModal({
-        title: '退出资料状态？',
-        content: '退出后仍可浏览图鉴并保留本机收藏，重新填写头像昵称即可恢复个人花艺名片。',
-        confirmText: '确认退出',
-        success: ({ confirm }) => {
-          if (confirm) this.triggerEvent('logout');
-        },
-      });
+    async confirmLogout() {
+      if (await confirmProfileAction()) this.triggerEvent('logout');
     },
   },
 });

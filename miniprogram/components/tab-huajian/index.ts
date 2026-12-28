@@ -1,0 +1,217 @@
+import { scrollData, scrollMethods } from '../../utils/tab-scroll';
+import type { FloraAppOption } from '../../app';
+import { FEATURES, type SeasonKey } from '../../config/features';
+import { resolveMediaUrl } from '../../config/media';
+import { getSeasonMeta } from '../../config/seasons';
+import { isCatalogDegraded } from '../../services/catalog-client';
+import { ERROR_CODES, FloraApiError } from '../../services/request';
+import { HUAJIAN_SEASON_TABS, listSpeciesPage } from '../../services/species';
+import type { SpeciesSeasonFilter, SpeciesSummary } from '../../types/species';
+import { getHeaderLayout } from '../../utils/catalog-header';
+
+const PAGE_LIMIT = 24;
+
+interface TileView {
+  readonly id: string;
+  readonly name: string;
+  readonly nameLong: boolean;
+  readonly meaningShort: string;
+  readonly imageUrl: string;
+  readonly fallbackImageUrl: string;
+  readonly fallbackUsed?: boolean;
+}
+
+function toTile(sp: SpeciesSummary): TileView {
+  return {
+    id: sp.id,
+    name: sp.name,
+    nameLong: sp.name.length >= 8,
+    meaningShort: sp.meaningShort,
+    imageUrl: resolveMediaUrl(sp.thumbImageKey || sp.imageKey),
+    fallbackImageUrl: resolveMediaUrl(sp.imageKey),
+  };
+}
+
+function tabLabelOf(category: SpeciesSeasonFilter): string {
+  return HUAJIAN_SEASON_TABS.find((item) => item.key === category)?.label || '全部';
+}
+
+Component({
+  options: { pureDataPattern: /^_/ },
+  properties: { locked: Boolean },
+  data: {
+    ...scrollData,
+    _revision: 0,
+    _loaded: false,
+    _catalogVersion: '',
+    _nextCursor: null as string | null,
+    _loadingMore: false,
+    _currentSeason: FEATURES.DEFAULT_SEASON as SeasonKey,
+    ...getHeaderLayout(),
+    seasonClass: '',
+    loading: true,
+    failed: false,
+    catalogDegraded: false,
+    hasMore: false,
+    loadingMore: false,
+    totalCount: 0,
+    seasonTabs: HUAJIAN_SEASON_TABS.map((item) => ({ ...item })),
+    category: 'all' as SpeciesSeasonFilter,
+    activeTabLabel: tabLabelOf('all'),
+    scrollIntoTabId: '',
+    tiles: [] as TileView[],
+  },
+
+  lifetimes: {
+    detached() {
+      this.data._revision += 1;
+      this.deactivate();
+    },
+  },
+  methods: {
+    ...scrollMethods,
+    entries() { return this.data.tiles; },
+    headerBottom() { return this.data.headerHeight; },
+    discardEntries() {
+      this.data._revision++;
+      this.data._loaded = false;
+      this.setData({ tiles: [] });
+    },
+    onResize() { this.setData(getHeaderLayout()); },
+    syncSeason() {
+      const season = getApp<FloraAppOption>().globalData.season || FEATURES.DEFAULT_SEASON;
+      const changed = this.data._currentSeason !== season;
+      this.data._currentSeason = season;
+      if (changed || !this.data.seasonClass) this.setData({ seasonClass: getSeasonMeta(season).className });
+      return changed;
+    },
+
+    async activate() {
+      this.resumeScroll();
+      const turn = this.data._turn;
+      if (this.syncSeason() || !this.data._loaded || this.data.failed) await this.refresh();
+      await this.restoreEntries(turn);
+    },
+
+    async refresh(overrideCategory?: SpeciesSeasonFilter) {
+      const category = overrideCategory ?? this.data.category;
+      const season = getApp<FloraAppOption>().globalData.season || FEATURES.DEFAULT_SEASON;
+      this.data._currentSeason = season;
+      const revision = ++this.data._revision;
+      this.data._nextCursor = null;
+      this.data._loadingMore = false;
+      this.setData({ loading: true, failed: false, loadingMore: false });
+      try {
+        const page = await listSpeciesPage({ season, seasonTab: category }, null, PAGE_LIMIT);
+        if (this.data._revision !== revision) return;
+        this.data._loaded = true;
+        this.data._catalogVersion = page.version;
+        this.data._nextCursor = page.nextCursor;
+        this.setData({
+          tiles: page.items.map(toTile),
+          totalCount: page.total,
+          hasMore: Boolean(page.nextCursor),
+          catalogDegraded: isCatalogDegraded(),
+          loading: false,
+        });
+      } catch {
+        if (this.data._revision === revision) {
+          this.setData({ loading: false, failed: true, tiles: [], totalCount: 0, hasMore: false });
+        }
+      }
+    },
+
+    async onReachBottom() {
+      if (!this.data._active || this.data.locked) return;
+      if (this.data._loadingMore || !this.data._nextCursor || this.data.loading) return;
+      const revision = this.data._revision;
+      const expectedVersion = this.data._catalogVersion;
+      this.data._loadingMore = true;
+      this.setData({ loadingMore: true });
+      try {
+        const page = await listSpeciesPage(
+          { season: this.data._currentSeason, seasonTab: this.data.category },
+          this.data._nextCursor,
+          PAGE_LIMIT,
+        );
+        if (this.data._revision !== revision) return;
+        if (expectedVersion && page.version && page.version !== expectedVersion) {
+          this.data._loadingMore = false;
+          await this.refresh();
+          return;
+        }
+        const seen = new Set(this.data.tiles.map((t) => t.id));
+        const newTiles = page.items.filter((sp) => !seen.has(sp.id)).map(toTile);
+        this.data._nextCursor = page.nextCursor;
+        this.data._loadingMore = false;
+        const startIndex = this.data.tiles.length;
+        if (newTiles.length > 0) {
+          const patch: Record<string, unknown> = {
+            totalCount: page.total,
+            hasMore: Boolean(page.nextCursor),
+            loadingMore: false,
+          };
+          newTiles.forEach((tile, offset) => {
+            patch[`tiles[${startIndex + offset}]`] = tile;
+          });
+          this.setData(patch);
+          if (this.data.tiles.length === startIndex) {
+            this.setData({ tiles: [...this.data.tiles, ...newTiles] });
+          }
+        } else {
+          this.setData({ hasMore: Boolean(page.nextCursor), loadingMore: false });
+        }
+      } catch (error) {
+        if (this.data._revision !== revision) return;
+        this.data._loadingMore = false;
+        if (error instanceof FloraApiError && error.code === ERROR_CODES.SNAPSHOT_STALE) {
+          await this.refresh();
+          return;
+        }
+        this.setData({ loadingMore: false });
+      }
+    },
+
+    onTileImageError(e: WechatMiniprogram.BaseEvent) {
+      const idx = Number((e.currentTarget.dataset as { index?: number }).index);
+      const tile = this.data.tiles[idx];
+      if (!tile || tile.fallbackUsed || !tile.fallbackImageUrl || tile.fallbackImageUrl === tile.imageUrl) return;
+      const next = [...this.data.tiles];
+      next[idx] = { ...tile, imageUrl: tile.fallbackImageUrl, fallbackUsed: true };
+      this.setData({ tiles: next });
+    },
+
+    applySeasonFilter(category: SpeciesSeasonFilter) {
+      this.setData({
+        category,
+        activeTabLabel: tabLabelOf(category),
+        scrollIntoTabId: `season-tab-${category}`,
+      });
+      this.resetScroll();
+      this.refresh(category);
+    },
+
+    onCategory(e: WechatMiniprogram.BaseEvent) {
+      const key = (e.currentTarget.dataset as { key?: string }).key;
+      const tab = HUAJIAN_SEASON_TABS.find((item) => item.key === key);
+      if (!tab) return;
+      this.applySeasonFilter(tab.key);
+    },
+
+    onReset() {
+      if (this.data.failed) {
+        this.refresh();
+        return;
+      }
+      this.applySeasonFilter('all');
+    },
+
+    onOpenSearch() {
+      wx.navigateTo({ url: '/pkg-tiaohua/pages/search/index?scope=huajian' });
+    },
+
+    onOpenSpecies(e: WechatMiniprogram.BaseEvent) {
+      wx.navigateTo({ url: '/pkg-tiaohua/pages/species-detail/index?id=' + encodeURIComponent(e.currentTarget.dataset.id) });
+    },
+  },
+});

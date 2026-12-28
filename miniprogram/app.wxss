@@ -108,19 +108,7 @@ button::after {
   animation-delay: var(--mist-b-delay, 0ms);
 }
 
-/* 每次回到 Tab 时切换动画名，背景与滚动顶栏一起从共享时钟指定的位置开始。 */
-.mist-alternate .flora-top-wash::before,
-.mist-alternate .flora-top-wash::after {
-  animation-name: floraMistAlternate;
-}
-
 @keyframes floraMist {
-  0%   { transform: translate3d(0, 0, 0) scale(1); }
-  50%  { transform: var(--mist-half); }
-  100% { transform: var(--mist-end); }
-}
-
-@keyframes floraMistAlternate {
   0%   { transform: translate3d(0, 0, 0) scale(1); }
   50%  { transform: var(--mist-half); }
   100% { transform: var(--mist-end); }
@@ -615,6 +603,7 @@ button::after {
   background-color: var(--surface-warm);
   border-radius: var(--radius-md);
   animation: floraPulse 1.2s var(--ease-standard) infinite alternate;
+  animation-play-state: var(--tab-motion, running);
 }
 
 @keyframes floraPulse {

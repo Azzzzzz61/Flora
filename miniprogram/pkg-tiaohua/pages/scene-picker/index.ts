@@ -9,7 +9,7 @@ import {
   getSceneFormOptions,
   getVibeOptions,
   matchScenePickerBouquetsAsync,
-} from '../../../services/scene-picker';
+} from '../../services/scene-picker';
 import { getSpeciesSummaries } from '../../../services/species';
 import type { BouquetFormFilter } from '../../../types/bouquet';
 import type { RecipientKey, VibeKey } from '../../../types/scene-picker';
@@ -82,13 +82,16 @@ Page({
   },
 
   async loadCatalog() {
-    this.setData({ loadFailed: false });
     await this.applyMatch(false);
   },
 
-  async applyMatch(resetGreetingIndex: boolean) {
+  async applyMatch(resetGreetingIndex: boolean, changes: Partial<{
+    recipient: RecipientKey | ''; vibe: VibeKey | ''; form: BouquetFormFilter; petSafeOnly: boolean;
+  }> = {}) {
     const seq = ++this.requestSeq;
-    const { recipient, vibe, form, petSafeOnly } = this.data;
+    const { recipient, vibe, form, petSafeOnly } = { ...this.data, ...changes };
+    const hasActiveFilters = Boolean(recipient || vibe || form !== 'all' || petSafeOnly);
+    this.setData({ ...changes, hasActiveFilters, ready: false, loadFailed: false, recommendations: [], totalMatched: 0 });
     try {
       const result = await matchScenePickerBouquetsAsync({ recipient, vibe, form, petSafeOnly }, 6);
       if (this.disposed || seq !== this.requestSeq) return;
@@ -120,13 +123,11 @@ Page({
           petPillLabel: pet.pillLabel,
         };
       });
-      const hasActiveFilters = Boolean(recipient || vibe || form !== 'all' || petSafeOnly);
       this.setData({
         ready: true,
         loadFailed: false,
         recommendations,
         totalMatched: result.totalMatched,
-        hasActiveFilters,
         greetingIndex: nextGreetingIndex,
         currentGreeting,
         copied: resetGreetingIndex ? false : this.data.copied,
@@ -151,23 +152,20 @@ Page({
     const key = (e.currentTarget.dataset as { key?: RecipientKey }).key;
     if (!key) return;
     const next = this.data.recipient === key ? '' : key;
-    this.setData({ recipient: next });
-    return this.applyMatch(true);
+    return this.applyMatch(true, { recipient: next });
   },
 
   onSelectVibe(e: WechatMiniprogram.BaseEvent) {
     const key = (e.currentTarget.dataset as { key?: VibeKey }).key;
     if (!key) return;
     const next = this.data.vibe === key ? '' : key;
-    this.setData({ vibe: next });
-    return this.applyMatch(false);
+    return this.applyMatch(false, { vibe: next });
   },
 
   onSelectForm(e: WechatMiniprogram.BaseEvent) {
     const key = (e.currentTarget.dataset as { key?: BouquetFormFilter }).key;
     if (!key || key === this.data.form) return;
-    this.setData({ form: key });
-    return this.applyMatch(false);
+    return this.applyMatch(false, { form: key });
   },
 
   onTogglePetSafe() {
@@ -175,31 +173,30 @@ Page({
       wx.showToast({ title: '目录待更新，暂时停用养宠安全筛选', icon: 'none' });
       return;
     }
-    this.setData({ petSafeOnly: !this.data.petSafeOnly });
-    return this.applyMatch(false);
+    return this.applyMatch(false, { petSafeOnly: !this.data.petSafeOnly });
   },
 
   async onRelaxFilters() {
-    if (this.data.petSafeOnly && (this.data.form !== 'all' || this.data.vibe !== '' || this.data.recipient !== '')) {
-      this.setData({ form: 'all', vibe: '' });
-      await this.applyMatch(false);
-      if (this.data.recommendations.length === 0) {
-        this.setData({ recipient: '' });
-        await this.applyMatch(true);
-      }
-      return;
+    // 每一步都检验请求归属，用户中途换选或退出即停止后续放宽。
+    const steps = [
+      this.data.form !== 'all' && { form: 'all' as const },
+      this.data.vibe && { vibe: '' as const },
+      this.data.recipient && { recipient: '' as const },
+    ];
+    for (const step of steps) {
+      if (!step) continue;
+      const pending = this.applyMatch('recipient' in step, step);
+      const seq = this.requestSeq;
+      await pending;
+      if (seq !== this.requestSeq || this.disposed || this.data.loadFailed || this.data.recommendations.length) return;
     }
-    await this.onResetFilters();
+    if (this.data.petSafeOnly) {
+      wx.showToast({ title: '已保留养宠友好筛选，当前暂无更多可放宽条件', icon: 'none' });
+    }
   },
 
   onResetFilters() {
-    this.setData({
-      recipient: '',
-      vibe: '',
-      form: 'all',
-      petSafeOnly: false,
-    });
-    return this.applyMatch(true);
+    return this.applyMatch(true, { recipient: '', vibe: '', form: 'all', petSafeOnly: false });
   },
 
   onNextGreeting() {

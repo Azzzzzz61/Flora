@@ -1,13 +1,16 @@
+import { goToTab } from '../../../utils/tab-shell';
 import type { FloraAppOption } from '../../../app';
 import { FEATURES } from '../../../config/features';
 import { BRAND_ASSETS, resolveMediaUrl } from '../../../config/media';
 import { getSeasonMeta } from '../../../config/seasons';
 import { getUserSession, loginWithWeChatOpenId, logout, uploadUserAvatar } from '../../../services/user';
 import type { UserProfile, UserSession } from '../../../types/user';
+import { confirmProfileAction } from '../../../utils/profile-action';
 
 const agreementError = '请先勾选同意《用户协议》与《隐私政策》';
 
 Page({
+  onReturnToMe() { goToTab(2); },
   data: {
     brandAssets: BRAND_ASSETS,
     seasonClass: '',
@@ -95,7 +98,7 @@ Page({
       const avatarKey = tempFilePath ? await uploadUserAvatar(tempFilePath) : '';
       this.showSession(await loginWithWeChatOpenId({ nickname, avatarKey, policyAgreed: this.data.policyAgreed }));
       wx.showToast({ title: FEATURES.USE_MOCK_DATA ? '花艺名片已保存' : '名片资料已保存', icon: 'success' });
-      wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/wode/index' }) });
+      wx.navigateBack({ fail: () => goToTab(2) });
     } catch (error) {
       this.setData({ policyError: error instanceof Error ? error.message : '保存失败，请稍后重试' });
     } finally {
@@ -106,8 +109,9 @@ Page({
     if (this.data.busy) return;
     this.setData({ busy: true });
     try {
+      if (!this.data.isLocalMode && !(await confirmProfileAction())) return;
       this.showSession(await logout());
-      wx.showToast({ title: FEATURES.USE_MOCK_DATA ? '已退出资料状态' : '已清除云端名片资料', icon: 'none' });
+      wx.showToast({ title: FEATURES.USE_MOCK_DATA ? '已退出资料状态' : '已清除个人资料', icon: 'none' });
     } catch {
       wx.showToast({ title: '操作失败，请重试', icon: 'none' });
     } finally {

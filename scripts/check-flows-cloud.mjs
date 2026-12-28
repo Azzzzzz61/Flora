@@ -143,7 +143,8 @@ let lastPageDef;
 let appDef;
 global.App = (def) => { appDef = def; };
 global.Page = (def) => { lastPageDef = def; };
-global.Component = () => {};
+let lastComponent;
+global.Component = def => { lastComponent = def; };
 global.getCurrentPages = () => [{}, {}];
 
 const appInstance = {
@@ -160,7 +161,7 @@ global.wx = {
   pageScrollTo() {},
   navigateTo() {},
   redirectTo() {},
-  switchTab() {},
+  reLaunch() {},
   navigateBack() {},
   previewImage() {},
   setClipboardData({ success }) { success?.(); },
@@ -333,6 +334,20 @@ global.wx = {
 };
 
 const load = (rel) => require(path.join(MP_ROOT, rel));
+
+function loadComponent(name) {
+  const full = require.resolve(path.join(MP_ROOT, 'components', name, 'index.ts'));
+  delete require.cache[full];
+  require(full);
+  return {
+    ...lastComponent.methods,
+    data: structuredClone(lastComponent.data),
+    createSelectorQuery() {
+      return { select() { return this; }, scrollOffset() { return { exec() {} }; } };
+    },
+    setData(changes, done) { applySetDataPatch(this.data, changes); done?.(); },
+  };
+}
 
 function loadPage(rel) {
   const full = require.resolve(path.join(MP_ROOT, rel.includes('/') ? rel : `pkg-tiaohua/pages/${rel}`, 'index.ts'));
@@ -660,11 +675,11 @@ const requestMod = load('services/request');
 const catalogClient = load('services/catalog-client');
 const bouquetSvc = load('services/bouquet');
 const speciesSvc = load('services/species');
-const sceneSvc = load('services/scene-picker');
+const sceneSvc = load('pkg-tiaohua/services/scene-picker');
 const userSvc = load('services/user');
 const mediaMod = load('config/media');
 const canvasImgMod = load('utils/canvas-image');
-const recipeCanvasMod = load('utils/recipe-canvas');
+const recipeCanvasMod = load('pkg-tiaohua/utils/recipe-canvas');
 const namecardCanvasMod = load('pkg-wode/utils/namecard-canvas');
 
 function configureValidCloud() {
@@ -783,9 +798,8 @@ async function test24And1298PaginationAndParity() {
   assert.equal(metrics.staticUrlHits.get(firstKeyUrl), 1, '同一资源并发只下载一次');
 
   // 挑花页面首屏 + 触底追加：24 束无重漏，且缩略图走 webp、回退走 jpg
-  const home = loadPage('pages/tiaohua');
-  home.createSelectorQuery = () => ({ selectViewport() { return this; }, scrollOffset() { return { exec() {} }; } });
-  await home.onLoad();
+  const home = loadComponent('tab-tiaohua');
+  await home.activate();
   assert.equal(home.data.bouquets.length, 12);
   assert.ok(home.data.bouquets[0].coverUrl.endsWith('.webp'), '云端列表卡优先使用 WebP 缩略图');
   assert.ok(home.data.bouquets[0].fallbackCoverUrl.endsWith('.jpg'), '云端列表卡保留 JPG 降级图');
@@ -793,6 +807,13 @@ async function test24And1298PaginationAndParity() {
   assert.equal(home.data.bouquets.length, 24);
   const expected24 = queryAndRankBouquets(rel24.bouquetSummaries, {}, rel24.speciesSummaries).map((b) => b.id);
   assert.deepEqual(home.data.bouquets.map((b) => b.id), expected24, '24 束分页拼接与共享算法 100% 逐 ID 对齐');
+
+  appInstance.globalData.season = 'summer';
+  await home.activate();
+  assert.equal(home.data.bouquets.length, 12);
+  await home.onReachBottom();
+  assert.equal(home.data.bouquets.length, 24, '换季不沿用旧分页游标');
+  appInstance.globalData.season = 'spring';
 
   // 相似花束、单花计数、同属轻索引、场景快选（无 aiReason）全部零全库详情读取
   const sim = await bouquetSvc.listSimilarBouquets(rel24.bouquetSummaries[0].id, 4);
@@ -804,6 +825,12 @@ async function test24And1298PaginationAndParity() {
   const siblings = await speciesSvc.listCultivarSiblingsBySpeciesId('rose');
   assert.equal(siblings.length, 13, '同属轻索引无需详情即命中 13 款玫瑰');
   const sceneRes = await sceneSvc.matchScenePickerBouquetsAsync({ recipient: 'mom', vibe: '', form: 'all', petSafeOnly: false }, 6);
+  const picker = loadPage('scene-picker');
+  await picker.onTogglePetSafe();
+  await picker.onRelaxFilters();
+  assert.equal(picker.data.petSafeOnly, true, '仅有安全条件时也不可关闭');
+  assert.ok(picker.data.recommendations.every(card =>
+    rel24.bouquetSummaries.find(b => b.id === card.id)?.petSafe === true));
   const sharedScene = matchScenePickerBouquets(
     { recipient: 'mom', vibe: '', form: 'all', petSafeOnly: false },
     rel24.bouquetSummaries,
@@ -865,14 +892,14 @@ async function test24And1298PaginationAndParity() {
   );
 
   // 页面级 40903 自动清空并从 V2 第 1 页重拉
-  const staleHome = loadPage('pages/tiaohua');
-  staleHome.createSelectorQuery = () => ({ selectViewport() { return this; }, scrollOffset() { return { exec() {} }; } });
-  staleHome.catalogVersion = rel24.version;
-  staleHome.nextCursor = v1Page1.nextCursor;
+  const staleHome = loadComponent('tab-tiaohua');
+  staleHome.resumeScroll();
+  staleHome.data._catalogVersion = rel24.version;
+  staleHome.data._nextCursor = v1Page1.nextCursor;
   staleHome.data.catalogReady = true;
   staleHome.data.bouquets = v1Page1.items.map((x) => ({ id: x.id }));
   await staleHome.onReachBottom();
-  assert.equal(staleHome.catalogVersion, rel1298.version, '40903 后自动切至新版本');
+  assert.equal(staleHome.data._catalogVersion, rel1298.version, '40903 后自动切至新版本');
   assert.equal(staleHome.data.bouquets.length, 12, '40903 后从新版本首页重拉 12 条，绝不混入旧版');
   assert.ok(staleHome.data.bouquets.every((b) => b.id.startsWith('synth-bq-')), '不含任何旧版本条目');
 
@@ -1078,7 +1105,7 @@ async function testIdentitySecurityConcurrencyAndUserFlows(rel) {
   // 6) 「我的」与「花艺名片」分页 + 批量摘要（0 详情读取，名片仅取近 3 张）
   metrics.detailObjectFetches = 0;
   metrics.catalogFnCalls.length = 0;
-  const wodePage = loadPage('pages/wode');
+  const wodePage = loadComponent('tab-wode');
   await wodePage.refresh();
   assert.equal(wodePage.data.isLoggedIn, true);
   assert.equal(wodePage.data.savedCards.length, 3);
@@ -1153,10 +1180,72 @@ async function testIdentitySecurityConcurrencyAndUserFlows(rel) {
   const allSavedC = await userSvc.listSavedBouquets();
   assert.equal(allSavedC.length, 200, '收藏记录数与 savedTotal 100% 一致');
 
+  const deep = loadComponent('tab-wode');
+  await deep.activate();
+  assert.equal(deep.data.savedCards.length, 20);
+  await deep.onReachBottom();
+  assert.equal(deep.data.savedCards.length, 40);
+  const cards = deep.data.savedCards;
+  deep.onScroll({ detail: { scrollTop: 1900 } });
+  deep.deactivate();
+  await deep.activate();
+  assert.equal(deep.data.savedCards, cards);
+  assert.equal(deep.data._top, 1900);
+
   // 9) 清除云资料（logout / clearUserProfile）不删除云收藏
   wxIdentity = { OPENID: 'openid_user_a', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' };
   userSvc.resetCloudUserStateForTest();
-  await userSvc.logout();
+  const login = loadPage('pkg-wode/pages/login');
+  const sheet = loadComponent('settings-sheet');
+  for (const [view, dir] of [[sheet, 'components/settings-sheet'], [login, 'pkg-wode/pages/login'], [wodePage, 'components/tab-wode']]) {
+    assert.equal(view.data.isLocalMode, false);
+    const markup = fs.readFileSync(path.join(MP_ROOT, dir, 'index.wxml'), 'utf8');
+    assert.ok(markup.includes("isLocalMode ? '本机收藏' : '云端同步收藏'"));
+    if (view !== wodePage) assert.ok(markup.includes("isLocalMode ? '退出资料状态' : '清除个人资料'"));
+  }
+  const showModal = wx.showModal;
+  let confirm = false;
+  const modals = [];
+  const clears = () => metrics.userFnCalls.filter(op => op === 'user.profile.clear').length;
+  const before = clears();
+  wx.showModal = async options => { modals.push(options); return { confirm, cancel: !confirm }; };
+  const shell = loadPage('pages/tiaohua');
+  shell.selectComponent = selector => selector === '#tab-2' ? wodePage : null;
+  shell.data.activeTab = 2;
+  shell.onOpenSettings({ detail: { isLoggedIn: true, maskedPhone: '' } });
+  let clearing;
+  sheet.triggerEvent = name => {
+    assert.equal(name, 'logout');
+    clearing = shell.onLogout();
+  };
+  try {
+    await login.refresh();
+    await login.onLogout();
+    await sheet.confirmLogout();
+    assert.equal(clearing, undefined);
+    assert.equal(shell.data.settingsOpen, true);
+    assert.equal(clears(), before, '取消确认不得发送清除请求');
+    assert.ok(login.data.profile);
+    confirm = true;
+    await sheet.confirmLogout();
+    await clearing;
+    assert.equal(shell.data.settingsOpen, false);
+    assert.equal(clears(), before + 1);
+    assert.equal(wodePage.data.isLoggedIn, false);
+    assert.equal((await userSvc.getUserSession()).savedTotal, 3);
+    await userSvc.loginWithWeChatOpenId({ nickname: '花友', avatarKey: '', policyAgreed: true });
+    await login.refresh();
+    await login.onLogout();
+    assert.equal(login.data.profile, null);
+    assert.equal(clears(), before + 2);
+    assert.equal(modals.length, 4);
+    for (const modal of modals) {
+      assert.equal(modal.title, '清除个人资料');
+      assert.match(modal.content, /将清除昵称、简介与云端头像，已收藏的花束会继续保留在云端/);
+    }
+  } finally {
+    wx.showModal = showModal;
+  }
   const afterClear = await userSvc.getUserSession();
   assert.equal(afterClear.hasProfile, false);
   assert.equal(afterClear.savedTotal, 3, '清除云端名片资料绝不暗删用户云收藏');

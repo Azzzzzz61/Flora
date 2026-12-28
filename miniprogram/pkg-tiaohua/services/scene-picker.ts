@@ -4,9 +4,9 @@ import {
   SCENE_FORM_OPTIONS,
   SCENE_GREETINGS,
   VIBE_OPTIONS,
-} from '../config/catalog-constants';
-import { FEATURES } from '../config/features';
-import type { BouquetFormFilter, BouquetItem, BouquetSummary } from '../types/bouquet';
+} from '../../config/catalog-constants';
+import { FEATURES } from '../../config/features';
+import type { BouquetFormFilter, BouquetItem, BouquetSummary } from '../../types/bouquet';
 import type {
   RecipientKey,
   ScenePickerFilter,
@@ -14,17 +14,17 @@ import type {
   ScenePickerOption,
   ScenePickerRecommendation,
   VibeKey,
-} from '../types/scene-picker';
-import type { FlowerSpecies, SpeciesSummary } from '../types/species';
+} from '../../types/scene-picker';
+import type { FlowerSpecies, SpeciesSummary } from '../../types/species';
 import {
   bootstrapCatalog,
   getBouquetsIndex,
   getSceneConfig,
   getSpeciesIndex,
   isCatalogDegraded,
-} from './catalog-client';
-import { MOCK_DATA } from './mock-data';
-import { callFlora, ERROR_CODES, FloraApiError, mockDelay } from './request';
+} from '../../services/catalog-client';
+import { MOCK_DATA } from '../../services/mock-data';
+import { callFlora, ERROR_CODES, FloraApiError, mockDelay } from '../../services/request';
 
 const MILD_SCENT_PATTERN = /无明显香味|几乎无香|极清淡|极清雅|无香|极淡/;
 const STRONG_SCENT_PATTERN = /浓郁|甜润|清冽森林/;

@@ -1,3 +1,4 @@
+import { goToTab } from './tab-shell';
 import type { SeasonKey } from '../config/features';
 import { SEASON_CONFIG } from '../config/seasons';
 import { readStorage, STORAGE_KEYS, writeStorage } from './storage';
@@ -48,7 +49,7 @@ export const SPLASH_SEASON_PALETTES: Record<SeasonKey, SplashSeasonPalette> = {
 };
 
 let alreadyHandledThisLaunch = false;
-let replayRequested = false;
+
 
 export function getLocalDateKey(date: Date = new Date()): string {
   const year = date.getFullYear();
@@ -84,7 +85,7 @@ export function consumeStartupSplashMode(now: Date = new Date()): SplashMode {
   const state = readSplashPersistState();
   const mode = resolveSplashMode(state, today, {
     alreadyHandledThisLaunch,
-    replayRequested,
+    replayRequested: false,
   });
   alreadyHandledThisLaunch = true;
   if (mode === 'full' || mode === 'short') {
@@ -92,19 +93,12 @@ export function consumeStartupSplashMode(now: Date = new Date()): SplashMode {
       seenIntro: true,
       lastShownDay: today,
     });
-    replayRequested = false;
   }
   return mode;
 }
 
 export function requestSplashReplay(): void {
-  replayRequested = true;
-}
-
-export function consumeReplaySplashRequest(): boolean {
-  if (!replayRequested) return false;
-  replayRequested = false;
-  return true;
+  goToTab(1, { replaySplash: true, scrollTop: true });
 }
 
 function hexToRgbTuple(hex: string): [number, number, number] {

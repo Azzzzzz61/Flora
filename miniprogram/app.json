@@ -29,33 +29,8 @@
   "preloadRule": {
     "pages/tiaohua/index": {
       "network": "all",
-      "packages": ["pkgTiaohua"]
-    },
-    "pages/wode/index": {
-      "network": "wifi",
-      "packages": ["pkgWode"]
+      "packages": ["pkgTiaohua", "pkgWode"]
     }
-  },
-  "tabBar": {
-    "custom": true,
-    "color": "#5E5868",
-    "selectedColor": "#0B051D",
-    "backgroundColor": "#FFFFFF",
-    "borderStyle": "white",
-    "list": [
-      {
-        "pagePath": "pages/huajian/index",
-        "text": "花鉴"
-      },
-      {
-        "pagePath": "pages/tiaohua/index",
-        "text": "挑花"
-      },
-      {
-        "pagePath": "pages/wode/index",
-        "text": "我的"
-      }
-    ]
   },
   "window": {
     "navigationStyle": "custom",

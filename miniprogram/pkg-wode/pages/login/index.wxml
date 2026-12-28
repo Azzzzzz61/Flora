@@ -7,8 +7,8 @@
       <image class="account-avatar" src="{{avatarUrl}}" mode="aspectFill" />
       <text class="headline">{{profile.nickname}}</text>
       <text class="mode-badge">{{isLocalMode ? '已设置 · 本机花艺名片' : '已登录 · 微信账号'}}</text>
-      <navigator class="flora-cta-primary" url="/pages/wode/index" open-type="switchTab">返回「我的」</navigator>
-      <button class="logout-btn" disabled="{{busy}}" bindtap="onLogout">{{isLocalMode ? '退出资料状态' : '退出当前登录'}}</button>
+      <button class="flora-cta-primary" bindtap="onReturnToMe">返回「我的」</button>
+      <button class="logout-btn" disabled="{{busy}}" bindtap="onLogout">{{isLocalMode ? '退出资料状态' : '清除个人资料'}}</button>
     </view>
     <block wx:else>
       <view class="brand-hero">
@@ -18,10 +18,10 @@
           <image class="bw-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
         </view>
         <text class="headline">定制你的专属花艺名片</text>
-        <text class="sub">花束图鉴与本机收藏无需设置即可直接使用；填写头像与昵称，生成你的个人花艺名片。</text>
+        <text class="sub">花束图鉴与{{isLocalMode ? '本机收藏' : '云端同步收藏'}}无需设置即可直接使用；填写头像与昵称，生成你的个人花艺名片。</text>
       </view>
       <view class="benefits">
-        <view><text>收藏心仪花束</text><text>把中意的款式收进个人收藏夹，保存在本机随时翻看。</text></view>
+        <view><text>收藏心仪花束</text><text>把中意的款式收进个人收藏夹，{{isLocalMode ? '保存在本机' : '同步至云端'}}随时翻看。</text></view>
         <view><text>一键保存花束卡</text><text>随时查看完整花材配比，保存相册或分享好友。</text></view>
         <view><text>专属花艺名片</text><text>定制你的头像、城市与花艺签名。</text></view>
       </view>

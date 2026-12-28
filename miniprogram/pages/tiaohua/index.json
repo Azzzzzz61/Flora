@@ -1,6 +1,11 @@
 {
+  "disableScroll": true,
   "usingComponents": {
-    "bouquet-card": "/components/bouquet-card/index",
+    "tab-wode": "/components/tab-wode/index",
+    "settings-sheet": "/components/settings-sheet/index",
+    "tab-huajian": "/components/tab-huajian/index",
+    "tab-tiaohua": "/components/tab-tiaohua/index",
+    "floating-dock": "/components/floating-dock/index",
     "flora-splash": "/components/flora-splash/index"
   }
 }

@@ -1,3 +1,4 @@
+import { goToTab } from '../../../utils/tab-shell';
 import type { FloraAppOption } from '../../../app';
 import { BRAND_ASSETS, resolveMediaUrl } from '../../../config/media';
 import { getSeasonMeta } from '../../../config/seasons';
@@ -54,6 +55,7 @@ async function sharePoster(path: string) {
 }
 
 Page({
+  onGoTiaohua() { goToTab(1); },
   version: 0,
   data: {
     brandAssets: BRAND_ASSETS,

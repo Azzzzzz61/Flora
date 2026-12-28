@@ -1,3 +1,4 @@
+import { goToTab } from '../../../utils/tab-shell';
 import { BRAND_ASSETS, resolveMediaUrl } from '../../../config/media';
 import { getBouquetById, getBouquetSummaries, getRecipeCardByBouquetId } from '../../../services/bouquet';
 import { isCatalogDegraded } from '../../../services/catalog-client';
@@ -11,7 +12,7 @@ import {
 } from '../../../services/user';
 import type { BouquetRecipeCard } from '../../../types/bouquet';
 import type { SavedBouquetRecord } from '../../../types/user';
-import { renderRecipeCardToTempFile } from '../../../utils/recipe-canvas';
+import { renderRecipeCardToTempFile } from '../../utils/recipe-canvas';
 import { getBouquetPetNote, PET_UNVERIFIED, type PetNote } from '../../utils/pet-safety';
 
 type ExportAction = 'save' | 'share';
@@ -307,7 +308,7 @@ Page({
   },
 
   onBrowse() {
-    wx.switchTab({ url: '/pages/tiaohua/index' });
+    goToTab(1);
   },
 
   onSave() {

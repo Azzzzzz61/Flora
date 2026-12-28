@@ -1,3 +1,4 @@
+import { goToTab } from '../../utils/tab-shell';
 import { getNavMetrics } from '../../utils/nav';
 
 Component({
@@ -48,7 +49,7 @@ Component({
       if (pages.length > 1) {
         wx.navigateBack();
       } else {
-        wx.switchTab({ url: '/pages/tiaohua/index' });
+        goToTab(1);
       }
     },
   },

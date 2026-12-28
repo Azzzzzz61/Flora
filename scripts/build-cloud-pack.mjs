@@ -359,8 +359,24 @@ function verifyCompiledCloudPack(targetBase, scan) {
     }
   }
   const appJson = JSON.parse(fs.readFileSync(path.join(targetBase, 'app.json'), 'utf8'));
-  if (appJson.tabBar?.custom === true) {
-    assertQuadruplet(targetBase, 'custom-tab-bar/index', '自定义底栏');
+  if (appJson.tabBar || appJson.pages[0] !== 'pages/tiaohua/index' ||
+      fs.existsSync(path.join(targetBase, 'custom-tab-bar'))) {
+    throw new Error('云端包必须使用单宿主与唯一悬浮底栏');
+  }
+  for (const component of ['floating-dock', 'tab-huajian', 'tab-tiaohua', 'tab-wode', 'settings-sheet', 'flora-splash']) {
+    assertQuadruplet(targetBase, 'components/' + component + '/index', '常驻宿主组件');
+  }
+  for (const module of ['services/scene-picker.js', 'utils/recipe-canvas.js']) {
+    if (fs.existsSync(path.join(targetBase, module)) || !isFileInside(targetBase, path.join(targetBase, 'pkg-tiaohua', module))) {
+      throw new Error('挑花专用模块必须只存在于分包 ' + module);
+    }
+  }
+  const subRoots = (appJson.subpackages || appJson.subPackages || []).map(pkg => pkg.root.replace(/\/$/, ''));
+  const inSub = file => subRoots.includes(path.relative(targetBase, file).split(path.sep)[0]);
+  function checkDependency(from, to) {
+    if (!inSub(from) && inSub(to)) {
+      throw new Error('主包禁止倒引分包 ' + path.relative(targetBase, from) + ' -> ' + path.relative(targetBase, to));
+    }
   }
   const pageEntries = [
     ...(appJson.pages || []),
@@ -385,6 +401,7 @@ function verifyCompiledCloudPack(targetBase, scan) {
           ? path.join(targetBase, compPath.slice(1))
           : path.resolve(path.dirname(jsonFile), compPath);
         const targetBasePath = isFileInside(targetBase, `${base}.js`) ? base : path.join(base, 'index');
+        checkDependency(jsonFile, targetBasePath);
         const relBase = path.relative(targetBase, targetBasePath).replace(/\\/g, '/');
         if (relBase.startsWith('..')) {
           throw new Error(`Cloud 裁剪包组件引用越界 (${path.relative(targetBase, jsonFile)} -> ${compName}: ${compPath})`);
@@ -403,7 +420,9 @@ function verifyCompiledCloudPack(targetBase, scan) {
       throw new Error(`Cloud 裁剪包 JS 语法校验失败 (${rel}): ${err.stderr?.toString() || err.message}`);
     }
     for (const spec of collectRelativeRequires(jsFile)) {
-      if (!resolveRequireTarget(targetBase, jsFile, spec)) {
+      const dependency = resolveRequireTarget(targetBase, jsFile, spec);
+      if (dependency) checkDependency(jsFile, dependency);
+      else {
         throw new Error(`Cloud 裁剪包相对 require 目标缺失 (${rel} -> ${spec})`);
       }
     }
@@ -491,9 +510,9 @@ function main() {
     console.log('Flora CloudBase 生产裁剪包检查（扁平根目录纯 JS）：');
     console.log(`  主包合计: ${fmtKB(mainBytes)}（${mainBytes} 字节） / <1800 KiB（相比 Mock 主包 ${fmtKB(mockMainBytes)} 释放 ${fmtKB(mockMainBytes - mainBytes)}）`);
     for (const item of subReport) {
-      console.log(`  分包 [${item.root}]: ${fmtKB(item.bytes)} / 2048.0 KB`);
+      console.log(`  分包 [${item.root}]: ${fmtKB(item.bytes)}（${item.bytes} 字节） / 2048.0 KB`);
     }
-    console.log(`  总包合计: ${fmtKB(scan.totalBytes)} / 20480.0 KB`);
+    console.log(`  总包合计: ${fmtKB(scan.totalBytes)}（${scan.totalBytes} 字节） / 20480.0 KB`);
     console.log(`  预编译 JS: ${scan.jsFiles.length} 个（均过 node --check 与 require 闭环） | WXML: ${scan.wxmlFiles.length} 个 | 残留 .ts: ${scan.tsFiles.length} | .map: ${scan.mapFiles.length} | .webp: ${scan.webpFiles.length} | 残余 Mock 导入: ${scan.mockImportViolations.length}`);
 
     if (mainBytes >= MAIN_HARD_LIMIT) {

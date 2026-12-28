@@ -1,8 +1,8 @@
-import { BRAND_ASSETS, resolveMediaUrl } from '../config/media';
-import { isCatalogDegraded } from '../services/catalog-client';
-import type { BouquetRecipeCard } from '../types/bouquet';
-import { loadCanvasImage, verifyExportedCanvasFile } from './canvas-image';
-import { CANVAS_COLORS, CANVAS_DPR } from './canvas-tokens';
+import { BRAND_ASSETS, resolveMediaUrl } from '../../config/media';
+import { isCatalogDegraded } from '../../services/catalog-client';
+import type { BouquetRecipeCard } from '../../types/bouquet';
+import { loadCanvasImage, verifyExportedCanvasFile } from '../../utils/canvas-image';
+import { CANVAS_COLORS, CANVAS_DPR } from '../../utils/canvas-tokens';
 
 /**
  * Canvas 2D 高清花束卡导出规格与绘制工具

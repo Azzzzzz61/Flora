@@ -1,3 +1,4 @@
+import { goToTab } from '../../../utils/tab-shell';
 import { resolveMediaUrl } from '../../../config/media';
 import { toCard, type BouquetCard } from '../../../components/bouquet-card/model';
 import { getBouquetById, listSimilarBouquets } from '../../../services/bouquet';
@@ -113,7 +114,7 @@ Page({
     if (getCurrentPages().length > 1) {
       wx.navigateBack();
     } else {
-      wx.switchTab({ url: '/pages/tiaohua/index' });
+      goToTab(1);
     }
   },
 

@@ -1,22 +1,3 @@
-.catalog-page {
-  z-index: 0;
-  isolation: isolate;
-}
-
-.catalog-page > .flora-top-wash {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-
-/* 页面与顶栏遮罩使用同一高度，保持渐变位置一致。 */
-.catalog-page .flora-top-wash {
-  height: 260px;
-}
-
 .search-ai-row {
   position: relative;
   z-index: 15;
@@ -31,7 +12,7 @@
   z-index: 30;
 }
 
-/* 从分类胶囊下方的留白开始羽化，限制内部 260px 流雾的绘制范围。 */
+/* 从分类胶囊下方的留白开始羽化，背景雾由宿主独立绘制。 */
 .header-mist-veil {
   position: absolute;
   top: 0;

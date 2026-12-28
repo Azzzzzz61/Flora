@@ -1,0 +1,41 @@
+<wxs module="dock" src="./dock.wxs" />
+<view class="dock-bottom-fade flora-theme-root {{covered ? 'is-covered' : ''}} {{concealed ? 'is-hidden' : ''}}" style="{{revealMs ? '--dock-reveal-ms:' + revealMs + 'ms;' : ''}}" aria-hidden="true"></view>
+<view class="dock-root flora-theme-root {{seasonClass}} {{covered ? 'is-covered' : ''}} {{concealed ? 'is-hidden' : ''}}" style="{{revealMs ? '--dock-reveal-ms:' + revealMs + 'ms;' : ''}}" aria-label="底部导航" aria-hidden="{{covered || concealed}}">
+  <view class="floating-dock selected-{{selected}}" aria-role="tablist"
+    style="--selected: {{selected}};"
+    data-selected="{{selected}}" revision="{{selected}}-{{covered}}-{{concealed}}" change:revision="{{dock.sync}}"
+    bindtouchstart="{{dock.start}}" catchtouchmove="{{dock.move}}"
+    bindtouchend="{{dock.finish}}" bindtouchcancel="{{dock.cancel}}">
+    <view
+      class="dock-slider"
+      aria-hidden="true"
+    >
+      <view class="dock-slider-glass"></view>
+    </view>
+
+    <view
+      wx:for="{{tabs}}"
+      wx:key="key"
+      class="dock-tab tab-{{index}}"
+      data-index="{{index}}"
+      bindtap="{{dock.tap}}"
+      aria-role="tab"
+      aria-selected="{{selected === index}}"
+      aria-label="{{item.label}}"
+    >
+      <view wx:if="{{index !== 1}}" class="dock-rest">
+        <image
+          class="dock-outline-ico"
+          src="{{item.outlineIcon}}"
+          mode="aspectFit"
+        />
+        <text class="dock-label">{{item.label}}</text>
+      </view>
+      <image
+        class="dock-hero-ico"
+        src="{{item.heroIcon}}"
+        mode="aspectFit"
+      />
+    </view>
+  </view>
+</view>

@@ -129,7 +129,8 @@
 
       <view wx:elif="{{recommendations.length === 0}}" class="flora-empty">
         <text class="flora-empty__title">当前组合暂无完全匹配的花束</text>
-        <text class="flora-empty__sub">{{petSafeOnly ? '已为你严格锁定猫狗友好花束，试试放宽形态或氛围条件' : '试试放宽花礼形态或氛围条件'}}</text>
+        <text wx:if="{{petSafeOnly && form === 'all' && !vibe && !recipient}}" class="flora-empty__sub">已保留养宠友好筛选，当前暂无更多可放宽条件</text>
+        <text wx:else class="flora-empty__sub">{{petSafeOnly ? '已为你严格锁定猫狗友好花束，试试放宽形态或氛围条件' : '试试放宽花礼形态或氛围条件'}}</text>
         <button class="flora-empty__action" bindtap="onRelaxFilters" aria-label="一键放宽条件">一键放宽条件</button>
       </view>
 
