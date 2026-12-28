@@ -75,7 +75,7 @@ export const VIBE_OPTIONS = Object.freeze([
 ]);
 
 export const SCENE_FORM_OPTIONS = Object.freeze([
-  Object.freeze({ key: 'all', label: '不限' }),
+  Object.freeze({ key: 'all', label: '全部' }),
   Object.freeze({ key: 'bouquet', label: '手捧花' }),
   Object.freeze({ key: 'mini', label: '迷你束' }),
   Object.freeze({ key: 'table', label: '桌花' }),
@@ -83,45 +83,6 @@ export const SCENE_FORM_OPTIONS = Object.freeze([
   Object.freeze({ key: 'box', label: '花盒' }),
   Object.freeze({ key: 'bucket', label: '抱抱桶' }),
 ]);
-
-export const SCENE_GREETINGS = Object.freeze({
-  default: Object.freeze([
-    '愿你手边有花，心里有光。',
-    '寻常日子，也值得一束花。',
-    '把好天气，留一份给你。',
-    '愿此刻的欢喜，慢慢开。',
-  ]),
-  lover: Object.freeze([
-    '寻常的一天，因为是和你，就值得纪念。',
-    '偏爱不用等节日，今天也想把花送给你。',
-    '想把此刻的温柔和欢喜，都交到你手里。',
-    '四季流转，你在身边便是好风景。',
-  ]),
-  mom: Object.freeze([
-    '愿花在案头慢慢开，愿您日日都有好心情。',
-    '不用忙碌的日子里，请先好好照顾自己。',
-    '把一份轻盈的好天气送给您，愿平安喜乐常伴。',
-    '感谢您一直以来的温柔照料，愿岁岁安康。',
-  ]),
-  friend: Object.freeze([
-    '又是一年花开，愿你自在生长，事事明朗。',
-    '带来一点晴天，陪你度过今天。',
-    '愿你的小愿望，都有地方慢慢开花。',
-    '和合拍的人分享一束花，心情也会变轻盈。',
-  ]),
-  male: Object.freeze([
-    '愿往后的日子，安静明亮，自在舒展。',
-    '祝新程顺遂，忙碌之余也有松弛时刻。',
-    '一束克制清爽的绿意与花影，祝今日好心情。',
-    '愿生活有条不紊，案头常有新意。',
-  ]),
-  self: Object.freeze([
-    '一小束晴天，送给认真生活的自己。',
-    '把喜欢的颜色摆在窗边，今天也要轻盈度过。',
-    '不必等待特别的理由，今天本身就值得被犒赏。',
-    '愿屋里有花香，心里有留白。',
-  ]),
-});
 
 export const SEASON_MONTHS = Object.freeze({
   spring: Object.freeze([3, 4, 5]),
@@ -162,24 +123,6 @@ export const HUAJIAN_HOT_SPECIES_IDS = Object.freeze([
 
 const DEFAULT_WINDOW_SIZE = 4;
 const FRONT_CLUSTER_CAP = 2;
-
-const MILD_SCENT_PATTERN = /无明显香味|几乎无香|极清淡|极清雅|无香|极淡/;
-const STRONG_SCENT_PATTERN = /浓郁|甜润|清冽森林/;
-
-export const RECIPIENT_REASON_TAG = Object.freeze({
-  lover: '适合送给恋人/伴侣',
-  mom: '适合送给妈妈/长辈',
-  friend: '适合送给闺蜜/朋友',
-  male: '适合送给男生/同事',
-  self: '适合送自己与居家摆放',
-});
-
-export const VIBE_REASON_TAG = Object.freeze({
-  fresh: '清透温柔气质',
-  cool: '高级克制酷感',
-  warm: '明媚热烈氛围',
-  mild: '气味淡雅低香',
-});
 
 export function isPlantPoolBouquet(item) {
   return Boolean(item && typeof item === 'object' && item.materialType !== 'artificial');
@@ -463,144 +406,260 @@ export function buildSpeciesBouquetIndex(catalog) {
   return { speciesToBouquetIds, counts };
 }
 
-export function getGreetingPool(recipient) {
-  return recipient && Object.hasOwn(SCENE_GREETINGS, recipient)
-    ? SCENE_GREETINGS[recipient]
-    : SCENE_GREETINGS.default;
+// 灵感挑花算法与小程序 pkg-tiaohua/services/scene-picker.ts 保持一致。
+const MILD_SCENT_PATTERN = /无明显香味|几乎无香|极清淡|极清雅|无香|极淡/;
+const STRONG_SCENT_PATTERN = /浓郁|甜润|清冽森林/;
+
+export function isMildScentBouquet(
+  bouquet,
+  speciesById,
+) {
+  const scents = (bouquet.speciesIds || []).map(id => speciesById.get(id)?.scent || '');
+  return !scents.some(scent => STRONG_SCENT_PATTERN.test(scent))
+    && scents.some(scent => MILD_SCENT_PATTERN.test(scent));
 }
 
-export function isMildScentBouquet(bouquet, speciesById) {
-  const scents = (bouquet?.speciesIds || [])
-    .map((id) => speciesById.get(id)?.scent || '')
-    .filter(Boolean);
-  if (!scents.length) return false;
-  if (scents.some((scent) => STRONG_SCENT_PATTERN.test(scent))) return false;
-  return scents.some((scent) => MILD_SCENT_PATTERN.test(scent));
+function mainFlowerId(bouquet) {
+  return bouquet.mainSpeciesIds?.[0] || bouquet.speciesIds?.[0] || '';
 }
 
-/**
- * 无 AI 字样的规则化匹配理由（仅取规则标签 + 审定公开展示字段，绝不读取 aiReason）。
- */
-export function buildRuleMatchReason(bouquet, filter) {
+// 仅在色标缺失、中性或处于相邻色系边界时采用文案线索，避免包装纸主色干扰。
+function colorHint(bouquet) {
+  const text = (bouquet.shortName || '') + (bouquet.toneLabel || '');
+  const word = text.match(/酒红|暗红|深红|粉红|玫红|蜜桃|香槟|[红粉蓝紫绿橙橘黄桃白奶]/)?.[0] || '';
+  if (/粉|玫红/.test(word)) return 'pink';
+  if (/红/.test(word)) return 'crimson';
+  if (/蓝|紫/.test(word)) return 'cool';
+  if (/绿/.test(word)) return 'green';
+  if (/橙|橘|黄|桃/.test(word)) return 'peach';
+  return 'cream';
+}
+
+export function resolveBouquetColorFamily(bouquet, speciesMap) {
+  const hex = speciesMap.get(mainFlowerId(bouquet))?.orb?.[0] || '';
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return colorHint(bouquet);
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  const light = (max + min) / 2;
+  if (light >= 0.94 || (light >= 0.86 && delta < 0.095)) return 'cream';
+  if (delta < 0.04 || light < 0.12) return colorHint(bouquet);
+  const saturation = delta / (1 - Math.abs(2 * light - 1));
+  if (saturation < 0.13) return colorHint(bouquet);
+  const sector = max === r ? (g - b) / delta : max === g ? 2 + (b - r) / delta : 4 + (r - g) / delta;
+  const hue = (sector * 60 + 360) % 360;
+  if (hue >= 65 && hue < 175) return 'green';
+  if (hue >= 175 && hue < 300) return 'cool';
+  if (hue >= 13 && hue < 65) {
+    if (light > 0.85 && (hue >= 30 || colorHint(bouquet) === 'cream')) return 'cream';
+    return 'peach';
+  }
+  if (hue >= 300 && hue < 338) return 'pink';
+  if (light < 0.55 || (light < 0.65 && saturation > 0.72)) return 'crimson';
+  if (hue >= 5 && hue < 13 && colorHint(bouquet) === 'peach') return 'peach';
+  return 'pink';
+}
+
+const GIFT_TERMS = {
+  lover: /恋人|伴侣|爱人|爱情|表白|告白|求婚|纪念|偏爱|浪漫|挚爱/,
+  elder: /妈妈|母亲|父亲|长辈|师长|老师|探望|敬意|感恩|康健|长寿/,
+  friend: /闺蜜|姐妹|朋友|好友|挚友|友谊|友情|生辰|生日|毕业/,
+  male: /男生|男性|男友|男士|父亲|同事|商务|职场|事业|开业|新程/,
+  self: /自己|悦己|居家|日常|新居|书房|桌面|独处|松弛|治愈/,
+};
+
+export function scoreRecipientMatch(
+  bouquet,
+  recipient,
+  speciesMap,
+  color = resolveBouquetColorFamily(bouquet, speciesMap),
+) {
+  if (!recipient) return 0;
+  const key = recipient === 'mom' ? 'elder' : recipient;
+  const terms = GIFT_TERMS[key];
+  const mains = bouquet.mainSpeciesIds?.length ? bouquet.mainSpeciesIds : [mainFlowerId(bouquet)];
+  const flowers = mains.map(id => speciesMap.get(id));
+  const names = flowers.map(sp => sp?.name).join(' ');
+  // 第二代摘要无 giftFor，用公开花语、标签与品种补充。每一层语义只计一次，不偏向大配方。
+  const giftMatches = (sp) => sp && 'giftFor' in sp && sp.giftFor?.some(word => terms.test(word));
+  const gift = flowers.some(giftMatches) ? 12
+    : bouquet.speciesIds?.some(id => giftMatches(speciesMap.get(id))) ? 4 : 0;
+  const meaning = flowers.some(sp => terms.test(sp?.meaningShort || '')) ? 6 : 0;
+  const base = gift + meaning;
+  const palette = bouquet.wrappingPalette || '';
+  const style = bouquet.wrappingStyle || '';
+  const form = bouquet.form;
+  switch (key) {
+    case 'lover':
+      return base + (/玫瑰|月季/.test(names) ? 24 : 0)
+        + (color === 'crimson' ? 22 : color === 'pink' ? 14 : 0)
+        + (/crimson-red|blush-pink/.test(palette) ? 8 : 0)
+        + (/organza-lace|acrylic-case/.test(style) ? 5 : 0)
+        + (flowers.some(sp => sp?.tags?.includes('romantic')) ? 3 : 0);
+    case 'elder':
+      return base + (/蝴蝶兰|兰花|国兰|大花蕙兰|康乃馨|芍药|牡丹|百合/.test(names) ? 21 : 0)
+        + (bouquet.subFilters?.includes('long') ? 21 : 0)
+        + (form === 'basket' ? 18 : form === 'table' ? 8 : 0)
+        + (flowers.some(sp => sp?.tags?.includes('elder')) ? 9 : 0)
+        + (color === 'peach' || color === 'pink' ? 4 : 0);
+    case 'friend':
+      return base + (color === 'pink' || color === 'peach' ? 19 : color === 'cool' ? 15 : 0)
+        + (/blush-pink|lavender|pastel-blue/.test(palette) ? 13 : 0)
+        + (style === 'korean-matte' ? 17 : style === 'organza-lace' ? 8 : 0)
+        + (/郁金香|洋牡丹|洋桔梗|非洲菊|雏菊|扶郎|绣球/.test(names) ? 12 : 0);
+    case 'male':
+      return base + (color === 'cool' || color === 'green' ? 22 : 0)
+        + (/dark-black|bare-stem|kraft-oat/.test(palette) ? 20 : 0)
+        + (style === 'french-minimal' ? 12 : 0)
+        + (/马蹄莲|红掌|安祖花|飞燕草|鸢尾|向日葵|松枝|海芋/.test(names) ? 13 : 0)
+        + (flowers.some(sp => sp?.tags?.includes('minimal')) ? 4 : 0);
+    case 'self':
+      return base + (bouquet.dailyLight ? 32 : 0)
+        + (form === 'mini' || form === 'table' ? 24 : 0)
+        + (bouquet.subFilters?.includes('long') ? 7 : 0)
+        + (palette === 'bare-stem' || style === 'ceramic-vase' ? 6 : 0)
+        - (/新娘捧|新娘手捧|毕业|婚礼/.test(bouquet.shortName) ? 15 : 0);
+  }
+}
+
+const COLOR_REASON = {
+  pink: '柔粉主花', cream: '奶白香槟', peach: '蜜桃暖阳',
+  crimson: '浓郁酒红', cool: '清冷蓝紫', green: '森系绿意',
+};
+const RECIPIENT_REASON = {
+  lover: '适合送恋人', elder: '适合送长辈', mom: '适合送长辈',
+  friend: '适合送闺蜜', male: '送男生优选', self: '悦己日常',
+};
+
+export function buildRuleMatchReason(
+  bouquet,
+  query,
+  color = query.colorFamily || '',
+) {
   const tags = [];
-  if (filter?.petSafeOnly && bouquet?.petSafe) {
-    tags.push('全束猫狗友好');
-  }
-  if (filter?.recipient && Object.hasOwn(RECIPIENT_REASON_TAG, filter.recipient)) {
-    tags.push(RECIPIENT_REASON_TAG[filter.recipient]);
-  }
-  if (filter?.vibe && Object.hasOwn(VIBE_REASON_TAG, filter.vibe)) {
-    tags.push(VIBE_REASON_TAG[filter.vibe]);
-  }
-  const detailParts = [];
-  if (typeof bouquet?.toneLabel === 'string' && bouquet.toneLabel.trim()) {
-    detailParts.push(bouquet.toneLabel.trim());
-  }
-  if (typeof bouquet?.stemsSummary === 'string' && bouquet.stemsSummary.trim()) {
-    detailParts.push(`主配花材含${bouquet.stemsSummary.trim()}`);
-  }
-  if (typeof bouquet?.badgeText === 'string' && bouquet.badgeText.trim()) {
-    detailParts.push(bouquet.badgeText.trim());
-  }
-  const base = detailParts.join('，') || '精选标准化花束配方';
-  if (!tags.length) return base;
-  return `${tags.join(' · ')}，${base}`;
+  if (query.petSafeOnly && bouquet.petSafe === true) tags.push('猫狗友好');
+  if (query.longLastingOnly) tags.push('瓶插耐放');
+  if (query.mildScentOnly || query.vibe === 'mild') tags.push('淡雅低香');
+  if (color) tags.push(COLOR_REASON[color]);
+  if (query.recipient) tags.push(RECIPIENT_REASON[query.recipient]);
+  tags.push('花礼灵感', '日常精选');
+  return tags.slice(0, 2).join(' · ');
 }
 
-/**
- * 场景快选确定性评分与匹配（无 Mock 默认实参、无 AI 字样、支持审定亲和表与安全空态）
- *
- * @param {object} filter - { recipient?: string, vibe?: string, form?: string, petSafeOnly?: boolean }
- * @param {readonly object[]} catalog - 当前版本花束列表
- * @param {readonly object[]} speciesList - 当前版本单花列表（含 scent 字段）
- * @param {object} [options] - { limit?: number, recipientAffinity?: Record<string, string[]>, vibeAffinity?: Record<string, string[]>, defaultOrder?: string[], reasonBuilder?: Function }
- */
-export function matchScenePickerBouquets(filter, catalog, speciesList, options = {}) {
-  const safeFilter = {
-    recipient: typeof filter?.recipient === 'string' ? filter.recipient : '',
-    vibe: typeof filter?.vibe === 'string' ? filter.vibe : '',
-    form: typeof filter?.form === 'string' && filter.form ? filter.form : 'all',
-    petSafeOnly: Boolean(filter?.petSafeOnly),
-  };
-  const maxItems = Math.max(1, Math.min(6, Math.floor(options.limit ?? 6)));
-  const speciesById = new Map((Array.isArray(speciesList) ? speciesList : []).map((sp) => [sp.id, sp]));
-  const plantPool = (Array.isArray(catalog) ? catalog : []).filter(isPlantPoolBouquet);
+/** 空态每次只取消一个条件，始终保留养宠开关。无可放宽条件时返回原引用。 */
+export function computeRelaxedSceneQuery(query, matchedCount = 0) {
+  if (matchedCount > 0) return query;
+  const next = { ...query, offset: 0 };
+  if (query.form && query.form !== 'all') return { ...next, form: 'all' };
+  if (query.longLastingOnly) return { ...next, longLastingOnly: false };
+  if (query.mildScentOnly || query.vibe === 'mild') {
+    return { ...next, mildScentOnly: false, vibe: query.vibe === 'mild' ? '' : query.vibe };
+  }
+  if (query.colorFamily) return { ...next, colorFamily: '' };
+  if (query.recipient || query.vibe) return { ...next, recipient: '', vibe: '' };
+  return query;
+}
 
-  const recipientAffinity = options.recipientAffinity && typeof options.recipientAffinity === 'object'
-    ? options.recipientAffinity
-    : {};
-  const vibeAffinity = options.vibeAffinity && typeof options.vibeAffinity === 'object'
-    ? options.vibeAffinity
-    : {};
-  const defaultOrder = Array.isArray(options.defaultOrder) ? options.defaultOrder : [];
-  const reasonBuilder = typeof options.reasonBuilder === 'function'
-    ? options.reasonBuilder
-    : buildRuleMatchReason;
-
-  const recipientList = safeFilter.recipient
-    ? (Array.isArray(recipientAffinity[safeFilter.recipient]) ? recipientAffinity[safeFilter.recipient] : [])
-    : null;
-  const vibeList = safeFilter.vibe && safeFilter.vibe !== 'mild'
-    ? (Array.isArray(vibeAffinity[safeFilter.vibe]) ? vibeAffinity[safeFilter.vibe] : [])
-    : null;
-  const hasAnyFilter = Boolean(
-    safeFilter.recipient || safeFilter.vibe || safeFilter.form !== 'all' || safeFilter.petSafeOnly,
-  );
-
-  const scored = [];
-  for (let i = 0; i < plantPool.length; i += 1) {
-    const bouquet = plantPool[i];
-    if (safeFilter.form !== 'all' && bouquet.form !== safeFilter.form) continue;
-    if (safeFilter.petSafeOnly && bouquet.petSafe !== true) continue;
-
-    let score = 0;
-    if (recipientList !== null) {
-      const rank = recipientList.indexOf(bouquet.id);
-      if (rank < 0) continue;
-      score += 100 - rank * 6;
-      if (safeFilter.recipient === 'self' && bouquet.dailyLight) score += 8;
-      if (safeFilter.recipient === 'mom' && Array.isArray(bouquet.subFilters) && bouquet.subFilters.includes('long')) {
-        score += 8;
+// 以剩余最高分为锚点，仅在近分窗口内轮换。窗口独立于页长，续页复现同一前缀。
+function spreadSceneEntries(scored, end, seed) {
+  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  const placed = [];
+  const clusters = new Map();
+  const flowers = new Map();
+  let width = 0;
+  let pivot = seed;
+  while (scored.length && placed.length < end) {
+    while (width < scored.length && scored[0].score - scored[width].score <= 12) width++;
+    pivot %= width;
+    const pos = placed.length;
+    const previous = placed[pos - 1];
+    let best = 0;
+    let lowest = Infinity;
+    // 同质目录限制候选扫描量。优先避开近期同款，其次是主花、包装和色系。
+    for (let i = 0; i < Math.min(width, 64); i++) {
+      const index = (pivot + i) % width;
+      const entry = scored[index];
+      const b = entry.bouquet;
+      const main = mainFlowerId(b);
+      const cluster = b.clusterKey || b.form + '::' + main;
+      const penalty = (pos - (clusters.get(cluster) ?? -12) < 12 ? 100 : 0)
+        + (main && pos - (flowers.get(main) ?? -3) < 3 ? 10 : 0)
+        + (b.wrappingPalette && b.wrappingPalette === previous?.bouquet.wrappingPalette ? 2 : 0)
+        + (entry.colorFamily === previous?.colorFamily ? 1 : 0);
+      if (penalty < lowest) {
+        lowest = penalty;
+        best = index;
+        if (!penalty) break;
       }
     }
+    const [chosen] = scored.splice(best, 1);
+    const main = mainFlowerId(chosen.bouquet);
+    clusters.set(chosen.bouquet.clusterKey || chosen.bouquet.form + '::' + main, pos);
+    flowers.set(main, pos);
+    placed.push(chosen);
+    width--;
+    if (best < pivot) pivot--;
+    if (!width) pivot = seed;
+  }
+  return placed;
+}
 
-    if (safeFilter.vibe === 'mild') {
-      if (!isMildScentBouquet(bouquet, speciesById)) continue;
-      score += 60;
-    } else if (vibeList !== null) {
-      const rank = vibeList.indexOf(bouquet.id);
-      if (rank < 0) continue;
-      score += 80 - rank * 4;
-    }
+function scenePage(query) {
+  const offset = Math.max(0, Math.floor(query.offset || 0));
+  const limit = Math.max(1, Math.floor(query.limit ?? 12));
+  return { offset, limit };
+}
 
-    if (!hasAnyFilter) {
-      const defaultRank = defaultOrder.indexOf(bouquet.id);
-      score += defaultRank >= 0 ? 120 - defaultRank * 10 : 10;
-    }
-
-    if (bouquet.shelfTier === 'primary') score += 4;
-    if (bouquet.petSafe === true) score += 2;
-
-    scored.push({ bouquet, score, origIndex: i });
+function matchScene(
+  query,
+  catalog,
+  species,
+  options,
+) {
+  const { offset, limit } = scenePage({ ...query, limit: options.limit ?? query.limit });
+  const seed = query.shuffleSeed && Number.isSafeInteger(query.shuffleSeed) && query.shuffleSeed > 0
+    ? query.shuffleSeed : 0;
+  const speciesMap = new Map(species.map(sp => [sp.id, sp]));
+  const recipient = query.recipient === 'mom' ? 'elder' : query.recipient;
+  const affinity = options.recipientAffinity;
+  const recipients = recipient ? affinity?.[recipient] ?? (recipient === 'elder' ? affinity?.mom : []) : [];
+  const vibe = query.vibe === 'mild' ? '' : query.vibe;
+  const vibes = vibe ? options.vibeAffinity?.[vibe] : [];
+  const preferred = new Set(recipients);
+  const legacyVibe = new Set(vibes);
+  const curated = new Set(options.defaultOrder);
+  const scored = [];
+  for (let index = 0; index < catalog.length; index++) {
+    const bouquet = catalog[index];
+    if (!bouquet || bouquet.materialType === 'artificial') continue;
+    if (query.form && query.form !== 'all' && bouquet.form !== query.form) continue;
+    if (query.petSafeOnly && bouquet.petSafe !== true) continue;
+    if (query.longLastingOnly && !bouquet.subFilters?.includes('long')) continue;
+    if ((query.mildScentOnly || query.vibe === 'mild') && !isMildScentBouquet(bouquet, speciesMap)) continue;
+    const colorFamily = resolveBouquetColorFamily(bouquet, speciesMap);
+    if (query.colorFamily && colorFamily !== query.colorFamily) continue;
+    let score = scoreRecipientMatch(bouquet, recipient || '', speciesMap, colorFamily);
+    if (preferred.has(bouquet.id)) score += 5;
+    if (legacyVibe.has(bouquet.id)) score += 5;
+    if (!recipient && !vibe && curated.has(bouquet.id)) score += 10;
+    if (bouquet.shelfTier === 'primary') score += 3;
+    scored.push({ bouquet, colorFamily, score, index });
   }
 
-  scored.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    return a.origIndex - b.origIndex;
-  });
-
-  const items = scored.slice(0, maxItems).map(({ bouquet, score }) => ({
-    bouquet,
-    score,
+  const totalMatched = scored.length;
+  const entries = spreadSceneEntries(scored, offset + limit, seed);
+  const items = entries.slice(offset).map(({ bouquet, score, colorFamily }) => ({
+    bouquet, score, colorFamily,
     formLabel: FORM_LABEL_MAP[bouquet.form] || '花束',
-    matchReason: reasonBuilder(bouquet, safeFilter),
+    matchReason: buildRuleMatchReason(bouquet, query, colorFamily),
   }));
+  return { items, totalMatched, hasMore: offset + items.length < totalMatched, offset, limit };
+}
 
-  return {
-    items,
-    totalMatched: scored.length,
-    greetingPool: getGreetingPool(safeFilter.recipient),
-  };
+export function matchScenePickerBouquets(query, catalog, speciesList, options = {}) {
+  return matchScene(query || {}, catalog || [], speciesList || [],
+    typeof options === 'number' ? { limit: options } : options);
 }
 
 export function isEvergreenSpecies(sp) {

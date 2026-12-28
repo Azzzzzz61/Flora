@@ -1,5 +1,5 @@
 import type { BouquetForm, BouquetFormFilter, BouquetSubFilter, RecipePrefTag } from '../types/bouquet';
-import type { RecipientKey, ScenePickerOption, VibeKey } from '../types/scene-picker';
+import type { ColorFamilyKey, RecipientKey, ScenePickerOption, VibeKey } from '../types/scene-picker';
 import type { SpeciesFilterKey, SpeciesSeasonFilter } from '../types/species';
 import type { SeasonKey } from './features';
 
@@ -60,6 +60,23 @@ export const FORM_DIRECTORY_META: Readonly<Record<BouquetForm, { readonly name: 
   mini: { name: '迷你小束', subtitle: '悦己轻礼无负担' },
 };
 
+export const INSPIRATION_RECIPIENT_OPTIONS = [
+  { key: 'lover', label: '送恋人' },
+  { key: 'elder', label: '送长辈' },
+  { key: 'friend', label: '送闺蜜' },
+  { key: 'male', label: '送男生' },
+  { key: 'self', label: '悦己日常' },
+] as const satisfies readonly ScenePickerOption<RecipientKey>[];
+
+export const COLOR_FAMILY_OPTIONS = [
+  { key: 'pink', label: '柔粉', color: '#F2A7BD' },
+  { key: 'cream', label: '奶白香槟', color: '#EFE6D5' },
+  { key: 'peach', label: '蜜桃暖阳', color: '#F4B07A' },
+  { key: 'crimson', label: '暗红酒红', color: '#9B283A' },
+  { key: 'cool', label: '清冷蓝紫', color: '#94A8D8' },
+  { key: 'green', label: '森系绿意', color: '#7CA982' },
+] as const satisfies readonly (ScenePickerOption<ColorFamilyKey> & { readonly color: string })[];
+
 export const RECIPIENT_OPTIONS: readonly ScenePickerOption<RecipientKey>[] = [
   { key: 'lover', label: '恋人/伴侣' },
   { key: 'mom', label: '妈妈/长辈' },
@@ -76,7 +93,7 @@ export const VIBE_OPTIONS: readonly ScenePickerOption<VibeKey>[] = [
 ];
 
 export const SCENE_FORM_OPTIONS: readonly ScenePickerOption<BouquetFormFilter>[] = [
-  { key: 'all', label: '不限' },
+  { key: 'all', label: '全部' },
   { key: 'bouquet', label: '手捧花' },
   { key: 'mini', label: '迷你束' },
   { key: 'table', label: '桌花' },

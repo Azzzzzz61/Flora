@@ -851,8 +851,11 @@ async function test24And1298PaginationAndParity() {
     rel24.speciesSummaries,
     { limit: 6, recipientAffinity: RECIPIENT_AFFINITY, vibeAffinity: VIBE_AFFINITY, defaultOrder: DEFAULT_PICKER_ORDER },
   );
-  assert.deepEqual(Object.keys(sceneRes).sort(), ['items', 'totalMatched']);
-  assert.deepEqual(sceneRes.items.map((r) => r.bouquet.id), sharedScene.items.map((r) => r.bouquet.id));
+  assert.deepEqual(Object.keys(sceneRes).sort(), ['hasMore', 'items', 'limit', 'offset', 'totalMatched']);
+  assert.deepEqual(sceneRes, sharedScene, '旧对象参数及显式页长与共享算法完整对齐');
+  const mild = { recipient: '', form: 'all', petSafeOnly: false };
+  assert.deepEqual(await sceneSvc.matchScenePickerBouquetsAsync({ ...mild, vibe: 'mild' }),
+    await sceneSvc.matchScenePickerBouquetsAsync({ ...mild, mildScentOnly: true }), '旧低香参数与新偏好完全等效');
   assert.ok(sceneRes.items.every((r) => r.matchReason && !/\bAI\b|人工智能/i.test(r.matchReason)), '场景快选理由使用审定规则且零 AI 话术');
   assert.equal(metrics.detailObjectFetches, 0, '列表/相似/计数/同属/场景快选全程 0 详情对象读取');
 
@@ -936,6 +939,19 @@ async function test24And1298PaginationAndParity() {
   assert.ok(!collectedIds.some((id) => Number(id.slice(-4)) > 1286), '12 束 artificial 必须彻底隔离');
   const expected1286 = queryAndRankBouquets(rel1298.bouquetSummaries, {}, rel1298.speciesSummaries).map((b) => b.id);
   assert.deepEqual(collectedIds, expected1286, '1,286 束全量分页与共享算法 100% 逐 ID 对齐');
+
+  // 空亲和表下对比完整推荐结果，覆盖对象、花色、偏好、换序和非首页。
+  for (const filter of [
+    ...['lover', 'elder', 'friend', 'male', 'self'].map(recipient => ({ recipient })),
+    ...['pink', 'cream', 'peach', 'crimson', 'cool', 'green'].map(colorFamily => ({ colorFamily })),
+    { petSafeOnly: true, mildScentOnly: true }, { longLastingOnly: true },
+    { recipient: 'male', offset: 12, limit: 17, shuffleSeed: 7 },
+  ]) {
+    const query = { recipient: '', form: 'all', petSafeOnly: false, ...filter };
+    const expected = matchScenePickerBouquets(query, rel1298.bouquetSummaries, rel1298.speciesSummaries, {});
+    if (query.recipient) assert.equal(expected.totalMatched, 1286);
+    assert.deepEqual(await sceneSvc.matchScenePickerBouquetsAsync(query), expected, JSON.stringify(query));
+  }
 
   // 筛选分页一致性（形态 + 养宠 + 关键词）
   for (const q of [

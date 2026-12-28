@@ -24,7 +24,10 @@ import ts from 'typescript';
 import {
   buildSimilarBouquetsIndex,
   buildSpeciesBouquetIndex,
+  computeRelaxedSceneQuery,
   filterSpeciesBySeason,
+  resolveBouquetColorFamily,
+  scoreRecipientMatch,
   matchScenePickerBouquets,
   pickSimilarBouquets,
   rankBouquetsForShelf,
@@ -520,16 +523,6 @@ await runTest('1. Shared catalog-algo matches miniprogram 24 bouquets & 63 speci
     assert.equal(rec.bouquet.petSafe, true);
     assert.doesNotMatch(rec.matchReason, /AI|人工智能|大模型/i);
   }
-  // 缺亲和表时不伪造推荐，返回安全空态
-  const emptyRes = matchScenePickerBouquets(
-    { recipient: 'lover', vibe: '', form: 'all', petSafeOnly: false },
-    bouquets,
-    species,
-    { recipientAffinity: {}, vibeAffinity: {}, defaultOrder: [] },
-  );
-  assert.equal(emptyRes.items.length, 0);
-  assert.equal(emptyRes.totalMatched, 0);
-
   // 反向倒排索引计数与逐束 speciesIds 一致
   const idx = buildSpeciesBouquetIndex(bouquets);
   for (const sp of species) {
@@ -543,6 +536,91 @@ await runTest('1. Shared catalog-algo matches miniprogram 24 bouquets & 63 speci
   assert.ok(hot.length >= 6);
   const evergreen = filterSpeciesBySeason(species, 'evergreen');
   assert.ok(evergreen.length > 0);
+});
+
+await runTest('1.1 空亲和表下的对象评分、主花真色与偏好硬过滤', () => {
+  const { species, bouquets } = parseMockGoldenFixtures();
+  const speciesMap = new Map(species.map(sp => [sp.id, sp]));
+  const catalog = [...bouquets, { ...bouquets[0], id: 'art', materialType: 'artificial', petSafe: true }];
+  const run = query => matchScenePickerBouquets({ limit: 100, ...query }, catalog, species, {});
+  const ids = result => result.items.map(rec => rec.bouquet.id);
+  const first = new Set();
+  for (const recipient of ['lover', 'elder', 'friend', 'male', 'self']) {
+    const result = run({ recipient });
+    assert.equal(result.totalMatched, 24);
+    assert.deepEqual(new Set(ids(result)), new Set(bouquets.map(b => b.id)));
+    first.add(ids(result).slice(0, 3).join(','));
+    assert.ok(!('greetingPool' in result));
+    for (const rec of result.items) {
+      assert.ok(rec.matchReason.length > 0 && rec.matchReason.length <= 16);
+      assert.doesNotMatch(rec.matchReason, /AI|人工智能|大模型|贺卡|greeting|祝福语|[\r\n]/i);
+    }
+  }
+  assert.equal(first.size, 5);
+  assert.deepEqual(run({ recipient: 'mom' }), run({ recipient: 'elder' }));
+  assert.equal(run({ vibe: 'cool' }).totalMatched, 24);
+  const probe = { ...bouquets[0], mainSpeciesIds: ['main'], speciesIds: ['other', 'main'], orb: ['#121212'] };
+  const flowers = new Map([['main', { orb: ['#94A8D8'], giftFor: ['送长辈'] }]]);
+  assert.equal(resolveBouquetColorFamily(probe, flowers), 'cool');
+  assert.ok(scoreRecipientMatch(probe, 'elder', flowers) >
+    scoreRecipientMatch(probe, 'elder', new Map([['main', { orb: ['#94A8D8'] }]])));
+  const grouped = [];
+  for (const colorFamily of ['pink', 'cream', 'peach', 'crimson', 'cool', 'green']) {
+    const result = run({ colorFamily });
+    assert.ok(result.totalMatched > 0);
+    assert.ok(result.items.every(item => item.colorFamily === colorFamily));
+    grouped.push(...ids(result));
+  }
+  assert.deepEqual(grouped.sort(), bouquets.map(b => b.id).sort());
+  for (const [key, expected] of [
+    ['petSafeOnly', b => b.petSafe === true],
+    ['longLastingOnly', b => b.subFilters.includes('long')],
+    ['mildScentOnly', b => {
+      const scents = b.speciesIds.map(id => speciesMap.get(id).scent);
+      return scents.some(t => /无明显香味|几乎无香|极清淡|极清雅|无香|极淡/.test(t))
+        && !scents.some(t => /浓郁|甜润|清冽森林/.test(t));
+    }],
+  ]) {
+    assert.deepEqual(ids(run({ [key]: true, shuffleSeed: 4 })).sort(), bouquets.filter(expected).map(b => b.id).sort());
+  }
+  assert.deepEqual(run({ vibe: 'mild', mildScentOnly: false }), run({ mildScentOnly: true }));
+  const unsafe = [{ ...probe, petSafe: 1 }, { ...probe, petSafe: 'true' }, { ...probe, petSafe: false }];
+  assert.equal(matchScenePickerBouquets({ petSafeOnly: true }, unsafe, species).totalMatched, 0);
+});
+
+await runTest('1.2 近分交错、种子换序与分页无重漏，放宽时锁定养宠条件', () => {
+  const { species, bouquets } = parseMockGoldenFixtures();
+  const catalog = Array.from({ length: 36 }, (_, i) => ({
+    ...bouquets[0], id: 'sample-' + i, petSafe: true, clusterKey: 'cluster-' + Math.floor(i / 3),
+    mainSpeciesIds: [species[Math.floor(i / 3) % 4].id],
+    wrappingPalette: i < 6 ? 'dark-black' : 'cream-white',
+  }));
+  const run = query => matchScenePickerBouquets({ petSafeOnly: true, ...query }, catalog, species, {});
+  const first = run({});
+  assert.deepEqual([first.items.length, first.offset, first.limit, first.totalMatched, first.hasMore], [12, 0, 12, 36, true]);
+  assert.equal(new Set(first.items.map(r => r.bouquet.clusterKey)).size, 12);
+  assert.notEqual(first.items[0].bouquet.mainSpeciesIds[0], first.items[1].bouquet.mainSpeciesIds[0]);
+  assert.notEqual(first.items[0].bouquet.wrappingPalette, first.items[1].bouquet.wrappingPalette);
+  const full = run({ shuffleSeed: 8, limit: 36 });
+  assert.notDeepEqual(first.items, full.items.slice(0, 12));
+  assert.equal(new Set(full.items.map(r => r.bouquet.id)).size, 36);
+  const pages = [0, 7, 14, 21, 28, 35].map(offset => run({ offset, limit: 7, shuffleSeed: 8 }));
+  assert.deepEqual(pages.flatMap(page => page.items), full.items);
+  assert.equal(pages.at(-1).hasMore, false);
+  assert.deepEqual(run({ offset: 37 }), { items: [], totalMatched: 36, offset: 37, limit: 12, hasMore: false });
+
+  let query = Object.freeze({ recipient: 'mom', form: 'basket', longLastingOnly: true, mildScentOnly: true,
+    vibe: 'mild', colorFamily: 'green', petSafeOnly: true, offset: 12 });
+  assert.equal(computeRelaxedSceneQuery(query, 1), query);
+  for (const change of [{ form: 'all' }, { longLastingOnly: false }, { mildScentOnly: false, vibe: '' },
+    { colorFamily: '' }, { recipient: '' }]) {
+    const next = computeRelaxedSceneQuery(query, 0);
+    assert.deepEqual(next, { ...query, offset: 0, ...change });
+    assert.equal(next.petSafeOnly, true);
+    query = next;
+  }
+  assert.equal(computeRelaxedSceneQuery(query, 0), query);
+  assert.equal(computeRelaxedSceneQuery({ form: 'mini', petSafeOnly: false }).petSafeOnly, false);
 });
 
 // =========================================================================
@@ -809,6 +887,24 @@ for (const cfg of DRIVER_FACTORIES) {
     assert.equal(sceneRes.code, 0);
     assert.ok(sceneRes.data.items.every((x) => x.bouquet.petSafe === true));
     assert.ok(sceneRes.data.items.every((x) => !/AI/i.test(x.matchReason)));
+
+    assert.ok(!('greetingPool' in sceneRes.data));
+    assert.equal(sceneRes.data.items.length, 12);
+    assert.equal(sceneRes.data.totalMatched, 102);
+    assert.equal(sceneRes.data.total, sceneRes.data.totalMatched);
+    const scene = input => catalogHandler({ apiVersion: 1, op: 'catalog.scene', input: { version: bundleV1.version, ...input } });
+    const query = { recipient: 'elder', colorFamily: 'pink', mildScentOnly: true, petSafeOnly: true, shuffleSeed: 7 };
+    const page = await scene({ ...query, offset: 12, limit: 20 });
+    assert.equal(page.code, 0);
+    assert.deepEqual([page.data.items.length, page.data.offset, page.data.limit, page.data.hasMore], [20, 12, 20, true]);
+    assert.deepEqual(page.data.items, (await scene({ ...query, limit: 205 })).data.items.slice(12, 32));
+    assert.deepEqual(page.data, (await scene({ recipient: 'mom', vibe: 'mild', colorFamily: 'pink',
+      petSafeOnly: true, shuffleSeed: 7, offset: 12, limit: 20 })).data);
+    assert.equal((await scene({ ...query, longLastingOnly: true })).data.totalMatched, 0);
+    for (const invalid of [{ colorFamily: 'black' }, { offset: -1 }, { limit: 1.5 }, { shuffleSeed: -1 },
+      { petSafeOnly: 1 }, { mildScentOnly: 'true' }, { longLastingOnly: 0 }]) {
+      assert.equal((await scene(invalid)).code, ERROR_CODES.BAD_REQUEST);
+    }
 
     const bySp = await catalogHandler({ apiVersion: 1, op: 'catalog.bySpecies', input: { version: bundleV1.version, speciesId: 'rose-pink', limit: 5 } });
     assert.equal(bySp.code, 0);

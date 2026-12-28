@@ -35,6 +35,17 @@ export const FORM_LABEL_MAP: Readonly<Record<BouquetForm, string>> = {
   bucket: '抱抱桶',
 };
 
+const ELDER_AFFINITY: readonly string[] = [
+  'pink-orchid-pot',
+  'white-orchid-vase',
+  'pink-rose-basket',
+  'pink-peony-basket',
+  'champagne-orchid-bouquet',
+  'noble-fir-bucket',
+  'tulip-moss-box',
+  'red-rose-acrylic-box',
+];
+
 /** 按送礼对象整理的推荐优先级映射（ID 严格对齐站内标准化花束库） */
 export const RECIPIENT_AFFINITY: Readonly<Record<RecipientKey, readonly string[]>> = {
   lover: [
@@ -48,16 +59,8 @@ export const RECIPIENT_AFFINITY: Readonly<Record<RecipientKey, readonly string[]
     'pink-peony-basket',
     'ice-blue-rose-bouquet',
   ],
-  mom: [
-    'pink-orchid-pot',
-    'white-orchid-vase',
-    'pink-rose-basket',
-    'pink-peony-basket',
-    'champagne-orchid-bouquet',
-    'noble-fir-bucket',
-    'tulip-moss-box',
-    'red-rose-acrylic-box',
-  ],
+  mom: ELDER_AFFINITY,
+  elder: ELDER_AFFINITY,
   friend: [
     'tulip-moss-box',
     'bunny-sweetpea-box',

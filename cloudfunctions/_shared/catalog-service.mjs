@@ -41,7 +41,8 @@ const ALLOWED_SEASONS = new Set(['', 'spring', 'summer', 'autumn', 'winter']);
 const ALLOWED_SPECIES_FILTERS = new Set(['all', 'seasonal', 'romantic', 'elder', 'minimal', 'longLasting', 'petSafe']);
 const ALLOWED_SPECIES_CATS = new Set(['all', 'cut-flower', 'foliage']);
 const ALLOWED_SEASON_TABS = new Set(['', 'all', 'hot', 'spring', 'summer', 'autumn', 'winter', 'evergreen']);
-const ALLOWED_RECIPIENTS = new Set(['', 'lover', 'mom', 'friend', 'male', 'self']);
+const ALLOWED_RECIPIENTS = new Set(['', 'lover', 'elder', 'mom', 'friend', 'male', 'self']);
+const ALLOWED_COLOR_FAMILIES = new Set(['', 'pink', 'cream', 'peach', 'crimson', 'cool', 'green']);
 const ALLOWED_VIBES = new Set(['', 'fresh', 'cool', 'warm', 'mild']);
 
 export function createCatalogService({ catalogRepo, objectStore, cursorSecret, clock = () => Date.now() }) {
@@ -375,7 +376,10 @@ export function createCatalogService({ catalogRepo, objectStore, cursorSecret, c
     },
 
     async scene(input = {}) {
-      assertAllowedKeys(input, ['version', 'recipient', 'vibe', 'form', 'petSafeOnly', 'limit'], 'scene.input');
+      assertAllowedKeys(input, [
+        'version', 'recipient', 'vibe', 'form', 'colorFamily', 'petSafeOnly',
+        'mildScentOnly', 'longLastingOnly', 'offset', 'limit', 'shuffleSeed',
+      ], 'scene.input');
       const version = assertSha256(input.version, 'version');
       const recipient = input.recipient ?? '';
       const vibe = input.vibe ?? '';
@@ -383,28 +387,31 @@ export function createCatalogService({ catalogRepo, objectStore, cursorSecret, c
       if (!ALLOWED_RECIPIENTS.has(recipient)) throw new FloraError(ERROR_CODES.BAD_REQUEST, '送礼对象参数不合法', 'bad_recipient');
       if (!ALLOWED_VIBES.has(vibe)) throw new FloraError(ERROR_CODES.BAD_REQUEST, '氛围参数不合法', 'bad_vibe');
       if (!ALLOWED_FORMS.has(form)) throw new FloraError(ERROR_CODES.BAD_REQUEST, '形态参数不合法', 'bad_form');
-      if (input.petSafeOnly !== undefined && typeof input.petSafeOnly !== 'boolean') {
-        throw new FloraError(ERROR_CODES.BAD_REQUEST, '养宠筛选必须为布尔值', 'bad_petSafeOnly');
+      const colorFamily = input.colorFamily ?? '';
+      if (!ALLOWED_COLOR_FAMILIES.has(colorFamily)) {
+        throw new FloraError(ERROR_CODES.BAD_REQUEST, '花色参数不合法', 'bad_colorFamily');
       }
-      const limit = input.limit === undefined ? 6 : assertNonNegativeInt(input.limit, 'limit', 6);
+      for (const key of ['petSafeOnly', 'mildScentOnly', 'longLastingOnly']) {
+        if (input[key] !== undefined && typeof input[key] !== 'boolean') {
+          throw new FloraError(ERROR_CODES.BAD_REQUEST, '偏好筛选必须为布尔值', `bad_${key}`);
+        }
+      }
+      for (const key of ['offset', 'limit', 'shuffleSeed']) {
+        if (input[key] !== undefined) assertNonNegativeInt(input[key], key);
+      }
       const bundle = await loadCommittedVersionBundle(version);
       const matched = matchScenePickerBouquets(
-        { recipient, vibe, form, petSafeOnly: Boolean(input.petSafeOnly) },
+        { ...input, recipient, vibe, form, colorFamily },
         bundle.bouquets,
         bundle.species,
         {
-          limit: Math.max(1, limit),
           recipientAffinity: bundle.sceneConfig?.recipientAffinity,
           vibeAffinity: bundle.sceneConfig?.vibeAffinity,
           defaultOrder: bundle.sceneConfig?.defaultOrder,
         },
       );
-      return {
-        version,
-        items: matched.items,
-        total: matched.totalMatched,
-        greetingPool: matched.greetingPool,
-      };
+      // 旧客户端通过 total 读取命中数。
+      return { version, ...matched, total: matched.totalMatched };
     },
 
     async bySpecies(input = {}) {
