@@ -27,14 +27,14 @@ export const CITY_OPTIONS = Object.freeze([
 export const LEGACY_BOUQUET_FORM_MAP = Object.freeze({
   bouquet: 'creative-bouquet',
   mini: 'mini-bouquet', bag: 'mini-bouquet',
-  box: 'box-bucket', bucket: 'box-bucket', cake: 'box-bucket',
+  bucket: 'hug-bucket', box: 'gift-box', cake: 'gift-box',
+  'lace-bouquet': 'korean-bouquet', 'box-bucket': 'gift-box',
   table: 'table-vase', basket: 'hand-basket',
 });
 
 export function normalizeBouquetForm(form, wrappingStyle) {
   if (form === 'bouquet') {
-    if (wrappingStyle === 'korean-matte') return 'korean-bouquet';
-    if (wrappingStyle === 'organza-lace') return 'lace-bouquet';
+    if (wrappingStyle === 'korean-matte' || wrappingStyle === 'organza-lace') return 'korean-bouquet';
     if (wrappingStyle === 'french-minimal') return 'french-bouquet';
   }
   return Object.prototype.hasOwnProperty.call(LEGACY_BOUQUET_FORM_MAP, form)
@@ -45,11 +45,11 @@ export function bouquetFormOf(item) {
   return normalizeBouquetForm(item.form, item.wrappingStyle);
 }
 
-// 旧手捧筛选覆盖拆分后的四类。盒、桶合并后旧入口均指向同一格。
+// 旧手捧筛选覆盖韩式、法式与创意三类。
 export function matchesBouquetForm(item, filter) {
   if (filter === 'all') return true;
   const form = bouquetFormOf(item);
-  if (filter === 'bouquet') return form === 'korean-bouquet' || form === 'lace-bouquet'
+  if (filter === 'bouquet') return form === 'korean-bouquet'
     || form === 'french-bouquet' || form === 'creative-bouquet';
   return form === normalizeBouquetForm(filter);
 }
@@ -63,10 +63,10 @@ export function normalizeBouquetRecord(item) {
 
 export const FORM_LABEL_MAP = Object.freeze({
   'korean-bouquet': '韩式手捧',
-  'lace-bouquet': '蕾丝纱裙',
-  'french-bouquet': '法式自然',
   'mini-bouquet': '迷你小束',
-  'box-bucket': '花盒抱桶',
+  'french-bouquet': '法式自然',
+  'hug-bucket': '抱抱桶',
+  'gift-box': '精致花盒',
   'table-vase': '瓶插桌花',
   'hand-basket': '手提花篮',
   'creative-bouquet': '创意花束',
@@ -85,11 +85,11 @@ export const SUB_FILTER_TABS = Object.freeze([
 ]);
 
 export const FORM_DIRECTORY_META = Object.freeze({
-  'korean-bouquet': Object.freeze({ name: '韩式手捧', subtitle: '柔雾花纸手捧花', aliases: '韩式花束 韩系手捧花 经典自然螺旋打法' }),
-  'lace-bouquet': Object.freeze({ name: '蕾丝纱裙', subtitle: '轻盈纱裙手捧花', aliases: '蕾丝手捧花' }),
-  'french-bouquet': Object.freeze({ name: '法式自然', subtitle: '自然舒展手捧花', aliases: '法式手捧花 法式花束' }),
+  'korean-bouquet': Object.freeze({ name: '韩式手捧', subtitle: '柔雾花纸与轻纱手捧花', aliases: '韩式花束 韩系手捧花 蕾丝手捧花 轻盈纱裙 经典自然螺旋打法' }),
   'mini-bouquet': Object.freeze({ name: '迷你小束', subtitle: '悦己轻礼无负担', aliases: '迷你束 小花束 迷你花束' }),
-  'box-bucket': Object.freeze({ name: '花盒抱桶', subtitle: '免插瓶的精致花礼', aliases: '抱抱桶 花桶 鲜花花盒 礼盒 蛋糕花盒' }),
+  'french-bouquet': Object.freeze({ name: '法式自然', subtitle: '自然舒展手捧花', aliases: '法式手捧花 法式花束' }),
+  'hug-bucket': Object.freeze({ name: '抱抱桶', subtitle: '圆筒抱花礼', aliases: '花桶 礼桶 圆筒花桶' }),
+  'gift-box': Object.freeze({ name: '精致花盒', subtitle: '免插瓶的精致花礼', aliases: '鲜花花盒 礼盒 蛋糕花盒' }),
   'table-vase': Object.freeze({ name: '瓶插桌花', subtitle: '日常居家花艺', aliases: '桌面花艺 桌花瓶插' }),
   'hand-basket': Object.freeze({ name: '手提花篮', subtitle: '松弛出片适合探望', aliases: '花篮 藤篮' }),
   'creative-bouquet': Object.freeze({ name: '创意花束', subtitle: '别致造型手捧花', aliases: '创意手捧花 毛绒花束' }),

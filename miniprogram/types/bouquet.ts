@@ -7,10 +7,10 @@ import type { OrbPalette, StemSpec } from './species';
 
 export type BouquetForm =
   | 'korean-bouquet'
-  | 'lace-bouquet'
-  | 'french-bouquet'
   | 'mini-bouquet'
-  | 'box-bucket'
+  | 'french-bouquet'
+  | 'hug-bucket'
+  | 'gift-box'
   | 'table-vase'
   | 'hand-basket'
   | 'creative-bouquet';
@@ -18,7 +18,8 @@ export type BouquetForm =
 export const LEGACY_BOUQUET_FORM_MAP = Object.freeze({
   bouquet: 'creative-bouquet',
   mini: 'mini-bouquet', bag: 'mini-bouquet',
-  box: 'box-bucket', bucket: 'box-bucket', cake: 'box-bucket',
+  bucket: 'hug-bucket', box: 'gift-box', cake: 'gift-box',
+  'lace-bouquet': 'korean-bouquet', 'box-bucket': 'gift-box',
   table: 'table-vase', basket: 'hand-basket',
 });
 
@@ -27,8 +28,7 @@ type FormRecord = Pick<BouquetSummary, 'form' | 'wrappingStyle' | 'clusterKey'>;
 
 export function normalizeBouquetForm(form: BouquetForm | LegacyForm, wrappingStyle?: string): BouquetForm {
   if (form === 'bouquet') {
-    if (wrappingStyle === 'korean-matte') return 'korean-bouquet';
-    if (wrappingStyle === 'organza-lace') return 'lace-bouquet';
+    if (wrappingStyle === 'korean-matte' || wrappingStyle === 'organza-lace') return 'korean-bouquet';
     if (wrappingStyle === 'french-minimal') return 'french-bouquet';
   }
   return Object.prototype.hasOwnProperty.call(LEGACY_BOUQUET_FORM_MAP, form)
@@ -39,11 +39,11 @@ export function bouquetFormOf(item: FormRecord) {
   return normalizeBouquetForm(item.form, item.wrappingStyle);
 }
 
-// 旧手捧筛选覆盖拆分后的四类。盒、桶合并后旧入口均指向同一格。
+// 旧手捧筛选覆盖韩式、法式与创意三类。
 export function matchesBouquetForm(item: FormRecord, filter: BouquetFormFilter | LegacyForm) {
   if (filter === 'all') return true;
   const form = bouquetFormOf(item);
-  if (filter === 'bouquet') return form === 'korean-bouquet' || form === 'lace-bouquet'
+  if (filter === 'bouquet') return form === 'korean-bouquet'
     || form === 'french-bouquet' || form === 'creative-bouquet';
   return form === normalizeBouquetForm(filter);
 }

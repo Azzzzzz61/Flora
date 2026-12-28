@@ -2485,7 +2485,7 @@ function seedDrafts() {
         draft: {
           shortName: '奶油卡布奇诺抱抱桶',
           name: '奶油卡布奇诺抱抱桶 · 法式暖调',
-          form: 'box-bucket',
+          form: 'hug-bucket',
           subFilters: ['gentle', 'gift', 'long'],
           orb: ['#E8C2A4', '#B88468', '#EFE1CC'],
           toneLabel: '粉棕奶油',

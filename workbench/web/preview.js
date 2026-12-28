@@ -12,10 +12,10 @@
 
 export const FORM_LABELS = Object.freeze({
   'korean-bouquet': '韩式手捧',
-  'lace-bouquet': '蕾丝纱裙',
-  'french-bouquet': '法式自然',
   'mini-bouquet': '迷你小束',
-  'box-bucket': '花盒抱桶',
+  'french-bouquet': '法式自然',
+  'hug-bucket': '抱抱桶',
+  'gift-box': '精致花盒',
   'table-vase': '瓶插桌花',
   'hand-basket': '手提花篮',
   'creative-bouquet': '创意花束',
@@ -36,17 +36,15 @@ const LEGACY_FORM_MAP = Object.freeze({
   bouquet: 'creative-bouquet',
   mini: 'mini-bouquet',
   bag: 'mini-bouquet',
-  box: 'box-bucket',
-  bucket: 'box-bucket',
-  cake: 'box-bucket',
+  bucket: 'hug-bucket', box: 'gift-box', cake: 'gift-box',
+  'lace-bouquet': 'korean-bouquet', 'box-bucket': 'gift-box',
   table: 'table-vase',
   basket: 'hand-basket',
 });
 
 export function normalizeFormValue(form, wrappingStyle = '') {
   if (form === 'bouquet') {
-    if (wrappingStyle === 'korean-matte') return 'korean-bouquet';
-    if (wrappingStyle === 'organza-lace') return 'lace-bouquet';
+    if (wrappingStyle === 'korean-matte' || wrappingStyle === 'organza-lace') return 'korean-bouquet';
     if (wrappingStyle === 'french-minimal') return 'french-bouquet';
   }
   if (Object.prototype.hasOwnProperty.call(LEGACY_FORM_MAP, form)) {

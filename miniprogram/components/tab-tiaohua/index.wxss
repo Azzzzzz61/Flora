@@ -1,6 +1,6 @@
 @import "./catalog-header.wxss";
 
-/* 挑花顶栏 9 项 4 字形态专属微调（严格限定在 .catalog-page 作用域，确保花鉴页零串味） */
+/* 挑花顶栏 9 项形态专属微调（严格限定在 .catalog-page 作用域，确保花鉴页零串味） */
 .catalog-page .form-tabs-inner {
   gap: 6px;
   padding: 4px 16px 8px 16px;

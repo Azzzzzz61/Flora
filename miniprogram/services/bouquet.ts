@@ -46,7 +46,7 @@ export function formatBouquetFormSpec(
 ): string {
   const label = FORM_LABEL_MAP[normalizeBouquetForm(form, wrappingStyle)];
   const parts = sizeSpec.split(/\s*[·•｜|]\s*/).map(part => part.trim()).filter(Boolean);
-  const prefixes = /^(桌面花艺|桌花瓶插|桌花|瓶插|手提花篮|花篮|抱抱桶|花桶|礼盒|鲜花花盒|花盒|迷你束|迷你花束|小花束|手捧花束|手捧花|手捧)$/;
+  const prefixes = /^(桌面花艺|桌花瓶插|桌花|瓶插|手提花篮|花篮|抱抱桶|花桶|礼桶|礼盒|精致花盒|蛋糕花盒|鲜花花盒|花盒|迷你束|迷你花束|小花束|手捧花束|手捧花|手捧)$/;
   while (parts.length && (parts[0] === label || prefixes.test(parts[0]))) parts.shift();
   return [label, ...parts].join(' · ');
 }

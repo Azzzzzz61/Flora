@@ -7,7 +7,7 @@ import type { SpeciesSummary } from '../../../types/species';
 import { getHeaderLayout } from '../../../utils/catalog-header';
 import { openFloraRoute, updateOverlayScrollTop } from '../../../utils/overlay-stack';
 
-const TIAOHUA_SEARCH_PLACEHOLDER = '搜花材、韩式手捧、花盒抱桶、送长辈…';
+const TIAOHUA_SEARCH_PLACEHOLDER = '搜花材、韩式手捧、抱抱桶、送长辈…';
 const HUAJIAN_SEARCH_PLACEHOLDER = '搜花名、花语、星座、养宠安全…';
 
 interface BouquetResultView {
@@ -103,7 +103,7 @@ Component({
     placeholder: TIAOHUA_SEARCH_PLACEHOLDER,
     speciesResults: [] as SpeciesResultView[],
     speciesTotal: 0,
-    hotQueries: ['韩式手捧', '蕾丝纱裙', '花盒抱桶', '瓶插桌花', '荔枝玫瑰', '郁金香', '马醉木', '猫狗友好'],
+    hotQueries: ['韩式手捧', '抱抱桶', '精致花盒', '瓶插桌花', '荔枝玫瑰', '郁金香', '马醉木', '猫狗友好'],
     bouquetResults: [] as BouquetResultView[],
     bouquetTotal: 0,
   },

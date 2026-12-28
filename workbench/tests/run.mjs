@@ -417,7 +417,14 @@ async function main() {
     step('校验 Schema 纯函数、8 大形态、360°/价格/爆炸图/包装移除与 ASPCA 毒理库');
     check(!('validateBouquetSpinAsset' in schemaModule), 'schema 应彻底移除 BouquetSpinAsset 校验');
     check(!('SPIN_FRAME_COUNTS' in schemaModule), 'schema 应移除 360° 帧常量');
-    checkEqual(schemaModule.BOUQUET_FORMS, ['korean-bouquet', 'lace-bouquet', 'french-bouquet', 'mini-bouquet', 'box-bucket', 'table-vase', 'hand-basket', 'creative-bouquet'], '形态分类应按顺序覆盖 8 项');
+    checkEqual(schemaModule.BOUQUET_FORMS, ['korean-bouquet', 'mini-bouquet', 'french-bouquet', 'hug-bucket', 'gift-box', 'table-vase', 'hand-basket', 'creative-bouquet'], '形态分类应按顺序覆盖 8 项');
+    checkEqual(Object.entries(PREVIEW_FORM_LABELS), Object.entries(schemaModule.BOUQUET_FORM_LABELS), '工作台与后端形态顺序及标签一致');
+    for (const [form, expected] of Object.entries(schemaModule.LEGACY_FORM_REMAP)) {
+      checkEqual(previewNormalizeFormValue(form), expected, '工作台兼容旧形态 ' + form);
+    }
+    for (const style of ['korean-matte', 'organza-lace', 'french-minimal', 'blindbox-wing']) {
+      checkEqual(previewNormalizeFormValue('bouquet', style), schemaModule.normalizeBouquetForm('bouquet', style), '预览手捧按包装映射 ' + style);
+    }
     checkEqual(schemaModule.STEM_ROLES, ['main', 'secondary', 'foliage'], '花材角色应仅保留 main/secondary/foliage');
     // FlowerSpecies 可选字段回归：zodiac 与 birthMonth 缺省或空串合法，非空时校验合法性/长度/禁词
     const optionalArchiveSample = {
@@ -2332,7 +2339,7 @@ async function main() {
     extra.bouquet.stems.push({ ...extra.bouquet.stems[0], id: 'unchecked', name: '百合' });
     checkEqual(qaLevel(runAutoQA(extra), 'catalog.references'), 'block', '阻断未经核验的额外单花分卡');
     const baseBox = floraBaseJobs.find((job) => job.id === 'flora-tulip-moss-box');
-    checkEqual(baseBox.bouquet.form, 'box-bucket', '粉郁金香花盒应归入花盒抱桶');
+    checkEqual(baseBox.bouquet.form, 'gift-box', '粉郁金香花盒应归入精致花盒');
     const baseChampagne = floraBaseJobs.find((job) => job.id === 'flora-champagne-orchid-bouquet');
     check(
       baseChampagne.ingredients.some((item) => item.speciesId === 'rose-cream-bubble') &&
@@ -3299,7 +3306,7 @@ async function main() {
       [[], [], [], []], '仿真花束不得从识图草稿回填植物');
     checkEqual([craft.bouquet.stemsSummary, craft.bouquet.recipeSummary.main],
       ['仿真工艺花束', '仿真工艺花材（不入花鉴）'], '空配料保留工艺摘要');
-    checkEqual(craft.clusterKey, 'box-bucket::artificial', '仿真任务独立聚类');
+    checkEqual(craft.clusterKey, 'gift-box::artificial', '仿真任务独立聚类');
     for (const id of ['catalog.references', 'pet-safety.aspca']) {
       checkEqual(qaLevel(craft.qa, id), 'pass', `合规仿真花束通过 ${id}`);
     }
@@ -5010,10 +5017,10 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         BOUQUET_GALLERY_FILTERS: [
           ['all', '全部'],
           ['korean-bouquet', '韩式手捧'],
-          ['lace-bouquet', '蕾丝纱裙'],
-          ['french-bouquet', '法式自然'],
           ['mini-bouquet', '迷你小束'],
-          ['box-bucket', '花盒抱桶'],
+          ['french-bouquet', '法式自然'],
+          ['hug-bucket', '抱抱桶'],
+          ['gift-box', '精致花盒'],
           ['table-vase', '瓶插桌花'],
           ['hand-basket', '手提花篮'],
           ['creative-bouquet', '创意花束'],
@@ -5188,10 +5195,10 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       const previewModelLegacy = buildPreviewModel({
         job: { id: 'legacy-preview', bouquet: { name: '旧桶预览', shortName: '旧桶预览', form: 'bucket', sizeSpec: '约 28×38cm', vaseLife: '5–7 天' } },
       });
-      checkEqual(previewModelLegacy.form, 'box-bucket', '预览模型应自动兼容映射旧 bucket 到 box-bucket');
-      checkEqual(previewModelLegacy.formLabel, '花盒抱桶', '预览模型应展示新 4 字形态名');
+      checkEqual(previewModelLegacy.form, 'hug-bucket', '预览模型应自动兼容映射旧 bucket 到 hug-bucket');
+      checkEqual(previewModelLegacy.formLabel, '抱抱桶', '预览模型应展示新形态名');
       const scanHtml = renderPhoneHTML(previewModelLegacy, { tab: 'scan' }).content;
-      for (const label of ['推荐', '韩式手捧', '蕾丝纱裙', '法式自然', '迷你小束', '花盒抱桶', '瓶插桌花', '手提花篮', '创意花束']) {
+      for (const label of ['推荐', '韩式手捧', '迷你小束', '法式自然', '抱抱桶', '精致花盒', '瓶插桌花', '手提花篮', '创意花束']) {
         check(scanHtml.includes(label), `预览顶栏应包含 ${label}`);
       }
       await gridVm.applyPendingMainFilter('bouquet');

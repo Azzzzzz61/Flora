@@ -52,14 +52,7 @@ const PUBLISHED_STATUSES = Object.freeze(['published', 'exported', 'approved']);
 
 const BOUQUET_GALLERY_FILTERS = Object.freeze([
   ['all', '全部'],
-  ['korean-bouquet', '韩式手捧'],
-  ['lace-bouquet', '蕾丝纱裙'],
-  ['french-bouquet', '法式自然'],
-  ['mini-bouquet', '迷你小束'],
-  ['box-bucket', '花盒抱桶'],
-  ['table-vase', '瓶插桌花'],
-  ['hand-basket', '手提花篮'],
-  ['creative-bouquet', '创意花束'],
+  ...Object.entries(FORM_LABELS),
   ['dailyLight', '日常轻束'],
   ['petSafe', '养宠友好'],
 ]);
@@ -308,14 +301,7 @@ const QUEUE_STATUS_FILTERS = Object.freeze([
 
 const QUEUE_FORM_FILTERS = Object.freeze([
   ['', '全部形态'],
-  ['korean-bouquet', '韩式手捧'],
-  ['lace-bouquet', '蕾丝纱裙'],
-  ['french-bouquet', '法式自然'],
-  ['mini-bouquet', '迷你小束'],
-  ['box-bucket', '花盒抱桶'],
-  ['table-vase', '瓶插桌花'],
-  ['hand-basket', '手提花篮'],
-  ['creative-bouquet', '创意花束'],
+  ...Object.entries(FORM_LABELS),
 ]);
 
 const QUEUE_PET_FILTERS = Object.freeze([
@@ -1312,7 +1298,7 @@ function filteredQueueJobs() {
     if (form) {
       const actual = normalizeFormValue(job.bouquet?.form, job.bouquet?.wrappingStyle);
       const matched = form === 'bouquet'
-        ? (actual === 'korean-bouquet' || actual === 'lace-bouquet' || actual === 'french-bouquet' || actual === 'creative-bouquet')
+        ? (actual === 'korean-bouquet' || actual === 'french-bouquet' || actual === 'creative-bouquet')
         : actual === normalizeFormValue(form);
       if (!matched) return false;
     }
@@ -2833,7 +2819,7 @@ function matchesBouquetGalleryFilter(job, key) {
   if (key === 'petSafe') return bouquet.petSafe === true;
   const actual = normalizeFormValue(bouquet.form, bouquet.wrappingStyle);
   if (key === 'bouquet') {
-    return actual === 'korean-bouquet' || actual === 'lace-bouquet'
+    return actual === 'korean-bouquet'
       || actual === 'french-bouquet' || actual === 'creative-bouquet';
   }
   return actual === normalizeFormValue(key);

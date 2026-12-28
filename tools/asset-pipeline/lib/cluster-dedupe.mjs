@@ -12,7 +12,7 @@ import { bouquetFormOf, normalizeBouquetRecord } from '../../../workbench/shared
 export function scoreBouquetPriority(b) {
   let score = 0;
   const form = bouquetFormOf(b);
-  if (['box-bucket', 'hand-basket', 'table-vase'].includes(form)) score += 30;
+  if (['hug-bucket', 'gift-box', 'hand-basket', 'table-vase'].includes(form)) score += 30;
   else if (form === 'mini-bouquet' || form === 'creative-bouquet') score += 10;
 
   if (['dark-black', 'crimson-red'].includes(b.wrappingPalette)) score += 90;

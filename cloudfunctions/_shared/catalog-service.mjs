@@ -2,9 +2,11 @@ import crypto from 'node:crypto';
 import {
   CATALOG_ALGO_VERSION,
   FORM_LABEL_MAP,
+  LEGACY_BOUQUET_FORM_MAP,
   buildSimilarBouquetsIndex,
   buildSpeciesBouquetIndex,
   matchScenePickerBouquets,
+  normalizeBouquetRecord,
   queryAndRankBouquets,
   querySpeciesList,
 } from '../../workbench/shared/catalog-algo.mjs';
@@ -35,7 +37,7 @@ const MAX_PAGE_LIMIT = 30;
 const BOOTSTRAP_TTL_MS = 60 * 1000;
 const MAX_CACHED_VERSIONS = 2;
 
-const ALLOWED_FORMS = new Set(['all', ...Object.keys(FORM_LABEL_MAP), 'bouquet', 'bucket', 'basket', 'box', 'table', 'mini']);
+const ALLOWED_FORMS = new Set(['all', ...Object.keys(FORM_LABEL_MAP), ...Object.keys(LEGACY_BOUQUET_FORM_MAP)]);
 const ALLOWED_SUBS = new Set(['all', 'gentle', 'gift', 'long']);
 const ALLOWED_KINGS = new Set(['', 'all', 'hot', 'season', 'gift', 'daily', 'pet']);
 const ALLOWED_SEASONS = new Set(['', 'spring', 'summer', 'autumn', 'winter']);
@@ -133,7 +135,7 @@ export function createCatalogService({ catalogRepo, objectStore, cursorSecret, c
         ? await objectStore.getPublicJson(manifest.indexes.sceneConfigKey)
         : { recipientAffinity: {}, vibeAffinity: {}, defaultOrder: [] };
 
-      const bouquets = Array.isArray(bouquetsIndex?.items) ? bouquetsIndex.items : [];
+      const bouquets = Array.isArray(bouquetsIndex?.items) ? bouquetsIndex.items.map(normalizeBouquetRecord) : [];
       const species = Array.isArray(speciesIndex?.items) ? speciesIndex.items : [];
       const bundle = {
         version,
@@ -322,7 +324,7 @@ export function createCatalogService({ catalogRepo, objectStore, cursorSecret, c
       if (!detail) {
         throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE, '详情对象暂不可用', 'detail_object_missing');
       }
-      return { version, item: detail };
+      return { version, item: kind === 'bouquet' ? normalizeBouquetRecord(detail) : detail };
     },
 
     async batch(input = {}) {

@@ -28,10 +28,10 @@ export const CITY_OPTIONS: readonly string[] = [
 
 export const FORM_LABEL_MAP: Readonly<Record<BouquetForm, string>> = {
   'korean-bouquet': '韩式手捧',
-  'lace-bouquet': '蕾丝纱裙',
-  'french-bouquet': '法式自然',
   'mini-bouquet': '迷你小束',
-  'box-bucket': '花盒抱桶',
+  'french-bouquet': '法式自然',
+  'hug-bucket': '抱抱桶',
+  'gift-box': '精致花盒',
   'table-vase': '瓶插桌花',
   'hand-basket': '手提花篮',
   'creative-bouquet': '创意花束',
@@ -52,11 +52,11 @@ export const SUB_FILTER_TABS: readonly { readonly id: BouquetSubFilter; readonly
 export const FORM_DIRECTORY_META: Readonly<Record<BouquetForm, {
   readonly name: string; readonly subtitle: string; readonly aliases: string;
 }>> = {
-  'korean-bouquet': { name: '韩式手捧', subtitle: '柔雾花纸手捧花', aliases: '韩式花束 韩系手捧花 经典自然螺旋打法' },
-  'lace-bouquet': { name: '蕾丝纱裙', subtitle: '轻盈纱裙手捧花', aliases: '蕾丝手捧花' },
-  'french-bouquet': { name: '法式自然', subtitle: '自然舒展手捧花', aliases: '法式手捧花 法式花束' },
+  'korean-bouquet': { name: '韩式手捧', subtitle: '柔雾花纸与轻纱手捧花', aliases: '韩式花束 韩系手捧花 蕾丝手捧花 轻盈纱裙 经典自然螺旋打法' },
   'mini-bouquet': { name: '迷你小束', subtitle: '悦己轻礼无负担', aliases: '迷你束 小花束 迷你花束' },
-  'box-bucket': { name: '花盒抱桶', subtitle: '免插瓶的精致花礼', aliases: '抱抱桶 花桶 鲜花花盒 礼盒 蛋糕花盒' },
+  'french-bouquet': { name: '法式自然', subtitle: '自然舒展手捧花', aliases: '法式手捧花 法式花束' },
+  'hug-bucket': { name: '抱抱桶', subtitle: '圆筒抱花礼', aliases: '花桶 礼桶 圆筒花桶' },
+  'gift-box': { name: '精致花盒', subtitle: '免插瓶的精致花礼', aliases: '鲜花花盒 礼盒 蛋糕花盒' },
   'table-vase': { name: '瓶插桌花', subtitle: '日常居家花艺', aliases: '桌面花艺 桌花瓶插' },
   'hand-basket': { name: '手提花篮', subtitle: '松弛出片适合探望', aliases: '花篮 藤篮' },
   'creative-bouquet': { name: '创意花束', subtitle: '别致造型手捧花', aliases: '创意手捧花 毛绒花束' },

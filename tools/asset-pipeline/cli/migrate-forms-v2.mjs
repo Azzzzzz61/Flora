@@ -90,8 +90,8 @@ function inspect(snapshot) {
 
 // 此命令针对切流前已核对的整批快照。显式校验数量，防止缺行或错目录被签入。
 const BASELINE = {
-  total: 1413, published: [576, 186, 176, 135, 99, 75, 74, 73],
-  pet: [60, 19, 2, 13, 15, 6, 4, 5], artificial: 19,
+  total: 1413, published: [762, 135, 176, 33, 66, 75, 74, 73],
+  pet: [79, 13, 2, 7, 8, 6, 4, 5], artificial: 19,
 };
 
 function verifyCounts(stats, expected) {

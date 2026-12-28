@@ -42,7 +42,11 @@ function checkMiniUi(root, extension) {
   const recipe = read('pkg-tiaohua/components/overlay-recipe-card/index.wxml');
   const recipeWxss = read('pkg-tiaohua/components/overlay-recipe-card/index.wxss');
   const detailWxml = read('pkg-tiaohua/components/overlay-bouquet-detail/index.wxml');
+  const tabWxss = read('components/tab-tiaohua/index.wxss');
   const headerWxss = read('components/tab-tiaohua/catalog-header.wxss');
+  assert.match(read('components/tab-tiaohua/index.wxml'), /<view class="catalog-page\b/);
+  assert.match(tabWxss, /\.catalog-page \.form-tab\s*\{/);
+  assert.doesNotMatch(tabWxss, /^\s*\.form-tab\b/m, '挑花形态标签样式须限定在 .catalog-page 内');
   const canvas = read('pkg-tiaohua/utils/recipe-canvas.' + extension);
   for (const token of ['recipe.name', 'displaySizeSpec', 'recipe.recipeSummary.main', 'recipe.recipeSummary.secondary',
     'recipe.recipeSummary.foliage', 'recipe.vaseLife', 'pet.short', 'recipeExportCanvas']) {
@@ -51,7 +55,7 @@ function checkMiniUi(root, extension) {
   assert.ok(detailWxml.includes('{{displaySizeSpec}}') && !detailWxml.includes('{{bouquet.sizeSpec}}'),
     '花束详情规格行必须经防重复形态格式化后展示 displaySizeSpec');
   assert.doesNotMatch(
-    headerWxss.replace(/\/\*[\s\S]*?\*\//g, ''),
+    (headerWxss + tabWxss).replace(/\/\*[\s\S]*?\*\//g, ''),
     /\.form-tabs-scroll\s*\{[^}]*mask-image/s,
     '目录顶栏横滑 scroll-view 禁止挂 mask-image / -webkit-mask-image，避免高分屏文字发糊',
   );

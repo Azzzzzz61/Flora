@@ -63,7 +63,7 @@ function matchesFestival(b: Bouquet, species: SpeciesMap, tab: CollectionSubTabK
   const maternal = /康乃馨|芍药|蝴蝶兰/.test(names);
   const winter = /冬青|松枝|冷杉|诺贝松|雪松/.test(names)
     || b.wrappingStyle === 'christmas-knit' || b.wrappingStyle === 'faux-fur';
-  const giftForm = b.form === 'hand-basket' || b.form === 'box-bucket';
+  const giftForm = b.form === 'hand-basket' || b.form === 'hug-bucket' || b.form === 'gift-box';
   const badge = b.badgeText;
   const festive = giftForm || FESTIVE_STYLES.has(b.wrappingStyle || '') || rose || maternal || winter
     || /礼|节庆|限定|告白|表白|求婚|浪漫|纪念|生日|母亲|妈妈|长辈|感恩|圣诞|冬日/.test(badge);
@@ -92,7 +92,7 @@ function festivalFocus(b: Bouquet, tab: CollectionSubTabKey): boolean {
     case 'mothers': return /康乃馨|芍药|蝶兰/.test(b.shortName);
     case 'birthday': return /生日|蛋糕|纪念/.test(b.shortName + b.badgeText);
     case 'winter-fest': return b.wrappingStyle === 'christmas-knit' || /圣诞|冬青|松枝/.test(b.shortName);
-    default: return b.form === 'box-bucket';
+    default: return b.form === 'hug-bucket' || b.form === 'gift-box';
   }
 }
 

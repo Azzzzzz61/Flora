@@ -1523,7 +1523,7 @@ await runTest('Studio 旧形态只读投影不落盘、不改审批，保存其�
   const dir = makeTempDir('legacy-form-view');
   try {
     const file = path.join(dir, 'jobs.json');
-    const jobs = ['bouquet', 'box', 'bucket', 'basket', 'mini', 'table', 'bag', 'cake'].map(form => ({
+    const jobs = ['bouquet', 'box', 'bucket', 'basket', 'mini', 'table', 'bag', 'cake', 'lace-bouquet', 'box-bucket'].map(form => ({
       id: form, userPrompt: '', updatedAt: '2026-12-01', status: 'published',
       approvals: [{ approvedBy: 'test' }],
       bouquet: { form, dailyLight: false, wrappingStyle: 'faux-fur', clusterKey: form + '::rose' },
@@ -1534,8 +1534,8 @@ await runTest('Studio 旧形态只读投影不落盘、不改审批，保存其�
     const store = createStore({ dataDir: dir, env: { FLORA_SKIP_FLORA_BASE: '1' } }).init();
     assert.equal(sha256File(file), before);
     assert.deepEqual(store.listJobs().map(j => j.bouquet.form), [
-      'creative-bouquet', 'box-bucket', 'box-bucket', 'hand-basket', 'mini-bouquet',
-      'table-vase', 'mini-bouquet', 'box-bucket',
+      'creative-bouquet', 'gift-box', 'hug-bucket', 'hand-basket', 'mini-bouquet',
+      'table-vase', 'mini-bouquet', 'gift-box', 'korean-bouquet', 'gift-box',
     ]);
     assert.equal(store.getJob('bouquet').bouquet.clusterKey, 'creative-bouquet::rose');
     store.createJob({ id: 'new', bouquet: { form: 'hand-basket' } });
@@ -1562,8 +1562,10 @@ await runTest('normalizeBouquetForm: 双端映射、旧查询、规格去重与�
   assert.deepEqual(mini.FORM_LABEL_MAP, FORM_LABEL_MAP);
   assert.deepEqual(new Set(mini.MOCK_BOUQUETS.map(b => b.form)), new Set(BOUQUET_FORMS));
   const cases = [
-    ['bouquet', 'korean-matte', 0], ['bouquet', 'organza-lace', 1], ['bouquet', 'french-minimal', 2],
-    ['bag', '', 3], ['mini', '', 3], ['bucket', '', 4], ['box', '', 4], ['cake', '', 4],
+    ['bouquet', 'korean-matte', 0], ['bouquet', 'organza-lace', 0], ['bouquet', 'french-minimal', 2],
+    ['bag', '', 1], ['mini', '', 1], ['bucket', '', 3], ['box', '', 4], ['cake', '', 4],
+    ['lace-bouquet', '', 0], ['box-bucket', 'hatbox-bucket', 4],
+    ['bouquet', 'blindbox-wing', 7], ['bouquet', 'acrylic-case', 7], ['bouquet', 'christmas-knit', 7],
     ['table', '', 5], ['basket', '', 6], ['bouquet', 'faux-fur', 7], ['bouquet', undefined, 7],
   ];
   const old = cases.map(([form, wrappingStyle, index], i) => {
@@ -1576,7 +1578,7 @@ await runTest('normalizeBouquetForm: 双端映射、旧查询、规格去重与�
   });
   const next = old.map(b => mini.toBouquetSummary(b));
   assert.ok(next.every(b => b.clusterKey === b.form + '::rose'));
-  for (const form of [...BOUQUET_FORMS, 'bouquet', 'mini', 'box', 'bucket', 'table', 'basket']) {
+  for (const form of [...BOUQUET_FORMS, 'bouquet', 'mini', 'box', 'bucket', 'table', 'basket', 'bag', 'cake', 'lace-bouquet', 'box-bucket']) {
     const ids = items => queryAndRankBouquets(items, { form }).map(b => b.id);
     assert.ok(ids(old).length);
     assert.deepEqual(ids(old), ids(next));
@@ -1585,7 +1587,10 @@ await runTest('normalizeBouquetForm: 双端映射、旧查询、规格去重与�
     assert.ok(queryAndRankBouquets(old, { keyword }).length > 0);
   }
   const page = mini.queryCollectionBouquets(old, [], { channel: 'pet', limit: 1 });
-  assert.deepEqual(page.subTabs.map(tab => tab.key), ['all', 'korean-bouquet', 'lace-bouquet']);
+  assert.deepEqual(page.subTabs.map(tab => tab.key), ['all', 'korean-bouquet']);
+  assert.equal(page.totalMatched, 2);
+  assert.equal(mini.formatBouquetFormSpec('bucket', '', '抱抱桶 · 抱抱桶 · 中号'), '抱抱桶 · 中号');
+  assert.equal(mini.formatBouquetFormSpec('box-bucket', '', '精致花盒 · 花盒 · 中号'), '精致花盒 · 中号');
   assert.equal(mini.formatBouquetFormSpec('bouquet', 'korean-matte', '手捧花 · 中大号 · 约 42×50cm'),
     '韩式手捧 · 中大号 · 约 42×50cm');
   assert.equal(mini.formatBouquetFormSpec('table', '', '瓶插桌花 · 桌面花艺 · 约 30×44cm'),

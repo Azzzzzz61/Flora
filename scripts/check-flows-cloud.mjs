@@ -863,8 +863,16 @@ async function test24And1298PaginationAndParity() {
   // 2) 合成 1,298 束压测（1,286 植物 + 12 仿真隔离）全量分页无重漏 & 40903 换版重拉
   const syntheticBouquets = [];
   const forms = [
-    'korean-bouquet', 'lace-bouquet', 'french-bouquet', 'mini-bouquet',
-    'box-bucket', 'table-vase', 'hand-basket', 'creative-bouquet',
+    'korean-bouquet', 'mini-bouquet', 'french-bouquet', 'hug-bucket',
+    'gift-box', 'table-vase', 'hand-basket', 'creative-bouquet',
+  ];
+  // 同一快照混放六种旧形态、历史别名与新值，按下标独立核对八格，避免仅比较两端的同一映射。
+  const legacyRows = [
+    ['bouquet', 'organza-lace'], ['mini'], ['bouquet', 'french-minimal'], ['bucket'],
+    ['box'], ['table'], ['basket'], ['bouquet', 'blindbox-wing'],
+    ['lace-bouquet'], ['bag'], ['french-bouquet'], ['hug-bucket'],
+    ['box-bucket'], ['table-vase'], ['hand-basket'], ['bouquet', 'acrylic-case'],
+    ['bouquet', 'korean-matte'], ['mini-bouquet'], ['french-bouquet'], ['bucket'], ['cake'],
   ];
   const baseBq = MOCK_BOUQUETS[0];
   for (let i = 0; i < 1298; i += 1) {
@@ -872,13 +880,14 @@ async function test24And1298PaginationAndParity() {
     const spA = MOCK_SPECIES[i % MOCK_SPECIES.length];
     const spB = MOCK_SPECIES[(i + 7) % MOCK_SPECIES.length];
     const petSafe = !isArt && spA.petSafe && spB.petSafe;
+    const [form, wrappingStyle = `sty-${i % 4}`] = legacyRows[i] || [forms[i % forms.length]];
     syntheticBouquets.push({
       ...baseBq,
       id: `synth-bq-${String(i + 1).padStart(4, '0')}`,
       shortName: `合成花束${i + 1}`,
       name: `合成标准化花束 ${i + 1}`,
       stemsSummary: `${spA.name} · ${spB.name}`,
-      form: forms[i % forms.length],
+      form,
       materialType: isArt ? 'artificial' : (i % 41 === 0 ? 'dried-preserved' : 'fresh'),
       speciesIds: isArt ? [] : [spA.id, spB.id],
       subFilters: i % 3 === 0 ? ['gift'] : ['gentle'],
@@ -886,9 +895,9 @@ async function test24And1298PaginationAndParity() {
       badgeText: i % 5 === 0 ? '人气热推' : '当季精选',
       dailyLight: i % 4 === 0,
       petSafe: isArt || i % 41 === 0 ? false : petSafe,
-      clusterKey: `${forms[i % forms.length]}::${spA.id}`,
+      clusterKey: `${form}::${spA.id}`,
       wrappingPalette: `pal-${i % 9}`,
-      wrappingStyle: `sty-${i % 4}`,
+      wrappingStyle,
       shelfTier: i % 3 === 0 ? 'primary' : 'variant',
       stems: [],
     });
@@ -925,6 +934,16 @@ async function test24And1298PaginationAndParity() {
   assert.equal(staleHome.data.bouquets.length, 12, '40903 后从新版本首页重拉 12 条，绝不混入旧版');
   assert.ok(staleHome.data.bouquets.every((b) => b.id.startsWith('synth-bq-')), '不含任何旧版本条目');
 
+  const ids = syntheticBouquets.slice(0, legacyRows.length).map(b => b.id);
+  const batch = await catalogHandler({ apiVersion: 1, op: 'catalog.batch',
+    input: { version: rel1298.version, kind: 'bouquet', ids } });
+  assert.equal(batch.code, 0);
+  assert.deepEqual(batch.data.items.map(entry => entry.item.form), ids.map((_, i) => forms[i % forms.length]));
+  const detail = await catalogHandler({ apiVersion: 1, op: 'catalog.detail',
+    input: { version: rel1298.version, kind: 'bouquet', id: ids[0] } });
+  assert.equal(detail.code, 0);
+  assert.equal(detail.data.item.form, 'korean-bouquet');
+
   // 全量翻完 1,286 植物花束（108 页），验证 0 重复、0 遗漏、0 仿真、与共享算法 100% 一致
   metrics.detailObjectFetches = 0;
   const collectedIds = [];
@@ -933,7 +952,12 @@ async function test24And1298PaginationAndParity() {
   while (true) {
     const p = await bouquetSvc.listBouquetPage({}, cur, 12);
     pagesRead += 1;
-    collectedIds.push(...p.items.map((x) => x.id));
+    for (const item of p.items) {
+      const expectedForm = forms[(Number(item.id.slice(-4)) - 1) % forms.length];
+      assert.equal(item.form, expectedForm, item.id);
+      assert.ok(item.clusterKey.startsWith(expectedForm + '::'), item.id);
+      collectedIds.push(item.id);
+    }
     if (!p.nextCursor) break;
     cur = p.nextCursor;
   }
@@ -1021,9 +1045,7 @@ async function test24And1298PaginationAndParity() {
 
   // 筛选分页一致性（新 8 形态 + 旧手捧/旧别名兼容 + 养宠 + 关键词）
   for (const q of [
-    { form: 'korean-bouquet' },
-    { form: 'box-bucket' },
-    { form: 'bouquet' },
+    ...[...forms, 'bouquet', 'bucket', 'box', 'lace-bouquet', 'box-bucket'].map(form => ({ form })),
     { keyword: '抱抱桶' },
     { keyword: '手捧花' },
     { keyword: '花盒' },
@@ -1543,7 +1565,7 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
   const rOut = await recipeCanvasMod.renderRecipeCardToTempFile(rCanvas, recipeCard, options);
   assert.equal(rOut.tempFilePath, 'memory.png');
   const texts = draws.map(d => d.text);
-  assert.ok(texts.includes('瓶插桌花 · 高约 38cm'), 'Cloud 离屏长图规格行必须前置新 4 字形态名并自动去重旧前缀');
+  assert.ok(texts.includes('瓶插桌花 · 高约 38cm'), 'Cloud 离屏长图规格行必须前置新形态名并自动去重旧前缀');
   assert.ok(!texts.some(t => t.includes('桌面花艺')), 'Cloud 离屏长图规格行严禁残留重复旧形态前缀');
   for (const label of ['芙洛拉 · 花束卡', '主花', '配花', '叶材', ...Object.values(recipeCard.recipeSummary),
     recipeCard.vaseLife, options.pet.short]) assert.ok(texts.includes(label), label);

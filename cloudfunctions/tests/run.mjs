@@ -895,7 +895,7 @@ for (const cfg of DRIVER_FACTORIES) {
     const scene = input => catalogHandler({ apiVersion: 1, op: 'catalog.scene', input: { version: bundleV1.version, ...input } });
     const formPage = form => catalogHandler({ apiVersion: 1, op: 'catalog.page',
       input: { version: bundleV1.version, kind: 'bouquet', query: { form } } });
-    for (const form of ["all", "bouquet", "bucket", "box", "mini", "basket", "table", "korean-bouquet", "lace-bouquet", "french-bouquet", "mini-bouquet", "box-bucket", "table-vase", "hand-basket", "creative-bouquet"]) {
+    for (const form of ["all", "bouquet", "bucket", "box", "mini", "basket", "table", "bag", "cake", "lace-bouquet", "box-bucket", "korean-bouquet", "mini-bouquet", "french-bouquet", "hug-bucket", "gift-box", "table-vase", "hand-basket", "creative-bouquet"]) {
       const paged = await formPage(form);
       const picked = await scene({ form });
       assert.equal(paged.code, 0, form);
