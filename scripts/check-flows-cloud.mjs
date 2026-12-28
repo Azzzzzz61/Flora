@@ -1016,8 +1016,8 @@ async function testDegradedMode(rel) {
     );
 
     // 3) 详情页自动屏蔽正向养宠安全标签
-    const detail = loadPage('bouquet-detail');
-    await detail.onLoad({ id: firstPetSafe.id });
+    const detail = loadComponent('pkg-tiaohua/components/overlay-bouquet-detail');
+    await detail.loadBouquet(firstPetSafe.id);
     assert.notEqual(detail.data.pet?.tone, 'success', '降级待更新态严禁显示绿色猫狗友好标签');
   } finally {
     forceOfflineHttp = false;
@@ -1220,8 +1220,8 @@ async function testIdentitySecurityConcurrencyAndUserFlows(rel) {
 
   // 云端花束卡普通预览秒开：仅按需 user.saved.get，绝不调用 user.saved.page 遍历 200 条收藏
   const beforeSavedPageCalls = metrics.userFnCalls.filter((op) => op === 'user.saved.page').length;
-  const directRecipe = loadPage('pkg-tiaohua/pages/recipe-card');
-  await directRecipe.onLoad({ bouquetId: extraBouquets[0].id, greeting: '%INVALID' });
+  const directRecipe = loadComponent('pkg-tiaohua/components/overlay-recipe-card');
+  await directRecipe.initRecipe({ bouquetId: extraBouquets[0].id, greeting: '%INVALID' });
   assert.ok(directRecipe.data.coverUrl && directRecipe.data.recipe?.recipeSummary.main);
   assert.doesNotMatch(JSON.stringify(directRecipe.data), /greeting|cardMessage|历史快照字段|%INVALID/i);
   const afterSavedPageCalls = metrics.userFnCalls.filter((op) => op === 'user.saved.page').length;
@@ -1471,11 +1471,12 @@ async function testCloudLegalAndCompliance() {
   assert.equal(webpFiles.length, 0, 'miniprogram/ 必须 0 个本地 .webp');
 }
 
-async function testOverlayStage1AndPackPlaceholderGuard() {
+async function testOverlayStage2AndPackPlaceholderGuard(rel) {
   const stackApi = load('utils/overlay-stack');
   const prevPages = global.getCurrentPages;
   const prevNav = wx.navigateTo;
   const prevRedir = wx.redirectTo;
+  const prevCreateSelectorQuery = wx.createSelectorQuery;
   const navUrls = [];
   const redirUrls = [];
   try {
@@ -1483,17 +1484,46 @@ async function testOverlayStage1AndPackPlaceholderGuard() {
     wx.navigateTo = ({ url }) => navUrls.push(url);
     wx.redirectTo = ({ url }) => redirUrls.push(url);
 
-    // 1) Cloud 模式下 overlay-search 与 overlay-scene-picker 正常运行且点击结果走 openFloraRoute
+    // 1) Cloud 模式下 5 类浮层全量开放 + 组件化运行 + 离屏画布 .in(this) 导出
+    const sampleBq = rel.bouquetSummaries[0];
     const searchComp = loadComponent('pkg-tiaohua/components/overlay-search', { scope: 'huajian', overlayMode: true, overlayKey: 'search-cloud' }).attach();
     await searchComp.runSearch('玫瑰');
     assert.ok(searchComp.data.speciesResults.length > 0, 'Cloud 模式 overlay-search 命中单花结果');
     assert.equal(searchComp.data.speciesFirst, true);
 
+    const bqComp = loadComponent('pkg-tiaohua/components/overlay-bouquet-detail', { overlayMode: true, overlayKey: 'bq-cloud', bouquetId: sampleBq.id });
+    await bqComp.loadBouquet(sampleBq.id);
+    assert.equal(bqComp.data.bouquet?.id, sampleBq.id, 'Cloud 模式 overlay-bouquet-detail 正常加载');
+
+    const spComp = loadComponent('pkg-tiaohua/components/overlay-species-detail', { overlayMode: true, overlayKey: 'sp-cloud', speciesId: 'rose' });
+    await spComp.loadSpecies({ id: 'rose' });
+    assert.equal(spComp.data.species?.id, 'rose', 'Cloud 模式 overlay-species-detail 正常加载');
+    spComp.onJumpToPetSafety();
+    assert.equal(spComp.data.scrollIntoViewId, 'pet-safety-anchor');
+
+    const recipeComp = loadComponent('pkg-tiaohua/components/overlay-recipe-card', { overlayMode: true, overlayKey: 'rc-cloud', bouquetId: sampleBq.id });
+    await recipeComp.initRecipe({ bouquetId: sampleBq.id });
+    const { canvas } = makeFakeCanvas();
+    let inScope = null;
+    wx.createSelectorQuery = () => ({
+      in(scope) { inScope = scope; return this; },
+      select() { return this; },
+      fields(_opts, cb) { cb({ node: canvas }); return this; },
+      exec() { return this; },
+    });
+    await recipeComp.onSave();
+    assert.equal(inScope, recipeComp, 'Cloud 模式组件态花束卡导出必须显式绑定 .in(this)');
+
     global.getCurrentPages = () => [{ route: 'pages/tiaohua/index' }];
-    assert.equal(stackApi.openFloraRoute('search', { scope: 'tiaohua' }).mode, 'overlay');
-    assert.equal(stackApi.openFloraRoute('scene-picker').mode, 'overlay');
-    assert.equal(stackApi.openFloraRoute('bouquet-detail', { id: 'rose-1' }).mode, 'navigate');
-    assert.equal(navUrls.at(-1), '/pkg-tiaohua/pages/bouquet-detail/index?id=rose-1');
+    for (const kind of ['search', 'scene-picker', 'bouquet-detail', 'species-detail', 'recipe-card']) {
+      assert.equal(stackApi.openFloraRoute(kind, { id: sampleBq.id, bouquetId: sampleBq.id }).mode, 'overlay', `Cloud 模式 ${kind} 走浮层`);
+    }
+    assert.equal(stackApi.getOverlayStack().length, 5);
+    assert.equal(stackApi.getOverlayStackSnapshot().visibleWindow.length, 2);
+
+    global.getCurrentPages = () => [{ route: 'pkg-tiaohua/pages/bouquet-detail/index' }];
+    assert.equal(stackApi.openFloraRoute('species-detail', { id: 'rose' }).mode, 'navigate');
+    assert.equal(navUrls.at(-1), '/pkg-tiaohua/pages/species-detail/index?id=rose');
 
     global.getCurrentPages = () => Array.from({ length: 8 }, () => ({ route: 'pkg-tiaohua/pages/bouquet-detail/index' }));
     assert.equal(stackApi.openFloraRoute('species-detail', { id: 'rose' }).mode, 'redirect');
@@ -1505,8 +1535,8 @@ async function testOverlayStage1AndPackPlaceholderGuard() {
     const makeMiniPackFixture = ({ placeholder, badJsRequire = false }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flora-pack-guard-'));
       fs.chmodSync(dir, 0o755);
-      const write = (rel, content) => {
-        const full = path.join(dir, rel);
+      const write = (relPath, content) => {
+        const full = path.join(dir, relPath);
         fs.mkdirSync(path.dirname(full), { recursive: true });
         fs.writeFileSync(full, content, 'utf8');
       };
@@ -1573,19 +1603,17 @@ async function testOverlayStage1AndPackPlaceholderGuard() {
       }
     };
 
-    // 合法内置占位 "view" 放行
     runFixture({ placeholder: { 'overlay-search': 'view' } });
-    // 缺 componentPlaceholder -> 严格拦截
     assert.throws(() => runFixture({ placeholder: null }), /主包禁止倒引分包/);
-    // 非法占位（不存在的组件）-> 严格拦截
     assert.throws(() => runFixture({ placeholder: { 'overlay-search': 'nonexistent-holder' } }), /主包禁止倒引分包/);
-    // 静态 .js require 倒引分包即使有合法 componentPlaceholder 也必须严格拦截
     assert.throws(() => runFixture({ placeholder: { 'overlay-search': 'view' }, badJsRequire: true }), /主包禁止倒引分包/);
   } finally {
     stackApi.resetOverlayStackForTest();
     global.getCurrentPages = prevPages;
     wx.navigateTo = prevNav;
     wx.redirectTo = prevRedir;
+    if (prevCreateSelectorQuery === undefined) delete wx.createSelectorQuery;
+    else wx.createSelectorQuery = prevCreateSelectorQuery;
   }
 }
 
@@ -1610,8 +1638,8 @@ async function main() {
     await testCloudLegalAndCompliance();
     console.log('✓ [Cloud] cloudLegalCopyAndPersonalSubjectCompliance');
 
-    await testOverlayStage1AndPackPlaceholderGuard();
-    console.log('✓ [Cloud] overlayStage1AndPackPlaceholderGuard');
+    await testOverlayStage2AndPackPlaceholderGuard(capRel);
+    console.log('✓ [Cloud] overlayStage2AndPackPlaceholderGuard');
   } finally {
     Date.now = realDateNow;
   }

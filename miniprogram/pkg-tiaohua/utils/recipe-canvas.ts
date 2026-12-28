@@ -47,6 +47,21 @@ export interface RecipeCanvasOptions {
   readonly pet?: RecipeCanvasPetTag | null;
 }
 
+export function queryRecipeExportCanvas(
+  scope: Pick<WechatMiniprogram.Component.TrivialInstance, 'createSelectorQuery'>,
+  selector = '#recipeExportCanvas',
+): Promise<WechatMiniprogram.Canvas> {
+  return new Promise<WechatMiniprogram.Canvas>((resolve, reject) => {
+    const query = typeof wx.createSelectorQuery === 'function'
+      ? wx.createSelectorQuery().in(scope as WechatMiniprogram.Component.TrivialInstance)
+      : scope.createSelectorQuery();
+    query.select(selector).fields({ node: true }, (res) => {
+      if (res?.node) resolve(res.node);
+      else reject(new Error('无法获取导出画布'));
+    }).exec();
+  });
+}
+
 export function getRecipeCardImageUrls(recipe: BouquetRecipeCard): {
   readonly coverUrl: string;
   readonly brandIconUrl: string;

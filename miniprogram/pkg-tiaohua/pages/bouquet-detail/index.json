@@ -1,6 +1,6 @@
 {
+  "disableScroll": true,
   "usingComponents": {
-    "flora-watermark": "/components/flora-watermark/index",
-    "bouquet-card": "/components/bouquet-card/index"
+    "overlay-bouquet-detail": "../../components/overlay-bouquet-detail/index"
   }
 }

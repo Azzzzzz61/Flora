@@ -1,0 +1,232 @@
+<view class="flora-page species-shell {{overlayMode ? 'overlay-mode' : 'page-mode'}}">
+  <top-nav
+    title="{{foliage ? '绿枝图鉴百科' : '单花图鉴百科'}}"
+    showBack="{{true}}"
+    bordered="{{scrolled}}"
+    overlayMode="{{overlayMode}}"
+    inlineLayout="{{true}}"
+    bind:back="onBack"
+  />
+
+  <scroll-view
+    class="species-scroll"
+    scroll-y="{{true}}"
+    enhanced="{{true}}"
+    show-scrollbar="{{false}}"
+    scroll-top="{{scrollTarget}}"
+    scroll-into-view="{{scrollIntoViewId}}"
+    scroll-with-animation="{{scrollAnimated}}"
+    bindscroll="onScroll"
+  >
+    <view wx:if="{{species}}" class="wiki-body">
+      <view class="specimen-box" bindtap="onPreviewSpecimen" aria-role="button"
+        aria-label="预览{{species.name}}标本大图">
+        <image wx:if="{{!specimenError}}" class="specimen-img" src="{{imageUrl}}" data-tick="{{specimenRetryTick}}" binderror="onSpecimenImageError" mode="aspectFit" />
+        <view wx:else class="flora-img-retry" catchtap="onRetrySpecimenImage" aria-role="button" aria-label="重新加载标本主图">
+          <text>图片加载失败</text>
+          <text class="flora-img-retry__action">轻点重试</text>
+        </view>
+        <flora-watermark wx:if="{{!specimenError}}" size="md" offsetBottom="{{10}}" offsetRight="{{12}}" />
+      </view>
+
+      <view wx:if="{{cultivarOptions.length >= 2}}" class="cultivar-switcher">
+        <view wx:if="{{!cultivarScrollable}}" class="cultivar-row cultivar-row--centered" role="tablist" aria-label="同属品种切换">
+          <view wx:for="{{cultivarOptions}}" wx:key="id" id="{{item.domId}}"
+            class="cultivar-item {{item.active ? 'is-active' : ''}}"
+            role="tab" aria-selected="{{item.active}}" aria-label="{{item.name}}"
+            data-id="{{item.id}}" bindtap="onSelectCultivar"
+            hover-class="cultivar-item--pressed" hover-stay-time="80">
+            <view class="cultivar-thumb-wrap">
+              <image class="cultivar-thumb" src="{{item.imageUrl}}" mode="aspectFit" lazy-load="{{true}}" />
+            </view>
+          </view>
+        </view>
+        <view wx:else class="cultivar-scroll-wrap">
+          <scroll-view class="cultivar-scroll" scroll-x enhanced="{{true}}" show-scrollbar="{{false}}"
+            scroll-left="{{cultivarScrollLeft}}" scroll-with-animation="{{cultivarScrollAnimated}}"
+            bindscroll="onCultivarScroll">
+            <view class="cultivar-track" role="tablist" aria-label="同属品种切换">
+              <view wx:for="{{cultivarOptions}}" wx:key="id" id="{{item.domId}}"
+                class="cultivar-item {{item.active ? 'is-active' : ''}}"
+                role="tab" aria-selected="{{item.active}}" aria-label="{{item.name}}"
+                data-id="{{item.id}}" bindtap="onSelectCultivar"
+                hover-class="cultivar-item--pressed" hover-stay-time="80">
+                <view class="cultivar-thumb-wrap">
+                  <image class="cultivar-thumb" src="{{item.imageUrl}}" mode="aspectFit" lazy-load="{{true}}" />
+                </view>
+              </view>
+            </view>
+          </scroll-view>
+          <view class="cultivar-fade-left {{cultivarFadeLeft ? 'is-visible' : ''}}" aria-hidden="true"></view>
+          <view class="cultivar-fade-right {{cultivarFadeRight ? 'is-visible' : ''}}" aria-hidden="true"></view>
+        </view>
+      </view>
+
+      <view class="wiki-head">
+        <view>
+          <text class="wiki-name">{{species.name}}</text>
+          <text class="wiki-latin"><text class="latin-i">{{latinName}}</text><text wx:if="{{cultivarCn}}" class="latin-cn"> · {{cultivarCn}}</text></text>
+        </view>
+      </view>
+
+      <view class="pill-strip tabular">
+        <text class="flora-badge flora-badge--neutral">{{seasonLabel}}</text>
+        <view wx:if="{{petPillLabel}}" class="pet-pill pet-pill--{{petTone}}" hover-class="is-pressed"
+          hover-start-time="20" hover-stay-time="120" bindtap="onJumpToPetSafety"
+          aria-role="button" aria-label="{{petLabel}}，点击查看下方安全说明">
+          <view class="pet-pill-ico {{petTone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
+          <text>{{petPillLabel}}</text>
+        </view>
+      </view>
+
+      <view wx:if="{{petTone === 'danger' && petLabel}}" class="pet-inline-tip pet-inline-tip--danger danger-tip"
+        hover-class="is-pressed" hover-start-time="20" hover-stay-time="120" bindtap="onJumpToPetSafety"
+        aria-role="button" aria-label="{{petLabel}}，点击查看下方安全说明">
+        <view class="pet-inline-ico pet-pill-ico--alert" aria-hidden="true"></view>
+        <text class="pet-inline-text">{{petLabel}}</text>
+        <text class="pet-inline-chev" aria-hidden="true">›</text>
+      </view>
+
+      <!-- 无框三列属性带：缺失项不渲染该列 -->
+      <view wx:if="{{showAttrStrip}}" class="attr-strip">
+        <view wx:if="{{attrs.scent}}" class="attr-item">
+          <text class="attr-label">花香</text>
+          <text class="attr-value">{{attrs.scent}}</text>
+        </view>
+        <view wx:if="{{vaseLifeValue}}" class="attr-item">
+          <text class="attr-label">{{vaseLifeLabel}}</text>
+          <text class="attr-value tabular">{{vaseLifeValue}}</text>
+        </view>
+        <view wx:if="{{attrs.careLevel}}" class="attr-item">
+          <text class="attr-label">养护难度</text>
+          <text class="attr-value">{{attrs.careLevel}}</text>
+        </view>
+      </view>
+
+      <!-- 极简双栏文字下划线切换：花语故事（默认）｜买养百科 -->
+      <view class="underline-tabs" aria-role="tablist" aria-label="花材百科内容切换">
+        <view class="underline-tab {{activeTab === 'story' ? 'active' : ''}}" aria-role="tab"
+          aria-label="花语故事" aria-selected="{{activeTab === 'story'}}" data-tab="story" bindtap="onSwitchTab">
+          花语故事
+        </view>
+        <view class="underline-tab {{activeTab === 'care' ? 'active' : ''}}" aria-role="tab"
+          aria-label="买养百科" aria-selected="{{activeTab === 'care'}}" data-tab="care" bindtap="onSwitchTab">
+          买养百科
+        </view>
+      </view>
+
+      <!-- 面一：花语故事 -->
+      <view wx:if="{{activeTab === 'story'}}" class="face-panel">
+        <view wx:if="{{storyQuote || storyBody}}" class="story-blush" style="{{storyMist.cardStyle}}">
+          <view class="story-mist-layer" aria-hidden="true">
+            <view class="story-mist-blob story-mist-a" style="{{storyMist.blobAStyle}}"></view>
+            <view class="story-mist-blob story-mist-b" style="{{storyMist.blobBStyle}}"></view>
+            <view class="story-mist-blob story-mist-c" style="{{storyMist.blobCStyle}}"></view>
+          </view>
+          <view class="story-content">
+            <text class="story-eyebrow">花语 · FLORA NOTE</text>
+            <text wx:if="{{storyQuote}}" class="story-quote">{{storyQuote}}</text>
+            <view wx:if="{{storyQuote && storyBody}}" class="story-rule" style="{{storyMist.ruleStyle}}" aria-hidden="true"></view>
+            <text wx:if="{{storyBody}}" class="story-body">{{storyBody}}</text>
+          </view>
+        </view>
+
+        <view wx:if="{{archive && archive.hasAny}}" class="editorial-section archive-section">
+          <text class="section-title">花之档案</text>
+          <view class="archive-list">
+            <view wx:if="{{archive.giftFor.length}}" class="archive-row gift-row">
+              <text class="archive-label">适合送谁</text>
+              <view class="gift-tags">
+                <text wx:for="{{archive.giftFor}}" wx:key="*this" class="flora-tag flora-tag-iris">{{item}}</text>
+              </view>
+            </view>
+            <view wx:if="{{archive.zodiac}}" class="archive-row">
+              <text class="archive-label">对应星座</text>
+              <text class="archive-value">{{archive.zodiac}}</text>
+            </view>
+            <view wx:if="{{archive.birthMonth}}" class="archive-row">
+              <text class="archive-label">传统诞生月</text>
+              <text class="archive-value">{{archive.birthMonth}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="editorial-section related-section">
+          <view class="related-head">
+            <text class="section-title">相关花束</text>
+            <button wx:if="{{related.length}}" class="more tabular" bindtap="onSeeAll">{{expanded ? '收起' : '看全部 ' + related.length + ' 款 ›'}}</button>
+          </view>
+          <scroll-view wx:if="{{related.length}}" class="wiki-scroll {{expanded ? 'is-expanded' : ''}}" scroll-x="{{!expanded}}" show-scrollbar="{{false}}">
+            <view class="related-row {{expanded ? 'expanded' : ''}}">
+              <button wx:for="{{related}}" wx:key="id" class="related-card" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" bindtap="onOpenBouquet" data-id="{{item.id}}"
+                aria-label="{{item.name}}">
+                <view class="related-thumb">
+                  <image wx:if="{{!item.imageError}}" class="related-img" mode="aspectFill" src="{{item.imageUrl}}" data-id="{{item.id}}" data-tick="{{item.retryTick || 0}}" binderror="onRelatedImageError" lazy-load />
+                  <view wx:else class="flora-img-retry" data-id="{{item.id}}" catchtap="onRetryRelatedImage" aria-role="button" aria-label="重新加载{{item.name}}图片">
+                    <text>加载失败</text>
+                    <text class="flora-img-retry__action">重试</text>
+                  </view>
+                </view>
+                <text class="related-name">{{item.shortName}}</text>
+              </button>
+            </view>
+          </scroll-view>
+          <view wx:elif="{{relatedFailed}}" class="flora-list-footer">
+            <button class="flora-list-footer__retry" bindtap="onRetryRelated" aria-label="重新加载相关花束">关联花束加载失败，轻点重试</button>
+          </view>
+          <text wx:elif="{{relatedLoading}}" class="care-text">正在查找相关花束…</text>
+          <text wx:else class="care-text tabular">暂无关联花束</text>
+        </view>
+      </view>
+
+      <!-- 面二：买养百科 -->
+      <view wx:else class="face-panel">
+        <block wx:if="{{months.length}}">
+          <view class="editorial-section">
+            <text class="section-title">{{foliage ? '全年观赏期' : '全年花期'}}</text>
+            <view class="months tabular">
+              <view wx:for="{{months}}" wx:key="month" class="month {{item.peak ? 'peak' : ''}} {{item.current ? 'current' : ''}}"
+                aria-label="{{item.month}}月{{item.peak ? '，应季' : ''}}{{item.current ? '，本月' : ''}}">{{item.month}}</view>
+            </view>
+            <text class="section-note">绿色为应季月份，描边为本月。各地产季略有不同。</text>
+          </view>
+          <view wx:if="{{buyingTips.length}}" class="editorial-section">
+            <text class="section-title">挑花避坑 · 怎么挑新鲜</text>
+            <view class="tip-list">
+              <view wx:for="{{buyingTips}}" wx:key="*this" class="tip-row">
+                <view class="tip-dot" aria-hidden="true"></view>
+                <text class="care-text tabular">{{item}}</text>
+              </view>
+            </view>
+          </view>
+        </block>
+
+        <view class="editorial-section">
+          <text class="section-title tabular">{{foliage ? '水养与保鲜' : '醒花与养护'}} 3 步</text>
+          <view class="care-list">
+            <view wx:for="{{careSteps}}" wx:key="*this" class="care-row">
+              <text class="care-num tabular">{{index + 1}}</text>
+              <text class="care-text tabular">{{item}}</text>
+            </view>
+          </view>
+          <view id="pet-safety-anchor" class="pet-safety-row pet-safety-row--{{petTone}} {{petSafetyFlash ? 'is-focused' : ''}}"
+            aria-label="养宠安全：{{petSafetyDetail}}">
+            <view class="pet-safety-head">
+              <view class="pet-pill-ico {{petTone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
+              <text class="pet-safety-label">养宠安全</text>
+            </view>
+            <text class="pet-safety-desc">{{petSafetyDetail}}</text>
+          </view>
+        </view>
+
+        <view wx:if="{{rescueTips.length}}" class="editorial-section">
+          <text class="section-title">蔫了怎么救 · 急救招</text>
+          <view class="rescue-box">
+            <text class="care-text tabular" wx:for="{{rescueTips}}" wx:key="*this">{{item}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+    <view wx:else class="wiki-body">{{message}}</view>
+  </scroll-view>
+</view>

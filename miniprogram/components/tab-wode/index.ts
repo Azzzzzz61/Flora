@@ -15,6 +15,7 @@ import {
 import { ERROR_CODES, FloraApiError } from '../../services/request';
 import type { SavedPageCursor, UserProfile } from '../../types/user';
 import { getNavMetrics } from '../../utils/nav';
+import { openFloraRoute } from '../../utils/overlay-stack';
 import { requestSplashReplay } from '../../utils/splash';
 import { goToTab } from '../../utils/tab-shell';
 
@@ -367,9 +368,7 @@ Component({
     onOpenRecipeCard(e: WechatMiniprogram.BaseEvent) {
       const id = (e.currentTarget.dataset as { id?: string }).id;
       if (!id) return;
-      wx.navigateTo({
-        url: `/pkg-tiaohua/pages/recipe-card/index?source=saved&bouquetId=${encodeURIComponent(id)}`,
-      });
+      openFloraRoute('recipe-card', { source: 'saved', bouquetId: id });
     },
 
     onOpenProfileEdit(e: WechatMiniprogram.BaseEvent) {

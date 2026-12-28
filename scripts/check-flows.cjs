@@ -107,12 +107,56 @@ function applySetDataPatch(target, changes) {
   }
 }
 
-function page(name) {
+function thinPage(name) {
   const path = name.includes('/') ? name : 'pkg-tiaohua/pages/' + name;
   const file = require.resolve('../miniprogram/' + path + '/index.ts');
   delete require.cache[file];
   require(file);
   return { ...definition, setData(changes, done) { applySetDataPatch(this.data, changes); done?.(); } };
+}
+
+function page(name) {
+  if (name === 'bouquet-detail' || name === 'pkg-tiaohua/pages/bouquet-detail') {
+    const inst = mountComponent('pkg-tiaohua/components/overlay-bouquet-detail');
+    return Object.assign(inst, {
+      onLoad(opts = {}) { return this.loadBouquet(opts.id); },
+      onUnload() { this.detach(); },
+      onShow() { if (this.data.bouquet) this.refreshSaved(); },
+      onPageScroll(e) { this.onScroll({ detail: e }); },
+    });
+  }
+  if (name === 'species-detail' || name === 'pkg-tiaohua/pages/species-detail') {
+    const inst = mountComponent('pkg-tiaohua/components/overlay-species-detail');
+    Object.defineProperties(inst, {
+      speciesMap: {
+        get() { return this.data._speciesMap; },
+        set(v) { this.data._speciesMap = v; },
+      },
+      petFlashTimer: {
+        get() { return this.data._petFlashTimer; },
+      },
+    });
+    return Object.assign(inst, {
+      onLoad(opts = {}) { return this.loadSpecies(opts); },
+      onUnload() { this.detach(); },
+      onPageScroll(e) { this.onScroll({ detail: e }); },
+    });
+  }
+  if (name === 'recipe-card' || name === 'pkg-tiaohua/pages/recipe-card') {
+    const inst = mountComponent('pkg-tiaohua/components/overlay-recipe-card');
+    return Object.assign(inst, {
+      onLoad(opts = {}) { return this.initRecipe(opts); },
+      onUnload() { this.detach(); },
+      onShow() {
+        if (this.data._returningFromLogin) {
+          this.data._returningFromLogin = false;
+          this.loadCards();
+        }
+      },
+      onPageScroll(e) { this.onScroll({ detail: e }); },
+    });
+  }
+  return thinPage(name);
 }
 
 async function drainPagination(p) {
@@ -642,7 +686,7 @@ async function huajian() {
   const wallWxss = fs.readFileSync(require.resolve('../miniprogram/components/tab-huajian/index.wxss'), 'utf8');
   assert.ok(!wallWxss.includes('pet-dot') && !wallWxss.includes('.dot') && !wallWxss.includes('pet-toggle'),
     '花鉴样式已移除绿点与仅看猫狗开关');
-  const speciesDetailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxml'), 'utf8');
+  const speciesDetailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.wxml'), 'utf8');
   assert.ok(speciesDetailWxml.includes('flora-badge--neutral') && !speciesDetailWxml.includes('flora-badge--lime')
     && speciesDetailWxml.includes('pet-pill--{{petTone}}') && speciesDetailWxml.includes('petPillLabel')
     && speciesDetailWxml.includes('pet-inline-tip--danger') && speciesDetailWxml.includes('id="pet-safety-anchor"')
@@ -657,17 +701,17 @@ async function huajian() {
   assert.ok(speciesDetailWxml.includes('相关花束') && speciesDetailWxml.includes('mode="aspectFill"')
     && speciesDetailWxml.includes('related-thumb'),
   '花材详情页相关花束区块标题正确且封面使用 aspectFill 铺满');
-  const speciesDetailTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.ts'), 'utf8');
-  const speciesDetailWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxss'), 'utf8');
-  const bouquetDetailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.wxml'), 'utf8');
-  const bouquetDetailTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.ts'), 'utf8');
-  const bouquetDetailJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.json'), 'utf8');
-  const bouquetDetailWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.wxss'), 'utf8');
+  const speciesDetailTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.ts'), 'utf8');
+  const speciesDetailWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.wxss'), 'utf8');
+  const bouquetDetailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-bouquet-detail/index.wxml'), 'utf8');
+  const bouquetDetailTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-bouquet-detail/index.ts'), 'utf8');
+  const bouquetDetailJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-bouquet-detail/index.json'), 'utf8');
+  const bouquetDetailWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-bouquet-detail/index.wxss'), 'utf8');
   assert.ok(!speciesDetailTs.includes('petSafe ?') && !speciesDetailTs.includes('careLevelOf'),
     '单花详情已移除用 petSafe 推断养护难度的错误逻辑');
-  assert.ok(speciesDetailTs.includes('careDifficulty') && speciesDetailTs.includes('onPageScroll')
-    && speciesDetailTs.includes('onPreviewSpecimen'),
-  '单花详情读取真实 careDifficulty、顶栏滚动态与标本预览');
+  assert.ok(speciesDetailTs.includes('careDifficulty') && speciesDetailTs.includes('onScroll')
+    && speciesDetailTs.includes('onPreviewSpecimen') && speciesDetailWxml.includes('scroll-into-view="{{scrollIntoViewId}}"'),
+  '单花详情读取真实 careDifficulty、顶栏滚动态、scroll-into-view 与标本预览');
   assert.ok(speciesDetailWxml.includes('bordered="{{scrolled}}"') && !speciesDetailWxml.includes('bordered="{{true}}"'),
     '单花详情顶栏默认静止无横线');
   assert.ok(!speciesDetailWxml.includes('attr-cell') && speciesDetailWxml.includes('attr-strip')
@@ -741,19 +785,20 @@ async function huajian() {
   '花束详情已移除旧画幅切换逻辑与窄框样式');
   assert.ok(bouquetDetailWxml.includes('onPreview') && bouquetDetailTs.includes('onPreview'),
     '花束详情保留点击大图预览');
-  const recipeWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/recipe-card/index.wxml'), 'utf8');
-  const recipeTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/recipe-card/index.ts'), 'utf8');
-  const recipeWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/recipe-card/index.wxss'), 'utf8');
-  const recipeJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/recipe-card/index.json'), 'utf8');
-  assert.ok(recipeWxml.includes('<top-nav title="花束卡" showBack="{{true}}" bordered="{{scrolled}}"')
-    && recipeTs.includes('onPageScroll') && recipeTs.includes('e.scrollTop > 8')
+  const recipeWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-recipe-card/index.wxml'), 'utf8');
+  const recipeTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-recipe-card/index.ts'), 'utf8');
+  const recipeWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-recipe-card/index.wxss'), 'utf8');
+  const recipeJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-recipe-card/index.json'), 'utf8');
+  assert.ok(recipeWxml.includes('<top-nav') && recipeWxml.includes('title="花束卡"')
+    && recipeWxml.includes('showBack="{{true}}"') && recipeWxml.includes('bordered="{{scrolled}}"')
+    && recipeTs.includes('onScroll') && recipeTs.includes('top > 8')
     && !recipeWxml.includes('interceptBack') && !recipeWxml.includes('bordered="{{true}}"'),
   '花束卡顶部导航与滚动态细线同步');
   assert.ok(!recipeWxml.includes('editor-card') && !recipeWxml.includes('onFieldInput')
     && !recipeWxml.includes('onTogglePref') && !recipeWxml.includes('saveDraft')
     && !recipeTs.includes('onFieldInput') && !recipeTs.includes('onTogglePref')
     && !recipeTs.includes('saveDraft') && !recipeTs.includes('mergeGuestEdits')
-    && !recipeTs.includes('onBack') && !recipeTs.includes('formatRecipePlainText'),
+    && !recipeTs.includes('formatRecipePlainText'),
   '花束卡已移除给花店要求表单与旧编辑逻辑');
   assert.ok(!recipeWxml.includes('mist-orb') && !recipeJson.includes('mist-orb')
     && !recipeTs.includes('mist-orb') && !recipeWxml.includes('配方卡') && !recipeTs.includes('配方卡'),
@@ -2187,8 +2232,8 @@ async function curationAndSimilar() {
   );
 
   // 5) 详情页「相似花束」UI、无包装文案透传与 10 层页面栈安全跳转
-  const detailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.wxml'), 'utf8');
-  const detailJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.json'), 'utf8');
+  const detailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-bouquet-detail/index.wxml'), 'utf8');
+  const detailJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-bouquet-detail/index.json'), 'utf8');
   const cardModelTs = fs.readFileSync(require.resolve('../miniprogram/components/bouquet-card/model.ts'), 'utf8');
   assert.ok(detailWxml.includes('相似花束') && !detailWxml.includes('相似灵感')
     && detailWxml.includes('<bouquet-card') && detailWxml.includes('onOpenSimilarBouquet'));
@@ -2439,20 +2484,19 @@ async function petSafety() {
   assert.equal(stemOnly.pillLabel, '猫狗慎用');
   assert.ok(stemOnly.text.includes('飞燕草（对猫狗有毒）') && stemOnly.compactText.includes('飞燕草（对猫狗有毒）'));
 
-  // 单花详情：三档胶囊短标 + 剧毒提示 + 点击锚点平滑跳转下方安全说明
+  // 单花详情：三档胶囊短标 + 剧毒提示 + 点击锚点通过 scroll-into-view 定位下方安全说明
   const lilyDetail = page('species-detail');
   await lilyDetail.onLoad({ id: 'lily' });
   assert.equal(lilyDetail.data.petTone, 'danger');
   assert.equal(lilyDetail.data.petPillLabel, '对猫剧毒');
   assert.ok(lilyDetail.data.petSafetyDetail.includes('对猫剧毒'));
-  pageScrolls.length = 0;
   lilyDetail.onJumpToPetSafety();
   assert.equal(lilyDetail.data.activeTab, 'care', '点击养宠胶囊切至买养百科定位安全区');
   assert.equal(lilyDetail.data.petSafetyFlash, true);
-  const offsetTop = -load('utils/nav').getNavMetrics().totalHeaderHeight - 8;
-  assert.deepEqual(pageScrolls.at(-1), { selector: '#pet-safety-anchor', duration: 260, offsetTop });
+  assert.equal(lilyDetail.data.scrollIntoViewId, 'pet-safety-anchor', '通过 scroll-view 的 scroll-into-view 定位养宠安全锚点');
+  assert.equal(lilyDetail.data.scrollAnimated, true);
   lilyDetail.onJumpToPetSafety();
-  assert.equal(pageScrolls.length, 2);
+  assert.equal(lilyDetail.data.scrollIntoViewId, 'pet-safety-anchor');
   lilyDetail.onUnload();
   assert.equal(lilyDetail.petFlashTimer, undefined);
 
@@ -2482,7 +2526,7 @@ async function petSafety() {
   assert.equal(roseSpDetail.data.petSafetyDetail, SPECIES_PET_SAFE_DETAIL);
 
   // 花束详情：同排紧凑胶囊 + 风险束精简提醒跳转单花；安全束无顶部大绿框且点胶囊轻提示不跳转
-  const detailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/bouquet-detail/index.wxml'), 'utf8');
+  const detailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-bouquet-detail/index.wxml'), 'utf8');
   assert.ok(!detailWxml.includes('class="pet-note')
     && detailWxml.includes('pet-pill--{{pet.tone}}')
     && detailWxml.includes('{{pet.pillLabel}}')
@@ -2528,7 +2572,7 @@ async function petSafety() {
   assert.equal(safeDetail.data.nameLong, safeDetail.data.bouquet.name.length >= 15);
 
   // 花束卡：预览与导出图同口径绘制养宠标签
-  const recipeWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/recipe-card/index.wxml'), 'utf8');
+  const recipeWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-recipe-card/index.wxml'), 'utf8');
   assert.ok(recipeWxml.includes('{{pet.short}}') && recipeWxml.includes('flora-tag-{{pet.tone}}'));
   const riskyCard = await openRecipe({ bouquetId: 'ice-blue-rose-bouquet' });
   assert.equal(riskyCard.data.pet.tone, 'warn');
@@ -2713,8 +2757,8 @@ async function storyMist() {
   assert.deepEqual(stemPage.data.storyMist, expectedFallback, 'stem 模式无对应 species 时安全回退春季三色');
 
   // 5) 模板与样式兼容红线校验
-  const wxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxml'), 'utf8');
-  const wxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxss'), 'utf8');
+  const wxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.wxml'), 'utf8');
+  const wxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.wxss'), 'utf8');
   assert.ok(wxml.includes('wx:if="{{storyQuote || storyBody}}"')
     && wxml.includes('style="{{storyMist.cardStyle}}"')
     && wxml.includes('class="story-mist-layer" aria-hidden="true"')
@@ -2925,8 +2969,8 @@ async function cultivarGroup() {
   }
 
   // 6) 静态模板与样式红线校验
-  const wxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxml'), 'utf8');
-  const wxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/pages/species-detail/index.wxss'), 'utf8');
+  const wxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.wxml'), 'utf8');
+  const wxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.wxss'), 'utf8');
   const specimenIdx = wxml.indexOf('class="specimen-box"');
   const switcherIdx = wxml.indexOf('class="cultivar-switcher"');
   const headIdx = wxml.indexOf('class="wiki-head"');
@@ -3510,7 +3554,7 @@ async function milestone2Polish() {
   assert.equal(toCard(sampleBq, 'bouquet').key, sampleBq.id);
   assert.ok(read('components/tab-tiaohua/index.wxml').includes('wx:key="id"')
     && read('components/tab-tiaohua/index.wxml').includes('skel-badge')
-    && read('pkg-tiaohua/pages/bouquet-detail/index.wxml').includes('wx:key="id"')
+    && read('pkg-tiaohua/components/overlay-bouquet-detail/index.wxml').includes('wx:key="id"')
     && read('components/tab-huajian/index.wxml').includes('wall-count-skel'),
   '卡片使用稳定 wx:key="id"，骨架补齐徽章与花鉴计数等高占位');
   const cardDef = component('components/bouquet-card');
@@ -3585,7 +3629,7 @@ async function milestone2Polish() {
     await bqDetail.onRetrySimilar();
     assert.equal(bqDetail.data.similarFailed, false);
     assert.equal(bqDetail.data.similarBouquets.length, 4, '相似花束原位重试成功');
-    assert.ok(read('pkg-tiaohua/pages/bouquet-detail/index.wxss').includes('max-width: 440px'),
+    assert.ok(read('pkg-tiaohua/components/overlay-bouquet-detail/index.wxss').includes('max-width: 440px'),
       '宽屏花束详情主图容器锁定 1:1 最大宽度防上下硬裁');
 
     catalog.listBouquetsBySpecies = async () => { throw new Error('related fail'); };
@@ -3696,11 +3740,11 @@ async function milestone2Polish() {
   assert.ok(read('components/bouquet-card/index.wxss').includes('scale(0.985)')
     && read('components/tab-huajian/index.wxss').includes('scale(0.985)')
     && read('components/tab-wode/index.wxss').includes('scale(0.985)')
-    && read('pkg-tiaohua/pages/bouquet-detail/index.wxss').includes('favStarPop'),
+    && read('pkg-tiaohua/components/overlay-bouquet-detail/index.wxss').includes('favStarPop'),
   '全站按压反馈与收藏星标动效样式完备');
 }
 
-async function overlayTransitionsStage1() {
+async function overlayTransitionsStage2() {
   const stackApi = load('utils/overlay-stack');
   const tabs = load('utils/tab-shell');
   const prevGetPages = global.getCurrentPages;
@@ -3708,6 +3752,7 @@ async function overlayTransitionsStage1() {
   const prevRedirectTo = wx.redirectTo;
   const prevNavigateBack = wx.navigateBack;
   const prevVibrate = wx.vibrateShort;
+  const prevCreateSelectorQuery = wx.createSelectorQuery;
 
   const navCalls = [];
   const redirectCalls = [];
@@ -3721,7 +3766,7 @@ async function overlayTransitionsStage1() {
     wx.navigateBack = () => { localBackCount += 1; };
     wx.vibrateShort = opts => vibCalls.push(opts);
 
-    // 1) 默认动效映射与阶段 1 开关表
+    // 1) 全部 5 类高频主体验浮层全开 + 三套动效映射
     assert.deepEqual(stackApi.DEFAULT_OVERLAY_MOTION, {
       search: 'in-place',
       'scene-picker': 'bottom-sheet',
@@ -3732,169 +3777,208 @@ async function overlayTransitionsStage1() {
     assert.deepEqual(stackApi.OVERLAY_ENABLED_KINDS, {
       search: true,
       'scene-picker': true,
-      'bouquet-detail': false,
-      'species-detail': false,
-      'recipe-card': false,
+      'bouquet-detail': true,
+      'species-detail': true,
+      'recipe-card': true,
     });
 
-    // 2) 进出栈、DOM 仅挂载栈顶 2 层、栈深上限 6 智能淘汰与滚动位快照恢复
-    const e1 = stackApi.openOverlay('search', { scope: 'tiaohua' });
-    stackApi.updateOverlayScrollTop(e1.key, 320);
-    const e2 = stackApi.openOverlay('scene-picker');
-    stackApi.updateOverlayScrollTop(e2.key, 180);
-    const e3 = stackApi.openOverlay('bouquet-detail', { id: 'b1' });
-    const e4 = stackApi.openOverlay('species-detail', { id: 'rose' });
-    assert.equal(stackApi.getOverlayStack().length, 4);
-    assert.deepEqual(stackApi.getOverlayStackSnapshot().visibleWindow.map(x => x.key), [e3.key, e4.key], '仅挂载栈顶 2 层 DOM');
-
-    const e5 = stackApi.openOverlay('recipe-card', { bouquetId: 'b1' });
-    const e6 = stackApi.openOverlay('bouquet-detail', { id: 'b2' });
-    assert.equal(stackApi.getOverlayStack().length, 6);
-    // 第 7 层继续压入 bouquet-detail -> 智能淘汰最旧同类型 e3，总深度严格封顶 6
-    const e7 = stackApi.openOverlay('bouquet-detail', { id: 'b3' });
-    assert.equal(stackApi.getOverlayStack().length, 6, '栈深严格不超过 6');
-    assert.ok(!stackApi.getOverlayStack().some(x => x.key === e3.key), '超限时智能淘汰最旧同类型');
-    assert.equal(stackApi.getOverlayStack().at(-1).key, e7.key);
-
-    // replaceTopOverlay 原地替换栈顶
-    const e8 = stackApi.replaceTopOverlay('species-detail', { id: 'tulip' });
-    assert.equal(stackApi.getOverlayStack().length, 6);
-    assert.equal(stackApi.getOverlayStack().at(-1).key, e8.key);
-
-    // 逐层出栈回到 e2 / e1，验证下层 scrollTop 快照无损恢复
-    stackApi.popOverlay(); // pop e8
-    stackApi.popOverlay(); // pop e6
-    stackApi.popOverlay(); // pop e5
-    stackApi.popOverlay(); // pop e4
-    const snapAfterPop = stackApi.getOverlayStackSnapshot();
-    assert.deepEqual(snapAfterPop.visibleWindow.map(x => x.key), [e1.key, e2.key]);
-    assert.equal(snapAfterPop.visibleWindow[0].scrollTop, 320, '底层 search 滚动位快照恢复');
-    assert.equal(snapAfterPop.visibleWindow[1].scrollTop, 180, '次层 scene-picker 滚动位快照恢复');
-    stackApi.closeAllOverlays();
-    assert.equal(stackApi.getOverlayStack().length, 0);
-
-    // 3) openFloraRoute 智能路由：宿主在栈顶 -> 轻浮层进栈，详情走原生；栈深 >= 8 -> redirectTo；独立页/懒加载熔断 -> 原生回退
+    // 2) 全链路 6 层深跳：挑花 → 搜索 → 花束详情 → 单花详情 → 相关花束 → 花束卡 → 再跳超出 6 层智能淘汰，退栈逐层恢复滚动位
     const host = shellPage();
     host.onSplashFinish();
     global.getCurrentPages = () => [host];
 
-    const rSearch = stackApi.openFloraRoute('search', { scope: 'huajian' });
-    assert.equal(rSearch.mode, 'overlay');
-    assert.equal(rSearch.entry.motionType, 'in-place');
-    assert.equal(host.data.overlayActive, true, '开启浮层后宿主页景深微退标志激活');
-
-    // tab-tiaohua / tab-huajian 入口统一走 openFloraRoute
     const homeTab = tabView('tiaohua');
     const wallTab = tabView('huajian');
-    homeTab.onOpenScenePicker();
-    assert.equal(stackApi.getOverlayStack().at(-1).kind, 'scene-picker');
-    assert.equal(stackApi.getOverlayStack().at(-1).motionType, 'bottom-sheet');
-    wallTab.onOpenSearch();
-    assert.equal(stackApi.getOverlayStack().at(-1).kind, 'search');
-    assert.equal(stackApi.getOverlayStack().at(-1).params.scope, 'huajian');
+    const wodeTab = host.view(2) || (host.applyIntent({ tab: 2 }), host.view(2));
+    host.applyIntent({ tab: 1 });
 
-    // 阶段 1 详情仍自动走 wx.navigateTo；栈深 >= 8 自动降级 wx.redirectTo
-    const rDetail = stackApi.openFloraRoute('bouquet-detail', { id: 'marigold-sculpture' });
-    assert.equal(rDetail.mode, 'navigate');
-    assert.equal(navCalls.at(-1), '/pkg-tiaohua/pages/bouquet-detail/index?id=marigold-sculpture');
+    homeTab.onOpenSearch();
+    const s1 = stackApi.getOverlayStack().at(-1);
+    assert.equal(s1.kind, 'search');
+    assert.equal(s1.motionType, 'in-place');
+    stackApi.updateOverlayScrollTop(s1.key, 110);
 
-    global.getCurrentPages = () => Array.from({ length: 8 }, () => ({ route: 'pkg-tiaohua/pages/bouquet-detail/index' }));
-    const rDeep = stackApi.openFloraRoute('species-detail', { id: 'rose' });
-    assert.equal(rDeep.mode, 'redirect', '栈深 >= 8 自动降级 wx.redirectTo 防止触碰 10 层上限');
-    assert.equal(redirectCalls.at(-1), '/pkg-tiaohua/pages/species-detail/index?id=rose');
+    const searchComp = searchComponent({ overlayMode: true, overlayKey: s1.key, scope: 'tiaohua' }).attach();
+    searchComp.onOpenBouquet(tap({ id: 'marigold-sculpture' }));
+    const s2 = stackApi.getOverlayStack().at(-1);
+    assert.equal(s2.kind, 'bouquet-detail');
+    assert.equal(s2.motionType, 'gallery-zoom');
+    stackApi.updateOverlayScrollTop(s2.key, 260);
 
-    // 冷启在独立分包页（宿主页不在栈顶）时，search / scene-picker 也走原生跳转
-    global.getCurrentPages = () => [{ route: 'pkg-tiaohua/pages/bouquet-detail/index' }];
-    const rStandalone = stackApi.openFloraRoute('search', { scope: 'tiaohua' });
-    assert.equal(rStandalone.mode, 'navigate');
-    assert.equal(navCalls.at(-1), '/pkg-tiaohua/pages/search/index?scope=tiaohua');
+    const bqComp = mountComponent('pkg-tiaohua/components/overlay-bouquet-detail', { overlayMode: true, overlayKey: s2.key, bouquetId: 'marigold-sculpture' });
+    await bqComp.loadBouquet('marigold-sculpture');
+    bqComp.onOpenStemSpecies(tap({ id: bqComp.data.stems[0].id }));
+    const s3 = stackApi.getOverlayStack().at(-1);
+    assert.equal(s3.kind, 'species-detail');
+    assert.equal(s3.motionType, 'gallery-zoom');
+    stackApi.updateOverlayScrollTop(s3.key, 420);
 
-    // 宿主页 onShow（如从登录页返回且无 tabIntent）必须保留浮层栈并广播刷新信号
-    global.getCurrentPages = () => [host];
-    const stackBeforeShow = stackApi.getOverlayStack().length;
-    const tickBeforeShow = host.data.overlayRefreshTick;
+    const spComp = mountComponent('pkg-tiaohua/components/overlay-species-detail', { overlayMode: true, overlayKey: s3.key, speciesId: 'rose' });
+    await spComp.loadSpecies({ id: 'rose' });
+    spComp.onOpenBouquet(tap({ id: 'tulip-moss-box' }));
+    const s4 = stackApi.getOverlayStack().at(-1);
+    assert.equal(s4.kind, 'bouquet-detail');
+    stackApi.updateOverlayScrollTop(s4.key, 190);
+
+    const bqComp2 = mountComponent('pkg-tiaohua/components/overlay-bouquet-detail', { overlayMode: true, overlayKey: s4.key, bouquetId: 'tulip-moss-box' });
+    await bqComp2.loadBouquet('tulip-moss-box');
+    bqComp2.onOpenSimilarBouquet({ detail: { id: 'ice-blue-rose-bouquet' } });
+    const s5 = stackApi.getOverlayStack().at(-1);
+    assert.equal(s5.kind, 'bouquet-detail');
+    stackApi.updateOverlayScrollTop(s5.key, 88);
+
+    bqComp2.onOpenRecipeCard();
+    const s6 = stackApi.getOverlayStack().at(-1);
+    assert.equal(s6.kind, 'recipe-card');
+    assert.equal(s6.motionType, 'bottom-sheet');
+
+    assert.equal(stackApi.getOverlayStack().length, 6, '6 层深跳正常压栈');
+    assert.deepEqual(stackApi.getOverlayStackSnapshot().visibleWindow.map(x => x.key), [s5.key, s6.key], 'DOM 仅挂载栈顶 2 层窗口');
+
+    // 第 7 层继续压入 bouquet-detail -> 智能淘汰最旧同类型 s2，栈深恒 <= 6
+    const s7 = stackApi.openOverlay('bouquet-detail', { id: 'red-rose-wing-bucket' });
+    assert.equal(stackApi.getOverlayStack().length, 6, '超限智能淘汰保持栈深 <= 6');
+    assert.ok(!stackApi.getOverlayStack().some(x => x.key === s2.key), '优先淘汰最旧同类型 bouquet-detail');
+    assert.equal(stackApi.getOverlayStack().at(-1).key, s7.key);
+
+    // 逐层出栈验证下层滚动位快照精确恢复
+    stackApi.popOverlay(); // pop s7
+    stackApi.popOverlay(); // pop s6
+    stackApi.popOverlay(); // pop s5
+    stackApi.popOverlay(); // pop s4
+    const backSnap = stackApi.getOverlayStackSnapshot();
+    assert.deepEqual(backSnap.visibleWindow.map(x => x.key), [s1.key, s3.key]);
+    assert.equal(backSnap.visibleWindow[0].scrollTop, 110, '搜索层滚动位恢复');
+    assert.equal(backSnap.visibleWindow[1].scrollTop, 420, '单花详情层滚动位恢复');
+    stackApi.closeAllOverlays();
+
+    // 3) 组件态 overlay-recipe-card 离屏 Canvas 2D 查询显式绑定 .in(this) + 去登录返回保留浮层栈
+    const recipeOverlay = mountComponent('pkg-tiaohua/components/overlay-recipe-card', {
+      overlayMode: true,
+      overlayKey: 'recipe-in-this',
+      bouquetId: 'marigold-sculpture',
+    });
+    await recipeOverlay.initRecipe({ bouquetId: 'marigold-sculpture' });
+    const { canvas } = fakeCanvas();
+    let capturedScope = null;
+    let capturedSelector = '';
+    wx.createSelectorQuery = () => ({
+      in(scope) { capturedScope = scope; return this; },
+      select(sel) { capturedSelector = sel; return this; },
+      fields(_opts, cb) { cb({ node: canvas }); return this; },
+      exec() { return this; },
+    });
+    const beforeAlbum = albumWrites.length;
+    await recipeOverlay.onSave();
+    assert.equal(capturedScope, recipeOverlay, '组件态离屏画布查询必须显式绑定 .in(this)');
+    assert.equal(capturedSelector, '#recipeExportCanvas');
+    assert.equal(albumWrites.length, beforeAlbum + 1, '组件态花束卡长图导出保存成功');
+
+    // 去登录走原生页，返回宿主页保留当前浮层栈并广播刷新
+    const rEntry = stackApi.openFloraRoute('recipe-card', { source: 'saved', bouquetId: 'marigold-sculpture' });
+    assert.equal(rEntry.mode, 'overlay');
+    recipeOverlay.onLogin();
+    assert.equal(navCalls.at(-1), '/pkg-wode/pages/login/index', '花束卡去登录保持原生路由');
+    const tickBefore = host.data.overlayRefreshTick;
     host.onShow();
-    assert.equal(stackApi.getOverlayStack().length, stackBeforeShow, '普通返回宿主页保留当前浮层栈');
-    assert.equal(host.data.overlayRefreshTick, tickBeforeShow + 1, '普通返回宿主页广播刷新信号');
+    assert.equal(stackApi.getOverlayStack().length, 1, '登录返回宿主页保留原花束卡浮层');
+    assert.equal(host.data.overlayRefreshTick, tickBefore + 1);
+    stackApi.closeAllOverlays();
 
-    // goToTab 切主视图时自动顺滑清空浮层栈
-    tabs.goToTab(0);
-    assert.equal(stackApi.getOverlayStack().length, 0, 'goToTab 切主 Tab 前清空浮层栈');
+    // 4) 我的页点收藏开浮层 + 详情/花束卡收藏变更关闭浮层后，tab-wode 增量对账且稳停原滚动位不跳顶
+    await account.setBouquetSaved('tulip-moss-box', true);
+    await account.setBouquetSaved('marigold-sculpture', true);
+    host.applyIntent({ tab: 2 });
+    await tick();
+    await tick();
+    const wodeView = host.view(2);
+    wodeView.onScroll({ detail: { scrollTop: 145 } });
+    wodeView.onOpenRecipeCard(tap({ id: 'marigold-sculpture' }));
+    assert.equal(stackApi.getOverlayStack().at(-1).kind, 'recipe-card');
+    assert.equal(stackApi.getOverlayStack().at(-1).params.source, 'saved');
+    await account.setBouquetSaved('marigold-sculpture', false);
+    stackApi.popOverlay();
+    await tick();
+    await tick();
     assert.equal(host.data.overlayActive, false);
-    assert.equal(host.data.activeTab, 0);
+    assert.ok(!wodeView.data.savedCards.some(c => c.bouquetId === 'marigold-sculpture'), '关闭浮层回「我的」实时同步收藏变更');
+    assert.equal(wodeView.data._top, 145, '关闭浮层回「我的」稳停原滚动位不跳顶');
 
-    // 4) overlay-host 订阅与顶部下拉关闭手势防误触校验
+    // 5) gallery-zoom 顶部下拉关闭手势与防滚动误触
     const hostComp = mountComponent('components/overlay-host').attach();
-    const pickerEntry = stackApi.openOverlay('scene-picker');
-    assert.equal(hostComp.data.visibleWindow.length, 1);
-    assert.equal(hostComp.data.topMotion, 'bottom-sheet');
-
-    // 当 scrollTop > 2 时下拉绝不误触关闭
-    stackApi.updateOverlayScrollTop(pickerEntry.key, 48);
-    const dsPicker = { key: pickerEntry.key, motion: 'bottom-sheet' };
-    hostComp.onLayerTouchStart({ currentTarget: { dataset: dsPicker }, touches: [{ clientX: 180, clientY: 200 }] });
-    hostComp.onLayerTouchMove({ touches: [{ clientX: 180, clientY: 340 }] });
+    const detailEntry = stackApi.openOverlay('bouquet-detail', { id: 'tulip-moss-box' });
+    assert.equal(hostComp.data.topMotion, 'gallery-zoom');
+    stackApi.updateOverlayScrollTop(detailEntry.key, 60);
+    const dsDetail = { key: detailEntry.key, motion: 'gallery-zoom' };
+    hostComp.onLayerTouchStart({ currentTarget: { dataset: dsDetail }, touches: [{ clientX: 180, clientY: 180 }] });
+    hostComp.onLayerTouchMove({ touches: [{ clientX: 180, clientY: 320 }] });
     hostComp.onLayerTouchEnd();
-    assert.equal(hostComp.data.draggingKey, '', 'scrollTop > 2 时下拉绝不激活关闭手势');
-    assert.equal(stackApi.getOverlayStack().length, 1);
-
-    // scrollTop <= 2 但未超过 90px 且慢速 -> 回弹不关闭
-    stackApi.updateOverlayScrollTop(pickerEntry.key, 0);
+    assert.equal(hostComp.data.draggingKey, '', '画廊详情未回顶时下拉绝不误触关闭');
+    stackApi.updateOverlayScrollTop(detailEntry.key, 0);
     const nowOrig = Date.now;
-    let fakeTime = 10000;
+    let fakeTime = 20000;
     Date.now = () => fakeTime;
     try {
-      hostComp.onLayerTouchStart({ currentTarget: { dataset: dsPicker }, touches: [{ clientX: 180, clientY: 120 }] });
-      fakeTime += 400;
-      hostComp.onLayerTouchMove({ touches: [{ clientX: 184, clientY: 180 }] });
-      assert.equal(hostComp.data.draggingKey, pickerEntry.key, '顶部向下拖拽激活跟手位移');
-      hostComp.onLayerTouchEnd();
-      assert.equal(hostComp.data.draggingKey, '', '未过阈值松手回弹');
-      assert.equal(stackApi.getOverlayStack()[0].phase, 'open', '未过阈值不触发关闭');
-
-      // 拉过 90px -> 轻震动并进入 leaving 关闭
       const vibBefore = vibCalls.length;
-      hostComp.onLayerTouchStart({ currentTarget: { dataset: dsPicker }, touches: [{ clientX: 180, clientY: 120 }] });
-      fakeTime += 300;
-      hostComp.onLayerTouchMove({ touches: [{ clientX: 182, clientY: 240 }] });
+      hostComp.onLayerTouchStart({ currentTarget: { dataset: dsDetail }, touches: [{ clientX: 180, clientY: 140 }] });
+      fakeTime += 220;
+      hostComp.onLayerTouchMove({ touches: [{ clientX: 182, clientY: 260 }] });
+      assert.equal(hostComp.data.draggingKey, detailEntry.key);
+      assert.ok(hostComp.data.dragStyle.includes('scale('), 'gallery-zoom 下拉带阻尼缩放');
       hostComp.onLayerTouchEnd();
-      assert.equal(vibCalls.length, vibBefore + 1, '下拉达阈值触发轻触感反馈');
-      assert.deepEqual(vibCalls.at(-1), { type: 'light' });
-      assert.equal(stackApi.getOverlayStack()[0].phase, 'leaving', '下拉达阈值进入优雅退场');
-      stackApi.finishPopOverlay(pickerEntry.key);
-      assert.equal(stackApi.getOverlayStack().length, 0);
+      assert.equal(vibCalls.length, vibBefore + 1);
+      assert.equal(stackApi.getOverlayStack()[0].phase, 'leaving');
+      stackApi.finishPopOverlay(detailEntry.key);
     } finally {
       Date.now = nowOrig;
     }
 
-    // 5) top-nav overlayMode 返回触发事件而非 wx.navigateBack
+    // 6) 独立薄页面壳冷启兼容 + 10 层页面栈保护 + 懒加载熔断回退 + top-nav 浮层模式
+    const thinBq = thinPage('pkg-tiaohua/pages/bouquet-detail');
+    thinBq.onLoad({ id: 'tulip-moss-box' });
+    assert.deepEqual(thinBq.data, { ready: true, bouquetId: 'tulip-moss-box' });
+    const thinSp = thinPage('pkg-tiaohua/pages/species-detail');
+    thinSp.onLoad({ mode: 'stem', bouquetId: 'tulip-moss-box', stemId: 'st-1', speciesId: 'tulip' });
+    assert.deepEqual(thinSp.data, { ready: true, speciesId: 'tulip', mode: 'stem', bouquetId: 'tulip-moss-box', stemId: 'st-1' });
+    const thinRc = thinPage('pkg-tiaohua/pages/recipe-card');
+    thinRc.onLoad({ source: 'saved', bouquetId: 'tulip-moss-box' });
+    assert.deepEqual(thinRc.data, { ready: true, bouquetId: 'tulip-moss-box', source: 'saved' });
+    const thinSearch = thinPage('pkg-tiaohua/pages/search');
+    thinSearch.onLoad({ scope: 'huajian', keyword: '玫瑰' });
+    assert.deepEqual(thinSearch.data, { ready: true, scope: 'huajian', initialKeyword: '玫瑰' });
+    const thinPicker = thinPage('pkg-tiaohua/pages/scene-picker');
+    thinPicker.onLoad();
+    assert.equal(thinPicker.data.seasonClass, '');
+
+    global.getCurrentPages = () => [{ route: 'pkg-tiaohua/pages/bouquet-detail/index' }];
+    assert.equal(stackApi.openFloraRoute('species-detail', { id: 'rose' }).mode, 'navigate', '冷启独立页时自动走原生跳转');
+    global.getCurrentPages = () => Array.from({ length: 8 }, () => ({ route: 'pkg-tiaohua/pages/bouquet-detail/index' }));
+    assert.equal(stackApi.openFloraRoute('species-detail', { id: 'rose' }).mode, 'redirect', '独立页栈深 >= 8 强制降级 redirectTo');
+    assert.equal(redirectCalls.at(-1), '/pkg-tiaohua/pages/species-detail/index?id=rose');
+
+    // top-nav overlayMode 返回触发事件而非 wx.navigateBack
     const navOverlay = mountComponent('components/top-nav', { overlayMode: true, showBack: true });
     navOverlay.onBackTap();
-    assert.equal(localBackCount, 0, '浮层模式返回绝不调用 wx.navigateBack');
+    assert.equal(localBackCount, 0);
     assert.deepEqual(navOverlay.events, [['back', undefined]]);
     const navNative = mountComponent('components/top-nav', { overlayMode: false, showBack: true });
     global.getCurrentPages = () => [{}, {}];
     navNative.onBackTap();
-    assert.equal(localBackCount, 1, '独立页模式返回走 wx.navigateBack');
+    assert.equal(localBackCount, 1);
 
-    // 6) 薄页面壳参数透传与双通检查
-    const thinSearch = page('pkg-tiaohua/pages/search');
-    thinSearch.onLoad({ scope: 'huajian', keyword: '玫瑰' });
-    assert.deepEqual(thinSearch.data, { ready: true, scope: 'huajian', initialKeyword: '玫瑰' });
-    const thinPicker = page('pkg-tiaohua/pages/scene-picker');
-    thinPicker.onLoad();
-    assert.equal(thinPicker.data.seasonClass, '');
-
-    // 7) wx.onLazyLoadError 熔断后自动降级走 wx.navigateTo
+    // 触发 wx.onLazyLoadError 熔断后自动回退 wx.navigateTo
     global.getCurrentPages = () => [host];
+    wallTab.onOpenSpecies(tap({ id: 'rose' }));
+    assert.equal(stackApi.getOverlayStack().at(-1).kind, 'species-detail');
+    tabs.goToTab(0);
+    assert.equal(stackApi.getOverlayStack().length, 0);
     stackApi.markLazyLoadFallback('subpackage_timeout');
-    assert.equal(stackApi.isLazyLoadFallbackActive(), true);
-    const rFallback = stackApi.openFloraRoute('search', { scope: 'tiaohua' });
-    assert.equal(rFallback.mode, 'navigate', '触发懒加载熔断后自动回退原生跳转');
-    assert.equal(navCalls.at(-1), '/pkg-tiaohua/pages/search/index?scope=tiaohua');
+    assert.equal(stackApi.openFloraRoute('bouquet-detail', { id: 'tulip-moss-box' }).mode, 'navigate');
+    assert.equal(navCalls.at(-1), '/pkg-tiaohua/pages/bouquet-detail/index?id=tulip-moss-box');
 
     hostComp.detach();
     host.onUnload();
+    assert.ok(wodeTab);
   } finally {
     stackApi.resetOverlayStackForTest();
     global.getCurrentPages = prevGetPages;
@@ -3903,12 +3987,14 @@ async function overlayTransitionsStage1() {
     wx.navigateBack = prevNavigateBack;
     if (prevVibrate === undefined) delete wx.vibrateShort;
     else wx.vibrateShort = prevVibrate;
+    if (prevCreateSelectorQuery === undefined) delete wx.createSelectorQuery;
+    else wx.createSelectorQuery = prevCreateSelectorQuery;
   }
 }
 
 (async () => {
   console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
-  for (const test of [tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, personalSubjectCompliance, milestone2Polish, overlayTransitionsStage1]) {
+  for (const test of [tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, personalSubjectCompliance, milestone2Polish, overlayTransitionsStage2]) {
     await test();
     console.log('✓ [Mock] ' + test.name);
   }

@@ -1,0 +1,117 @@
+<view class="flora-page detail-shell {{overlayMode ? 'overlay-mode' : 'page-mode'}}">
+  <!-- 页内自适应沉浸导航层：未滚过头图透明，滚过后纯白底 + 极淡底线 -->
+  <view class="detail-nav {{scrolled ? 'scrolled' : ''}}"
+    style="height: {{nav.totalHeaderHeight}}px; padding-top: {{nav.statusBarHeight}}px; padding-right: {{nav.rightSafePadding}}px;">
+    <view class="detail-back-hit" bindtap="onBack" aria-role="button" aria-label="返回">
+      <view class="flora-back-circle detail-back-circle">
+        <view class="flora-ico flora-ico-back" aria-hidden="true"></view>
+      </view>
+    </view>
+    <text class="detail-nav-title {{scrolled ? 'visible' : ''}}" aria-hidden="{{!scrolled}}">花束详情</text>
+  </view>
+
+  <scroll-view
+    class="detail-scroll"
+    scroll-y="{{true}}"
+    enhanced="{{true}}"
+    show-scrollbar="{{false}}"
+    scroll-top="{{scrollTarget}}"
+    bindscroll="onScroll"
+  >
+    <view wx:if="{{bouquet}}" class="detail-body">
+      <view class="hero-media">
+        <view class="hero-frame hero-frame-cover" bindtap="onPreview"
+          aria-role="button" aria-label="预览{{bouquet.name}}成品大图">
+          <image wx:if="{{!coverError}}" class="hero-img" src="{{coverUrl}}" data-tick="{{coverRetryTick}}" binderror="onCoverImageError" mode="aspectFill" />
+          <view wx:else class="flora-img-retry" catchtap="onRetryCoverImage" aria-role="button" aria-label="重新加载花束主图">
+            <text>图片加载失败</text>
+            <text class="flora-img-retry__action">轻点重试</text>
+          </view>
+          <flora-watermark wx:if="{{!coverError}}" size="md" offsetBottom="{{36}}" offsetRight="{{12}}" />
+        </view>
+      </view>
+
+      <!-- 白色圆角正文区轻轻上浮，消除头图底部直角 -->
+      <view class="detail-sheet">
+        <view class="detail-head">
+          <text class="detail-name {{nameLong ? 'is-long' : ''}}">{{bouquet.name}}</text>
+          <view class="meta-row">
+            <text class="flora-badge flora-badge--{{bouquet.badgeTone}}">{{bouquet.badgeText}}</text>
+            <view wx:if="{{pet}}" class="pet-pill pet-pill--{{pet.tone}}"
+              hover-class="is-pressed" hover-start-time="20" hover-stay-time="120"
+              bindtap="onTapPetPill" aria-role="button" aria-label="{{pet.compactText || pet.text}}">
+              <view class="pet-pill-ico {{pet.tone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
+              <text>{{pet.pillLabel}}</text>
+            </view>
+            <text class="meta-line tabular">{{bouquet.sizeSpec}} · {{bouquet.vaseLife}}</text>
+          </view>
+          <!-- 仅风险/剧毒花束展示紧贴 meta-row 的轻盈精简一行提醒，养宠友好束顶部不再堆大绿框 -->
+          <view wx:if="{{pet && pet.compactText}}" class="pet-inline-tip pet-inline-tip--{{pet.tone}} bouquet-pet-tip"
+            hover-class="{{pet.speciesId ? 'is-pressed' : ''}}" hover-start-time="20" hover-stay-time="100"
+            bindtap="onOpenPetSpecies" aria-role="{{pet.speciesId ? 'button' : 'text'}}" aria-label="{{pet.compactText}}">
+            <view class="pet-inline-ico {{pet.tone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
+            <text class="pet-inline-text">{{pet.compactText}}</text>
+            <text wx:if="{{pet.speciesId}}" class="pet-inline-chev" aria-hidden="true">›</text>
+          </view>
+        </view>
+
+        <!-- 紧凑无框「所用花材」：单花小图 + 品种名 + 角色（仿真工艺款优雅回退纯文字材质说明） -->
+        <view wx:if="{{stems.length || craftMaterials.length}}" class="stems-section">
+          <text class="sec-title">所用花材</text>
+          <view wx:if="{{stems.length}}" class="stem-list">
+            <view wx:for="{{stems}}" wx:key="id" class="stem-card" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" aria-role="button"
+              aria-label="查看{{item.name}}单花详情" data-id="{{item.id}}" bindtap="onOpenStemSpecies">
+              <view class="stem-thumb">
+                <image wx:if="{{!item.imageError}}" class="stem-thumb-img" src="{{item.imageUrl}}" data-id="{{item.id}}" data-tick="{{item.retryTick || 0}}" binderror="onStemImageError" mode="aspectFit" />
+                <view wx:else class="flora-img-retry" data-id="{{item.id}}" catchtap="onRetryStemImage" aria-role="button" aria-label="重新加载{{item.name}}缩略图">
+                  <text class="flora-img-retry__action">重试</text>
+                </view>
+              </view>
+              <view class="stem-info">
+                <text class="stem-name">{{item.name}}</text>
+                <text class="stem-sub">{{item.caption}}</text>
+              </view>
+              <text class="stem-chev" aria-hidden="true">›</text>
+            </view>
+          </view>
+          <view wx:elif="{{craftMaterials.length}}" class="craft-list">
+            <view wx:for="{{craftMaterials}}" wx:key="role" class="craft-row" aria-role="text">
+              <text class="craft-role">{{item.role}}</text>
+              <text class="craft-text">{{item.content}}</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 极简画廊风「相似花束」双列等高卡片区 -->
+        <view wx:if="{{similarBouquets.length || similarFailed}}" class="stems-section similar-section">
+          <text class="sec-title">相似花束</text>
+          <view wx:if="{{similarBouquets.length}}" class="similar-grid">
+            <bouquet-card
+              wx:for="{{similarBouquets}}"
+              wx:key="id"
+              item="{{item}}"
+              index="{{index}}"
+              bind:tap="onOpenSimilarBouquet"
+            />
+          </view>
+          <view wx:elif="{{similarFailed}}" class="flora-list-footer">
+            <button class="flora-list-footer__retry" bindtap="onRetrySimilar" aria-label="重新加载相似花束">相似花束加载失败，轻点重试</button>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{!bouquet}}" class="detail-head" style="padding-top: {{nav.totalHeaderHeight + 16}}px;">{{message}}</view>
+  </scroll-view>
+
+  <!-- 底部操作栏：收藏 + 52px 墨黑主 CTA -->
+  <view wx:if="{{bouquet}}" class="flora-bottom-bar bottom-bar">
+    <view class="fav-btn" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" bindtap="onToggleSave" aria-role="button" aria-label="{{isSaved ? '取消收藏' : '收藏花束'}}">
+      <view class="flora-ico {{isSaved ? 'flora-ico-star-fill' : 'flora-ico-star'}} {{favPop ? 'is-popping' : ''}}" aria-hidden="true"></view>
+      <text class="fav-text">{{isSaved ? '已收藏' : '收藏'}}</text>
+    </view>
+    <view class="cta-wrap">
+      <button class="flora-cta-primary" bindtap="onOpenRecipeCard">查看花束卡</button>
+    </view>
+  </view>
+</view>

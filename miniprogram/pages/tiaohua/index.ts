@@ -22,6 +22,7 @@ interface TabView {
 }
 
 interface ProfileView extends TabView {
+  refresh(): Promise<void>;
   onOpenLogin(): void;
   onOpenLegal(): void;
   onClearCache(): void;
@@ -73,8 +74,12 @@ Page({
     };
     wx.onMemoryWarning?.(this.releaseHidden);
     const syncOverlay = (active: boolean) => {
-      if (active !== this.data.overlayActive) {
+      const wasActive = this.data.overlayActive;
+      if (active !== wasActive) {
         this.setData({ overlayActive: active });
+        if (wasActive && !active && this.data.activeTab === 2) {
+          this.profileView()?.refresh?.();
+        }
       }
     };
     syncOverlay(getOverlayStackSnapshot().activeCount > 0);

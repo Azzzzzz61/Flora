@@ -1,0 +1,114 @@
+<view class="flora-page recipe-page {{overlayMode ? 'overlay-mode' : 'page-mode'}}">
+  <top-nav
+    title="花束卡"
+    showBack="{{true}}"
+    bordered="{{scrolled}}"
+    overlayMode="{{overlayMode}}"
+    compactTop="{{overlayMode}}"
+    inlineLayout="{{true}}"
+    bind:back="onBack"
+  />
+
+  <scroll-view
+    class="recipe-scroll"
+    scroll-y="{{true}}"
+    enhanced="{{true}}"
+    show-scrollbar="{{false}}"
+    scroll-top="{{scrollTarget}}"
+    bindscroll="onScroll"
+  >
+    <view wx:if="{{fromSaved && history.length}}" class="history-row">
+      <scroll-view id="historySwitchBar" scroll-x scroll-into-view="saved-{{recipe.bouquetId}}" class="history-scroll" aria-label="切换已收藏花束">
+        <button wx:for="{{history}}" wx:key="id" id="saved-{{item.id}}" data-id="{{item.id}}" bindtap="onSwitch"
+          class="history-pill {{item.id === recipe.bouquetId ? 'current' : ''}}" aria-label="切换到{{item.label}}">{{item.label}}</button>
+      </scroll-view>
+      <button class="remove-link" aria-label="取消收藏当前花束" disabled="{{changing || exporting}}" bindtap="onRemove">取消收藏</button>
+    </view>
+    <view wx:if="{{switchFailedId}}" class="switch-error-bar">
+      <text class="switch-error-text">切换花束失败，已保留当前花束卡</text>
+      <button class="switch-retry-btn" bindtap="onRetrySwitch" aria-label="重试切换花束">轻点重试</button>
+    </view>
+
+    <view wx:if="{{recipe}}" class="recipe-body">
+      <!-- 统一官方花束卡（挑花 S07 & 我的 S02 1:1 统一） -->
+      <view class="recipe-ticket">
+        <view class="ticket-top-band">
+          <view class="ticket-brand">
+            <image class="ticket-brand-ico" src="{{brandAssets.icon}}" mode="aspectFit" />
+            <text class="ticket-brand-text">芙洛拉 · 花束卡</text>
+          </view>
+          <text class="ticket-size tabular">{{recipe.sizeSpec}}</text>
+        </view>
+
+        <view class="ticket-visuals single">
+          <view class="photo-box photo-cover">
+            <image wx:if="{{!coverError}}" class="photo-img" src="{{coverUrl}}" data-tick="{{coverRetryTick}}" binderror="onCoverImageError" mode="aspectFit" aria-label="{{recipe.name}}成品参考" />
+            <view wx:else class="flora-img-retry" catchtap="onRetryCoverImage" aria-role="button" aria-label="重新加载花束成品图">
+              <text>图片加载失败</text>
+              <text class="flora-img-retry__action">轻点重试</text>
+            </view>
+            <text wx:if="{{!coverError}}" class="pic-tag">成品参考</text>
+            <flora-watermark wx:if="{{!coverError}}" size="md" offsetBottom="{{8}}" offsetRight="{{10}}" />
+          </view>
+        </view>
+
+        <view class="ticket-content">
+          <text class="ticket-name">{{recipe.name}}</text>
+
+          <view class="recipe-rows tabular">
+            <view wx:if="{{recipe.recipeSummary.main}}" class="recipe-line"><text class="rk">主花</text><text class="rv">{{recipe.recipeSummary.main}}</text></view>
+            <view wx:if="{{recipe.recipeSummary.secondary}}" class="recipe-line"><text class="rk">配花</text><text class="rv">{{recipe.recipeSummary.secondary}}</text></view>
+            <view wx:if="{{recipe.recipeSummary.foliage}}" class="recipe-line"><text class="rk">叶材</text><text class="rv">{{recipe.recipeSummary.foliage}}</text></view>
+          </view>
+
+          <view class="ticket-prefs tabular">
+            <text class="flora-tag flora-tag-soft">{{recipe.vaseLife}}</text>
+            <text wx:if="{{pet}}" class="flora-tag flora-tag-{{pet.tone}}" aria-label="{{pet.short}}">{{pet.short}}</text>
+          </view>
+        </view>
+
+        <view class="ticket-footer">
+          <text class="footer-note">灵感参考配方 · 可按当日鲜切微调</text>
+          <view class="watermark">
+            <text>由</text>
+            <image class="wm-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" />
+            <image class="wm-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
+            <text>生成</text>
+          </view>
+        </view>
+      </view>
+    </view>
+    <view wx:elif="{{ready || loadError}}" class="flora-empty">
+      <text class="flora-empty__title">{{loadError ? '花束卡加载失败' : (fromSaved ? '还没有收藏的花束' : '暂时找不到这款花束')}}</text>
+      <text class="flora-empty__sub">{{loadError ? '请稍后重试读取花束配方' : (fromSaved ? '在「挑花」挑一束喜欢的花，收藏后随时查看和导出花束卡' : '回挑花广场看看其他花束款式')}}</text>
+      <button wx:if="{{loadError}}" class="flora-empty__action" bindtap="loadCards">重新加载</button>
+      <button wx:else class="flora-empty__action" bindtap="onBrowse">去挑花</button>
+    </view>
+    <view wx:else class="recipe-body" aria-hidden="true">
+      <view class="recipe-skel-ticket">
+        <view class="recipe-skel-photo flora-skeleton"></view>
+        <view class="recipe-skel-lines">
+          <view class="recipe-skel-line recipe-skel-lg flora-skeleton"></view>
+          <view class="recipe-skel-line recipe-skel-md flora-skeleton"></view>
+          <view class="recipe-skel-line recipe-skel-sm flora-skeleton"></view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+
+  <!-- 离屏 Canvas 2D 容器（供绘制高清 PNG 花束卡，组件内通过 .in(this) 精准查询） -->
+  <canvas
+    id="recipeExportCanvas"
+    type="2d"
+    class="offscreen-canvas"
+  />
+
+  <view wx:if="{{undoName}}" class="undo-toast" role="status">
+    <text>已取消收藏「{{undoName}}」·</text><button bindtap="onUndo" aria-label="撤销取消收藏">撤销</button>
+  </view>
+  <view wx:if="{{recipe}}" class="flora-bottom-bar bottom-bar">
+    <button wx:if="{{retryAction}}" class="retry" bindtap="onRetry">花束卡生成失败，点此重试</button>
+    <button class="flora-cta-outline" disabled="{{exporting || changing}}" bindtap="onSave">存相册</button>
+    <button class="flora-cta-primary cta-flex" disabled="{{exporting || changing}}" bindtap="onShare">{{exporting ? '正在生成花束卡…' : '分享'}}</button>
+  </view>
+</view>

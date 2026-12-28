@@ -62,13 +62,13 @@ export const OVERLAY_LEAVE_DURATION_MS: Readonly<Record<MotionType, number>> = {
   'bottom-sheet': 220,
 };
 
-// 阶段 1 开启轻浮层；阶段 2 补齐详情与花束卡组件后将对应项置 true。
+// 路线 B2 全量开放 5 类高频主体验浮层。
 export const OVERLAY_ENABLED_KINDS: Readonly<Record<OverlayKind, boolean>> = {
   search: true,
   'scene-picker': true,
-  'bouquet-detail': false,
-  'species-detail': false,
-  'recipe-card': false,
+  'bouquet-detail': true,
+  'species-detail': true,
+  'recipe-card': true,
 };
 
 export const OVERLAY_ROUTE_MAP: Readonly<Record<OverlayKind, string>> = {
