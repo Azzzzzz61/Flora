@@ -1,7 +1,8 @@
 @import "../../styles/tokens.wxss";
 
 .overlay-host {
-  --ease-fluid: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-airy: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-leave: cubic-bezier(0.32, 0.72, 0, 1);
   position: fixed;
   top: 0;
   right: 0;
@@ -11,31 +12,31 @@
   overflow: hidden;
 }
 
-/* 遮罩入场改用 @keyframes backwards：wx:if 首次挂载 100% 播放渐暗，且播完后不锁 inline 样式，WXS 拖拽可顺滑接管 */
+/* 极克制轻薄柔幕：仅在过渡与下拉瞬间轻柔衬托，绝不压出厚重黑框 */
 .overlay-scrim {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
-  background: var(--flora-scrim);
+  background: rgba(11, 5, 29, 0.16);
   opacity: 0;
   will-change: opacity;
 }
 .overlay-scrim.scrim--in-place {
-  background: rgba(11, 5, 29, 0.12);
+  background: rgba(11, 5, 29, 0.10);
 }
 .overlay-scrim.is-visible {
   opacity: 1;
-  animation: overlayScrimIn 320ms var(--ease-fluid) backwards;
+  animation: overlayScrimIn 280ms var(--ease-airy) backwards;
 }
 .overlay-scrim.scrim--in-place.is-visible {
-  animation: overlayScrimIn 240ms var(--ease-fluid) backwards;
+  animation: overlayScrimIn 220ms var(--ease-airy) backwards;
 }
 .overlay-scrim.is-leaving {
   animation: none;
   opacity: 0 !important;
-  transition: opacity 280ms var(--ease-fluid) !important;
+  transition: opacity 220ms var(--ease-leave) !important;
   pointer-events: none;
 }
 .overlay-scrim.is-dragging {
@@ -43,58 +44,71 @@
   transition: none;
 }
 
+/* 全部 5 类浮层静止态严格 100% 边到边全屏（top: 0; border-radius: 0），不透明干净画布 */
 .overlay-layer {
   position: absolute;
-  left: 0;
+  top: 0;
   right: 0;
   bottom: 0;
+  left: 0;
+  border-radius: 0;
   background-color: var(--bg);
   overflow: hidden;
   transform-origin: center top;
+  transform: translate3d(0px, 0, 0);
   will-change: transform, opacity;
-  transition: transform 380ms var(--ease-fluid), opacity 300ms var(--ease-fluid);
+  transition: transform 240ms var(--ease-leave), opacity 240ms var(--ease-leave);
 }
 .overlay-layer.is-dragging {
   animation: none;
   transition: none;
+  box-shadow: 0 12px 36px rgba(11, 5, 29, 0.14);
 }
 .overlay-layer.is-under {
   pointer-events: none;
-  transform: translate3d(0px, -10px, 0) scale(0.95);
 }
 .overlay-layer.phase-leaving {
   pointer-events: none;
 }
 
-/* 搜索胶囊原地轻盈柔展（260ms 入 / 200ms 出），不缩放底层主页 */
+/* 搜索页：轻盈原位微展（240ms 入 / 180ms 出） */
 .overlay-motion--in-place {
   top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 0;
   opacity: 1;
   transform: translate3d(0px, 0, 0);
 }
 .overlay-motion--in-place.phase-entering {
-  animation: overlayInPlaceEnter 260ms var(--ease-fluid) both;
+  animation: overlayInPlaceEnter 240ms var(--ease-airy) both;
 }
 .overlay-motion--in-place.phase-leaving {
   opacity: 0 !important;
-  transform: translate3d(0px, 4px, 0) !important;
-  transition: opacity 200ms var(--ease-fluid) !important, transform 200ms var(--ease-fluid) !important;
+  transform: translate3d(0px, 6px, 0) !important;
+  transition: opacity 180ms var(--ease-airy) !important, transform 180ms var(--ease-airy) !important;
 }
 
-/* iOS 苹果级堆叠圆角流体卡片（固定 24px 顶圆角，零大阴影、零 border-radius 逐帧动画） */
-.overlay-motion--stacked-card {
-  top: var(--sheet-top, 52px);
-  border-radius: 24px 24px 0 0;
+/* 4 类全屏浏览页：安静高级「画册微浮柔展」（320ms 入 / 240ms 出，静止态 100% 满屏零圆角） */
+.overlay-motion--fullscreen-airy {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 0;
+  opacity: 1;
   transform: translate3d(0px, 0, 0);
 }
-.overlay-motion--stacked-card.phase-entering {
-  animation: overlayStackedCardEnter 380ms var(--ease-fluid) both;
+.overlay-motion--fullscreen-airy.phase-entering {
+  animation: overlayAiryEnter 320ms var(--ease-airy) both;
 }
-.overlay-motion--stacked-card.phase-leaving:not(.leaving--drag) {
-  transform: translate3d(0px, 100%, 0) !important;
-  transition: transform 300ms var(--ease-fluid) !important;
+.overlay-motion--fullscreen-airy.phase-leaving:not(.leaving--drag) {
+  opacity: 0 !important;
+  transform: translate3d(0px, 14px, 0) !important;
+  transition: opacity 240ms var(--ease-leave) !important, transform 240ms var(--ease-leave) !important;
 }
-.overlay-motion--stacked-card.phase-leaving.leaving--drag {
+.overlay-motion--fullscreen-airy.phase-leaving.leaving--drag {
   animation: none;
 }
 
@@ -106,25 +120,7 @@
   height: 100%;
 }
 
-/* 顶部克制拖拽小条 */
-.sheet-drag-bar {
-  position: absolute;
-  top: 7px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 36px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: rgba(11, 5, 29, 0.16);
-  z-index: 50;
-  pointer-events: none;
-}
-.sheet-drag-bar--media {
-  background: rgba(11, 5, 29, 0.22);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.52);
-}
-
-/* 多层下层纯 GPU 透明暗罩 */
+/* 多级深跳下层极轻透明暗纱（不缩窄、不露黑缝） */
 .overlay-under-veil {
   position: absolute;
   top: 0;
@@ -132,22 +128,23 @@
   bottom: 0;
   left: 0;
   z-index: 60;
-  background: rgba(11, 5, 29, 0.14);
+  background: rgba(11, 5, 29, 0.08);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 320ms var(--ease-fluid);
+  transition: opacity 280ms var(--ease-airy);
 }
 .overlay-layer.is-under > .overlay-under-veil {
   opacity: 1;
 }
 
-/* 主包轻型垫底壳：跨分包异步占位期间即刻展示封面与标题，彻底消灭白闪 */
+/* 主包轻型全屏垫底壳：与真实分包页 top: 0 及导航安全区 1:1 对齐，零白闪零跳动 */
 .overlay-seed-shell {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
+  border-radius: 0;
   z-index: 1;
   background-color: var(--bg);
   overflow: hidden;
@@ -178,7 +175,7 @@
   gap: 10px;
 }
 .seed-species-body {
-  padding: 62px 16px 0;
+  padding: calc(var(--nav-total-height, 88px) + 8px) 16px 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -199,7 +196,7 @@
   mix-blend-mode: multiply;
 }
 .seed-recipe-body {
-  padding: 68px 16px 0;
+  padding: calc(var(--nav-total-height, 88px) + 14px) 16px 0;
 }
 .seed-recipe-ticket {
   padding: 14px;
@@ -253,12 +250,12 @@
   100% { opacity: 1; }
 }
 @keyframes overlayInPlaceEnter {
-  0% { opacity: 0; transform: translate3d(0px, 6px, 0); }
+  0% { opacity: 0; transform: translate3d(0px, 8px, 0); }
   100% { opacity: 1; transform: translate3d(0px, 0, 0); }
 }
-@keyframes overlayStackedCardEnter {
-  0% { transform: translate3d(0px, 100%, 0); }
-  100% { transform: translate3d(0px, 0, 0); }
+@keyframes overlayAiryEnter {
+  0% { opacity: 0; transform: translate3d(0px, 20px, 0); }
+  100% { opacity: 1; transform: translate3d(0px, 0, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -269,11 +266,10 @@
   .overlay-under-veil,
   .overlay-motion--in-place.phase-entering,
   .overlay-motion--in-place.phase-leaving,
-  .overlay-motion--stacked-card.phase-entering,
-  .overlay-motion--stacked-card.phase-leaving {
+  .overlay-motion--fullscreen-airy.phase-entering,
+  .overlay-motion--fullscreen-airy.phase-leaving {
     animation: none !important;
     transition: none !important;
   }
-  .overlay-layer.is-under { transform: none; }
   .overlay-layer.phase-leaving { opacity: 0; transform: none !important; }
 }

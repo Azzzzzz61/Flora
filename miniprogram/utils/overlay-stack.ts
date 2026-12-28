@@ -1,5 +1,5 @@
 export type OverlayKind = 'search' | 'scene-picker' | 'bouquet-detail' | 'species-detail' | 'recipe-card';
-export type MotionType = 'in-place' | 'stacked-card';
+export type MotionType = 'in-place' | 'fullscreen-airy';
 export type OverlayPhase = 'entering' | 'open' | 'leaving';
 export type OverlayLeavingMode = 'default' | 'drag';
 export type OverlayParams = Readonly<Record<string, string | undefined>>;
@@ -29,8 +29,6 @@ export interface OverlayStackSnapshot {
   readonly stack: readonly OverlayEntry[];
   readonly visibleWindow: readonly OverlayEntry[];
   readonly activeCount: number;
-  readonly activeCardCount: number;
-  readonly hasCardInStack: boolean;
   readonly top: OverlayEntry | null;
   readonly lazyFallback: boolean;
   readonly refreshTick: number;
@@ -63,20 +61,20 @@ const RAPID_DEDUP_WINDOW_MS = 260;
 
 export const DEFAULT_OVERLAY_MOTION: Readonly<Record<OverlayKind, MotionType>> = {
   search: 'in-place',
-  'scene-picker': 'stacked-card',
-  'bouquet-detail': 'stacked-card',
-  'species-detail': 'stacked-card',
-  'recipe-card': 'stacked-card',
+  'scene-picker': 'fullscreen-airy',
+  'bouquet-detail': 'fullscreen-airy',
+  'species-detail': 'fullscreen-airy',
+  'recipe-card': 'fullscreen-airy',
 };
 
 export const OVERLAY_ENTER_DURATION_MS: Readonly<Record<MotionType, number>> = {
-  'in-place': 260,
-  'stacked-card': 380,
+  'in-place': 240,
+  'fullscreen-airy': 320,
 };
 
 export const OVERLAY_LEAVE_DURATION_MS: Readonly<Record<MotionType, number>> = {
-  'in-place': 200,
-  'stacked-card': 300,
+  'in-place': 180,
+  'fullscreen-airy': 240,
 };
 
 export const OVERLAY_DRAG_LEAVE_MS = 240;
@@ -204,14 +202,10 @@ export function getVisibleOverlayWindow(): readonly OverlayEntry[] { return comp
 export function getOverlayStackSnapshot(): OverlayStackSnapshot {
   const all = stack.map(clone);
   const active = all.filter((e) => e.phase !== 'leaving');
-  const activeCardCount = active.filter((e) => e.motionType === 'stacked-card').length;
-  const hasCardInStack = all.some((e) => e.motionType === 'stacked-card');
   return {
     stack: all,
     visibleWindow: computeVisibleWindow(all),
     activeCount: active.length,
-    activeCardCount,
-    hasCardInStack,
     top: active.length ? active[active.length - 1] : null,
     lazyFallback,
     refreshTick,

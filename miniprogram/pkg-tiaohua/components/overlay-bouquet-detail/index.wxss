@@ -44,12 +44,6 @@
   border-bottom: 1px solid var(--border-soft);
 }
 
-/* 堆叠卡片模式下返回圆钮紧凑定位（不再叠加 statusBarHeight 浪费留白） */
-.detail-shell.overlay-mode .detail-nav {
-  height: 58px !important;
-  padding-top: 14px !important;
-}
-
 .detail-back-hit {
   width: 44px;
   height: 44px;

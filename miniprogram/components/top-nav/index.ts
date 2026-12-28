@@ -9,7 +9,6 @@ Component({
   properties: {
     interceptBack: Boolean,
     overlayMode: Boolean,
-    compactTop: Boolean,
     inlineLayout: Boolean,
     title: {
       type: String,

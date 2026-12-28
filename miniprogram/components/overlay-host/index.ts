@@ -13,7 +13,7 @@ interface LayerView extends OverlayEntry {
   readonly isDragLeaving: boolean;
 }
 
-const VALID_ENTER_ANIMS = new Set(['overlayInPlaceEnter', 'overlayStackedCardEnter']);
+const VALID_ENTER_ANIMS = new Set(['overlayInPlaceEnter', 'overlayAiryEnter']);
 
 Component({
   options: { pureDataPattern: /^_/ },
@@ -27,7 +27,7 @@ Component({
     _leaveT: {} as Record<string, ReturnType<typeof setTimeout>>,
     _topKey: '',
     _lastActiveKeys: '',
-    sheetTop: 52,
+    navTotalHeight: 88,
     visibleWindow: [] as LayerView[],
     readyMap: {} as Record<string, boolean>,
     hasActive: false,
@@ -54,20 +54,20 @@ Component({
 
   methods: {
     syncLayout() {
-      const top = getNavMetrics().statusBarHeight + 8;
-      if (top !== this.data.sheetTop) this.setData({ sheetTop: top });
+      const navTotalHeight = getNavMetrics().totalHeaderHeight;
+      if (navTotalHeight !== this.data.navTotalHeight) this.setData({ navTotalHeight });
     },
 
     applySnapshot(s: OverlayStackSnapshot) {
       const topActive = s.top;
       const topActiveKey = topActive?.key || '';
       const topActiveMotion: MotionType = topActive?.motionType || (s.visibleWindow[s.visibleWindow.length - 1]?.motionType ?? 'in-place');
-      const hasActiveStackedCard = Boolean(topActive && topActive.motionType === 'stacked-card');
+      const hasTopActive = Boolean(topActive);
 
       const win: LayerView[] = s.visibleWindow.map((item) => {
         const isLeaving = item.phase === 'leaving';
         const isTop = !isLeaving && item.key === topActiveKey;
-        const isUnder = !isLeaving && !isTop && hasActiveStackedCard;
+        const isUnder = !isLeaving && !isTop && hasTopActive;
         return {
           ...item,
           isTop,
@@ -152,7 +152,7 @@ Component({
 
     onScrimTap() {
       const top = this.data.visibleWindow.find((item) => item.isTop);
-      if (top && !top.isLeaving && top.motionType === 'stacked-card') this.dismissOverlay(top.key, 'default');
+      if (top && !top.isLeaving && top.motionType === 'fullscreen-airy') this.dismissOverlay(top.key, 'default');
     },
 
     onLayerAnimationEnd(e: WechatMiniprogram.CustomEvent<{ animationName?: string }>) {

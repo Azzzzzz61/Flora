@@ -1,5 +1,5 @@
 <wxs module="drag" src="./overlay-drag.wxs" />
-<view wx:if="{{visibleWindow.length}}" class="overlay-host {{seasonClass}}" style="--sheet-top:{{sheetTop}}px;" revision="{{dragSyncTick}}" change:revision="{{drag.sync}}">
+<view wx:if="{{visibleWindow.length}}" class="overlay-host {{seasonClass}}" style="--nav-total-height:{{navTotalHeight}}px;" revision="{{dragSyncTick}}" change:revision="{{drag.sync}}">
   <view class="overlay-scrim scrim--{{topMotion}} {{hasActive ? 'is-visible' : 'is-leaving'}}" bindtap="onScrimTap" aria-hidden="true"></view>
   <view
     wx:for="{{visibleWindow}}" wx:key="key"
@@ -16,9 +16,7 @@
     bindtouchend="{{drag.finish}}"
     bindtouchcancel="{{drag.cancel}}"
   >
-    <view wx:if="{{item.motionType === 'stacked-card'}}" class="sheet-drag-bar {{item.kind === 'bouquet-detail' ? 'sheet-drag-bar--media' : ''}}" aria-hidden="true"></view>
-
-    <!-- 主包轻型垫底壳：跨分包异步占位尚未就绪时立即展示圆角白卡与 seed 封面/标题，彻底消灭裸 view 白闪 -->
+    <!-- 主包轻型全屏垫底壳：跨分包异步占位尚未就绪时即刻对齐真实安全区展示 seed 封面/标题，零白闪零跳动 -->
     <view wx:if="{{!readyMap[item.key]}}" class="overlay-seed-shell overlay-seed--{{item.kind}}" aria-hidden="true">
       <block wx:if="{{item.kind === 'bouquet-detail'}}">
         <view class="seed-hero-box">

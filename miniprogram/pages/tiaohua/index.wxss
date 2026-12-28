@@ -1,7 +1,4 @@
 page, .shell { height: 100vh; overflow: hidden; }
-.shell--has-card {
-  background-color: var(--flora-surface-dark);
-}
 .shell-underlay {
   position: absolute;
   top: 0;
@@ -9,26 +6,19 @@ page, .shell { height: 100vh; overflow: hidden; }
   bottom: 0;
   left: 0;
   background-color: var(--bg);
-  transform-origin: center top;
   transform: none;
   border-radius: 0;
   overflow: visible;
-  will-change: auto;
-  transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 380ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-.shell-underlay--receded {
-  transform: scale(0.94);
-  border-radius: 16px;
-  overflow: hidden;
-  will-change: transform;
+.shell-underlay--covered {
   pointer-events: none;
 }
-.shell-underlay--receded .pane {
+.shell-underlay--covered .pane {
   pointer-events: none;
   --tab-motion: paused;
 }
-.shell-underlay--receded .flora-top-wash::before,
-.shell-underlay--receded .flora-top-wash::after {
+.shell-underlay--covered .flora-top-wash::before,
+.shell-underlay--covered .flora-top-wash::after {
   animation-play-state: paused;
 }
 .shell-underlay > .flora-top-wash { position: absolute; height: 260px; z-index: 0; }
@@ -141,8 +131,7 @@ page, .shell { height: 100vh; overflow: hidden; }
 @keyframes splashMistIn { 0% { opacity: 0; } 100% { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .pane, .shell-underlay { transition: none; }
-  .shell-underlay--receded { transform: none; border-radius: 0; }
+  .pane { transition: none; }
   .splash-back-mist .splash-mist--a, .splash-back-mist .splash-mist--b { animation: splashMistIn 320ms var(--ease-standard) both; transform: none; }
   .splash-back-mist.is-exiting .splash-mist-track--a, .splash-back-mist.is-exiting .splash-mist-track--b { transform: none; opacity: 0; }
 }

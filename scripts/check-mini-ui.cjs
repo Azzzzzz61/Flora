@@ -77,13 +77,16 @@ function checkMiniUi(root, extension) {
   assert.match(profileEditWxss, /\.actions\s*\{[^}]*background:\s*var\(--bg\);[^}]*border-top:\s*1px solid var\(--border-soft\);[^}]*box-shadow:\s*0 -4px 16px rgba\(24,\s*20,\s*32,\s*0\.04\);/s,
     '编辑资料底部操作栏需同步纯白实底 + 1px 发丝线 + 轻向上投影');
 
-  // 方案 A：全量 5 类浮层宿主容器、iOS 堆叠圆角流体卡片、WXS 满帧拖拽、floating-dock 解耦与薄页面壳复用约束
+  // 全部 5 类全屏画册浮层宿主容器、零拖拽条、安全区对齐、WXS 动态圆角下拉、floating-dock 解耦与薄页面壳复用约束
   const overlayHostJson = JSON.parse(read('components/overlay-host/index.json'));
   const overlayHostWxml = read('components/overlay-host/index.wxml');
   const overlayHostWxss = read('components/overlay-host/index.wxss');
   const overlayDragWxs = read('components/overlay-host/overlay-drag.wxs');
   const shellWxml = read('pages/tiaohua/index.wxml');
   const shellWxss = read('pages/tiaohua/index.wxss');
+  const topNavWxml = read('components/top-nav/index.wxml');
+  const speciesWxml = read('pkg-tiaohua/components/overlay-species-detail/index.wxml');
+  const pickerWxml = read('pkg-tiaohua/components/overlay-scene-picker/index.wxml');
   for (const kind of ['search', 'scene-picker', 'bouquet-detail', 'species-detail', 'recipe-card']) {
     const compName = 'overlay-' + kind;
     assert.equal(overlayHostJson.usingComponents?.[compName], `/pkg-tiaohua/components/${compName}/index`);
@@ -96,31 +99,50 @@ function checkMiniUi(root, extension) {
   }
   for (const token of [
     '.overlay-motion--in-place',
-    '.overlay-motion--stacked-card',
+    '.overlay-motion--fullscreen-airy',
     '@keyframes overlayScrimIn',
-    '@keyframes overlayStackedCardEnter',
+    '@keyframes overlayInPlaceEnter',
+    '@keyframes overlayAiryEnter',
+    'cubic-bezier(0.16, 1, 0.3, 1)',
     'cubic-bezier(0.32, 0.72, 0, 1)',
     'prefers-reduced-motion: reduce',
+    '--nav-total-height',
   ]) {
-    assert.ok(overlayHostWxss.includes(token), 'overlay-host 缺少动效样式 ' + token);
+    assert.ok(overlayHostWxss.includes(token), 'overlay-host 缺少动效或全屏对齐样式 ' + token);
   }
+  assert.match(overlayHostWxss, /\.overlay-layer\s*\{[^}]*top:\s*0;[^}]*right:\s*0;[^}]*bottom:\s*0;[^}]*left:\s*0;[^}]*border-radius:\s*0;/s,
+    '全部 5 类浮层静止态必须严格 100% 边到边全屏（top: 0; border-radius: 0）');
+  assert.match(overlayHostWxss, /\.overlay-seed-shell\s*\{[^}]*top:\s*0;[^}]*border-radius:\s*0;/s,
+    '主包 seed 垫底壳必须同步 100% 全屏零圆角');
+  assert.doesNotMatch(overlayHostWxml + overlayHostWxss, /sheet-drag-bar|--sheet-top|overlay-motion--stacked-card/,
+    '全屏模式禁止残留顶部拖拽小条、顶部黑缝变量或旧半屏卡片样式');
+  assert.doesNotMatch(detailWxss, /\.detail-shell\.overlay-mode\s+\.detail-nav/,
+    '花束详情全屏浮层禁止覆盖紧凑顶栏高度，必须按 getNavMetrics() 对齐胶囊中线');
+  assert.doesNotMatch(speciesWxml + recipe + pickerWxml, /compactTop/,
+    '单花详情、花束卡与场景快选全屏浮层必须取消 compactTop，恢复完整状态栏安全区');
+  assert.ok(topNavWxml.includes('padding-top: {{statusBarHeight}}px;') && !topNavWxml.includes('compactTop'),
+    'top-nav 必须始终遵循 statusBarHeight 严防撞灵动岛与微信胶囊');
   assert.ok(overlayHostWxml.includes('src="./overlay-drag.wxs"')
     && overlayHostWxml.includes('bindtouchstart="{{drag.start}}"')
     && overlayHostWxml.includes('bindtouchmove="{{drag.move}}"')
     && overlayHostWxml.includes('bindtouchend="{{drag.finish}}"')
     && overlayHostWxml.includes('overlay-seed-shell'),
   'overlay-host 必须接入 WXS 视图层联动拖拽与主包 seed 垫底壳');
-  assert.ok(overlayDragWxs.includes("translate3d(0px, 0, 0)")
+  assert.ok(overlayDragWxs.includes("fullscreen-airy")
+    && overlayDragWxs.includes("translate3d(0px, 0, 0)")
+    && overlayDragWxs.includes("'border-radius': '0px'")
     && overlayDragWxs.includes("translate3d(0px, 100%, 0)")
     && overlayDragWxs.includes("onWxsDragDismiss"),
-  'overlay-drag.wxs 须显式回正 translate3d(0px, 0, 0) 并支持松手直出退场');
+  'overlay-drag.wxs 须覆盖 4 类全屏页、显式归零 translate3d(0px, 0, 0) 与 border-radius: 0px 并支持松手直出退场');
   assert.equal(shellWxml.split('<overlay-host').length, 2, '宿主页仅存在一份 overlay-host');
   const underlayEndIdx = shellWxml.indexOf('</view>\n  <floating-dock');
   const dockIdx = shellWxml.indexOf('<floating-dock');
   assert.ok(underlayEndIdx > 0 && dockIdx > underlayEndIdx,
     '<floating-dock> 必须解耦移出 .shell-underlay，作为同级兄弟节点避免双重缩放与毛玻璃重光栅化');
-  assert.match(shellWxss, /\.shell-underlay--receded\s*\{[^}]*transform:\s*scale\(0\.94\);[^}]*border-radius:\s*16px;[^}]*overflow:\s*hidden;[^}]*pointer-events:\s*none;/s,
-    '宿主页开启卡片类浮层时底层容器必须施加苹果级圆角景深退让与禁交互');
+  assert.doesNotMatch(shellWxml + shellWxss, /shell--has-card|shell-underlay--receded|scale\(0\.94\)/,
+    '全屏浮层打开时底层主页保持安静原貌，严禁缩窄变黑边或切圆角');
+  assert.match(shellWxss, /\.shell-underlay--covered\s*\{[^}]*pointer-events:\s*none;/s,
+    '全屏浮层打开时底层主页须维持安静禁交互状态');
 }
 
 module.exports = { checkMiniUi };

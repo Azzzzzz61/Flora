@@ -1,6 +1,6 @@
 <page-meta page-style="height: 100vh; overflow: hidden;" />
-<view class="flora-page shell {{seasonClass}} {{splashVisible || settingsOpen || overlayActive ? 'splash-lock' : ''}} {{overlayCardBackdrop ? 'shell--has-card' : ''}}" style="{{mistStyle}}{{splashVisible ? '--splash-reveal-ms:' + splashRevealMs + 'ms;--splash-handoff-ms:' + splashHandoffMs + 'ms;' : ''}}">
-  <view class="shell-underlay {{overlayCardActive ? 'shell-underlay--receded' : ''}}" aria-hidden="{{overlayActive}}">
+<view class="flora-page shell {{seasonClass}} {{splashVisible || settingsOpen || overlayActive ? 'splash-lock' : ''}}" style="{{mistStyle}}{{splashVisible ? '--splash-reveal-ms:' + splashRevealMs + 'ms;--splash-handoff-ms:' + splashHandoffMs + 'ms;' : ''}}">
+  <view class="shell-underlay {{overlayActive ? 'shell-underlay--covered' : ''}}" aria-hidden="{{overlayActive}}">
     <view class="flora-top-wash {{splashPhase !== 'idle' ? 'is-splash-holding' : ''}} {{splashPhase === 'handoff' ? 'is-splash-handoff' : ''}}" aria-hidden="true"></view>
     <view wx:if="{{splashVisible}}" class="splash-back-mist splash--{{splashMode}} {{splashPhase !== 'idle' && splashPhase !== 'enter' ? 'is-exiting' : ''}} {{splashSkipExit ? 'is-skip-exit' : ''}} {{splashPhase === 'handoff' ? 'is-handoff' : ''}}" aria-hidden="true">
       <view class="splash-top-tint" style="{{splashMist.topTintStyle}}"></view>

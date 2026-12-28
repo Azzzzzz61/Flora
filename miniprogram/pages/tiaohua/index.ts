@@ -45,8 +45,6 @@ Page({
     seasons: SEASON_ORDER.map(key => ({ key, shortLabel: SEASON_CONFIG[key].shortLabel })),
     settingsOpen: false,
     overlayActive: false,
-    overlayCardActive: false,
-    overlayCardBackdrop: false,
     overlayRefreshTick: 0,
     isLoggedIn: false,
     maskedPhone: '',
@@ -77,19 +75,9 @@ Page({
     wx.onMemoryWarning?.(this.releaseHidden);
     const syncOverlay = (snapshot: ReturnType<typeof getOverlayStackSnapshot>) => {
       const active = snapshot.activeCount > 0;
-      const cardActive = snapshot.activeCardCount > 0;
-      const cardBackdrop = snapshot.hasCardInStack;
       const wasActive = this.data.overlayActive;
-      if (
-        active !== wasActive ||
-        cardActive !== this.data.overlayCardActive ||
-        cardBackdrop !== this.data.overlayCardBackdrop
-      ) {
-        this.setData({
-          overlayActive: active,
-          overlayCardActive: cardActive,
-          overlayCardBackdrop: cardBackdrop,
-        });
+      if (active !== wasActive) {
+        this.setData({ overlayActive: active });
         if (wasActive && !active && this.data.activeTab === 2) {
           this.profileView()?.refresh?.();
         }

@@ -3766,16 +3766,16 @@ async function overlayTransitionsStage2() {
     wx.navigateBack = () => { localBackCount += 1; };
     wx.vibrateShort = opts => vibCalls.push(opts);
 
-    // 1) 全部 5 类高频主体验浮层全开 + 方案 A 流体卡片与原位搜索动效映射
+    // 1) 全部 5 类高频主体验浮层全开 + 100% 边到边全屏画册微浮柔展与原位搜索动效映射
     assert.deepEqual(stackApi.DEFAULT_OVERLAY_MOTION, {
       search: 'in-place',
-      'scene-picker': 'stacked-card',
-      'bouquet-detail': 'stacked-card',
-      'species-detail': 'stacked-card',
-      'recipe-card': 'stacked-card',
+      'scene-picker': 'fullscreen-airy',
+      'bouquet-detail': 'fullscreen-airy',
+      'species-detail': 'fullscreen-airy',
+      'recipe-card': 'fullscreen-airy',
     });
-    assert.deepEqual(stackApi.OVERLAY_ENTER_DURATION_MS, { 'in-place': 260, 'stacked-card': 380 });
-    assert.deepEqual(stackApi.OVERLAY_LEAVE_DURATION_MS, { 'in-place': 200, 'stacked-card': 300 });
+    assert.deepEqual(stackApi.OVERLAY_ENTER_DURATION_MS, { 'in-place': 240, 'fullscreen-airy': 320 });
+    assert.deepEqual(stackApi.OVERLAY_LEAVE_DURATION_MS, { 'in-place': 180, 'fullscreen-airy': 240 });
     assert.equal(stackApi.OVERLAY_LEAVE_BUFFER_MS, 60);
     assert.equal(stackApi.OVERLAY_DRAG_LEAVE_MS, 240);
     assert.deepEqual(stackApi.OVERLAY_ENABLED_KINDS, {
@@ -3786,7 +3786,7 @@ async function overlayTransitionsStage2() {
       'recipe-card': true,
     });
 
-    // 2) 全链路 6 层深跳 + seed 首帧透传 + 搜索不缩放底层主页 + 卡片触发圆角景深退让 + 多层 .is-under
+    // 2) 全链路 6 层深跳 + seed 首帧透传 + 底层主页安静禁交互（不缩窄不变黑边）+ 多层 .is-under 轻暗纱
     const host = shellPage();
     host.onSplashFinish();
     global.getCurrentPages = () => [host];
@@ -3801,8 +3801,7 @@ async function overlayTransitionsStage2() {
     assert.equal(s1.kind, 'search');
     assert.equal(s1.motionType, 'in-place');
     assert.equal(host.data.overlayActive, true);
-    assert.equal(host.data.overlayCardActive, false, '搜索原位展开绝不触发底层主页缩窄退让');
-    assert.equal(host.data.overlayCardBackdrop, false);
+    assert.equal('overlayCardActive' in host.data, false, '全屏安静模式不再维护旧卡片退让状态');
     stackApi.updateOverlayScrollTop(s1.key, 110);
 
     // 搜索浮层模式延迟 220ms 聚焦（第 0ms 不抢跑拉起键盘）
@@ -3813,9 +3812,8 @@ async function overlayTransitionsStage2() {
     searchComp.onOpenBouquet(tap({ id: firstSearchBq.id }));
     const s2 = stackApi.getOverlayStack().at(-1);
     assert.equal(s2.kind, 'bouquet-detail');
-    assert.equal(s2.motionType, 'stacked-card');
-    assert.equal(host.data.overlayCardActive, true, '打开堆叠卡片浮层时触发底层圆角景深退让');
-    assert.equal(host.data.overlayCardBackdrop, true);
+    assert.equal(s2.motionType, 'fullscreen-airy');
+    assert.equal(host.data.overlayActive, true);
     assert.ok(s2.seed && s2.seed.coverUrl && s2.seed.name, '搜索进花束详情透传 seed 封面与标题');
     stackApi.updateOverlayScrollTop(s2.key, 260);
     searchComp.detach();
@@ -3834,7 +3832,7 @@ async function overlayTransitionsStage2() {
     bqComp.onOpenStemSpecies(tap({ id: bqComp.data.stems[0].id }));
     const s3 = stackApi.getOverlayStack().at(-1);
     assert.equal(s3.kind, 'species-detail');
-    assert.equal(s3.motionType, 'stacked-card');
+    assert.equal(s3.motionType, 'fullscreen-airy');
     assert.ok(s3.seed && s3.seed.coverUrl && s3.seed.name, '花束详情点所用花材透传 seed');
     stackApi.updateOverlayScrollTop(s3.key, 420);
 
@@ -3863,7 +3861,7 @@ async function overlayTransitionsStage2() {
     bqComp2.onOpenRecipeCard();
     const s6 = stackApi.getOverlayStack().at(-1);
     assert.equal(s6.kind, 'recipe-card');
-    assert.equal(s6.motionType, 'stacked-card');
+    assert.equal(s6.motionType, 'fullscreen-airy');
     assert.ok(s6.seed && s6.seed.coverUrl && s6.seed.name, '花束详情进花束卡透传 seed');
 
     assert.equal(stackApi.getOverlayStack().length, 6, '6 层深跳正常压栈');
@@ -3947,14 +3945,14 @@ async function overlayTransitionsStage2() {
     assert.ok(!wodeView.data.savedCards.some(c => c.bouquetId === 'marigold-sculpture'), '关闭浮层回「我的」实时同步收藏变更');
     assert.equal(wodeView.data._top, 145, '关闭浮层回「我的」稳停原滚动位不跳顶');
 
-    // 5) 多层叠压状态 + animationend 防冒泡 + 退场 +60ms 安全余量 + WXS 视图层 60/120fps 双向联动下拉契约
+    // 5) 多层叠压状态 + animationend 防冒泡 + 退场 +60ms 安全余量 + WXS「静止全屏 ↔ 下拉瞬时圆角」双态手势契约
     const hostComp = mountComponent('components/overlay-host').attach();
     const card1 = stackApi.openOverlay('bouquet-detail', { id: 'tulip-moss-box' });
     const card2 = stackApi.openOverlay('species-detail', { id: 'rose' });
-    assert.equal(hostComp.data.topMotion, 'stacked-card');
+    assert.equal(hostComp.data.topMotion, 'fullscreen-airy');
     assert.equal(hostComp.data.visibleWindow.length, 2);
-    assert.equal(hostComp.data.visibleWindow[0].isUnder, true, '多层叠压下层卡片挂 is-under 退让');
-    assert.equal(hostComp.data.visibleWindow[1].isTop, true, '栈顶卡片挂 is-top');
+    assert.equal(hostComp.data.visibleWindow[0].isUnder, true, '多层叠压下层浮层挂 is-under 轻暗纱');
+    assert.equal(hostComp.data.visibleWindow[1].isTop, true, '栈顶浮层挂 is-top');
 
     // 子组件动画冒泡绝不误杀入场
     hostComp.onLayerAnimationEnd({
@@ -3966,11 +3964,11 @@ async function overlayTransitionsStage2() {
     hostComp.onLayerAnimationEnd({
       currentTarget: { id: 'overlay-layer-' + card2.key, dataset: { key: card2.key } },
       target: { id: 'overlay-layer-' + card2.key },
-      detail: { animationName: 'overlayStackedCardEnter' },
+      detail: { animationName: 'overlayAiryEnter' },
     });
     assert.equal(stackApi.getOverlayStack().find(x => x.key === card2.key).phase, 'open', '宿主自身入场动画结束正常结算');
 
-    // WXS overlay-drag.wxs 视图层三元联动与松手不回弹直出退场验证
+    // WXS overlay-drag.wxs「静止全屏 ↔ 下拉瞬时圆角」与松手不回弹直出退场验证
     const dragWxs = load('components/overlay-host/overlay-drag.wxs');
     const makeMockNode = () => ({
       classes: new Set(),
@@ -3998,14 +3996,19 @@ async function overlayTransitionsStage2() {
       callMethod(name, payload) { wxsMethods.push([name, payload]); },
     };
 
-    // 5a) scrollTop > 2（atTop=0）时下拉绝不误触
-    const dsScrolled = { key: card2.key, motion: 'stacked-card', isTop: 1, leaving: 0, atTop: 0 };
+    // 5a) scrollTop > 2（atTop=0）或搜索页（in-place）时下拉绝不误触
+    const dsScrolled = { key: card2.key, motion: 'fullscreen-airy', isTop: 1, leaving: 0, atTop: 0 };
     dragWxs.start({ instance: topNode, currentTarget: { dataset: dsScrolled }, touches: [{ identifier: 1, clientX: 180, clientY: 160 }] }, wxsOwner);
     dragWxs.move({ touches: [{ identifier: 1, clientX: 180, clientY: 320 }] }, wxsOwner);
     assert.equal(topNode.styleHistory.length, 0, '内容未回顶时 WXS 绝不劫持下拉');
 
-    // 5b) 回顶（atTop=1）小幅下拉未达阈值松手 -> 显式回正 translate3d(0px, 0, 0)，绝不写空串
-    const dsTop = { key: card2.key, motion: 'stacked-card', isTop: 1, leaving: 0, atTop: 1 };
+    const dsSearch = { key: 'search-99', motion: 'in-place', isTop: 1, leaving: 0, atTop: 1 };
+    dragWxs.start({ instance: topNode, currentTarget: { dataset: dsSearch }, touches: [{ identifier: 1, clientX: 180, clientY: 160 }] }, wxsOwner);
+    dragWxs.move({ touches: [{ identifier: 1, clientX: 180, clientY: 320 }] }, wxsOwner);
+    assert.equal(topNode.styleHistory.length, 0, '搜索页不启用下拉关闭手势防止误触');
+
+    // 5b) 回顶（atTop=1）小幅下拉未达阈值松手 -> 动态浮现圆角与轻微缩，松手显式归零 translate3d(0px, 0, 0) + border-radius: 0px
+    const dsTop = { key: card2.key, motion: 'fullscreen-airy', isTop: 1, leaving: 0, atTop: 1 };
     const nowOrig = Date.now;
     let fakeTime = 30000;
     Date.now = () => fakeTime;
@@ -4013,25 +4016,29 @@ async function overlayTransitionsStage2() {
       dragWxs.start({ instance: topNode, currentTarget: { dataset: dsTop }, touches: [{ identifier: 1, clientX: 180, clientY: 160 }] }, wxsOwner);
       fakeTime += 260;
       dragWxs.move({ touches: [{ identifier: 1, clientX: 181, clientY: 220 }] }, wxsOwner);
-      assert.ok(topNode.style.transform.startsWith('translate3d(0px, '), 'WXS 顶层卡片实时跟手位移');
-      assert.ok(Number(scrimNode.style.opacity) < 1, 'WXS 遮罩透明度随下拉线性减弱');
-      assert.ok(underNode.style.transform.includes('scale('), 'WXS 多层下层卡片实时反向放大回位');
-      assert.ok(Number(underVeilNode.style.opacity) < 1, 'WXS 下层压暗遮罩同步减淡');
+      assert.ok(topNode.style.transform.startsWith('translate3d(0px, ') && topNode.style.transform.includes('scale('),
+        'WXS 下拉实时驱动位移与轻柔微缩');
+      assert.ok(parseFloat(topNode.style['border-radius']) > 0 && parseFloat(topNode.style['border-radius']) <= 24,
+        'WXS 下拉实时渐进浮现 0 -> 24px 瞬时圆角');
+      assert.ok(Number(scrimNode.style.opacity) < 1, 'WXS 轻柔柔幕透明度随下拉减弱');
+      assert.equal(underNode.styleHistory.length, 0, '多级深跳下层全屏页保持安静不动，绝不缩窄');
+      assert.ok(Number(underVeilNode.style.opacity) < 1, 'WXS 下层轻暗纱同步减淡');
       dragWxs.finish({ changedTouches: [{ identifier: 1 }] }, wxsOwner);
-      assert.equal(topNode.style.transform, 'translate3d(0px, 0, 0)', '取消下拉必须显式回正 translate3d(0px, 0, 0)');
-      assert.equal(underNode.style.transform, 'translate3d(0px, -10px, 0) scale(0.95)', '取消下拉下层回归退让景深');
+      assert.equal(topNode.style.transform, 'translate3d(0px, 0, 0)', '取消下拉必须显式归零 translate3d(0px, 0, 0)');
+      assert.equal(topNode.style['border-radius'], '0px', '取消下拉必须显式归零 border-radius: 0px 严丝合缝贴回全屏');
       assert.ok(!wxsMethods.some(([m]) => m === 'onWxsDragDismiss'));
 
-      // 5c) 越过 96px 关闭阈值松手 -> 绝不先重置 y=0，直接从当前位置顺滑滑出至 100%，并通知逻辑层收尾
+      // 5c) 越过 96px 关闭阈值松手 -> 绝不先重置 y=0，直接从当前位置顺势滑出至 100%，并通知逻辑层收尾
       topNode.styleHistory.length = 0;
       dragWxs.start({ instance: topNode, currentTarget: { dataset: dsTop }, touches: [{ identifier: 2, clientX: 180, clientY: 140 }] }, wxsOwner);
       fakeTime += 220;
       dragWxs.move({ touches: [{ identifier: 2, clientX: 182, clientY: 280 }] }, wxsOwner);
       dragWxs.finish({ changedTouches: [{ identifier: 2 }] }, wxsOwner);
       assert.ok(!topNode.styleHistory.some(s => s.transform === 'translate3d(0px, 0, 0)'), '松手关闭绝不回弹到 y=0');
-      assert.equal(topNode.style.transform, 'translate3d(0px, 100%, 0)', '松手关闭直接顺滑滑出至 100%');
+      assert.equal(topNode.style.transform, 'translate3d(0px, 100%, 0) scale(0.96)', '松手关闭直接顺势滑出至 100%');
+      assert.equal(topNode.style['border-radius'], '24px', '松手滑出保持 24px 圆角态');
       assert.ok(topNode.style.transition.includes('240ms cubic-bezier(0.32, 0.72, 0, 1)'));
-      assert.equal(underNode.style.transform, 'translate3d(0px, 0, 0) scale(1)', '松手关闭同步驱动下层卡片顺滑回位');
+      assert.equal(underNode.styleHistory.length, 0, '下层全屏页全程安静不动');
       assert.deepEqual(wxsMethods.at(-1), ['onWxsDragDismiss', { key: card2.key }]);
 
       const vibBefore = vibCalls.length;
@@ -4055,7 +4062,7 @@ async function overlayTransitionsStage2() {
     try {
       const card3 = stackApi.openOverlay('scene-picker');
       hostComp.dismissOverlay(card3.key, 'default');
-      assert.equal(leaveDelays.at(-1), stackApi.OVERLAY_LEAVE_DURATION_MS['stacked-card'] + stackApi.OVERLAY_LEAVE_BUFFER_MS,
+      assert.equal(leaveDelays.at(-1), stackApi.OVERLAY_LEAVE_DURATION_MS['fullscreen-airy'] + stackApi.OVERLAY_LEAVE_BUFFER_MS,
         '退场清理定时器必须包含 +60ms 安全余量');
       stackApi.finishPopOverlay(card3.key);
     } finally {

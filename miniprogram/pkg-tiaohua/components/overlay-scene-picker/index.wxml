@@ -4,7 +4,6 @@
     showBack="{{true}}"
     bordered="{{scrolled}}"
     overlayMode="{{overlayMode}}"
-    compactTop="{{overlayMode}}"
     inlineLayout="{{true}}"
     bind:back="onBack"
   />
