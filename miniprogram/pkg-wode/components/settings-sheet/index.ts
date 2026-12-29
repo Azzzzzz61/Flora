@@ -1,5 +1,6 @@
 import { confirmProfileAction } from '../../utils/profile-action';
 import { FEATURES } from '../../../config/features';
+import { requestSplashReplay } from '../../../utils/splash';
 
 Component({
   properties: {
@@ -20,6 +21,10 @@ Component({
     login() { this.triggerEvent('login'); },
     legal() { this.triggerEvent('legal'); },
     clearCache() { this.triggerEvent('clearcache'); },
+    replaySplash() {
+      this.triggerEvent('close');
+      requestSplashReplay();
+    },
     seasonChange(e: WechatMiniprogram.BaseEvent) {
       const season = (e.currentTarget.dataset as { season?: string }).season;
       if (!season || season === this.properties.currentSeason) return;

@@ -1691,21 +1691,26 @@ async function huajian() {
     }
   }
 
-  // 6) 我的：四季流雾移入设置弹层，并通过弹层触发全站换季
+  // 6) 我的：四季流雾与重看四季开屏收归设置弹层，个人头极简化，收藏画廊复用高定 <bouquet-card>
   const wodeWxml = fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.wxml'), 'utf8');
   const wodeWxss = fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.wxss'), 'utf8');
   const wodeTs = fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.ts'), 'utf8');
+  const wodeJson = JSON.parse(fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.json'), 'utf8'));
   assert.ok(!wodeWxml.includes('season-switcher') && !wodeWxss.includes('.season-switcher'));
   assert.ok(fs.readFileSync(require.resolve('../miniprogram/pages/tiaohua/index.wxml'), 'utf8').includes('bind:seasonchange="onSwitchSeason"'));
+  assert.equal(wodeJson.usingComponents?.['bouquet-card'], '/components/bouquet-card/index', '我的页须复用高定 bouquet-card');
   assert.ok(wodeWxml.includes('收藏花束、随时查看和分享花束卡')
-    && wodeWxml.includes('aria-label="打开{{item.name}}花束卡"')
-    && wodeWxml.includes('flora-badge flora-badge--soft recipe-chip')
-    && wodeWxml.includes('花束卡 ›')
-    && wodeWxml.includes('saved-stems')
+    && wodeWxml.includes('<bouquet-card')
+    && wodeWxml.includes('bind:tap="onOpenBouquet"')
+    && wodeWxml.includes('分享花艺名片')
+    && wodeWxml.includes('profile-edit-link')
+    && !wodeWxml.includes('花束卡 ›')
+    && !wodeWxml.includes('重看开屏动画')
+    && !wodeWxss.includes('24rpx')
     && !wodeWxml.includes('配方卡') && !wodeWxml.includes('配方备注')
     && !wodeWxml.includes('已写备注') && !wodeWxml.includes('note-badge')
     && !wodeWxss.includes('.note-badge') && !wodeTs.includes('hasNote'),
-  '我的页收藏卡片与挑花卡统一口径并移除已写备注');
+  '我的页收藏画廊复用 bouquet-card、移走底部重看开屏并零 24rpx 违规');
   const sheet = component('pkg-wode/components/settings-sheet');
   assert.ok(sheet.properties.seasons && sheet.properties.currentSeason && sheet.properties.currentSeasonLabel);
   let sheetEvent;
@@ -1721,7 +1726,9 @@ async function huajian() {
   sheet.methods.seasonChange.call(sheetCtx, tap({ season: 'summer' }));
   assert.equal(unchanged, false, '重复选择当前季节不重复触发');
   const sheetWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-wode/components/settings-sheet/index.wxml'), 'utf8');
-  assert.ok(sheetWxml.includes('四季流雾') && sheetWxml.includes('aria-pressed'));
+  assert.ok(sheetWxml.includes('四季流雾') && sheetWxml.includes('aria-pressed')
+    && sheetWxml.includes('重看四季开屏') && sheetWxml.includes('bindtap="replaySplash"'),
+  '设置弹层包含四季流雾切换与重看四季开屏入口');
 
   const me = shellPage({ tab: '2' });
   me.onSwitchSeason({ currentTarget: { dataset: {} }, detail: sheetEvent.detail });
@@ -2422,10 +2429,14 @@ async function profileAndLogin() {
     assert.equal(created.isLoggedIn, true);
     assert.equal(created.profile.nickname, '花间小满');
 
-    // 3) 编辑资料与退出资料状态（退出后本机收藏仍保留）
+    // 3) 编辑资料与退出资料状态（无修改不触发保存；退出后本机收藏仍保留）
     const editor = page('pkg-wode/pages/profile-edit');
     await editor.refresh();
     const before = editor.data.profile;
+    assert.equal(editor.data.dirty, false, '刚打开编辑页无未保存修改');
+    const toastCountBeforeIdleSave = messages.length;
+    await editor.onSaveProfile();
+    assert.equal(messages.length, toastCountBeforeIdleSave, '无修改态点击保存不发起保存');
     editor.onBioInput(field('bio', '喜欢浅蓝绣球'));
     editor.onPickCity(tap({ city: '杭州 · 西湖' }));
     await withStorageFull(async () => {
@@ -2439,6 +2450,55 @@ async function profileAndLogin() {
     await editor.onSaveProfile();
     assert.equal(messages.at(-1), '资料已保存');
     assert.ok(!editor.data.dirty);
+
+    // 3b) 花艺名片 Canvas 1:1 导出回归（12px 圆角裁切、简介齐左、清透流雾、次要灰字与零虚线印章）
+    const { renderNamecard } = load('pkg-wode/utils/namecard-canvas');
+    const { getSeasonMeta } = load('config/seasons');
+    const { CANVAS_COLORS } = load('utils/canvas-tokens');
+    const ncDraws = [];
+    const ncStops = [];
+    let ncClips = 0;
+    let ncArcTos = 0;
+    let ncDashes = 0;
+    const ncCtx = {
+      font: '12px sans-serif',
+      fillStyle: '#FFFFFF',
+      strokeStyle: '#000000',
+      lineWidth: 1,
+      textBaseline: 'top',
+      globalAlpha: 1,
+      measureText: t => ({ width: Array.from(String(t)).length * 8 }),
+      fillText(text, x, y) { ncDraws.push({ text, x, y, fillStyle: this.fillStyle }); },
+      drawImage() {},
+      createLinearGradient: () => ({ addColorStop(offset, color) { ncStops.push({ offset, color }); } }),
+      scale() {}, save() {}, restore() {}, arc() {}, moveTo() {}, beginPath() {}, closePath() {}, fill() {}, fillRect() {}, stroke() {},
+      arcTo() { ncArcTos += 1; },
+      clip() { ncClips += 1; },
+      setLineDash() { ncDashes += 1; },
+    };
+    const ncCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ncCtx,
+      createImage: () => ({ width: 200, height: 200, set src(v) { this._s = v; queueMicrotask(() => this.onload?.()); } }),
+    };
+    const ncPath = await renderNamecard(
+      ncCanvas,
+      editor.data.profile,
+      [{ shortName: '浅粉郁金香', coverUrl: '/assets/mock/bouquets/tulip-moss-box.jpg' }],
+      2,
+      getSeasonMeta('spring'),
+    );
+    assert.equal(ncPath, 'memory.png');
+    assert.ok(ncClips >= 2 && ncArcTos >= 4, '名片三联花束图须使用圆角路径 clip 裁切 12px 圆角');
+    assert.equal(ncDashes, 0, '名片落款严禁残留双层 dashed 虚线圆印章');
+    assert.ok(ncStops.some(s => s.color === '#FCEBF2') && ncStops.some(s => s.color === '#F8FBF3'),
+      '名片导出流雾须对齐前端清透色阶 #FCEBF2 / #F8FBF3 消除发黄绿偏色');
+    const nickDraw = ncDraws.find(d => d.text === '花间小满');
+    const bioDraw = ncDraws.find(d => d.text === '喜欢浅蓝绣球');
+    const countDraw = ncDraws.find(d => d.text === '已收藏 2 款花束配方');
+    assert.ok(nickDraw && bioDraw && nickDraw.x === bioDraw.x, '名片导出简介须与昵称齐左对齐');
+    assert.ok(countDraw && countDraw.fillStyle === CANVAS_COLORS.inkSecondary, '名片底部收藏计数须使用次要灰字 CANVAS_COLORS.inkSecondary');
     await account.logout();
     const guest = await account.getUserSession();
     assert.equal(guest.profile, null);
@@ -3567,8 +3627,17 @@ async function splash() {
     home.onShow();
     assert.equal(concealed(), false, '我的页显示底栏');
     global.getCurrentPages = () => [home];
-    home.view().onReplaySplash();
+    home.onOpenSettings({ detail: { isLoggedIn: false, maskedPhone: '' } });
+    assert.equal(home.data.settingsOpen, true, '我的页打开设置弹窗');
+    const settingsDef = component('pkg-wode/components/settings-sheet');
+    const replayCtx = {
+      triggerEvent(name) {
+        if (name === 'close') home.onCloseSettings();
+      },
+    };
+    settingsDef.methods.replaySplash.call(replayCtx);
     global.getCurrentPages = stack;
+    assert.equal(home.data.settingsOpen, false, '设置弹窗点击重看四季开屏后自动收起');
     assert.equal(home.data.activeTab, 1);
     assert.equal(catalogView.data.navSolid, false, '重看开屏必须关闭遮罩');
     assert.equal(catalogView.data._top, 0);
@@ -3695,7 +3764,9 @@ async function splash() {
   const viewMarkup = fs.readFileSync(require.resolve('../miniprogram/components/tab-tiaohua/index.wxml'), 'utf8');
   const viewStyles = fs.readFileSync(require.resolve('../miniprogram/components/tab-tiaohua/index.wxss'), 'utf8');
   const wodeWxml = fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.wxml'), 'utf8');
-  const wodeTs = fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.ts'), 'utf8');
+  const wodeWxss = fs.readFileSync(require.resolve('../miniprogram/components/tab-wode/index.wxss'), 'utf8');
+  const sheetWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-wode/components/settings-sheet/index.wxml'), 'utf8');
+  const sheetTs = fs.readFileSync(require.resolve('../miniprogram/pkg-wode/components/settings-sheet/index.ts'), 'utf8');
   assert.ok(dockTs.includes('concealed: Boolean') && dockWxml.includes("concealed ? 'is-hidden' : ''")
     && dockWxml.includes('--dock-reveal-ms')
     && dockWxss.includes('translate3d(0, 24rpx, 0)')
@@ -3725,9 +3796,10 @@ async function splash() {
     && tiaohuaWxml.includes("concealed=\"{{splashPhase === 'enter' || splashPhase === 'exiting'}}\"")
     && tiaohuaWxml.includes('reveal-ms="{{splashVisible ? splashRevealMs : 0}}"'),
   '底层 z-index:0 晨雾、首页独立隐现上浮、底栏同步柔浮、零 filter:blur 与全路径防卡死完备');
-  assert.ok(wodeWxml.includes('重看开屏动画') && wodeWxml.includes('bindtap="onReplaySplash"')
-    && wodeTs.includes('requestSplashReplay()'),
-  '我的页重看开屏动画入口已接入');
+  assert.ok(!wodeWxml.includes('重看开屏动画') && !wodeWxss.includes('24rpx')
+    && sheetWxml.includes('重看四季开屏') && sheetWxml.includes('bindtap="replaySplash"')
+    && sheetTs.includes('requestSplashReplay()') && sheetTs.includes("triggerEvent('close')"),
+  '重看四季开屏已收归设置弹窗且自动收起，我的页零底部漂浮入口与零 24rpx 违规');
 }
 
 // 微信个人主体首发提审合规防回流全仓扫描：零 AI 话术、零自由聊天框、零预置测试账号、零孤立社区死页。
@@ -3809,10 +3881,11 @@ async function milestone2Polish() {
     && headerWxss.includes('.header-mist-veil.veil-step-0 { opacity: 0; }')
     && headerWxss.includes('.header-mist-veil.veil-step-6 { opacity: 1; }'),
   '目录吸顶遮罩需升级为 36px 多阶柔化、移除 visibility 秒灭并按 scrollStep 分段映射');
-  assert.ok(wodeWxss.includes('calc(100% - 36px)') && !wodeWxss.includes('visibility: hidden')
+  assert.ok(wodeWxss.includes('calc(100% - 16px)') && wodeWxss.includes('bottom: -8px')
+    && wodeWxss.includes('rgba(11, 5, 29, 0.08)') && !wodeWxss.includes('visibility: hidden')
     && wodeWxss.includes('.me-veil.veil-step-0 { opacity: 0; }')
     && wodeWxss.includes('.me-veil.veil-step-6 { opacity: 1; }'),
-  '我的页吸顶遮罩需同步 36px 多阶柔化并移除 visibility 秒灭');
+  '我的页吸顶遮罩收紧渐隐不切字、设置圆圈可见描边并移除 visibility 秒灭');
   for (const rel of ['components/tab-tiaohua/index.wxml', 'components/tab-huajian/index.wxml', 'components/tab-wode/index.wxml']) {
     assert.ok(read(rel).includes('veil-step-{{scrollStep}}'), rel + ' 须绑定 scrollStep 双态遮罩');
   }
@@ -4310,7 +4383,7 @@ async function overlayTransitionsStage2() {
     assert.equal(host.data.overlayRefreshTick, tickBefore + 1);
     stackApi.closeAllOverlays();
 
-    // 4) 我的页点收藏开浮层（透传 seed） + 关闭浮层后 tab-wode 增量对账且稳停原滚动位不跳顶
+    // 4) 我的页点收藏开浮层（透传 seed 进花束详情） + 关闭浮层后 tab-wode 增量对账且稳停原滚动位不跳顶
     await account.setBouquetSaved('tulip-moss-box', true);
     await account.setBouquetSaved('marigold-sculpture', true);
     host.applyIntent({ tab: 2 });
@@ -4318,10 +4391,10 @@ async function overlayTransitionsStage2() {
     await tick();
     const wodeView = host.view(2);
     wodeView.onScroll({ detail: { scrollTop: 145 } });
-    wodeView.onOpenRecipeCard(tap({ id: 'marigold-sculpture' }));
-    assert.equal(stackApi.getOverlayStack().at(-1).kind, 'recipe-card');
-    assert.equal(stackApi.getOverlayStack().at(-1).params.source, 'saved');
-    assert.ok(stackApi.getOverlayStack().at(-1).seed?.coverUrl, '我的页收藏卡进花束卡透传 seed');
+    wodeView.onOpenBouquet({ detail: { id: 'marigold-sculpture' } });
+    assert.equal(stackApi.getOverlayStack().at(-1).kind, 'bouquet-detail');
+    assert.equal(stackApi.getOverlayStack().at(-1).params.id, 'marigold-sculpture');
+    assert.ok(stackApi.getOverlayStack().at(-1).seed?.coverUrl, '我的页收藏卡进花束详情透传 seed');
     await account.setBouquetSaved('marigold-sculpture', false);
     stackApi.popOverlay();
     await tick();

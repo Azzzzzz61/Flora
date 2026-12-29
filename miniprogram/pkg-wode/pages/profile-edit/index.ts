@@ -287,8 +287,8 @@ Page({
     this.checkDraft();
   },
   async onSaveProfile() {
-    const { profile, saving, draftAvatarKey, draftNickname, draftCity, draftBio } = this.data;
-    if (!profile || saving) return;
+    const { profile, saving, dirty, draftAvatarKey, draftNickname, draftCity, draftBio } = this.data;
+    if (!profile || saving || !dirty) return;
     if (!draftNickname.trim()) {
       this.setData({ nameError: '昵称不能为空，请输入 1–16 个字符', focusNickname: true });
       return;

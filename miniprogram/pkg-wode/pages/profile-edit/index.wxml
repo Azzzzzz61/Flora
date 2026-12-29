@@ -1,24 +1,31 @@
-<view class="flora-page profile-page {{seasonClass}} {{mode === 'share' && !navSolid ? 'nav-mist' : ''}}">
-  <view wx:if="{{mode === 'share'}}" class="flora-top-wash" aria-hidden="true" />
-  <top-nav title="{{mode === 'edit' ? '编辑资料' : '个人花艺名片'}}" showBack="{{true}}" bordered="{{mode === 'edit'}}" />
+<view class="flora-page profile-page {{seasonClass}}">
+  <top-nav title="{{mode === 'edit' ? '编辑资料' : '花艺名片'}}" showBack="{{true}}" bordered="{{navSolid}}">
+    <view
+      wx:if="{{mode === 'share' && profile}}"
+      slot="right"
+      class="nav-edit-link"
+      hover-class="is-pressed"
+      hover-start-time="20"
+      hover-stay-time="100"
+      data-mode="edit"
+      bindtap="onSwitchMode"
+      aria-role="button"
+      aria-label="编辑资料"
+    >编辑资料</view>
+  </top-nav>
   <view wx:if="{{loadFailed}}" class="flora-empty">
     <text class="flora-empty__title">资料加载失败</text>
     <button class="flora-empty__action" bindtap="refresh">点击重试</button>
   </view>
   <view wx:elif="{{!ready}}" class="pad form-col" aria-hidden="true">
-    <view class="skel-bar flora-skeleton"></view>
     <view class="skel-card flora-skeleton"></view>
   </view>
-  <view wx:elif="{{!profile}}" class="pad form-col"><text>设置头像与昵称后，即可编辑资料并制作专属花艺名片。</text>
+  <view wx:elif="{{!profile}}" class="pad form-col">
+    <text class="empty-guide-text">设置头像与昵称后，即可编辑资料并制作专属花艺名片。</text>
     <navigator class="flora-cta-primary" url="/pkg-wode/pages/login/index">前往设置</navigator>
   </view>
   <block wx:else>
-    <view class="seg-wrap"><view class="seg-bar">
-      <button class="seg-btn {{mode === 'share' ? 'active' : ''}}" data-mode="share" bindtap="onSwitchMode">花艺名片</button>
-      <button class="seg-btn {{mode === 'edit' ? 'active' : ''}}" data-mode="edit" bindtap="onSwitchMode">编辑资料<view wx:if="{{dirty}}" class="dot" aria-label="有未保存修改" /></button>
-    </view></view>
-
-    <view wx:if="{{mode === 'share'}}" class="pad">
+    <view wx:if="{{mode === 'share'}}" class="pad share-stage">
       <view class="namecard">
         <view class="mist">
           <view class="namecard-head">
@@ -31,8 +38,11 @@
               <text class="nc-avatar-initial">{{profileInitial}}</text>
             </view>
             <image wx:else class="nc-avatar" src="{{avatarUrl}}" mode="aspectFill" binderror="onAvatarError" />
-            <view class="nc-meta"><view class="name-row"><text class="nc-name">{{profile.nickname}}</text>
-              <text wx:if="{{profile.city && profile.city !== '不展示'}}" class="city-label">{{profile.city}}</text></view>
+            <view class="nc-meta">
+              <view class="name-row">
+                <text class="nc-name">{{profile.nickname}}</text>
+                <text wx:if="{{profile.city && profile.city !== '不展示'}}" class="city-label">{{profile.city}}</text>
+              </view>
               <text wx:if="{{profile.bio}}" class="nc-bio">{{profile.bio}}</text>
             </view>
           </view>
@@ -40,45 +50,64 @@
         <view class="card-body">
           <view wx:if="{{tiles.length}}" class="mosaic">
             <view wx:for="{{tiles}}" wx:key="shortName" class="tile">
-              <view class="photo"><image src="{{item.coverUrl}}" mode="aspectFill" /></view>
-              <text>{{item.shortName}}</text>
+              <view class="photo"><image class="photo-img" src="{{item.coverUrl}}" mode="aspectFill" /></view>
+              <text class="tile-name">{{item.shortName}}</text>
             </view>
           </view>
           <button wx:else class="empty" bindtap="onGoTiaohua">去挑花收藏你喜欢的花束 ›</button>
-          <view class="imprint"><view><text>在微信打开 芙洛拉 Flora</text><text class="nc-bio tabular">已收藏 {{total}} 款花束配方</text></view>
-            <view class="seal"><image src="{{brandAssets.icon}}" mode="aspectFit" /></view>
+          <view class="imprint">
+            <view class="imprint-copy">
+              <text class="imprint-title">在微信打开 芙洛拉 Flora</text>
+              <text class="imprint-sub tabular">已收藏 {{total}} 款花束配方</text>
+            </view>
+            <view class="seal"><image class="seal-img" src="{{brandAssets.icon}}" mode="aspectFit" /></view>
           </view>
         </view>
       </view>
       <canvas type="2d" id="namecardCanvas" class="export-canvas" aria-hidden="true" />
       <view class="actions">
-        <button class="flora-cta-outline" disabled="{{exporting}}" data-action="save" bindtap="exportCard">存相册</button>
-        <button class="flora-cta-primary" disabled="{{exporting}}" data-action="share" bindtap="exportCard">{{exporting ? '正在处理名片…' : '转发名片给微信好友'}}</button>
+        <button class="action-soft" disabled="{{exporting}}" data-action="save" bindtap="exportCard">存相册</button>
+        <button class="flora-cta-primary action-main" disabled="{{exporting}}" data-action="share" bindtap="exportCard">{{exporting ? '正在处理名片…' : '转发名片给微信好友'}}</button>
       </view>
     </view>
 
-    <view wx:else class="pad form-col">
-      <view wx:if="{{dirty}}" class="notice"><text>有未保存修改 · 点击底部保存生效</text><button disabled="{{saving}}" bindtap="restore">还原</button></view>
-      <view class="field"><text class="field-label">头像</text>
+    <view wx:else class="pad form-col edit-stage">
+      <view wx:if="{{dirty}}" class="notice">
+        <text class="notice-text">有未保存修改 · 点击底部保存生效</text>
+        <button class="notice-btn" disabled="{{saving}}" bindtap="restore">还原</button>
+      </view>
+      <view class="avatar-section">
         <button class="avatar-picker" disabled="{{saving}}" aria-label="选择微信头像" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
           <view wx:if="{{draftAvatarFallback}}" class="avatar-picker-fallback" aria-hidden="true">
             <text class="nc-avatar-initial">{{profileInitial}}</text>
           </view>
-          <image wx:else src="{{draftAvatarUrl}}" mode="aspectFill" binderror="onDraftAvatarError" /><view class="camera" aria-hidden="true"><view class="flora-ico flora-ico-camera"></view></view>
+          <image wx:else class="avatar-img" src="{{draftAvatarUrl}}" mode="aspectFill" binderror="onDraftAvatarError" />
+          <view class="camera" aria-hidden="true"><view class="flora-ico flora-ico-camera"></view></view>
         </button>
+        <text class="avatar-hint">轻点更换头像</text>
       </view>
-      <view class="field"><text class="field-label">昵称</text>
+      <view class="field">
+        <text class="field-label">昵称</text>
         <input class="field-input {{nameError ? 'is-error' : ''}} {{focusedField === 'nickname' ? 'is-focused' : ''}}" type="nickname" value="{{draftNickname}}" maxlength="16"
           cursor-spacing="{{96}}" focus="{{focusNickname}}" disabled="{{saving}}" placeholder="请输入昵称" aria-label="昵称" data-field="nickname" bindfocus="onFieldFocus" bindblur="onBlurNickname" bindinput="onNicknameInput" />
         <text wx:if="{{nameError}}" class="field-error">{{nameError}}</text>
       </view>
-      <view class="field"><view class="field-heading"><text class="field-label">一句话简介</text><text class="counter tabular">{{draftBio.length}}/36</text></view>
+      <view class="field">
+        <view class="field-heading">
+          <text class="field-label">一句话简介</text>
+          <text class="counter tabular">{{draftBio.length}}/36</text>
+        </view>
         <textarea class="field-textarea {{focusedField === 'bio' ? 'is-focused' : ''}}" value="{{draftBio}}" maxlength="36" cursor-spacing="{{96}}" disabled="{{saving}}" placeholder="写一句关于花的偏好（选填）" aria-label="一句话简介" data-field="bio" bindfocus="onFieldFocus" bindblur="onBlurBio" bindinput="onBioInput" />
       </view>
-      <view class="field"><text class="field-label">常驻城市</text>
-        <view class="city-row"><button wx:for="{{cityOptions}}" wx:key="*this" class="city-chip {{draftCity === item ? 'active' : ''}}" data-city="{{item}}" bindtap="onPickCity">{{item}}</button></view>
+      <view class="field">
+        <text class="field-label">常驻城市</text>
+        <view class="city-row">
+          <button wx:for="{{cityOptions}}" wx:key="*this" class="city-chip {{draftCity === item ? 'active' : ''}}" data-city="{{item}}" bindtap="onPickCity">{{item}}</button>
+        </view>
       </view>
-      <view class="actions {{kbOpen ? 'kb-open' : ''}}"><button class="flora-cta-primary" disabled="{{saving}}" bindtap="onSaveProfile">{{saving ? '正在保存…' : '保存资料'}}</button></view>
+      <view class="actions {{kbOpen ? 'kb-open' : ''}}">
+        <button class="flora-cta-primary action-main {{!dirty && !saving ? 'is-idle' : ''}}" disabled="{{saving || !dirty}}" bindtap="onSaveProfile">{{saving ? '正在保存…' : '保存资料'}}</button>
+      </view>
     </view>
   </block>
 </view>

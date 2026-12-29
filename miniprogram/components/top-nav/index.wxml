@@ -25,5 +25,8 @@
     <view class="top-nav-center">
       <slot name="center"></slot>
     </view>
+    <view class="top-nav-right">
+      <slot name="right"></slot>
+    </view>
   </view>
 </view>

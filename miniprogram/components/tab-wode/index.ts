@@ -3,7 +3,7 @@ import type { FloraAppOption } from '../../app';
 import { FEATURES } from '../../config/features';
 import { BRAND_ASSETS, resolveMediaUrl } from '../../config/media';
 import { getSeasonMeta } from '../../config/seasons';
-import { formatStemsBrief } from '../../components/bouquet-card/model';
+import { toCard, type BouquetCard } from '../../components/bouquet-card/model';
 import { getBouquetSummaries } from '../../services/bouquet';
 import {
   clearLocalCache,
@@ -16,21 +16,11 @@ import {
 import { ERROR_CODES, FloraApiError } from '../../services/request';
 import type { SavedPageCursor, UserProfile } from '../../types/user';
 import { getNavMetrics } from '../../utils/nav';
-import { openFloraRoute } from '../../utils/overlay-stack';
-import { requestSplashReplay } from '../../utils/splash';
+import { openFloraRoute, type OverlaySeed } from '../../utils/overlay-stack';
 import { goToTab } from '../../utils/tab-shell';
 
-interface SavedBouquetCardView {
+interface SavedBouquetCardView extends BouquetCard {
   readonly bouquetId: string;
-  readonly shortName: string;
-  readonly name: string;
-  readonly stemsBrief: string;
-  readonly coverUrl: string;
-  readonly primaryCoverUrl: string;
-  readonly fallbackCoverUrl: string;
-  readonly fallbackUsed?: boolean;
-  readonly imageError?: boolean;
-  readonly retryTick?: number;
 }
 
 const SAVED_PAGE_LIMIT = 20;
@@ -135,15 +125,9 @@ Component({
       for (const id of bouquetIds) {
         const bouquet = summaryMap.get(id);
         if (!bouquet) continue;
-        const primaryCoverUrl = resolveMediaUrl(bouquet.thumbImageKey || bouquet.coverImageKey);
         cards.push({
+          ...toCard(bouquet),
           bouquetId: bouquet.id,
-          shortName: bouquet.shortName,
-          name: bouquet.name,
-          stemsBrief: formatStemsBrief(bouquet.stemsSummary),
-          coverUrl: primaryCoverUrl,
-          primaryCoverUrl,
-          fallbackCoverUrl: resolveMediaUrl(bouquet.coverImageKey),
         });
       }
       return cards;
@@ -441,51 +425,24 @@ Component({
       return this.onReachBottom();
     },
 
-    onSavedImageError(e: WechatMiniprogram.BaseEvent) {
-      const ds = e.currentTarget.dataset as { id?: string; index?: number };
-      const idx = ds.id
-        ? this.data.savedCards.findIndex((c) => c.bouquetId === ds.id)
-        : Number(ds.index);
-      const card = this.data.savedCards[idx];
-      if (!card) return;
-      if (!card.fallbackUsed && card.fallbackCoverUrl && card.fallbackCoverUrl !== card.coverUrl) {
-        this.setData({
-          [`savedCards[${idx}]`]: { ...card, coverUrl: card.fallbackCoverUrl, fallbackUsed: true, imageError: false },
-        });
-        return;
-      }
-      this.setData({
-        [`savedCards[${idx}]`]: { ...card, imageError: true },
-      });
-    },
-
-    onRetrySavedImage(e: WechatMiniprogram.BaseEvent) {
-      const id = (e.currentTarget.dataset as { id?: string }).id;
-      const idx = id ? this.data.savedCards.findIndex((c) => c.bouquetId === id) : -1;
-      const card = this.data.savedCards[idx];
-      if (!card) return;
-      this.setData({
-        [`savedCards[${idx}]`]: {
-          ...card,
-          coverUrl: card.primaryCoverUrl,
-          fallbackUsed: false,
-          imageError: false,
-          retryTick: (card.retryTick || 0) + 1,
-        },
-      });
-    },
-
-    onOpenRecipeCard(e: WechatMiniprogram.BaseEvent) {
-      const id = (e.currentTarget.dataset as { id?: string }).id;
+    onOpenBouquet(e: WechatMiniprogram.CustomEvent<{ id?: string; seed?: OverlaySeed }>) {
+      const id = e.detail?.id || (e.currentTarget?.dataset as { id?: string } | undefined)?.id;
       if (!id) return;
-      const card = this.data.savedCards.find((c) => c.bouquetId === id);
-      openFloraRoute(
-        'recipe-card',
-        { source: 'saved', bouquetId: id },
-        card
-          ? { coverUrl: card.coverUrl, name: card.name, shortName: card.shortName }
-          : undefined,
-      );
+      let resolvedSeed = e.detail?.seed;
+      if (!resolvedSeed) {
+        const card = this.data.savedCards.find((c) => c.bouquetId === id);
+        if (card) {
+          resolvedSeed = {
+            coverUrl: card.coverUrl,
+            name: card.name,
+            shortName: card.shortName,
+            badgeText: card.badgeText,
+            badgeTone: card.badgeTone,
+            subtitle: card.stemsBrief,
+          };
+        }
+      }
+      openFloraRoute('bouquet-detail', { id }, resolvedSeed);
     },
 
     onOpenProfileEdit(e: WechatMiniprogram.BaseEvent) {
@@ -541,10 +498,6 @@ Component({
 
     onGoTiaohua() {
       goToTab(1);
-    },
-
-    onReplaySplash() {
-      requestSplashReplay();
     },
   },
 });

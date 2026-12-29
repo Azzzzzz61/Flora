@@ -329,6 +329,66 @@ function checkMiniUi(root, extension) {
   assert.match(topNavWxss, /\.back-circle\s*\{[^}]*rgba\(11,\s*5,\s*29,\s*0\.08\)/s,
     'top-nav 返回圈描边须可见，防纯白顶栏隐形');
 
+  // 「我的」极简私人花册 + 设置弹窗收纳重看四季开屏 + 「花艺名片/编辑资料」拆离与 Canvas 1:1 所见即所得守卫
+  const wodeWxml = read('components/tab-wode/index.wxml');
+  const wodeWxss = read('components/tab-wode/index.wxss');
+  const wodeJson = JSON.parse(read('components/tab-wode/index.json'));
+  const settingsWxml = read('pkg-wode/components/settings-sheet/index.wxml');
+  const profileEditWxml = read('pkg-wode/pages/profile-edit/index.wxml');
+  const namecardCanvasSrc = read('pkg-wode/utils/namecard-canvas.' + extension);
+  assert.equal(wodeJson.usingComponents?.['bouquet-card'], '/components/bouquet-card/index',
+    'tab-wode 必须注册并复用高定 bouquet-card');
+  assert.ok(
+    wodeWxml.includes('<bouquet-card')
+      && wodeWxml.includes('bind:tap="onOpenBouquet"')
+      && wodeWxml.includes('分享花艺名片')
+      && wodeWxml.includes('profile-edit-link')
+      && wodeWxml.includes('binderror="onAvatarError"')
+      && wodeWxml.includes('profileAvatarFallback')
+      && wodeWxml.includes('{{savedTotal}} 款')
+      && !wodeWxml.includes('重看开屏动画')
+      && !wodeWxml.includes('花束卡 ›'),
+    'tab-wode 须复用 bouquet-card、移走底部重看开屏并完整保留头像与失效收藏计数兜底',
+  );
+  assert.ok(
+    !wodeWxss.includes('24rpx')
+      && wodeWxss.includes('bottom: -8px')
+      && wodeWxss.includes('calc(100% - 16px)')
+      && /\.settings-pill\s*\{[^}]*rgba\(11,\s*5,\s*29,\s*0\.08\)/s.test(wodeWxss),
+    'tab-wode 须零 24rpx、修补设置圆圈可见描边并收紧滚动态 me-veil 防切字',
+  );
+  assert.ok(
+    settingsWxml.includes('重看四季开屏') && settingsWxml.includes('bindtap="replaySplash"'),
+    '设置弹窗须收纳重看四季开屏入口',
+  );
+  assert.ok(
+    !profileEditWxml.includes('seg-wrap')
+      && !profileEditWxml.includes('seg-bar')
+      && !profileEditWxml.includes('flora-top-wash')
+      && profileEditWxml.includes('slot="right"')
+      && profileEditWxml.includes('轻点更换头像')
+      && profileEditWxml.includes('disabled="{{saving || !dirty}}"')
+      && profileEditWxml.includes('binderror="onAvatarError"')
+      && profileEditWxml.includes('binderror="onDraftAvatarError"'),
+    'profile-edit 须拆离分段槽与外层流雾、居中头像并置轻未修改保存按钮，同时完整保留头像 binderror 兜底',
+  );
+  assert.ok(
+    !profileEditWxss.includes('dashed')
+      && !profileEditWxss.includes('--flora-border-input')
+      && profileEditWxss.includes('border: 1.5px solid transparent')
+      && profileEditWxss.includes('width: 76px')
+      && profileEditWxss.includes('.action-soft')
+      && /\.seal\s*\{[^}]*rgba\(11,\s*5,\s*29,\s*0\.12\)/s.test(profileEditWxss),
+    'profile-edit 须去输入硬框、撤双层虚线圆章、减重存相册按钮并居中 76px 头像',
+  );
+  assert.ok(
+    namecardCanvasSrc.includes('arcTo(')
+      && namecardCanvasSrc.includes('.clip()')
+      && namecardCanvasSrc.includes('inkSecondary')
+      && !namecardCanvasSrc.includes('setLineDash'),
+    'namecard-canvas 须补齐三联图圆角裁切、次要灰字色并移除虚线圆章',
+  );
+
   // 全仓自定义组件 WXSS 零标签选择器守卫（防回归微信小程序黄色 WXSS 警告）
   const tagSelectorRe = /(?:^|[\s,>+~])(view|text|image|button|input|textarea|scroll-view|navigator|canvas|video|icon|label|form|picker|switch|slider)\b/;
   for (const rel of fs.readdirSync(root, { recursive: true })) {

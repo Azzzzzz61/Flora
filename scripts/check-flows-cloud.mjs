@@ -711,19 +711,27 @@ function configureValidCloud() {
 
 function makeFakeCanvas() {
   const draws = [];
+  const gradientStops = [];
+  let clipCount = 0;
+  let arcToCount = 0;
+  let dashCount = 0;
   const ctx = {
     font: '12px sans-serif',
     fillStyle: '#FFFFFF',
     strokeStyle: '#000000',
+    lineWidth: 1,
     textAlign: 'left',
     textBaseline: 'top',
     globalAlpha: 1,
     measureText: (t) => ({ width: Array.from(String(t)).length * 8 }),
-    fillText(text, x, y) { draws.push({ text, x, y }); },
+    fillText(text, x, y) { draws.push({ text, x, y, fillStyle: this.fillStyle }); },
     drawImage() {},
-    createLinearGradient: () => ({ addColorStop() {} }),
-    scale() {}, save() {}, restore() {}, arc() {}, arcTo() {}, moveTo() {},
-    beginPath() {}, closePath() {}, clip() {}, fill() {}, fillRect() {}, stroke() {}, setLineDash() {},
+    createLinearGradient: () => ({ addColorStop(offset, color) { gradientStops.push({ offset, color }); } }),
+    scale() {}, save() {}, restore() {}, arc() {}, moveTo() {},
+    beginPath() {}, closePath() {}, fill() {}, fillRect() {}, stroke() {},
+    arcTo() { arcToCount += 1; },
+    clip() { clipCount += 1; },
+    setLineDash() { dashCount += 1; },
   };
   const createdSrcs = [];
   const canvas = {
@@ -759,7 +767,13 @@ function makeFakeCanvas() {
       return img;
     },
   };
-  return { canvas, createdSrcs, draws };
+  return {
+    canvas,
+    createdSrcs,
+    draws,
+    gradientStops,
+    stats: () => ({ clipCount, arcToCount, dashCount }),
+  };
 }
 
 async function testConfigAndSingleInit() {
@@ -1633,8 +1647,9 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
   assert.deepEqual(legacy.draws, draws);
   assert.equal(legacyOut.height, rOut.height);
 
-  const { canvas: nCanvas } = makeFakeCanvas();
+  const { canvas: nCanvas, draws: nDraws, gradientStops: nStops, stats: nStats } = makeFakeCanvas();
   const { getSeasonMeta } = load('config/seasons');
+  const { CANVAS_COLORS } = load('utils/canvas-tokens');
   const nOut = await namecardCanvasMod.renderNamecard(
     nCanvas,
     { id: 'u1', nickname: '云端花友', avatarKey: cloudAvatarKey, city: '上海 · 静安', bio: '热爱鲜切花', authMode: 'openid_profile' },
@@ -1643,6 +1658,16 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
     getSeasonMeta('spring'),
   );
   assert.equal(nOut, 'memory.png');
+  const nMetrics = nStats();
+  assert.ok(nMetrics.clipCount >= 2 && nMetrics.arcToCount >= 4, 'Cloud 名片三联图须带 12px 圆角 clip 裁切');
+  assert.equal(nMetrics.dashCount, 0, 'Cloud 名片落款禁止虚线圆章');
+  assert.ok(nStops.some(s => s.color === '#FCEBF2') && nStops.some(s => s.color === '#F8FBF3'),
+    'Cloud 名片顶部流雾须使用前端同款清透色阶');
+  const nNick = nDraws.find(d => d.text === '云端花友');
+  const nBio = nDraws.find(d => d.text === '热爱鲜切花');
+  const nCount = nDraws.find(d => d.text === '已收藏 3 款花束配方');
+  assert.ok(nNick && nBio && nNick.x === nBio.x, 'Cloud 名片简介须与昵称齐左对齐');
+  assert.ok(nCount && nCount.fillStyle === CANVAS_COLORS.inkSecondary, 'Cloud 名片底部收藏数须使用次要灰字色');
 }
 
 async function testCloudLegalAndCompliance() {

@@ -13,7 +13,7 @@
         <view wx:if="{{loadFailed}}" class="flora-empty">
           <text class="flora-empty__title">资料加载失败</text>
           <text class="flora-empty__sub">请稍后重新尝试读取个人资料</text>
-          <button class="flora-empty__action" bindtap="refresh" aria-label="重新加载">重新加载</button>
+          <button class="flora-empty__action wode-empty-action" bindtap="refresh" aria-label="重新加载">重新加载</button>
         </view>
         <view wx:elif="{{!ready}}" class="me-skeleton" aria-hidden="true">
           <view class="me-skel-head">
@@ -38,7 +38,7 @@
             <button class="flora-cta-primary" bindtap="onOpenLogin" aria-label="设置头像与昵称">设置头像与昵称</button>
           </view>
 
-          <!-- 已设置资料态个人资料头 -->
+          <!-- 已设置资料态：极简私人花册个人头 -->
           <view wx:else class="profile-card">
             <view class="profile-user">
               <view wx:if="{{profileAvatarFallback}}" class="profile-avatar profile-avatar--fallback" aria-label="{{profile.nickname}}默认头像">
@@ -46,75 +46,51 @@
               </view>
               <image wx:else class="profile-avatar" src="{{profileAvatarUrl}}" mode="aspectFill" binderror="onAvatarError" />
               <view class="profile-meta">
-                <text class="profile-name">{{profile.nickname}}</text>
+                <view class="profile-name-row">
+                  <text class="profile-name">{{profile.nickname}}</text>
+                  <view class="profile-edit-link" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button" aria-label="编辑资料" data-mode="edit" bindtap="onOpenProfileEdit">
+                    <view class="line-icon edit-sm" aria-hidden="true"></view>
+                    <text class="profile-edit-text">编辑</text>
+                  </view>
+                </view>
                 <view wx:if="{{profile.city && profile.city !== '不展示'}}" class="profile-city">
                   <view class="line-icon pin" aria-hidden="true"></view>
-                  <text>{{profile.city}}</text>
+                  <text class="profile-city-text">{{profile.city}}</text>
                 </view>
               </view>
             </view>
             <text wx:if="{{profile.bio}}" class="profile-bio">{{profile.bio}}</text>
             <view class="profile-actions">
-              <view class="pill-btn" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button" aria-label="花艺名片" data-mode="share" bindtap="onOpenProfileEdit">
-                <view class="line-icon contact" aria-hidden="true"></view>花艺名片
-              </view>
-              <view class="pill-btn" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button" aria-label="编辑资料" data-mode="edit" bindtap="onOpenProfileEdit">
-                <view class="line-icon edit" aria-hidden="true"></view>编辑资料
+              <view class="share-card-pill" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" aria-role="button" aria-label="分享花艺名片" data-mode="share" bindtap="onOpenProfileEdit">
+                <view class="line-icon contact" aria-hidden="true"></view>
+                <text class="share-card-text">分享花艺名片</text>
               </view>
             </view>
           </view>
 
-          <!-- 收藏夹：无论是否设置头像昵称均可随时查看并直出花束卡 -->
+          <!-- 收藏夹：复用高定 <bouquet-card> 画廊，无论是否设置资料均可随时查看 -->
           <view class="saved-heading">收藏的花束<text class="saved-count tabular">{{savedTotal}} 款</text></view>
 
           <view wx:if="{{savedCards.length === 0}}" class="flora-empty">
             <text class="flora-empty__title">还没有收藏的花束</text>
             <text class="flora-empty__sub">在「挑花」挑一束喜欢的花，{{isLocalMode ? '收藏后会保存在本机' : '支持云端同步收藏'}}，随时查看和分享花束卡</text>
-            <button class="flora-empty__action" bindtap="onGoTiaohua" aria-label="去「挑花」看看">去「挑花」看看</button>
+            <button class="flora-empty__action wode-empty-action" bindtap="onGoTiaohua" aria-label="去「挑花」看看">去「挑花」看看</button>
           </view>
           <view wx:else class="saved-grid">
-            <view
+            <bouquet-card
+              class="tab-entry"
               wx:for="{{savedCards}}"
               wx:key="bouquetId"
-              class="saved-card tab-entry"
-              hover-class="is-pressed" hover-start-time="10" hover-stay-time="90"
-              aria-role="button" aria-label="打开{{item.name}}花束卡"
-              data-id="{{item.bouquetId}}"
-              bindtap="onOpenRecipeCard"
-            >
-              <view class="saved-media">
-                <image wx:if="{{!item.imageError}}" class="saved-img" src="{{item.coverUrl}}" data-id="{{item.bouquetId}}" data-tick="{{item.retryTick || 0}}" binderror="onSavedImageError" mode="aspectFill" lazy-load />
-                <view wx:else class="flora-img-retry" data-id="{{item.bouquetId}}" catchtap="onRetrySavedImage" aria-role="button" aria-label="重新加载{{item.name}}图片">
-                  <text>图片加载失败</text>
-                  <text class="flora-img-retry__action">轻点重试</text>
-                </view>
-              </view>
-              <view class="saved-info">
-                <text class="saved-name">{{item.shortName}}</text>
-                <text class="saved-stems">{{item.stemsBrief}}</text>
-                <view class="saved-foot">
-                  <view class="flora-badge flora-badge--soft recipe-chip">花束卡 ›</view>
-                </view>
-              </view>
-            </view>
+              item="{{item}}"
+              index="{{index}}"
+              bind:tap="onOpenBouquet"
+            />
             <view wx:if="{{savedLoadingMore || savedLoadMoreFailed}}" class="flora-list-footer">
               <text wx:if="{{savedLoadingMore}}" class="flora-list-footer__text">加载更多中…</text>
               <button wx:elif="{{savedLoadMoreFailed}}" class="flora-list-footer__retry" bindtap="onRetryLoadMore" aria-label="重新加载更多收藏">加载失败，轻点重试</button>
             </view>
           </view>
         </block>
-
-        <view class="me-footer">
-          <view
-            class="replay-splash-link"
-            hover-class="is-pressed"
-            hover-start-time="20"
-            hover-stay-time="100"
-            bindtap="onReplaySplash"
-            aria-role="button"
-            aria-label="重看开屏动画"
-          >重看开屏动画</view>
-        </view>
       </view>
     </view>
   </scroll-view>

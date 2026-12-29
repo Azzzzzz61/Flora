@@ -42,6 +42,9 @@
       <button class="sheet-row" bindtap="legal" aria-label="查看用户协议与隐私政策">
         <text>《用户协议》与《隐私政策》</text><text class="row-value">查看 ›</text>
       </button>
+      <button class="sheet-row" bindtap="replaySplash" aria-label="重看四季开屏">
+        <text>重看四季开屏</text><text class="row-value">›</text>
+      </button>
       <button class="sheet-row" bindtap="clearCache" aria-label="清除本地缓存">
         <text>清除本地缓存</text><text class="row-value tabular">›</text>
       </button>
