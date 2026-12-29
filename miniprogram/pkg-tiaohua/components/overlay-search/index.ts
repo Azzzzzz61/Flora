@@ -1,3 +1,4 @@
+import { STORAGE_KEYS } from '../../../utils/storage';
 import { resolveMediaUrl } from '../../../config/media';
 import { listBouquetPage } from '../../../services/bouquet';
 import { isCatalogDegraded } from '../../../services/catalog-client';
@@ -18,7 +19,7 @@ import {
 
 const TIAOHUA_SEARCH_PLACEHOLDER = '搜花束、花材、送礼…';
 const HUAJIAN_SEARCH_PLACEHOLDER = '搜花名、花语、养宠…';
-const HISTORY_KEY = 'flora_search_history_v1';
+const HISTORY_KEY = STORAGE_KEYS.SEARCH_HISTORY;
 
 function readHistory(): string[] {
   try {

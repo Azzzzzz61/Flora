@@ -12,6 +12,7 @@ export const STORAGE_KEYS = {
   SAVED_BOUQUETS: 'flora_saved_bouquets_v1',
   LIKED_POST_IDS: 'flora_liked_post_ids_v1',
   SPLASH_STATE: 'flora_splash_state_v1',
+  SEARCH_HISTORY: 'flora_search_history_v1',
   CATALOG_POINTER_PREFIX: 'flora_cat_ptr_',
   CATALOG_OBJECT_PREFIX: 'flora_cat_obj_',
 } as const;

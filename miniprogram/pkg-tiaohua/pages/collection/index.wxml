@@ -2,6 +2,7 @@
   wx:if="{{ready}}"
   id="collection-view"
   overlay-mode="{{false}}"
+  bind:sharecover="onShareCover"
   channel="{{channel}}"
   season-class="{{seasonClass}}"
 />

@@ -167,7 +167,12 @@ function checkMiniUi(root, extension) {
 
   // 灵感挑花全站更名 + 高定画册排版与零红线约束（TS 源码与 Cloud 扁平 JS 包同口径验证）
   const tiaohuaWxml = read('components/tab-tiaohua/index.wxml');
+  assert.equal(JSON.parse(read('app.json')).__usePrivacyCheck__, true);
+  assert.match(read('pkg-tiaohua/pages/collection/index.wxml'), /bind:sharecover="onShareCover"/);
   const legalSrc = read(`pkg-wode/pages/legal/index.${extension}`);
+  for (const token of ['policyVersion', 'v1.0', '核验身份后将在 15 个工作日内完成处理', '最近搜索记录', '开屏动画已看状态']) {
+    assert.ok(legalSrc.includes(token), '协议缺少 ' + token);
+  }
   const pickerWxss = read('pkg-tiaohua/components/overlay-scene-picker/index.wxss');
   const pickerJson = read('pkg-tiaohua/components/overlay-scene-picker/index.json');
   assert.ok(

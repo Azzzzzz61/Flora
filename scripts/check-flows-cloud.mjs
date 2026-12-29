@@ -160,6 +160,7 @@ const appInstance = {
 global.getApp = () => appInstance;
 
 global.wx = {
+  getStorageInfoSync: () => ({ keys: [...store.keys()] }),
   getStorageSync: (k) => (store.has(k) ? structuredClone(store.get(k)) : ''),
   setStorageSync: (k, v) => { store.set(k, structuredClone(v)); },
   removeStorageSync: (k) => { store.delete(k); },
@@ -1096,8 +1097,19 @@ async function test24And1298PaginationAndParity() {
       }
       assert.ok(colComp.data.items.every((card) => {
         const b = rel1298.bouquetSummaries.find((x) => x.id === card.id);
-        return b && b.petSafe === true && b.materialType !== 'artificial';
+        return b && b.petSafe === true && b.materialType === 'fresh';
       }), '1,286 束养宠友好专题 100% 严格 petSafe 且隔离仿真');
+    }
+    if (ch.key !== 'season') {
+      const pages = await Promise.all(colComp.data.subTabs.map(({ key }) =>
+        collectionSvc.listCollectionBouquetPage({ channel: ch.key, subTab: key, limit: 2000 })));
+      const [all, ...parts] = pages;
+      const ids = parts.flatMap(part => part.items.map(b => b.id));
+      assert.deepEqual(new Set(ids), new Set(all.items.map(b => b.id)), ch.key + ' 不漏分');
+      if (ch.key === 'pet') {
+        assert.equal(ids.length, all.totalMatched);
+        assert.ok(all.items.every(b => b.petSafe === true && b.materialType === 'fresh'));
+      }
     }
     const directPage = await collectionSvc.listCollectionBouquetPage({
       channel: ch.key,
@@ -1108,6 +1120,18 @@ async function test24And1298PaginationAndParity() {
     });
     assert.equal(directPage.totalMatched, colComp.data.totalMatched);
   }
+  const shared = loadPage('pkg-tiaohua/pages/collection');
+  shared.onLoad({ key: 'pet' });
+  const standalone = loadComponent('pkg-tiaohua/components/overlay-collection', { overlayMode: false });
+  standalone.triggerEvent = (name, detail) => {
+    if (name === 'sharecover') shared.onShareCover({ detail });
+  };
+  standalone.initChannel(shared.data.channel);
+  await standalone.loadFirstPage();
+  const first = rel1298.bouquetSummaries.find(b => b.id === standalone.data.items[0].id);
+  assert.ok(shared.onShareAppMessage().imageUrl);
+  assert.equal(shared.onShareAppMessage().imageUrl, mediaMod.resolveMediaUrl(first.coverImageKey));
+  assert.notEqual(shared.onShareAppMessage().imageUrl, mediaMod.resolveMediaUrl(first.thumbImageKey));
   assert.equal(metrics.detailObjectFetches, 0, '1,286 束 5 专题组件与服务全流程保持 0 详情对象下载');
 
   // 筛选分页一致性（新 8 形态 + 旧手捧/旧别名兼容 + 养宠 + 关键词）
@@ -1196,11 +1220,13 @@ async function testDegradedMode(rel) {
     await detail.loadBouquet(firstPetSafe.id);
     assert.notEqual(detail.data.pet?.tone, 'success', '降级待更新态严禁显示绿色猫狗友好标签');
 
-    await assert.rejects(
-      collectionSvc.listCollectionBouquetPage({ channel: 'pet', offset: 0, limit: 12 }),
-      (err) => err.code === requestMod.ERROR_CODES.SERVICE_UNAVAILABLE,
-      '降级态养宠专题服务必须拦截',
-    );
+    for (const subTab of [undefined, ...collectionSvc.COLLECTION_SUB_TABS.pet.map(t => t.key)]) {
+      await assert.rejects(
+        collectionSvc.listCollectionBouquetPage({ channel: 'pet', subTab, offset: 0, limit: 12 }),
+        (err) => err.code === requestMod.ERROR_CODES.SERVICE_UNAVAILABLE,
+        '降级态养宠专题服务必须拦截 ' + subTab,
+      );
+    }
     const petCol = loadComponent('pkg-tiaohua/components/overlay-collection', {
       overlayMode: true,
       overlayKey: 'col-pet-degraded',
@@ -1311,6 +1337,11 @@ async function testIdentitySecurityConcurrencyAndUserFlows(rel) {
   const cloudAvatarKey = await userSvc.uploadUserAvatar(localAvatarPath);
   assert.ok(cloudAvatarKey.startsWith(`cloud://${ENV_ID}.${PRIV_BUCKET}/private/avatars/`));
 
+  for (const suffix of ['.WebP?x=.jpg', '', '.tmp']) {
+    const path = 'wxfile://tmp/unsupported' + suffix;
+    tempFs.set(path, { bytes: FAKE_WEBP_BYTES, type: 'webp', width: 512, height: 512 });
+    await assert.rejects(userSvc.uploadUserAvatar(path), /JPEG 或 PNG/);
+  }
   const badAvatarPath = 'wxfile://tmp/user_avatar_fake.jpg';
   tempFs.set(badAvatarPath, { bytes: FAKE_WEBP_BYTES, type: 'webp', width: 512, height: 512 });
   await assert.rejects(userSvc.uploadUserAvatar(badAvatarPath), (err) => err.code === requestMod.ERROR_CODES.BAD_REQUEST);
@@ -1676,6 +1707,12 @@ async function testCloudLegalAndCompliance() {
   const terms = buildLegalSections('terms', false);
   const privacy = buildLegalSections('privacy', false);
   const allText = [...terms, ...privacy].map((s) => `${s.heading}\n${s.body}`).join('\n');
+  assert.equal(loadPage('pkg-wode/pages/legal').data.policyVersion, 'v1.0');
+  for (const token of ['核验身份后将在 15 个工作日内完成处理', '删除全部云端账号数据', '只读校验云端同步状态',
+    '微信系统原生转发菜单', '不读取相册其他内容', '不提供密码或短信验证码登录', '花束卡备注']) {
+    assert.ok(allText.includes(token), token);
+  }
+  assert.ok(!allText.includes('配方偏好'));
   assert.ok(allText.includes('OpenID'), 'Cloud 模式法律文案须如实说明微信 OpenID 同步机制');
   assert.ok(allText.includes('跨设备同步'), 'Cloud 模式法律文案须披露跨设备同步用途');
   assert.ok(allText.includes('删除全部云端账号数据') || allText.includes('清除云端名片资料'), 'Cloud 模式须提供清除与删除入口说明');
@@ -1890,6 +1927,9 @@ async function main() {
     console.log('✓ [Cloud] mediaSecurityAndCanvas2DLoader');
 
     await testCloudLegalAndCompliance();
+    assert.ok([...store.keys()].some(k => k.startsWith('flora_cat_ptr_')));
+    assert.equal(await userSvc.clearLocalCache(), true);
+    assert.ok(![...store.keys()].some(k => k.startsWith('flora_cat_')));
     console.log('✓ [Cloud] cloudLegalCopyAndPersonalSubjectCompliance');
 
     await testOverlayStage2AndPackPlaceholderGuard(capRel);

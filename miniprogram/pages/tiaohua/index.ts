@@ -60,6 +60,7 @@ Page({
   },
 
   onLoad(query = {}) {
+    closeAllOverlays();
     this.initial = parseTabIntent(query);
     this.setData({ activeTab: this.initial.tab });
     this.syncSeason();
@@ -117,6 +118,7 @@ Page({
       this.unsubOverlay();
       this.unsubOverlay = undefined;
     }
+    closeAllOverlays();
   },
 
   onResize() {

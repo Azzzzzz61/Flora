@@ -170,50 +170,23 @@ export const COLLECTION_CHANNELS: readonly CollectionChannel[] = [
   {
     key: 'daily', title: '日常见面', subtitle: '轻盈好拿，见朋友与悦己都刚刚好',
     icon: '/assets/tiaohua/king-daily.png',
-    subTabs: [
-      { key: 'all', label: '全部' },
-      { key: 'mini-bouquet', label: '迷你小束' },
-      { key: 'table-vase', label: '瓶插桌花' },
-      { key: 'long', label: '耐放好养' },
-    ],
   },
   {
     key: 'festival', title: '节日限定', subtitle: '重要日子的仪式感花礼，浓烈而体面',
     icon: '/assets/tiaohua/king-festival.png',
-    subTabs: [
-      { key: 'all', label: '全部' },
-      { key: 'romance', label: '浪漫告白' },
-      { key: 'mothers', label: '母亲节' },
-      { key: 'birthday', label: '生日纪念' },
-      { key: 'winter-fest', label: '圣诞冬日' },
-    ],
   },
   {
     key: 'season', title: '当季花信', subtitle: '只采此刻花期正盛的应季主花',
     icon: '/assets/tiaohua/king-season.png',
-    subTabs: [
-      { key: 'spring', label: '春花' },
-      { key: 'summer', label: '夏花' },
-      { key: 'autumn', label: '秋韵' },
-      { key: 'winter', label: '冬枝' },
-    ],
   },
   {
     key: 'cool', title: '冷感酷黑', subtitle: '利落克制不甜腻，酷感与送男生都出众',
     icon: '/assets/tiaohua/king-cool.png',
-    subTabs: [
-      { key: 'all', label: '全部' },
-      { key: 'obsidian', label: '曜石酷黑' },
-      { key: 'blue-violet', label: '清冷蓝紫' },
-      { key: 'crimson', label: '暗红酒红' },
-      { key: 'minimal', label: '极简素枝' },
-    ],
   },
   {
     key: 'pet', title: '养宠友好', subtitle: '',
     icon: '/assets/tiaohua/king-pet.png',
     petSafetyNotice: '全束花材经 ASPCA 核验对猫狗友好',
-    subTabs: SCENE_FORM_OPTIONS,
   },
 ];
 

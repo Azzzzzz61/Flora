@@ -12,7 +12,7 @@ import type {
   WeChatOpenIdLoginInput,
   WeChatPhoneLoginInput,
 } from '../types/user';
-import { readStorage, readStorageStrict, removeStorage, STORAGE_KEYS, writeStorage } from '../utils/storage';
+import { readStorageStrict, removeStorage, STORAGE_KEYS, writeStorage } from '../utils/storage';
 import { isCatalogDegraded } from './catalog-client';
 import { MOCK_DATA } from './mock-data';
 import { callFlora, ERROR_CODES, FloraApiError, mockDelay } from './request';
@@ -201,8 +201,26 @@ export async function getUserSession(): Promise<UserSession> {
   return mockDelay(createGuestSession(cached?.updatedAt));
 }
 
-function detectMimeTypeFromPath(filePath: string): 'image/jpeg' | 'image/png' {
-  return /\.png$/i.test(filePath) ? 'image/png' : 'image/jpeg';
+function detectMimeTypeFromPath(filePath: string) {
+  const ext = /\.([a-z]+)$/i.exec(filePath.split(/[?#]/, 1)[0])?.[1].toLowerCase();
+  if (ext === 'png') return 'image/png';
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+  if (ext === 'webp') return 'image/webp';
+  return '';
+}
+
+async function avatarMimeType(path: string) {
+  const mime = detectMimeTypeFromPath(path) || await new Promise<string>(resolve => {
+    wx.getImageInfo({
+      src: path,
+      success: info => resolve(detectMimeTypeFromPath('.' + info.type)),
+      fail: () => resolve(''),
+    });
+  });
+  if (mime !== 'image/jpeg' && mime !== 'image/png') {
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '请选择 JPEG 或 PNG 头像');
+  }
+  return mime;
 }
 
 function readLocalFileBytes(filePath: string): Promise<number> {
@@ -233,6 +251,8 @@ export async function uploadUserAvatar(tempFilePath: string): Promise<string> {
     return tempFilePath;
   }
 
+  if (!FEATURES.USE_MOCK_DATA) assertCloudWritable();
+  const mimeType = await avatarMimeType(tempFilePath);
   if (FEATURES.USE_MOCK_DATA) {
     return new Promise<string>((resolve, reject) => {
       wx.getFileSystemManager().saveFile({
@@ -243,8 +263,6 @@ export async function uploadUserAvatar(tempFilePath: string): Promise<string> {
     });
   }
 
-  assertCloudWritable();
-  const mimeType = detectMimeTypeFromPath(tempFilePath);
   const bytes = await readLocalFileBytes(tempFilePath);
   const prep = await callFlora<{
     readonly ticketId: string;
@@ -694,9 +712,11 @@ export async function updateSavedBouquetRecipe(
 }
 
 export async function clearLocalCache(): Promise<boolean> {
-  const key = STORAGE_KEYS.LIKED_POST_IDS;
-  if (!readStorage<string[]>(key, []).length) return false;
-  removeStorage(key);
-  if (readStorage<string[]>(key, []).length) throw new Error('缓存清理失败');
+  const keys = wx.getStorageInfoSync().keys.filter(key => key.startsWith('flora_cat_')
+    || key === STORAGE_KEYS.SEARCH_HISTORY || key === STORAGE_KEYS.LIKED_POST_IDS);
+  if (!keys.length) return false;
+  for (const key of keys) removeStorage(key);
+  const remaining = new Set(wx.getStorageInfoSync().keys);
+  if (keys.some(key => remaining.has(key))) throw new Error('缓存清理失败');
   return true;
 }

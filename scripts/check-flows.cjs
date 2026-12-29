@@ -22,6 +22,7 @@ const sharePaths = [];
 let albumShouldFail = false;
 let pageStackLength = 2;
 global.wx = {
+  getStorageInfoSync: () => ({ keys: [...store.keys()] }),
   getStorageSync: key => structuredClone(store.get(key)),
   setStorageSync: (key, value) => store.set(key, structuredClone(value)),
   removeStorageSync: key => store.delete(key),
@@ -1509,6 +1510,27 @@ async function huajian() {
   // 独立全屏专题组件 overlay-collection 5 频道 + 页内轻筛 + 触底分页 + 点卡 seed 跳详情 + 薄壳分享回归
   const collectionService = load('pkg-tiaohua/services/collection');
   const { COLLECTION_CHANNELS } = load('config/catalog-constants');
+  {
+    const query = collectionService.queryCollectionBouquets;
+    const sample = { ...bouquets[0], dailyLight: true, subFilters: [], form: 'mini-bouquet' };
+    assert.deepEqual(query([sample], [], { channel: 'daily' }).subTabs.map(t => t.key), ['all', 'mini-bouquet']);
+    const invalid = ['artificial', 'dried-preserved', undefined].map((materialType, i) =>
+      ({ ...sample, id: 'invalid-' + i, materialType, petSafe: true }));
+    for (const { key } of collectionService.COLLECTION_SUB_TABS.pet) {
+      assert.equal(query(invalid, [], { channel: 'pet', subTab: key }).totalMatched, 0);
+    }
+
+    const variants = [
+      { id: 'rose-autumn', peakMonths: [1, 2, 3, 4, 9, 10, 11] },
+      { id: 'rosemary', peakMonths: [1, 2, 3, 4, 9, 10, 11] },
+      { id: 'rose-evergreen', peakMonths: Array.from({ length: 12 }, (_, i) => i + 1) },
+      { id: 'rose-spring', peakMonths: [3, 4, 5] },
+      { id: 'dahlia-autumn', peakMonths: [8, 9, 10, 11] },
+    ];
+    const pool = variants.map(({ id }) => ({ ...sample, id, mainSpeciesIds: [id] }));
+    const autumn = query(pool, variants, { channel: 'season', subTab: 'autumn' });
+    assert.deepEqual(new Set(autumn.items.map(b => b.id)), new Set(['rose-autumn', 'dahlia-autumn']));
+  }
   const channelItemSets = {};
   for (const ch of COLLECTION_CHANNELS) {
     const col = mountComponent('pkg-tiaohua/components/overlay-collection', {
@@ -1534,21 +1556,34 @@ async function huajian() {
     }
     assert.equal(col.data.items.length, col.data.totalMatched, ch.key + ' 翻完后总数精准一致');
     channelItemSets[ch.key] = new Set(col.data.items.map(i => i.id));
+    assert.equal(col.data.activeSubTabScrollId, 'col-sub-' + col.data.activeSubTab);
+    const groups = col.data.subTabs.filter(t => t.key !== 'all').map(({ key }) => {
+      const page = collectionService.queryCollectionBouquets(bouquets, all, {
+        channel: ch.key, subTab: key, limit: bouquets.length,
+      });
+      if (['daily', 'pet', 'season'].includes(ch.key)) assert.ok(page.totalMatched > 0, ch.key + '/' + key);
+      return page.items.map(b => b.id);
+    });
+    if (ch.key !== 'season') assert.deepEqual(new Set(groups.flat()), channelItemSets[ch.key]);
     if (ch.key === 'pet') {
-      assert.ok(col.data.items.every(i => bouquets.find(b => b.id === i.id)?.petSafe === true), '养宠友好专题 100% petSafe');
-      assert.ok(col.data.subTabs.length >= 2 && col.data.subTabs[0].key === 'all', '养宠友好专题动态返回非空轻筛项');
-      for (const sub of col.data.subTabs.slice(1)) {
-        const subPage = collectionService.queryCollectionBouquets(bouquets, all, {
-          channel: 'pet', subTab: sub.key, season: app.globalData.season, offset: 0, limit: 12,
-        });
-        assert.ok(subPage.totalMatched > 0, '养宠友好专题动态轻筛项零空桶: ' + sub.key);
-      }
+      assert.deepEqual(col.data.subTabs.map(t => t.key),
+        ['all', 'bouquet-group', 'mini-bouquet', 'container-box', 'vase-basket']);
+      assert.equal(groups.flat().length, col.data.totalMatched);
+      assert.ok(col.data.items.every(i => {
+        const b = bouquets.find(b => b.id === i.id);
+        return b.petSafe === true && b.materialType === 'fresh';
+      }));
+    }
+    if (ch.key === 'cool') {
+      const green = collectionService.queryCollectionBouquets(bouquets, all, { channel: 'cool', subTab: 'green' });
+      assert.ok(green.items.some(b => b.id === 'noble-fir-bucket'));
     }
     // 切换页内轻筛子标签（基于动态 subTabs）
     const secondSub = col.data.subTabs[1];
     if (secondSub) {
       await col.onSelectSubTab(tap({ key: secondSub.key }));
       assert.equal(col.data.activeSubTab, secondSub.key);
+      assert.equal(col.data.activeSubTabScrollId, 'col-sub-' + secondSub.key);
       const expectedSub = collectionService.queryCollectionBouquets(bouquets, all, {
         channel: ch.key,
         subTab: secondSub.key,
@@ -1557,6 +1592,10 @@ async function huajian() {
         limit: 12,
       });
       assert.deepEqual(col.data.items.map(i => i.id), expectedSub.items.map(i => i.id), ch.key + ':' + secondSub.key);
+    }
+    if (ch.key !== 'season') {
+      await col.onResetSubTab();
+      assert.equal(col.data.activeSubTabScrollId, 'col-sub-all');
     }
     // 滚动上报与点卡 seed 跳详情
     col.onScroll({ detail: { scrollTop: 96 } });
@@ -1594,6 +1633,26 @@ async function huajian() {
     stackMod.resetOverlayStackForTest();
     global.getCurrentPages = prevPagesForKing;
   }
+  {
+    const page = thinPage('pkg-tiaohua/pages/collection');
+    page.onLoad({ key: 'pet' });
+    assert.equal(page.data.channel, 'pet');
+    assert.ok(!('imageUrl' in page.onShareAppMessage()));
+    const col = mountComponent('pkg-tiaohua/components/overlay-collection', { overlayMode: false });
+    col.initChannel(page.data.channel);
+    col.data.activeSubTab = 'korean-bouquet';
+    await col.loadFirstPage();
+    assert.equal(col.data.activeSubTab, 'all');
+    assert.equal(col.data.activeSubTabScrollId, 'col-sub-all');
+    assert.equal(col.data.totalMatched, channelItemSets.pet.size);
+    const [, detail] = col.events.filter(([name]) => name === 'sharecover').at(-1);
+    page.onShareCover({ detail });
+    assert.ok(detail.imageUrl);
+    assert.equal(page.onShareAppMessage().imageUrl, col.data.items[0].fallbackCoverUrl);
+    page.onShareCover({ detail: { imageUrl: '' } });
+    assert.ok(!('imageUrl' in page.onShareAppMessage()));
+  }
+
   // 独立薄壳页面冷启、旧入参兼容（hot/gift -> festival）与 5 专题独立微信转发
   for (const ch of COLLECTION_CHANNELS) {
     const colPage = thinPage('pkg-tiaohua/pages/collection');
@@ -3696,7 +3755,12 @@ async function splash() {
 
     store.delete(STORAGE_KEYS.SPLASH_STATE);
     reloadSplash();
+    const overlays = load('utils/overlay-stack');
+    overlays.openOverlay('collection', { channel: 'pet' });
+    assert.equal(overlays.getOverlayStack().length, 1);
     const home = shellPage();
+    assert.equal(overlays.getOverlayStack().length, 0);
+    assert.equal(home.data.overlayActive, false);
     const concealed = () => ['enter', 'exiting'].includes(home.data.splashPhase);
     await tick();
     assert.equal(home.data.splashVisible, true);
@@ -3767,7 +3831,14 @@ async function splash() {
     // onUnload 兜底同样复位全部开屏阶段与底栏
     home.openSplash('short', 'summer');
     assert.equal(home.data.splashPhase, 'enter');
+    overlays.openOverlay('collection', { channel: 'daily' });
     home.onUnload();
+    assert.equal(overlays.getOverlayStack().length, 0);
+    overlays.openOverlay('collection', { channel: 'pet' });
+    const replay = shellPage({ replaySplash: '1' });
+    assert.equal(overlays.getOverlayStack().length, 0);
+    assert.equal(replay.data.splashVisible, true);
+    replay.onUnload();
     assert.equal(home.data.splashVisible, false);
     assert.equal(home.data.splashPhase, 'idle');
     assert.equal(concealed(), false);
@@ -3913,6 +3984,24 @@ async function splash() {
   '重看四季开屏已收归设置弹窗且自动收起，我的页零底部漂浮入口与零 24rpx 违规');
 }
 
+async function localCacheCleanup() {
+  const kept = ['flora_session_v1', 'flora_saved_bouquets_v1', 'flora_season_v1', 'flora_splash_state_v1', 'flora_category'];
+  const cleared = ['flora_cat_ptr_env_s4', 'flora_cat_obj_env_s4_ver_hash', 'flora_cat_old', 'flora_search_history_v1', STORAGE_KEYS.LIKED_POST_IDS];
+  for (const key of [...kept, ...cleared]) store.set(key, { key });
+  assert.equal(await account.clearLocalCache(), true);
+  assert.deepEqual([...store], kept.map(key => [key, { key }]));
+  assert.equal(await account.clearLocalCache(), false);
+  const remove = wx.removeStorageSync;
+  try {
+    store.set(cleared[0], '');
+    wx.removeStorageSync = () => {};
+    await assert.rejects(account.clearLocalCache(), /缓存清理失败/);
+  } finally {
+    wx.removeStorageSync = remove;
+    store.clear();
+  }
+}
+
 // 微信个人主体首发提审合规防回流全仓扫描：零 AI 话术、零自由聊天框、零预置测试账号、零孤立社区死页。
 async function personalSubjectCompliance() {
   const nodePath = require('node:path');
@@ -3933,6 +4022,14 @@ async function personalSubjectCompliance() {
   const tiaohuaWxml = fs.readFileSync(nodePath.join(mpRoot, 'components/tab-tiaohua/index.wxml'), 'utf8');
   assert.ok(tiaohuaWxml.includes('灵感挑花') && tiaohuaWxml.includes('aria-label="打开灵感挑花向导"') && !tiaohuaWxml.includes('场景快选'),
     '首页顶栏必须展示「灵感挑花」并具备准确无障碍标签');
+  const legal = thinPage('pkg-wode/pages/legal');
+  legal.onLoad({ doc: 'privacy' });
+  assert.equal(legal.data.policyVersion, 'v1.0');
+  const privacy = legal.data.sections.map(s => s.body).join(' ');
+  for (const token of ['开屏动画已看状态', '最近搜索记录', '清除本地缓存', 'JPEG', 'PNG', '不读取微信好友列表或群信息']) {
+    assert.ok(privacy.includes(token), token);
+  }
+  assert.ok(!privacy.includes('删除全部云端账号数据'));
   const legalTs = fs.readFileSync(nodePath.join(mpRoot, 'pkg-wode/pages/legal/index.ts'), 'utf8');
   assert.ok(legalTs.includes('灵感挑花与花束灵感参考')
     && !legalTs.includes('场景快选')
@@ -4923,7 +5020,7 @@ async function wodeStaleCacheDefense() {
 
 (async () => {
   console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
-  for (const test of [tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, milestone2Polish, overlayTransitionsStage2]) {
+  for (const test of [localCacheCleanup, tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, milestone2Polish, overlayTransitionsStage2]) {
     await test();
     console.log('✓ [Mock] ' + test.name);
   }

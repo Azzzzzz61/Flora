@@ -7,12 +7,13 @@ import type { CollectionChannelKey } from '../../../types/collection';
 Page({
   data: {
     ready: false,
+    shareCover: '',
     channel: 'daily' as CollectionChannelKey,
     seasonClass: '',
   },
 
   onLoad(options: Record<string, string | undefined> = {}) {
-    const channel = normalizeCollectionChannel(options.channel);
+    const channel = normalizeCollectionChannel(options.channel || options.key);
     this.setData({ ready: true, channel });
     this.syncSeason();
   },
@@ -26,9 +27,14 @@ Page({
     this.setData({ seasonClass: getSeasonMeta(season).className });
   },
 
+  onShareCover(event: WechatMiniprogram.CustomEvent<{ imageUrl: string }>) {
+    this.setData({ shareCover: event.detail.imageUrl });
+  },
+
   onShareAppMessage() {
     const meta = COLLECTION_CHANNELS.find((item) => item.key === this.data.channel) || COLLECTION_CHANNELS[0];
     return {
+      ...(this.data.shareCover ? { imageUrl: this.data.shareCover } : {}),
       title: `芙洛拉 · ${meta.title}`,
       path: `/pkg-tiaohua/pages/collection/index?channel=${meta.key}`,
     };

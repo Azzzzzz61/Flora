@@ -1,14 +1,14 @@
 import type { FloraAppOption } from '../../app';
-import { COLLECTION_CHANNELS, normalizeCollectionChannel, SEASON_MONTHS } from '../../config/catalog-constants';
+import { normalizeCollectionChannel, SEASON_MONTHS } from '../../config/catalog-constants';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { getSeasonMeta, SEASON_ORDER } from '../../config/seasons';
 import { rankBouquetsForShelf, toBouquetSummary } from '../../services/bouquet';
 import { bootstrapCatalog, getBouquetsIndex, getSpeciesIndex, isCatalogDegraded } from '../../services/catalog-client';
 import { MOCK_DATA } from '../../services/mock-data';
 import { ERROR_CODES, FloraApiError } from '../../services/request';
-import { bouquetFormOf, matchesBouquetForm, normalizeBouquetRecord } from '../../types/bouquet';
-import type { BouquetItem, BouquetSummary } from '../../types/bouquet';
-import type { CollectionPage, CollectionQuery, CollectionSubTabKey } from '../../types/collection';
+import { bouquetFormOf, normalizeBouquetRecord } from '../../types/bouquet';
+import type { BouquetForm, BouquetItem, BouquetSummary } from '../../types/bouquet';
+import type { CollectionChannelKey, CollectionPage, CollectionQuery, CollectionSubTabKey } from '../../types/collection';
 import type { FlowerSpecies, SpeciesSummary } from '../../types/species';
 import { resolveBouquetColorFamily } from './scene-picker';
 
@@ -19,6 +19,67 @@ const PAGE_SIZE = 12;
 const FESTIVE_STYLES = new Set([
   'acrylic-case', 'organza-lace', 'hatbox-bucket', 'blindbox-wing', 'christmas-knit', 'faux-fur',
 ]);
+
+export const COLLECTION_SUB_TABS: Readonly<Record<CollectionChannelKey, CollectionPage['subTabs']>> = {
+  daily: [
+    { key: 'all', label: '全部' },
+    { key: 'mini-bouquet', label: '迷你小束' },
+    { key: 'korean-bouquet', label: '韩式手捧' },
+    { key: 'french-bouquet', label: '法式自然' },
+    { key: 'table-vase', label: '瓶插桌花' },
+    { key: 'vessel', label: '精致礼器' },
+    { key: 'long', label: '耐放好养' },
+  ],
+  festival: [
+    { key: 'all', label: '全部' },
+    { key: 'romance', label: '浪漫告白' },
+    { key: 'mothers', label: '母亲节' },
+    { key: 'birthday', label: '生日纪念' },
+    { key: 'winter-fest', label: '圣诞冬日' },
+  ],
+  season: [
+    { key: 'spring', label: '春花' },
+    { key: 'summer', label: '夏花' },
+    { key: 'autumn', label: '秋韵' },
+    { key: 'winter', label: '冬枝' },
+  ],
+  cool: [
+    { key: 'all', label: '全部' },
+    { key: 'obsidian', label: '曜石酷黑' },
+    { key: 'blue-violet', label: '清冷蓝紫' },
+    { key: 'crimson', label: '暗红酒红' },
+    { key: 'green', label: '森系绿意' },
+    { key: 'minimal', label: '极简素枝' },
+  ],
+  pet: [
+    { key: 'all', label: '全部' },
+    { key: 'bouquet-group', label: '手捧花束' },
+    { key: 'mini-bouquet', label: '迷你小束' },
+    { key: 'container-box', label: '抱桶花盒' },
+    { key: 'vase-basket', label: '瓶插花篮' },
+  ],
+};
+
+const PET_GROUP: Readonly<Record<BouquetForm, CollectionSubTabKey>> = {
+  'korean-bouquet': 'bouquet-group',
+  'french-bouquet': 'bouquet-group',
+  'creative-bouquet': 'bouquet-group',
+  'mini-bouquet': 'mini-bouquet',
+  'hug-bucket': 'container-box',
+  'gift-box': 'container-box',
+  'table-vase': 'vase-basket',
+  'hand-basket': 'vase-basket',
+};
+
+function isPetFriendly(b: Bouquet): boolean {
+  return b.materialType === 'fresh' && b.petSafe === true;
+}
+
+function dailyGroup(b: Bouquet): CollectionSubTabKey {
+  const form = bouquetFormOf(b);
+  return form === 'hand-basket' || form === 'gift-box' || form === 'hug-bucket' || form === 'creative-bouquet'
+    ? 'vessel' : form;
+}
 
 // 旧样本没有主花索引，仅由明确标为主花的分卡还原。摘要缺失时绝不借用全束花材。
 function withMainSpecies(b: Bouquet): Bouquet {
@@ -38,22 +99,30 @@ function leadWith(list: readonly Bouquet[], preferred: (b: Bouquet) => boolean):
 function seasonalBouquets(pool: readonly Bouquet[], species: SpeciesMap, season: SeasonKey): Bouquet[] {
   const spotlight = getSeasonMeta(season).spotlightSpeciesIds;
   const months = SEASON_MONTHS[season];
-  const featured = leadWith(
-    pool.filter(b => b.mainSpeciesIds?.some(id => spotlight.includes(id))),
-    b => {
-      const ids = b.mainSpeciesIds;
-      if (ids?.length !== 1) return false;
-      const peak = species.get(ids[0])?.peakMonths;
-      return !!peak && months.every(month => peak.includes(month));
-    },
-  );
-  // 补选阈值固定为一屏，不能随分页参数改变候选集。
-  if (featured.length >= PAGE_SIZE) return featured;
-  const selected = new Set(featured);
-  return featured.concat(pool.filter(b => !selected.has(b) && b.mainSpeciesIds?.some(id => {
-    const peak = species.get(id)?.peakMonths;
-    return peak && peak.length <= 6 && peak.some(month => months.includes(month));
-  })));
+  const peakIds = new Set<string>();
+  const adjacentIds = new Set<string>();
+  for (const { id, peakMonths } of species.values()) {
+    if (!peakMonths?.length || peakMonths.length >= 12) continue;
+    const hits = months.filter(month => peakMonths.includes(month)).length;
+    if (!hits) continue;
+    const short = peakMonths.length <= 6;
+    const featured = spotlight.some(base => id === base || id.startsWith(base + '-'));
+    // 短花期按覆盖月份最多的季节归类，允许并列。长花期品种须整季在峰值且至少有三个月淡季。
+    if ((short && SEASON_ORDER.every(key =>
+      SEASON_MONTHS[key].filter(month => peakMonths.includes(month)).length <= hits))
+      || (featured && peakMonths.length <= 9 && hits === months.length)) {
+      peakIds.add(id);
+    } else if (short || featured) {
+      adjacentIds.add(id);
+    }
+  }
+  const primary = pool.filter(b => b.mainSpeciesIds?.some(id => peakIds.has(id)));
+  const ranked = leadWith(primary, b => b.mainSpeciesIds?.length === 1);
+  // 小目录不足一屏才补选有当季峰月的主花，候选集与请求分页大小无关。
+  if (ranked.length >= PAGE_SIZE) return ranked;
+  const selected = new Set(ranked);
+  return ranked.concat(pool.filter(b => !selected.has(b) && b.mainSpeciesIds?.some(id => adjacentIds.has(id)))
+    .slice(0, PAGE_SIZE - ranked.length));
 }
 
 function matchesFestival(b: Bouquet, species: SpeciesMap, tab: CollectionSubTabKey): boolean {
@@ -70,19 +139,20 @@ function matchesFestival(b: Bouquet, species: SpeciesMap, tab: CollectionSubTabK
   if (!festive || tab === 'all') return festive;
 
   const color = resolveBouquetColorFamily(b, species);
+  const romance = rose || /告白|表白|求婚|浪漫/.test(badge)
+    || (b.wrappingStyle === 'organza-lace' && (color === 'pink' || color === 'crimson'));
+  const mothers = maternal || /母亲|妈妈|长辈|感恩/.test(badge)
+    || (giftForm && ['pink', 'peach', 'cream'].includes(color));
+  const winterFest = winter || /圣诞|冬日/.test(badge) || b.wrappingPalette === 'crimson-red' || color === 'crimson';
   switch (tab) {
-    case 'romance':
-      return rose || /告白|表白|求婚|浪漫/.test(badge)
-        || (b.wrappingStyle === 'organza-lace' && (color === 'pink' || color === 'crimson'));
-    case 'mothers':
-      return maternal || /母亲|妈妈|长辈|感恩/.test(badge)
-        || (giftForm && ['pink', 'peach', 'cream'].includes(color));
+    case 'romance': return romance;
+    case 'mothers': return mothers;
+    case 'winter-fest': return winterFest;
     case 'birthday':
-      return giftForm || color === 'peach' || /生日|纪念|明亮|元气/.test(badge);
-    case 'winter-fest':
-      return winter || /圣诞|冬日/.test(badge) || b.wrappingPalette === 'crimson-red' || color === 'crimson';
-    default:
-      return false;
+      // 仅凭节庆包装或限定徽标入选的礼款归入生日纪念。
+      return giftForm || color === 'peach' || /生日|纪念|明亮|元气/.test(badge)
+        || (!romance && !mothers && !winterFest);
+    default: return false;
   }
 }
 
@@ -109,6 +179,7 @@ function matchesCool(b: Bouquet, species: SpeciesMap, tab: CollectionSubTabKey):
     case 'blue-violet': return blue;
     case 'crimson': return red;
     case 'minimal': return minimal;
+    case 'green': return color === 'green';
     case 'all': return black || blue || red || minimal || color === 'green';
     default: return false;
   }
@@ -123,7 +194,7 @@ function rankCollection(bouquets: readonly Bouquet[], speciesList: readonly Spec
     case 'daily':
       list = pool.filter(b => b.dailyLight === true && (tab === 'all'
         || (tab === 'long' && b.subFilters.includes('long'))
-        || ((tab === 'mini-bouquet' || tab === 'table-vase') && b.form === tab)));
+        || dailyGroup(b) === tab));
       if (tab === 'all') list = leadWith(list, b => b.form === 'mini-bouquet');
       break;
     case 'festival':
@@ -142,8 +213,8 @@ function rankCollection(bouquets: readonly Bouquet[], speciesList: readonly Spec
       }
       break;
     case 'pet':
-      list = pool.filter(b => b.petSafe === true && (tab === 'all' || tab === b.form));
-      if (tab === 'all') list = leadWith(list, b => matchesBouquetForm(b, 'bouquet'));
+      list = pool.filter(b => isPetFriendly(b) && (tab === 'all' || tab === PET_GROUP[b.form]));
+      if (tab === 'all') list = leadWith(list, b => PET_GROUP[b.form] === 'bouquet-group');
       break;
   }
   return rankBouquetsForShelf(list, { strictClusterCap: true });
@@ -152,11 +223,16 @@ function rankCollection(bouquets: readonly Bouquet[], speciesList: readonly Spec
 function collectionPage(
   ranked: readonly Bouquet[], query: CollectionQuery, catalog: readonly Bouquet[] = [],
 ): CollectionPage {
-  let subTabs = COLLECTION_CHANNELS.find(c => c.key === query.channel)?.subTabs ?? [];
-  if (query.channel === 'pet') {
+  let subTabs = COLLECTION_SUB_TABS[query.channel];
+  if (query.channel === 'pet' || query.channel === 'daily') {
     const available = new Set<CollectionSubTabKey>(['all']);
     for (const b of catalog) {
-      if (b.materialType !== 'artificial' && b.petSafe === true) available.add(bouquetFormOf(b));
+      if (query.channel === 'pet') {
+        if (isPetFriendly(b)) available.add(PET_GROUP[bouquetFormOf(b)]);
+      } else if (b.materialType !== 'artificial' && b.dailyLight === true) {
+        available.add(dailyGroup(b));
+        if (b.subFilters.includes('long')) available.add('long');
+      }
     }
     subTabs = subTabs.filter(tab => available.has(tab.key));
   }

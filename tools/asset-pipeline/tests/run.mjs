@@ -1587,7 +1587,7 @@ await runTest('normalizeBouquetForm: 双端映射、旧查询、规格去重与�
     assert.ok(queryAndRankBouquets(old, { keyword }).length > 0);
   }
   const page = mini.queryCollectionBouquets(old, [], { channel: 'pet', limit: 1 });
-  assert.deepEqual(page.subTabs.map(tab => tab.key), ['all', 'korean-bouquet']);
+  assert.deepEqual(page.subTabs.map(tab => tab.key), ['all', 'bouquet-group']);
   assert.equal(page.totalMatched, 2);
   assert.equal(mini.formatBouquetFormSpec('bucket', '', '抱抱桶 · 抱抱桶 · 中号'), '抱抱桶 · 中号');
   assert.equal(mini.formatBouquetFormSpec('box-bucket', '', '精致花盒 · 花盒 · 中号'), '精致花盒 · 中号');

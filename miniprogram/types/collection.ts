@@ -4,7 +4,8 @@ import type { BouquetForm, BouquetSummary } from './bouquet';
 export type CollectionChannelKey = 'daily' | 'festival' | 'season' | 'cool' | 'pet';
 
 export type CollectionSubTabKey =
-  | 'all' | BouquetForm | 'long'
+  | 'all' | BouquetForm | 'long' | 'vessel' | 'green'
+  | 'bouquet-group' | 'container-box' | 'vase-basket'
   | 'romance' | 'mothers' | 'birthday' | 'winter-fest'
   | SeasonKey
   | 'obsidian' | 'blue-violet' | 'crimson' | 'minimal';
@@ -15,7 +16,6 @@ export interface CollectionChannel {
   readonly subtitle: string;
   readonly icon: string;
   readonly petSafetyNotice?: string;
-  readonly subTabs: readonly { readonly key: CollectionSubTabKey; readonly label: string }[];
 }
 
 export interface CollectionQuery {
@@ -28,7 +28,7 @@ export interface CollectionQuery {
 }
 
 export interface CollectionPage {
-  readonly subTabs: CollectionChannel['subTabs'];
+  readonly subTabs: readonly { readonly key: CollectionSubTabKey; readonly label: string }[];
   readonly items: readonly BouquetSummary[];
   readonly totalMatched: number;
   readonly hasMore: boolean;
