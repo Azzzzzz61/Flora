@@ -389,6 +389,71 @@ function checkMiniUi(root, extension) {
     'namecard-canvas 须补齐三联图圆角裁切、次要灰字色并移除虚线圆章',
   );
 
+  // 花束卡无界纯白 + 柔灰存相册 + 4 大二级页高定精修守卫（TS 源码与 Cloud 扁平 JS 包同口径验证）
+  const searchWxml = read('pkg-tiaohua/components/overlay-search/index.wxml');
+  const searchWxss = read('pkg-tiaohua/components/overlay-search/index.wxss');
+  const searchSrc = read('pkg-tiaohua/components/overlay-search/index.' + extension);
+  const recipeSrc = read('pkg-tiaohua/components/overlay-recipe-card/index.' + extension);
+  assert.ok(
+    searchSrc.includes('搜花束、花材、送礼对象…')
+      && !searchWxml.includes('<top-nav')
+      && searchWxml.includes('最近搜索')
+      && searchWxml.includes('onClearHistory')
+      && searchWxml.includes('onLoadMoreBouquets')
+      && searchWxml.includes('res-thumb--species')
+      && searchWxml.includes('flora-ico-home'),
+    '全局搜索须统一浮层与冷启顶栏、精简占位词、接入最近搜索与续载分页并回归单花纯白标本',
+  );
+  assert.match(searchWxss, /\.search-box\.search-box--inplace\s*\{[^}]*height:\s*32px;/s,
+    '全局搜索紧凑顶栏必须使用双类覆写锁定 32px，与首页搜索条 1:1 同高');
+  assert.match(searchWxss, /\.res-thumb\.res-thumb--species\s*\{[^}]*background-color:\s*var\(--bg\);/s,
+    '全局搜索单花缩略图须回归纯白无影画布');
+  assert.ok(
+    pickerWxml.includes('scroll-into-view="{{activeRecipientScrollId}}"')
+      && pickerWxml.includes('scroll-into-view="{{activeColorScrollId}}"')
+      && pickerWxml.includes('scroll-into-view="{{activeFormScrollId}}"')
+      && pickerWxml.includes('singleRelaxOptions')
+      && pickerWxml.includes('onRelaxSingleFilter')
+      && pickerWxml.includes('已锁定猫狗友好')
+      && pickerWxml.includes('wx:if="{{canRelaxFilters}}"')
+      && pickerWxml.includes('<flora-watermark'),
+    '灵感挑花须接入 3 排自动定位、0 束单项松绑、锁定猫狗友好徽标、隐藏无效放宽按钮及右下微水印',
+  );
+  const forbiddenLegacyHex = /#(?:F1EEF5|7A7387|F6F5F8|261E33|EBF7F0|1F6B45|6E687B)\b/i;
+  assert.doesNotMatch(pickerWxss, forbiddenLegacyHex, '灵感挑花样式禁止残留非规范硬编码杂色');
+  assert.doesNotMatch(collectionWxss, forbiddenLegacyHex, '专题页样式禁止残留非规范硬编码杂色');
+  assert.ok(
+    detailWxml.includes("pet && pet.tone === 'success'")
+      && detailWxml.includes("pet && pet.tone !== 'success' && pet.compactText")
+      && detailWxml.includes('detail-sheet {{scrolled ? \'is-scrolled\' : \'\'}}')
+      && detailWxml.includes('flora-ico-home'),
+    '花束详情须单一收敛养宠提示、滚动展平圆角并兼容冷启回首页图标',
+  );
+  assert.match(detailWxss, /\.stem-thumb\s*\{[^}]*background-color:\s*var\(--bg\);/s,
+    '花束详情所用花材单花缩略图须为纯白无影画布');
+  assert.match(detailWxss, /\.detail-back-hit\s*\{[^}]*margin-left:\s*-6px;/s,
+    '花束详情左上返回键须对齐全站 top-nav 零 6px 跳动');
+  assert.ok(
+    recipe.includes('class="action-soft"')
+      && !recipe.includes('flora-cta-outline')
+      && recipe.includes('wx:if="{{recipe.vaseLife}}"')
+      && recipeSrc.includes('花束卡已保存')
+      && !recipeSrc.includes('花束卡已存入相册'),
+    '花束卡须采用柔灰存相册按钮、防截断 6 字 Toast 与花期判空',
+  );
+  assert.match(recipeWxss, /\.recipe-ticket\s*\{[^}]*border:\s*none;[^}]*box-shadow:\s*none;/s,
+    '花束卡预览须为彻底无界纯白画报，与导出画布 1:1 视觉同构');
+  assert.ok(
+    canvas.includes("500 14px sans-serif")
+      && canvas.includes("fitOneLine(ctx, '灵感参考配方 · 可按当日鲜切微调'"),
+    '花束卡离屏导图须升级花材名中粗快读并锁定页脚单行防裁底',
+  );
+  assert.ok(
+    topNavWxml.includes("isRootPage ? '回到挑花首页' : '返回上一页'")
+      && topNavWxml.includes("isRootPage ? 'back-home' : 'back-chev'"),
+    'top-nav 须在冷启单页态自动切换回首页小房子图标',
+  );
+
   // 全仓自定义组件 WXSS 零标签选择器守卫（防回归微信小程序黄色 WXSS 警告）
   const tagSelectorRe = /(?:^|[\s,>+~])(view|text|image|button|input|textarea|scroll-view|navigator|canvas|video|icon|label|form|picker|switch|slider)\b/;
   for (const rel of fs.readdirSync(root, { recursive: true })) {

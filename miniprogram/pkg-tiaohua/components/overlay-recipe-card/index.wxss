@@ -25,24 +25,25 @@
 }
 
 .recipe-body {
-  padding: 14px 16px calc(96px + env(safe-area-inset-bottom));
+  padding: 4px 16px calc(88px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
+/* 彻底无界纯白画报：去外框与投影，左右 16px 边距与离屏导图 1:1 视觉同构 */
 .recipe-ticket {
-  border-radius: var(--radius-lg);
+  border-radius: 0;
   background-color: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: 0 4px 18px rgba(11, 5, 29, 0.055), 0 1px 3px rgba(11, 5, 29, 0.03);
-  overflow: hidden;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
 }
 
 .ticket-top-band {
   flex-wrap: nowrap;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 8px 0 10px;
   border-bottom: 1px solid var(--border-soft);
   display: flex;
   align-items: center;
@@ -81,7 +82,7 @@
 .ticket-visuals {
   display: grid;
   gap: 8px;
-  padding: 12px 14px 0;
+  padding: 10px 0 0;
 }
 
 .ticket-visuals.single {
@@ -128,14 +129,15 @@
 }
 
 .ticket-content {
-  padding: 14px;
+  padding: 10px 0 10px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .ticket-name {
   font-size: var(--text-xl);
+  line-height: 23px;
   font-weight: 700;
   color: var(--fg);
 }
@@ -143,8 +145,8 @@
 .recipe-rows {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 5px;
+  padding: 9px 12px;
   border-radius: var(--radius-sm);
   background-color: var(--surface-warm);
 }
@@ -152,11 +154,13 @@
 .recipe-line {
   display: flex;
   gap: 10px;
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
+  line-height: 20px;
 }
 
 .rk {
   width: 34px;
+  font-size: var(--text-sm);
   color: var(--meta);
   flex-shrink: 0;
 }
@@ -174,7 +178,7 @@
 }
 
 .ticket-footer {
-  padding: 10px 14px;
+  padding: 9px 0 4px;
   border-top: 1px solid var(--border-soft);
   display: flex;
   align-items: center;
@@ -306,12 +310,12 @@
   .ticket-footer { flex-wrap: wrap; }
 }
 .recipe-skel-ticket {
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-soft);
-  padding: 14px;
+  border-radius: 0;
+  border: none;
+  padding: 8px 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 .recipe-skel-photo { width: 100%; aspect-ratio: 1 / 1; border-radius: var(--radius-sm); }
 .recipe-skel-lines { display: flex; flex-direction: column; gap: 10px; }
@@ -335,7 +339,35 @@
   font-size: var(--text-sm);
 }
 .undo-btn { color: var(--accent); min-width: 44px; }
-.bottom-bar .flora-cta-outline { flex: none; padding-inline: 18px; }
+.bottom-bar .action-soft {
+  flex-shrink: 0;
+  margin: 0;
+  min-width: 104px;
+  height: 52px;
+  padding: 0 22px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-warm);
+  color: var(--fg);
+  font-size: var(--text-base);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 90ms var(--ease-standard), background-color 90ms var(--ease-standard);
+}
+
+.bottom-bar .action-soft:active {
+  background-color: var(--border-soft);
+  transform: scale(0.985);
+}
+
+.bottom-bar .action-soft[disabled] {
+  background-color: var(--surface-warm);
+  color: var(--fg);
+  opacity: 0.55;
+}
+
 .bottom-bar .retry {
   position: absolute;
   right: 16px;
@@ -344,6 +376,6 @@
   background: var(--flora-warning-bg);
 }
 @media (prefers-reduced-motion: reduce) {
-  .bottom-bar .flora-cta-outline:active,
+  .bottom-bar .action-soft:active,
   .bottom-bar .flora-cta-primary:active { transform: none; transition: none; }
 }

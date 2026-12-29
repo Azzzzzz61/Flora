@@ -13,10 +13,10 @@
         class="back-hit"
         bindtap="onBackTap"
         aria-role="button"
-        aria-label="返回上一页"
+        aria-label="{{isRootPage ? '回到挑花首页' : '返回上一页'}}"
       >
         <view class="back-circle">
-          <view class="back-chev" aria-hidden="true"></view>
+          <view class="{{isRootPage ? 'back-home' : 'back-chev'}}" aria-hidden="true"></view>
         </view>
       </view>
       <text wx:if="{{title}}" class="top-nav-title {{titleHidden ? 'is-hidden' : ''}}" aria-hidden="{{titleHidden}}">{{title}}</text>

@@ -45,15 +45,6 @@ interface UndoEntry {
   readonly displayIndex: number;
 }
 
-function savedRecipe(record: SavedBouquetRecord) {
-  return getRecipeCardByBouquetId(record.bouquetId, {
-    selectedPrefs: record.selectedPrefs,
-    customNote: record.customNote,
-    budget: record.budget,
-    pickupTime: record.pickupTime,
-  });
-}
-
 function errorMessage(error: unknown): string {
   if (error && typeof error === 'object' && 'errMsg' in error) return String(error.errMsg);
   return String(error);
@@ -99,7 +90,7 @@ async function saveImage(filePath: string) {
     if (!settings.authSetting['scope.writePhotosAlbum']) return;
     await wx.saveImageToPhotosAlbum({ filePath });
   }
-  wx.showToast({ title: '花束卡已存入相册', icon: 'success' });
+  wx.showToast({ title: '花束卡已保存', icon: 'success' });
 }
 
 Component({
@@ -221,11 +212,11 @@ Component({
       syncOverlayScroll(this, e, 8);
     },
 
-    async ensureCardLoaded(bouquetId: string, record?: SavedBouquetRecord): Promise<BouquetRecipeCard | null> {
+    async ensureCardLoaded(bouquetId: string): Promise<BouquetRecipeCard | null> {
       this.ensureCache();
       const cached = this.data._cardCache?.get(bouquetId);
       if (cached) return cached;
-      const loaded = record ? await savedRecipe(record) : await getRecipeCardByBouquetId(bouquetId);
+      const loaded = await getRecipeCardByBouquetId(bouquetId);
       if (loaded) {
         this.data._cardCache?.set(bouquetId, loaded);
       }
@@ -244,16 +235,11 @@ Component({
             this.display(null);
             return;
           }
-          // 普通预览秒开：仅按需拉取当前单款花束与单条已存偏好，绝不遍历最多 500 条收藏列表
+          // 普通预览秒开：仅按需拉取当前单款花束，绝不遍历最多 500 条收藏列表
           this.data._historyItems = [];
-          const [savedRecord, bouquet] = await Promise.all([
-            getSavedBouquetRecord(id).catch(() => null),
-            getBouquetById(id),
-          ]);
+          const bouquet = await getBouquetById(id);
           if (this.data._closed) return;
-          const current = bouquet
-            ? await this.ensureCardLoaded(id, savedRecord || undefined)
-            : null;
+          const current = bouquet ? await this.ensureCardLoaded(id) : null;
           if (current) {
             await this.loadPetNoteForBouquet(current.bouquetId, bouquet || undefined);
           }
@@ -272,7 +258,7 @@ Component({
             getBouquetById(id).catch(() => null),
           ]);
           if (this.data._closed || !savedRecord || !bouquet) return;
-          const current = await this.ensureCardLoaded(id, savedRecord);
+          const current = await this.ensureCardLoaded(id);
           if (this.data._closed || !current) return;
           await this.loadPetNoteForBouquet(current.bouquetId, bouquet);
           if (this.data._closed) return;
@@ -308,7 +294,7 @@ Component({
 
           const targetHistory = this.data._historyItems.find((item) => item.id === id) || this.data._historyItems[0];
           const current = targetHistory
-            ? await this.ensureCardLoaded(targetHistory.id, targetHistory.record)
+            ? await this.ensureCardLoaded(targetHistory.id)
             : null;
           if (current) {
             await this.loadPetNoteForBouquet(current.bouquetId);
@@ -382,7 +368,7 @@ Component({
           if (!this.data._closed && seq === this.data._switchSeq) this.display(cached);
           return;
         }
-        const loaded = await this.ensureCardLoaded(target.id, target.record);
+        const loaded = await this.ensureCardLoaded(target.id);
         if (!loaded) throw new Error('花束配方读取失败');
         await this.loadPetNoteForBouquet(loaded.bouquetId);
         if (!this.data._closed && seq === this.data._switchSeq) this.display(loaded);
@@ -434,7 +420,7 @@ Component({
         const removedHistory = index >= 0 ? this.data._historyItems.splice(index, 1)[0] : null;
         const displayIndex = index < 0 ? 0 : index;
         const nextHistory = this.data._historyItems[Math.min(displayIndex, this.data._historyItems.length - 1)] || null;
-        const nextCard = nextHistory ? await this.ensureCardLoaded(nextHistory.id, nextHistory.record) : null;
+        const nextCard = nextHistory ? await this.ensureCardLoaded(nextHistory.id) : null;
         if (nextCard) await this.loadPetNoteForBouquet(nextCard.bouquetId);
         if (this.data._closed) return;
         this.display(nextCard);

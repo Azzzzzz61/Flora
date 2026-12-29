@@ -79,6 +79,7 @@ Component({
     coverRetryTick: 0,
     nameLong: false,
     pet: null as PetNote | null,
+    isRootPage: false,
     scrolled: false,
     scrollTarget: 0,
     nav: getNavMetrics(),
@@ -106,6 +107,7 @@ Component({
         initPatch.nameLong = seedName.length >= 15;
       }
       if (Object.keys(initPatch).length) this.setData(initPatch);
+      this.syncRootState();
       notifyOverlayReady(this);
       this.loadBouquet(this.properties.bouquetId);
     },
@@ -122,6 +124,7 @@ Component({
 
   pageLifetimes: {
     show() {
+      this.syncRootState();
       if (this.data.bouquet) this.refreshSaved();
     },
     resize() {
@@ -139,6 +142,14 @@ Component({
   },
 
   methods: {
+    syncRootState() {
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
+      const isRootPage = !this.properties.overlayMode && pages.length === 1;
+      if (isRootPage !== this.data.isRootPage) {
+        this.setData({ isRootPage });
+      }
+    },
+
     async loadBouquet(id?: string) {
       const seq = ++this.data._loadSeq;
       try {

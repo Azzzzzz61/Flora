@@ -20,11 +20,14 @@
           enable-flex="{{true}}"
           enhanced="{{true}}"
           show-scrollbar="{{false}}"
+          scroll-into-view="{{activeRecipientScrollId}}"
+          scroll-with-animation="{{true}}"
         >
           <view class="filter-track" aria-role="group" aria-label="选择心意对象">
             <view
               wx:for="{{recipientOptions}}"
               wx:key="key"
+              id="recipient-{{item.key || 'all'}}"
               class="filter-chip {{recipient === item.key ? 'active' : ''}}"
               hover-class="is-pressed"
               hover-start-time="20"
@@ -49,11 +52,14 @@
           enable-flex="{{true}}"
           enhanced="{{true}}"
           show-scrollbar="{{false}}"
+          scroll-into-view="{{activeColorScrollId}}"
+          scroll-with-animation="{{true}}"
         >
           <view class="filter-track" aria-role="group" aria-label="选择花色灵感">
             <view
               wx:for="{{colorOptions}}"
               wx:key="key"
+              id="color-{{item.key || 'all'}}"
               class="filter-chip {{colorFamily === item.key ? 'active' : ''}}"
               hover-class="is-pressed"
               hover-start-time="20"
@@ -86,11 +92,14 @@
           enable-flex="{{true}}"
           enhanced="{{true}}"
           show-scrollbar="{{false}}"
+          scroll-into-view="{{activeFormScrollId}}"
+          scroll-with-animation="{{true}}"
         >
           <view class="filter-track" aria-role="group" aria-label="选择花礼形态">
             <view
               wx:for="{{formOptions}}"
               wx:key="key"
+              id="form-{{item.key}}"
               class="filter-chip {{form === item.key ? 'active' : ''}}"
               hover-class="is-pressed"
               hover-start-time="20"
@@ -198,10 +207,32 @@
       </view>
 
       <view wx:elif="{{recommendations.length === 0}}" class="flora-empty">
+        <view wx:if="{{petSafeOnly}}" class="empty-pet-lock">
+          <view class="pet-pill-ico pet-pill-ico--paw" aria-hidden="true"></view>
+          <text>已锁定猫狗友好</text>
+        </view>
         <text class="flora-empty__title">当前组合暂无完全匹配的花束</text>
         <text wx:if="{{petSafeOnly && !canRelaxFilters}}" class="flora-empty__sub">已保留养宠友好筛选，当前暂无更多可放宽条件</text>
+        <text wx:elif="{{singleRelaxOptions.length}}" class="flora-empty__sub">{{petSafeOnly ? '点下方任意一项，可在保留猫狗友好的前提下立即看花' : '点下方任意一项，可精准移除单个条件立即看花'}}</text>
         <text wx:else class="flora-empty__sub">{{petSafeOnly ? '已为你严格锁定猫狗友好花束，试试一键放宽其他条件' : '试试一键放宽花礼形态或偏好条件'}}</text>
-        <button class="empty-cta" bindtap="onRelaxFilters" aria-label="一键放宽条件">一键放宽条件</button>
+        <view wx:if="{{singleRelaxOptions.length}}" class="relax-options" aria-role="group" aria-label="可单独取消的筛选条件">
+          <view
+            wx:for="{{singleRelaxOptions}}"
+            wx:key="key"
+            class="relax-chip"
+            hover-class="is-pressed"
+            hover-start-time="20"
+            hover-stay-time="100"
+            data-key="{{item.key}}"
+            bindtap="onRelaxSingleFilter"
+            aria-role="button"
+            aria-label="取消{{item.label}}，释放{{item.releaseCount}}束花束"
+          >
+            <text class="relax-chip__label">取消「{{item.label}}」</text>
+            <text class="relax-chip__count tabular">· {{item.releaseCount}} 束</text>
+          </view>
+        </view>
+        <button wx:if="{{canRelaxFilters}}" class="empty-cta" bindtap="onRelaxFilters" aria-label="一键放宽条件">一键放宽条件</button>
       </view>
 
       <block wx:else>
@@ -241,6 +272,7 @@
                 <text>加载失败</text>
                 <text class="flora-img-retry__action">重试</text>
               </view>
+              <flora-watermark wx:if="{{!item.imageError}}" size="sm" />
             </view>
             <view class="rec-info">
               <text class="rec-name">{{item.shortName}}</text>

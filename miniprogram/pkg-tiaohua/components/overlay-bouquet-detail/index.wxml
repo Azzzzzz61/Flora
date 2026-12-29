@@ -2,9 +2,9 @@
   <!-- 页内自适应沉浸导航层：未滚过头图透明，滚过后纯白底 + 极淡底线 -->
   <view class="detail-nav {{scrolled ? 'scrolled' : ''}}"
     style="height: {{nav.totalHeaderHeight}}px; padding-top: {{nav.statusBarHeight}}px; padding-right: {{nav.rightSafePadding}}px;">
-    <view class="detail-back-hit" bindtap="onBack" aria-role="button" aria-label="返回">
+    <view class="detail-back-hit" bindtap="onBack" aria-role="button" aria-label="{{isRootPage ? '回到挑花首页' : '返回'}}">
       <view class="flora-back-circle detail-back-circle">
-        <view class="flora-ico flora-ico-back" aria-hidden="true"></view>
+        <view class="flora-ico {{isRootPage ? 'flora-ico-home' : 'flora-ico-back'}}" aria-hidden="true"></view>
       </view>
     </view>
     <text class="detail-nav-title {{scrolled ? 'visible' : ''}}" aria-hidden="{{!scrolled}}">花束详情</text>
@@ -33,22 +33,23 @@
       </view>
 
       <!-- 白色圆角正文区轻轻上浮，消除头图底部直角 -->
-      <view class="detail-sheet">
+      <view class="detail-sheet {{scrolled ? 'is-scrolled' : ''}}">
         <view class="detail-head">
           <text class="detail-name {{nameLong ? 'is-long' : ''}}">{{bouquet ? bouquet.name : seedName}}</text>
           <view class="meta-row">
             <text wx:if="{{bouquet ? bouquet.badgeText : seedBadgeText}}" class="flora-badge flora-badge--{{bouquet ? bouquet.badgeTone : seedBadgeTone}}">{{bouquet ? bouquet.badgeText : seedBadgeText}}</text>
-            <view wx:if="{{pet}}" class="pet-pill pet-pill--{{pet.tone}}"
+            <view wx:if="{{pet && pet.tone === 'success'}}" class="pet-pill pet-pill--{{pet.tone}}"
               hover-class="is-pressed" hover-start-time="20" hover-stay-time="120"
               bindtap="onTapPetPill" aria-role="button" aria-label="{{pet.compactText || pet.text}}">
-              <view class="pet-pill-ico {{pet.tone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
+              <view class="pet-pill-ico pet-pill-ico--paw" aria-hidden="true"></view>
               <text>{{pet.pillLabel}}</text>
             </view>
-            <text wx:if="{{bouquet}}" class="meta-line tabular">{{displaySizeSpec}}{{bouquet.vaseLife ? ' · ' + bouquet.vaseLife : ''}}</text>
-            <view wx:else class="detail-seed-meta flora-skeleton" aria-hidden="true"></view>
+            <text wx:if="{{bouquet && displaySizeSpec}}" class="meta-line tabular">{{displaySizeSpec}}</text>
+            <text wx:if="{{bouquet && bouquet.vaseLife}}" class="meta-line tabular">{{bouquet.vaseLife}}</text>
+            <view wx:if="{{!bouquet}}" class="detail-seed-meta flora-skeleton" aria-hidden="true"></view>
           </view>
-          <!-- 仅风险/剧毒花束展示紧贴 meta-row 的轻盈精简一行提醒，养宠友好束顶部不再堆大绿框 -->
-          <view wx:if="{{pet && pet.compactText}}" class="pet-inline-tip pet-inline-tip--{{pet.tone}} bouquet-pet-tip"
+          <!-- 养宠风险单一收敛：剧毒/慎用仅展示唯一一行可点击提示条，彻底消除双图标双行重复 -->
+          <view wx:if="{{pet && pet.tone !== 'success' && pet.compactText}}" class="pet-inline-tip pet-inline-tip--{{pet.tone}} bouquet-pet-tip"
             hover-class="{{pet.speciesId ? 'is-pressed' : ''}}" hover-start-time="20" hover-stay-time="100"
             bindtap="onOpenPetSpecies" aria-role="{{pet.speciesId ? 'button' : 'text'}}" aria-label="{{pet.compactText}}">
             <view class="pet-inline-ico {{pet.tone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>

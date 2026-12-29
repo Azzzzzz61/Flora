@@ -16,7 +16,7 @@ import {
   triggerOverlayClose,
 } from '../../utils/overlay-common';
 
-const TIAOHUA_SEARCH_PLACEHOLDER = '搜花材、韩式手捧、抱抱桶、送长辈…';
+const TIAOHUA_SEARCH_PLACEHOLDER = '搜花束、花材、送礼对象…';
 const HUAJIAN_SEARCH_PLACEHOLDER = '搜花名、花语、颜色、养宠…';
 const HISTORY_KEY = 'flora_search_history_v1';
 
@@ -84,8 +84,10 @@ Component({
     _focusTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     header: getHeaderLayout(),
     activeScope: 'tiaohua' as 'tiaohua' | 'huajian',
+    isRootPage: false,
     speciesFirst: false,
     loading: false,
+    loadingMore: false,
     empty: false,
     failed: false,
     focus: false,
@@ -109,6 +111,7 @@ Component({
   lifetimes: {
     attached() {
       this.setData({ header: getHeaderLayout(), searchHistory: readHistory() });
+      this.syncRootState();
       notifyOverlayReady(this);
       this.initSearch({
         scope: this.properties.scope,
@@ -128,6 +131,9 @@ Component({
   },
 
   pageLifetimes: {
+    show() {
+      this.syncRootState();
+    },
     resize() {
       this.setData({ header: getHeaderLayout() });
     },
@@ -155,6 +161,14 @@ Component({
   },
 
   methods: {
+    syncRootState() {
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
+      const isRootPage = !this.properties.overlayMode && pages.length === 1;
+      if (isRootPage !== this.data.isRootPage) {
+        this.setData({ isRootPage });
+      }
+    },
+
     initSearch(options: { scope?: string; keyword?: string; scrollTop?: number } = {}) {
       this.data._initialized = true;
       const scope = options.scope === 'huajian' ? 'huajian' : 'tiaohua';
@@ -208,6 +222,7 @@ Component({
         keyword,
         searched: loading,
         loading,
+        loadingMore: false,
         empty: false,
         failed: false,
         suggestions: [],
@@ -318,6 +333,7 @@ Component({
       const { _nextBatch, _version, _loadingMore, keyword } = this.data;
       if (!_nextBatch || _loadingMore) return;
       this.data._loadingMore = true;
+      this.setData({ loadingMore: true });
       try {
         const batch = await _nextBatch();
         if (_version !== this.data._version) return;
@@ -330,9 +346,12 @@ Component({
         const offset = this.data.bouquetResults.length;
         const patch: Record<string, BouquetResultView> = {};
         batch.items.forEach((b, i) => { patch['bouquetResults[' + (offset + i) + ']'] = toResult(b); });
-        this.setData({ ...patch, hasMoreBouquets: Boolean(batch.next) });
+        this.setData({ ...patch, hasMoreBouquets: Boolean(batch.next), loadingMore: false });
       } catch {
-        if (_version === this.data._version) wx.showToast({ title: '加载失败，请重试', icon: 'none' });
+        if (_version === this.data._version) {
+          this.setData({ loadingMore: false });
+          wx.showToast({ title: '加载失败，请重试', icon: 'none' });
+        }
       } finally {
         if (_version === this.data._version) this.data._loadingMore = false;
       }

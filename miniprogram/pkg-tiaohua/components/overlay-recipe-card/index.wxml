@@ -58,7 +58,7 @@
           <text class="ticket-name">{{recipe ? recipe.name : seedName}}</text>
 
           <view wx:if="{{recipe}}" class="recipe-rows tabular">
-            <view wx:if="{{recipe.recipeSummary.main}}" class="recipe-line"><text class="rk">主花</text><text class="rv">{{recipe.recipeSummary.main}}</text></view>
+            <view wx:if="{{recipe.recipeSummary.main}}" class="recipe-line"><text class="rk">{{recipe.materialType === 'artificial' ? '材质' : '主花'}}</text><text class="rv">{{recipe.recipeSummary.main}}</text></view>
             <view wx:if="{{recipe.recipeSummary.secondary}}" class="recipe-line"><text class="rk">配花</text><text class="rv">{{recipe.recipeSummary.secondary}}</text></view>
             <view wx:if="{{recipe.recipeSummary.foliage}}" class="recipe-line"><text class="rk">叶材</text><text class="rv">{{recipe.recipeSummary.foliage}}</text></view>
           </view>
@@ -68,7 +68,7 @@
           </view>
 
           <view wx:if="{{recipe}}" class="ticket-prefs tabular">
-            <text class="flora-tag flora-tag-soft">{{recipe.vaseLife}}</text>
+            <text wx:if="{{recipe.vaseLife}}" class="flora-tag flora-tag-soft">{{recipe.vaseLife}}</text>
             <text wx:if="{{pet}}" class="flora-tag flora-tag-{{pet.tone}}" aria-label="{{pet.short}}">{{pet.short}}</text>
           </view>
         </view>
@@ -114,7 +114,7 @@
   </view>
   <view wx:if="{{recipe || (!ready && !loadError && (seedName || seedCoverUrl))}}" class="flora-bottom-bar bottom-bar">
     <button wx:if="{{retryAction}}" class="retry" bindtap="onRetry">花束卡生成失败，点此重试</button>
-    <button class="flora-cta-outline" disabled="{{!recipe || exporting || changing}}" bindtap="onSave">存相册</button>
+    <button class="action-soft" disabled="{{!recipe || exporting || changing}}" bindtap="onSave">存相册</button>
     <button class="flora-cta-primary cta-flex" disabled="{{!recipe || exporting || changing}}" bindtap="onShare">{{exporting ? '正在生成花束卡…' : '分享'}}</button>
   </view>
 </view>

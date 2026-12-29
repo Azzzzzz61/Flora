@@ -24,6 +24,19 @@
         <text class="flora-iris-link">详情 ›</text>
       </view>
     </view>
+    <view wx:if="{{!empty && hasMoreBouquets}}" class="search-load-more">
+      <text wx:if="{{loadingMore}}" class="search-load-more__text">正在加载更多花束…</text>
+      <view
+        wx:else
+        class="search-load-more__btn"
+        hover-class="is-pressed"
+        hover-start-time="10"
+        hover-stay-time="90"
+        bindtap="onLoadMoreBouquets"
+        aria-role="button"
+        aria-label="加载更多花束"
+      >加载更多花束</view>
+    </view>
   </view>
 </template>
 
@@ -33,7 +46,7 @@
     <text wx:else class="res-title">花鉴（<text class="tabular">{{speciesTotal || speciesResults.length}}</text>）</text>
     <view class="res-list">
       <view wx:for="{{speciesResults}}" wx:key="id" class="res-row" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" aria-role="button" data-id="{{item.id}}" bindtap="onOpenSpecies">
-        <view class="res-thumb">
+        <view class="res-thumb res-thumb--species">
           <image wx:if="{{!item.imageError}}" class="res-thumb-img species-img" src="{{item.coverUrl}}" data-id="{{item.id}}" data-tick="{{item.retryTick || 0}}" binderror="onSpeciesImageError" mode="aspectFit" lazy-load />
           <view wx:else class="flora-img-retry" data-id="{{item.id}}" catchtap="onRetrySpeciesImage" aria-role="button" aria-label="重新加载{{item.name}}图片">
             <text class="flora-img-retry__action">重试</text>
@@ -50,12 +63,19 @@
 </template>
 
 <view class="flora-page search-shell {{overlayMode ? 'overlay-mode' : 'page-mode'}}">
-  <!-- 浮层模式：移除冗余大标题栏，搜索胶囊直接对齐首页 .unified-search-bar 垂直基线原地展开 -->
-  <view wx:if="{{overlayMode}}" class="search-inplace-header {{scrolled ? 'scrolled' : ''}}"
-    style="height: {{header.searchRowHeight}}px; padding-top: {{header.statusBarHeight}}px; padding-right: {{header.searchRight}}px;">
-    <view class="search-inplace-back" bindtap="onBack" aria-role="button" aria-label="返回">
+  <!-- 浮层态与分享冷启单页统一复用精致紧凑顶栏搜索条，与挑花首页 .unified-search-bar 1:1 同高同基线 -->
+  <view
+    class="search-inplace-header {{overlayMode ? 'is-overlay' : ''}} {{scrolled ? 'scrolled' : ''}}"
+    style="height: {{header.searchRowHeight}}px; padding-top: {{header.statusBarHeight}}px; padding-right: {{header.searchRight}}px;"
+  >
+    <view
+      class="search-inplace-back"
+      bindtap="onBack"
+      aria-role="button"
+      aria-label="{{isRootPage ? '回到挑花首页' : '返回'}}"
+    >
       <view class="search-back-circle">
-        <view class="flora-ico flora-ico-back" aria-hidden="true"></view>
+        <view class="flora-ico {{isRootPage ? 'flora-ico-home' : 'flora-ico-back'}}" aria-hidden="true"></view>
       </view>
     </view>
     <view class="search-box search-box--inplace">
@@ -64,7 +84,9 @@
         class="search-input search-input--inplace"
         value="{{keyword}}"
         placeholder="{{placeholder}}"
-        focus="{{focus}}" bindblur="onBlur" aria-label="{{title}}"
+        focus="{{focus}}"
+        bindblur="onBlur"
+        aria-label="{{title}}"
         confirm-type="search"
         bindinput="onInput"
         bindconfirm="onSearch"
@@ -76,40 +98,41 @@
     </view>
   </view>
 
-  <top-nav
-    wx:else
-    title="{{title}}"
-    showBack="{{true}}"
-    bordered="{{scrolled}}"
-    overlayMode="{{false}}"
-    inlineLayout="{{true}}"
-    bind:back="onBack"
-  />
-
   <scroll-view
     class="search-scroll"
     scroll-y="{{true}}"
     enhanced="{{true}}"
     show-scrollbar="{{false}}"
     scroll-top="{{scrollTarget}}"
+    lower-threshold="160"
     bindscroll="onScroll"
     bindscrolltolower="onLoadMoreBouquets"
   >
-    <view class="search-pad {{overlayMode ? 'search-pad--inplace' : ''}}">
-      <view wx:if="{{!overlayMode}}" class="search-box">
-        <input
-          class="search-input"
-          value="{{keyword}}"
-          placeholder="{{placeholder}}"
-          focus="{{focus}}" bindblur="onBlur" aria-label="{{title}}"
-          confirm-type="search"
-          bindinput="onInput"
-          bindconfirm="onSearch"
-        />
-        <view wx:if="{{keyword}}" class="clear-btn" aria-role="button" bindtap="onClear" aria-label="清除搜索词">
-          <view class="flora-ico flora-ico-close" aria-hidden="true"></view>
+    <view class="search-pad search-pad--inplace">
+      <view wx:if="{{!searched && !loading && !keyword && searchHistory.length}}" class="hot-section history-section">
+        <view class="section-head">
+          <text class="hot-title">最近搜索</text>
+          <view
+            class="history-clear-btn"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            bindtap="onClearHistory"
+            aria-role="button"
+            aria-label="清空最近搜索"
+          >清空</view>
         </view>
-        <view class="go-btn" aria-role="button" bindtap="onSearch">搜索</view>
+        <view class="hot-tags">
+          <view
+            wx:for="{{searchHistory}}"
+            wx:key="*this"
+            class="hot-chip" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" aria-role="button"
+            data-q="{{item}}"
+            bindtap="onPickHistory"
+          >
+            {{item}}
+          </view>
+        </view>
       </view>
 
       <view wx:if="{{!searched && !loading && !keyword}}" class="hot-section">
@@ -145,10 +168,10 @@
 
       <block wx:if="{{speciesFirst}}">
         <template is="speciesSection" data="{{speciesResults, speciesTotal}}" />
-        <template is="bouquetSection" data="{{bouquetResults, bouquetTotal, empty, suggestions}}" />
+        <template is="bouquetSection" data="{{bouquetResults, bouquetTotal, empty, suggestions, hasMoreBouquets, loadingMore}}" />
       </block>
       <block wx:else>
-        <template is="bouquetSection" data="{{bouquetResults, bouquetTotal, empty, suggestions}}" />
+        <template is="bouquetSection" data="{{bouquetResults, bouquetTotal, empty, suggestions, hasMoreBouquets, loadingMore}}" />
         <template is="speciesSection" data="{{speciesResults, speciesTotal}}" />
       </block>
     </view>

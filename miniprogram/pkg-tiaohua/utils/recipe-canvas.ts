@@ -97,10 +97,11 @@ export function formatRecipePlainText(recipe: BouquetRecipeCard): string {
   const main = cleanSummaryField(recipe.recipeSummary.main);
   const secondary = cleanSummaryField(recipe.recipeSummary.secondary);
   const foliage = cleanSummaryField(recipe.recipeSummary.foliage);
-  if (main) lines.push(`主花：${main}`);
+  const vaseLife = cleanSummaryField(recipe.vaseLife);
+  if (main) lines.push(`${recipe.materialType === 'artificial' ? '材质' : '主花'}：${main}`);
   if (secondary) lines.push(`配花：${secondary}`);
   if (foliage) lines.push(`叶材：${foliage}`);
-  lines.push(`花期：${recipe.vaseLife}`);
+  if (vaseLife) lines.push(`花期：${vaseLife}`);
   lines.push('灵感参考配方，实际花材可交由花店按当日鲜切微调 · 由 芙洛拉 Flora 生成');
   return lines.join('\n');
 }
@@ -199,7 +200,7 @@ function photoBox(
   box(ctx, x + 8, y + h - 28, 60, 20, 10, colors.inkPrimary);
   ctx.font = '11px sans-serif';
   ctx.fillStyle = colors.canvas;
-  ctx.fillText('成品参考', x + 16, y + h - 24);
+  ctx.fillText('成品参考', x + 16, y + h - 25);
   if (wmIcon || wmEn) {
     ctx.save();
     ctx.globalAlpha = 0.28;
@@ -288,7 +289,8 @@ export async function renderRecipeCardToTempFile(
   let y = titleY + Math.max(24, paragraph(recipe.name, left, titleY, inner, 'bold 17px sans-serif', 24)) + 14;
 
   const summary = recipe.recipeSummary;
-  const summaryRows = ([['主花', summary.main], ['配花', summary.secondary], ['叶材', summary.foliage]] as const)
+  const mainLabel = recipe.materialType === 'artificial' ? '材质' : '主花';
+  const summaryRows = ([[mainLabel, summary.main], ['配花', summary.secondary], ['叶材', summary.foliage]] as const)
     .map(([label, value]) => [label, cleanSummaryField(value)] as const)
     .filter(([, value]) => Boolean(value));
   if (summaryRows.length > 0) {
@@ -296,17 +298,19 @@ export async function renderRecipeCardToTempFile(
     const backgroundIndex = paint.length;
     y += 12;
     for (const [label, value] of summaryRows) {
-      paragraph(label, left + 12, y, 36, '13px sans-serif', 19, colors.inkSecondary);
-      y += paragraph(value, left + 56, y, inner - 68, '13px sans-serif', 19) + 6;
+      paragraph(label, left + 12, y, 36, '13px sans-serif', 20, colors.inkSecondary);
+      y += paragraph(value, left + 56, y, inner - 68, '500 14px sans-serif', 20) + 6;
     }
     const rowsHeight = y + 6 - rowsTop;
     paint.splice(backgroundIndex, 0, () => box(ctx, left, rowsTop, inner, rowsHeight, 12, colors.surfaceSubtle));
     y += 14;
   }
 
-  const tags: Array<{ text: string; bg: string; fg: string }> = [
-    { text: recipe.vaseLife, bg: colors.surfaceSubtle, fg: colors.inkSecondary },
-  ];
+  const tags: Array<{ text: string; bg: string; fg: string }> = [];
+  const vaseLife = cleanSummaryField(recipe.vaseLife);
+  if (vaseLife) {
+    tags.push({ text: vaseLife, bg: colors.surfaceSubtle, fg: colors.inkSecondary });
+  }
   // 降级待更新态自动停用正向养宠安全导出标签
   const pet = options.pet && !(isCatalogDegraded() && options.pet.tone === 'success')
     ? options.pet
@@ -353,7 +357,7 @@ export async function renderRecipeCardToTempFile(
     const enW = (14 * en.width) / en.height;
     footX -= 4 + enW;
     const enX = footX;
-    paint.push(() => ctx.drawImage(en, enX, footer - 1, enW, 14));
+    paint.push(() => ctx.drawImage(en, enX, footer - 1.5, enW, 14));
   } else {
     ctx.font = '12px serif';
     const enW = Math.ceil(ctx.measureText('Flora').width);
@@ -364,7 +368,7 @@ export async function renderRecipeCardToTempFile(
     const cnW = (12 * cn.width) / cn.height;
     footX -= 4 + cnW;
     const cnX = footX;
-    paint.push(() => ctx.drawImage(cn, cnX, footer, cnW, 12));
+    paint.push(() => ctx.drawImage(cn, cnX, footer - 0.5, cnW, 12));
   } else {
     ctx.font = '12px sans-serif';
     const cnW = Math.ceil(ctx.measureText('芙洛拉').width);
@@ -373,7 +377,9 @@ export async function renderRecipeCardToTempFile(
   }
   footX -= 4 + youW;
   paragraph('由', footX, footer, youW + 1, footFont, 16, colors.inkSecondary);
-  paragraph('灵感参考配方 · 可按当日鲜切微调', left, footer, Math.max(48, footX - left - 12), footFont, 16, colors.inkSecondary);
+  const noteMaxW = Math.max(48, footX - left - 12);
+  const footerNote = fitOneLine(ctx, '灵感参考配方 · 可按当日鲜切微调', noteMaxW, footFont);
+  paragraph(footerNote, left, footer, noteMaxW + 1, footFont, 16, colors.inkSecondary);
 
   canvas.width = width * RECIPE_CANVAS_SPEC.pixelRatio;
   canvas.height = height * RECIPE_CANVAS_SPEC.pixelRatio;

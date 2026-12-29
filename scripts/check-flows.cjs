@@ -833,7 +833,7 @@ async function huajian() {
     && bouquetDetailWxml.includes('height: {{nav.totalHeaderHeight}}px')
     && bouquetDetailWxml.includes('padding-top: {{nav.statusBarHeight}}px')
     && bouquetDetailWxml.includes('padding-right: {{nav.rightSafePadding}}px')
-    && bouquetDetailWxml.includes('aria-label="返回"')
+    && bouquetDetailWxml.includes("isRootPage ? '回到挑花首页' : '返回'")
     && bouquetDetailTs.includes('getCurrentPages().length > 1')
     && bouquetDetailTs.includes("goToTab(1)"),
   '花束详情具备动态 nav 沉浸导航层与安全返回');
@@ -973,8 +973,10 @@ async function huajian() {
   const searchWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-search/index.wxss'), 'utf8');
   assert.ok(searchTs.includes('养宠|猫|狗|宠物'), '搜索页仍支持搜养宠/猫狗');
   assert.ok(searchTs.includes('onScroll') && searchTs.includes('searched: false') && searchTs.includes('searched: true')
-    && searchWxml.includes('bordered="{{scrolled}}"') && !searchWxml.includes('bordered="{{true}}"'),
-  '搜索页顶栏滚动浮线与 searched 状态就绪');
+    && searchWxml.includes("search-inplace-header")
+    && searchWxml.includes("scrolled ? 'scrolled' : ''")
+    && !searchWxml.includes('<top-nav'),
+  '搜索页统一紧凑顶栏、滚动浮线与 searched 状态就绪');
   assert.ok(searchWxml.includes('wx:if="{{!searched && !loading && !keyword}}"')
     && searchWxml.includes('大家都在搜')
     && searchWxml.includes('wx:if="{{!searched && !loading && keyword}}"')
@@ -2329,7 +2331,7 @@ function fakeCanvas() {
   const dpr = RECIPE_CANVAS_SPEC.pixelRatio;
   const lines = [];
   const ctx = {
-    measureText: text => ({ width: Array.from(text).length * parseInt(ctx.font.match(/\d+/)[0]) }),
+    measureText: text => ({ width: Array.from(text).length * parseFloat((ctx.font.match(/(\d+(?:\.\d+)?)px/) || [0, 12])[1]) }),
     fillText(text, x, y) {
       assert.ok(y > 0 && y + 12 <= canvas.height / dpr, text);
       const w = ctx.measureText(text).width;
@@ -3042,9 +3044,11 @@ async function petSafety() {
   assert.equal(roseSpDetail.data.petPillLabel, '猫狗友好');
   assert.equal(roseSpDetail.data.petSafetyDetail, SPECIES_PET_SAFE_DETAIL);
 
-  // 花束详情：同排紧凑胶囊 + 风险束精简提醒跳转单花；安全束无顶部大绿框且点胶囊轻提示不跳转
+  // 花束详情：养宠风险提示单一收敛（安全束仅绿胶囊；慎用/剧毒隐藏胶囊仅保留唯一可点提示条）
   const detailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-bouquet-detail/index.wxml'), 'utf8');
   assert.ok(!detailWxml.includes('class="pet-note')
+    && detailWxml.includes("pet && pet.tone === 'success'")
+    && detailWxml.includes("pet && pet.tone !== 'success' && pet.compactText")
     && detailWxml.includes('pet-pill--{{pet.tone}}')
     && detailWxml.includes('{{pet.pillLabel}}')
     && detailWxml.includes('pet-inline-tip--{{pet.tone}}')
@@ -4642,12 +4646,30 @@ async function overlayTransitionsStage2() {
     const thinBq = thinPage('pkg-tiaohua/pages/bouquet-detail');
     thinBq.onLoad({ id: 'tulip-moss-box' });
     assert.deepEqual(thinBq.data, { ready: true, bouquetId: 'tulip-moss-box' });
+    assert.deepEqual(thinBq.onShareAppMessage(), {
+      title: '芙洛拉 · 花束详情',
+      path: '/pkg-tiaohua/pages/bouquet-detail/index?id=tulip-moss-box',
+    });
+    thinBq.selectComponent = () => ({ data: { bouquet: { id: 'tulip-moss-box', name: '苔藓郁金香礼盒' }, coverUrl: '/assets/mock/cover.jpg' } });
+    assert.deepEqual(thinBq.onShareAppMessage(), {
+      title: '芙洛拉 · 苔藓郁金香礼盒',
+      path: '/pkg-tiaohua/pages/bouquet-detail/index?id=tulip-moss-box',
+      imageUrl: '/assets/mock/cover.jpg',
+    });
     const thinSp = thinPage('pkg-tiaohua/pages/species-detail');
     thinSp.onLoad({ mode: 'stem', bouquetId: 'tulip-moss-box', stemId: 'st-1', speciesId: 'tulip' });
     assert.deepEqual(thinSp.data, { ready: true, speciesId: 'tulip', mode: 'stem', bouquetId: 'tulip-moss-box', stemId: 'st-1' });
+    assert.deepEqual(thinSp.onShareAppMessage(), {
+      title: '芙洛拉 · 单花图鉴',
+      path: '/pkg-tiaohua/pages/species-detail/index?mode=stem&bouquetId=tulip-moss-box&stemId=st-1&speciesId=tulip',
+    });
     const thinRc = thinPage('pkg-tiaohua/pages/recipe-card');
     thinRc.onLoad({ source: 'saved', bouquetId: 'tulip-moss-box' });
     assert.deepEqual(thinRc.data, { ready: true, bouquetId: 'tulip-moss-box', source: 'saved' });
+    assert.deepEqual(thinRc.onShareAppMessage(), {
+      title: '芙洛拉 · 花束卡',
+      path: '/pkg-tiaohua/pages/recipe-card/index?bouquetId=tulip-moss-box',
+    });
     for (const shell of [thinBq, thinRc]) {
       shell.onLoad({ bouquetId: 'first' });
       assert.equal(shell.data.bouquetId, 'first');
@@ -4657,9 +4679,17 @@ async function overlayTransitionsStage2() {
     const thinSearch = thinPage('pkg-tiaohua/pages/search');
     thinSearch.onLoad({ scope: 'huajian', keyword: '玫瑰' });
     assert.deepEqual(thinSearch.data, { ready: true, scope: 'huajian', initialKeyword: '玫瑰' });
+    assert.deepEqual(thinSearch.onShareAppMessage(), {
+      title: '芙洛拉 · 搜索「玫瑰」',
+      path: '/pkg-tiaohua/pages/search/index?scope=huajian&keyword=%E7%8E%AB%E7%91%B0',
+    });
     const thinPicker = thinPage('pkg-tiaohua/pages/scene-picker');
     thinPicker.onLoad();
     assert.equal(thinPicker.data.seasonClass, '');
+    assert.deepEqual(thinPicker.onShareAppMessage(), {
+      title: '芙洛拉 · 灵感挑花',
+      path: '/pkg-tiaohua/pages/scene-picker/index',
+    });
     const thinCol = thinPage('pkg-tiaohua/pages/collection');
     thinCol.onLoad({ channel: 'pet' });
     assert.equal(thinCol.data.ready, true);
@@ -4668,6 +4698,15 @@ async function overlayTransitionsStage2() {
       title: '芙洛拉 · 养宠友好',
       path: '/pkg-tiaohua/pages/collection/index?channel=pet',
     });
+
+    // top-nav 在冷启单页态自动切换回首页图标，页面栈 > 1 或浮层态保持返回箭头
+    const navRoot = mountComponent('components/top-nav', { overlayMode: false, showBack: true });
+    global.getCurrentPages = () => [{ route: 'pkg-tiaohua/pages/scene-picker/index' }];
+    navRoot.syncRootState();
+    assert.equal(navRoot.data.isRootPage, true);
+    global.getCurrentPages = () => [{}, {}];
+    navRoot.syncRootState();
+    assert.equal(navRoot.data.isRootPage, false);
 
     global.getCurrentPages = () => [{ route: 'pkg-tiaohua/pages/bouquet-detail/index' }];
     assert.equal(stackApi.openFloraRoute('species-detail', { id: 'rose' }).mode, 'navigate', '冷启独立页时自动走原生跳转');

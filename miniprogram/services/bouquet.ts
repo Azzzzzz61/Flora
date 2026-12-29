@@ -371,6 +371,7 @@ export async function getRecipeCardByBouquetId(
     shortName: bouquet.shortName,
     name: bouquet.name,
     form,
+    materialType: bouquet.materialType,
     wrappingStyle: bouquet.wrappingStyle,
     sizeSpec: formatBouquetFormSpec(form, bouquet.wrappingStyle, bouquet.sizeSpec),
     coverImageKey: bouquet.coverImageKey,
