@@ -202,6 +202,11 @@ export function createSceneCore(
     readonly index: number;
   }
 
+  const COLOR_RELAX_LABEL: Readonly<Record<ColorFamilyKey, string>> = {
+    ...COLOR_REASON,
+    crimson: '暗红酒红',
+  };
+
   function computeSingleRelaxOptions(query: ScenePickerQuery, summaries: SceneSummaries): SingleRelaxOption[] {
     const options: SingleRelaxOption[] = [];
     function tryRemove(key: RelaxKey, label: string) {
@@ -213,7 +218,7 @@ export function createSceneCore(
     if (query.form && query.form !== 'all') tryRemove('form', FORM_LABEL_MAP[query.form]);
     if (query.longLastingOnly) tryRemove('longLastingOnly', '耐放');
     if (query.mildScentOnly || query.vibe === 'mild') tryRemove('mildScentOnly', '淡雅低香');
-    if (query.colorFamily) tryRemove('color', COLOR_REASON[query.colorFamily]);
+    if (query.colorFamily) tryRemove('color', COLOR_RELAX_LABEL[query.colorFamily]);
     if (query.recipient) tryRemove('recipient', RECIPIENT_REASON[query.recipient]);
     return options.sort((a, b) => b.releaseCount - a.releaseCount);
   }

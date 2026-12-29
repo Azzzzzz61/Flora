@@ -395,7 +395,8 @@ function checkMiniUi(root, extension) {
   const searchSrc = read('pkg-tiaohua/components/overlay-search/index.' + extension);
   const recipeSrc = read('pkg-tiaohua/components/overlay-recipe-card/index.' + extension);
   assert.ok(
-    searchSrc.includes('搜花束、花材、送礼对象…')
+    searchSrc.includes('搜花束、花材、送礼…')
+      && searchSrc.includes('搜花名、花语、养宠…')
       && !searchWxml.includes('<top-nav')
       && searchWxml.includes('最近搜索')
       && searchWxml.includes('onClearHistory')

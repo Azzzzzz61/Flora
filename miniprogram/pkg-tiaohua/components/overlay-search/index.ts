@@ -16,8 +16,8 @@ import {
   triggerOverlayClose,
 } from '../../utils/overlay-common';
 
-const TIAOHUA_SEARCH_PLACEHOLDER = '搜花束、花材、送礼对象…';
-const HUAJIAN_SEARCH_PLACEHOLDER = '搜花名、花语、颜色、养宠…';
+const TIAOHUA_SEARCH_PLACEHOLDER = '搜花束、花材、送礼…';
+const HUAJIAN_SEARCH_PLACEHOLDER = '搜花名、花语、养宠…';
 const HISTORY_KEY = 'flora_search_history_v1';
 
 function readHistory(): string[] {
