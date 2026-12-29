@@ -503,7 +503,9 @@ export function validateBouquet(input, options = {}) {
       }
     }
   }
-  if (!isNonEmptyString(value.defaultGreeting)) pushError(details, 'defaultGreeting', 'defaultGreeting 必填');
+  if (value.defaultGreeting !== undefined && value.defaultGreeting !== null && typeof value.defaultGreeting !== 'string') {
+    pushError(details, 'defaultGreeting', 'defaultGreeting 若存在必须是字符串');
+  }
   if (!isNonEmptyString(value.aiReason)) pushError(details, 'aiReason', 'aiReason 必填');
   if (!Array.isArray(value.stems) || (!artificial && value.stems.length === 0)) {
     pushError(details, 'stems', artificial ? 'stems 必须是数组' : 'stems 必须是非空数组');

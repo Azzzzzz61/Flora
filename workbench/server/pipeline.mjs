@@ -53,7 +53,7 @@ import {
   isValidSpeciesId,
   pickSpeciesFields,
 } from './species-store.mjs';
-import { readStudioPrefs } from './store.mjs';
+import { isJobQaFresh, readStudioPrefs } from './store.mjs';
 import { withFileTransaction } from './file-transaction.mjs';
 
 const DEFAULT_SOURCE_NOTE = '用户上传参考图，已获授权用于 Flora Studio 标准化花束建档与展示。';
@@ -529,7 +529,7 @@ function buildBouquetFromDraft(job, draft, ingredients, newSpecies, options = {}
     dailyLight: draft.dailyLight === true,
     petSafe: artificial ? false : typeof draft.petSafe === 'boolean'
       ? draft.petSafe : computePetSafety(ingredients, PET_SAFETY_DB, newSpecies, resolveMaterialType(job)).computedPetSafe,
-    defaultGreeting: String(draft.defaultGreeting || '愿这束花把好天气和温柔一起带到你身边。').trim(),
+    defaultGreeting: typeof draft.defaultGreeting === 'string' ? draft.defaultGreeting.trim() : '',
     aiReason: String(draft.aiReason || 'AI 根据参考图花材与配色生成的法式花束方案。').trim(),
     coverImageKey: job.media.cover,
   };
@@ -2189,6 +2189,14 @@ function approveSelected({ items, store, config, speciesStore, reviewerName, not
       rejected.push({ id, code: 'NOT_FOUND', reason: '任务不存在' });
       continue;
     }
+    if (resolveMaterialType(current) === 'artificial') {
+      rejected.push({
+        id,
+        code: 'ARTIFICIAL_ISOLATED',
+        reason: '仿真花处于隔离保护态，禁止批量签核，防止误发小程序主池',
+      });
+      continue;
+    }
     if (current.updatedAt !== expected || (item.revision !== undefined && item.revision !== expected) ||
         (item.expectedUpdatedAt !== undefined && item.expectedUpdatedAt !== expected)) {
       rejected.push({
@@ -2282,6 +2290,143 @@ function approveSelected({ items, store, config, speciesStore, reviewerName, not
     })),
     rejected,
     version,
+  };
+}
+
+/**
+ * 受控批量重跑 Auto-QA（POST /api/jobs/batch-qa）：
+ * - 单批上限 200 条，允许按显式 ids 或 staleOnly: true 选取待刷新任务；
+ * - 严格只重算 QA 并刷新 qa-cache.json，绝不修改 job.status、绝不自动签核或发布！
+ */
+export async function batchRerunJobsQA({ store, config, speciesStore = null, payload = {} } = {}) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw httpError('批量重跑预审请求体必须是 JSON 对象', 400);
+  }
+  const hasIds = Array.isArray(payload.ids);
+  const staleOnly = payload.staleOnly === true;
+  if (!hasIds && !staleOnly) {
+    throw httpError('批量重跑预审须提供 ids 数组或设置 staleOnly: true', 400);
+  }
+  let limit = 200;
+  if (payload.limit !== undefined && payload.limit !== null && payload.limit !== '') {
+    const parsed = Number(payload.limit);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 200) {
+      throw httpError('limit 必须是 1–200 的整数', 400);
+    }
+    limit = parsed;
+  }
+  const statusFilter = typeof payload.status === 'string' ? payload.status.trim() : '';
+  const publishedSet = new Set(['published', 'exported', 'approved']);
+  const matchesStatus = (job) => {
+    if (!statusFilter) return true;
+    if (statusFilter === 'pending') return !publishedSet.has(job.status);
+    if (statusFilter === 'published') return publishedSet.has(job.status);
+    return job.status === statusFilter;
+  };
+  const isStale = (job) => Boolean(job && (job.qaStale === true || !job.qa || !isJobQaFresh(job, job.qa)));
+
+  const skipped = [];
+  const targetJobs = [];
+  if (hasIds) {
+    if (payload.ids.length === 0) {
+      throw httpError('ids 不能为空数组', 400);
+    }
+    if (payload.ids.length > 200) {
+      throw httpError('单次批量重跑预审最多支持 200 束花束', 400);
+    }
+    const seen = new Set();
+    for (const rawId of payload.ids) {
+      const id = typeof rawId === 'string' ? rawId.trim() : '';
+      if (!id || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}$/.test(id)) {
+        skipped.push({ id: id || '(空)', code: 'INVALID_ID', reason: '任务 ID 不合法' });
+        continue;
+      }
+      if (seen.has(id)) {
+        skipped.push({ id, code: 'DUPLICATE_ID', reason: '同一批次中重复指定该任务' });
+        continue;
+      }
+      seen.add(id);
+      const current = store.getJob(id);
+      if (!current) {
+        skipped.push({ id, code: 'NOT_FOUND', reason: '任务不存在' });
+        continue;
+      }
+      if (!matchesStatus(current)) {
+        skipped.push({ id, code: 'STATUS_FILTERED', reason: '不在指定状态筛选范围内' });
+        continue;
+      }
+      if (staleOnly && !isStale(current)) {
+        skipped.push({ id, code: 'NOT_STALE', reason: '该任务预审结果已是最新，无需重复计算' });
+        continue;
+      }
+      targetJobs.push(current);
+    }
+  } else {
+    const candidates = store.listJobs().filter((job) => job && matchesStatus(job) && isStale(job));
+    for (const job of candidates.slice(0, limit)) {
+      targetJobs.push(job);
+    }
+  }
+
+  const catalog = resolvePublishedCatalog(speciesStore);
+  const computedById = new Map();
+  const results = [];
+  let passedCount = 0;
+  let warnedCount = 0;
+  let failedCount = 0;
+
+  for (const current of targetJobs) {
+    const jobCopy = JSON.parse(JSON.stringify(current));
+    const jobDir = store.jobDir(jobCopy.id);
+    const qa = runAutoQA(jobCopy, { jobDir, config, catalog, petSafetyDb: PET_SAFETY_DB });
+    // 严格只更新 QA 派生与缓存，绝不改动 status、publishedAt 或 updatedAt！
+    jobCopy.qa = qa;
+    jobCopy.qaStale = false;
+    jobCopy.suggestedPetSafe = qa.computedPetSafe;
+    computedById.set(jobCopy.id, jobCopy);
+
+    const blocked = Number(qa.summary?.blocked) || 0;
+    const warned = Number(qa.summary?.warned) || 0;
+    if (blocked > 0) failedCount += 1;
+    else if (warned > 0) warnedCount += 1;
+    else passedCount += 1;
+
+    results.push({
+      id: jobCopy.id,
+      status: jobCopy.status,
+      canApprove: qa.summary?.canApprove === true,
+      qaStale: false,
+      qaSummary: qa.summary || null,
+    });
+  }
+
+  let version = store.getVersion();
+  if (computedById.size > 0) {
+    const commit = store.commitJobsBatch(({ jobs: draftJobs }) => {
+      for (let i = 0; i < draftJobs.length; i += 1) {
+        const updated = computedById.get(draftJobs[i]?.id);
+        if (updated) draftJobs[i] = updated;
+      }
+    });
+    version = commit.generation;
+  }
+
+  const remainingStaleCount = store
+    .listJobs()
+    .filter((job) => job && matchesStatus(job) && isStale(job)).length;
+
+  return {
+    ok: true,
+    processedCount: results.length,
+    passedCount,
+    warnedCount,
+    failedCount,
+    skippedCount: skipped.length,
+    remainingStaleCount,
+    petDbDigest: PET_DB_DIGEST,
+    version,
+    results,
+    skipped,
   };
 }
 

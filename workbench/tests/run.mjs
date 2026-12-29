@@ -9,9 +9,11 @@ import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 import { auditDatabase, auditSnapshot } from '../../tools/asset-pipeline/lib/pet-audit.mjs';
 import { checkAvalanche } from '../../tools/asset-pipeline/lib/avalanche.mjs';
 import { recomputeCanonicalQaDigest } from '../../tools/asset-pipeline/lib/cloudbase-pack.mjs';
@@ -5262,6 +5264,258 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       check(!vmState.jobs.some((j) => j.id === okJob1.id || j.id === okJob2.id), '签核后两束已发布花束应实时移出待终审网格');
 
       info(`待终审多列网格总览前端 VM 回归通过（新增 ${assertionCount - gridBefore} 项断言）`);
+    }
+
+    step('指挥中心后端契约：仿真批签硬锁、sourceNote 店铺回退、多维筛选与 facets、单花瘦身与反查、总览看板、gzip/缓存、batch-qa 与可选贺卡语');
+    {
+      const cmdBefore = assertionCount;
+
+      // 1) P2: defaultGreeting 可选兼容（空串与省略均合法，非字符串拦截）
+      const sampleJobForSchema = app.store.listJobs().find((j) => j && resolveMaterialType(j) === 'fresh' && j.bouquet?.stems?.length > 0);
+      check(Boolean(sampleJobForSchema), '应存在鲜花样本用于检验 defaultGreeting 可选性');
+      const emptyGreetingValid = validateBouquet({ ...sampleJobForSchema.bouquet, defaultGreeting: '' });
+      checkEqual(emptyGreetingValid.valid, true, 'defaultGreeting 允许留空字符串');
+      const omittedBouquet = { ...sampleJobForSchema.bouquet };
+      delete omittedBouquet.defaultGreeting;
+      checkEqual(validateBouquet(omittedBouquet).valid, true, 'defaultGreeting 允许省略');
+      checkEqual(validateBouquet({ ...sampleJobForSchema.bouquet, defaultGreeting: 12345 }).valid, false, 'defaultGreeting 非字符串必须被拦截');
+
+      // 2) P0 仿真花批量签核硬拦截 (ARTIFICIAL_ISOLATED) + 单条仍放行 + P0 sourceNote 店铺回退
+      const artCreate = await requestJson(app.url, '/api/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          coverImage: { filename: 'art-guard.jpg', mimeType: 'image/jpeg', base64: fs.readFileSync(MOCK_IMAGE).toString('base64') },
+          sourceNote: 'Ins @aliceflower.sg · alice-guard-01',
+          sourceMeta: {
+            platform: 'instagram',
+            handle: '',
+            draftId: 'alice-guard-01',
+            materialType: 'artificial',
+          },
+          bouquet: {
+            shortName: '仿真丝带小束',
+            name: '仿真丝带工艺花束',
+            form: 'creative-bouquet',
+            materialType: 'artificial',
+            stemsSummary: '手工丝带玫瑰',
+            recipeSummary: { main: '手工丝带玫瑰', secondary: '', foliage: '' },
+            petSafe: false,
+            defaultGreeting: '',
+            aiReason: '仿真工艺款用于验证批量签核硬隔离。',
+          },
+        }),
+      });
+      checkEqual(artCreate.status, 201, '新建合规仿真花束（留空 defaultGreeting）应返回 201');
+      const artId = artCreate.body.id;
+      checkEqual(artCreate.body.shop, 'aliceflower.sg', 'jobShopId 应从 sourceNote 回退解析出 aliceflower.sg');
+      checkEqual(artCreate.body.petBucket, 'artificial', '仿真花束 petBucket 应为 artificial');
+      checkEqual(artCreate.body.bouquet.defaultGreeting, '', '新建留空 defaultGreeting 应保持空串');
+
+      const artBatchRes = await requestJson(app.url, '/api/jobs/batch-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
+        body: JSON.stringify({
+          reviewer: '安全测试员',
+          items: [{ id: artId, expectedUpdatedAt: artCreate.body.updatedAt }],
+        }),
+      });
+      checkEqual(artBatchRes.status, 200, '批量签核接口应返回 200 并在 rejected 中明示拦截');
+      checkEqual(artBatchRes.body.approvedCount, 0, '仿真花束绝不得通过批量签核发布');
+      checkEqual(artBatchRes.body.rejectedCount, 1, '仿真花束应计入 rejected');
+      checkEqual(artBatchRes.body.rejected[0]?.code, 'ARTIFICIAL_ISOLATED', '仿真花批量拒签错误码必须为 ARTIFICIAL_ISOLATED');
+      check(
+        String(artBatchRes.body.rejected[0]?.reason || '').includes('仿真花处于隔离保护态'),
+        '仿真花批量拒签应返回明确中文保护原因',
+      );
+      checkEqual(app.store.getJob(artId).status, 'ready_for_review', '被拒签的仿真花束状态应保持待审');
+
+      // 3) 多维组合筛选 + 全库 facets + petBucket / toxicIngredients
+      const sumWithShop = await requestJson(app.url, '/api/jobs?view=summary&shop=aliceflower.sg&limit=2');
+      checkEqual(sumWithShop.status, 200, '按回退解析的 shop=aliceflower.sg 筛选应返回 200');
+      check(sumWithShop.body.rows.some((r) => r.id === artId), 'shop=aliceflower.sg 应精准命中 sourceNote 回退解析出的花束');
+      check(Boolean(sumWithShop.body.facets), 'GET /api/jobs?view=summary 应返回 facets 对象');
+      checkEqual(sumWithShop.body.facets.totalInQueue, app.store.listJobs().length, 'facets.totalInQueue 必须按全队列计算而非当前页 limit=2');
+      checkEqual(sumWithShop.body.facets.filteredTotal, sumWithShop.body.total, 'facets.filteredTotal 应与过滤后总数一致');
+      checkEqual(Object.keys(sumWithShop.body.facets.forms).length, 8, 'facets.forms 应完整包含 8 格形态');
+      checkEqual(Object.keys(sumWithShop.body.facets.petBuckets).length, 5, 'facets.petBuckets 应完整包含 5 桶');
+      checkEqual(Object.keys(sumWithShop.body.facets.topics).length, 5, 'facets.topics 应完整包含 5 大专题');
+      checkEqual(Object.keys(sumWithShop.body.facets.colorFamilies).length, 6, 'facets.colorFamilies 应完整包含 6 大色系');
+      checkEqual(Object.keys(sumWithShop.body.facets.qaHealth).length, 4, 'facets.qaHealth 应包含 pass/warn/fail/stale');
+      check((sumWithShop.body.facets.shops['aliceflower.sg'] || 0) >= 1, 'facets.shops 应包含回退解析出的 aliceflower.sg');
+
+      const nonArtRes = await requestJson(app.url, '/api/jobs?view=summary&materialType=non-artificial&limit=200');
+      checkEqual(nonArtRes.status, 200, 'materialType=non-artificial 筛选应返回 200');
+      check(nonArtRes.body.rows.every((r) => r.materialType !== 'artificial'), 'non-artificial 筛选不得包含仿真花束');
+
+      const artBucketRes = await requestJson(app.url, '/api/jobs?view=summary&petBucket=artificial&limit=50');
+      check(artBucketRes.body.rows.some((r) => r.id === artId), 'petBucket=artificial 应命中仿真花束');
+      check(artBucketRes.body.rows.every((r) => r.petBucket === 'artificial'), 'petBucket=artificial 返回项 petBucket 均应为 artificial');
+
+      const topicPetRes = await requestJson(app.url, '/api/jobs?view=summary&topic=pet&limit=100');
+      checkEqual(topicPetRes.status, 200, 'topic=pet 筛选应返回 200');
+      check(topicPetRes.body.rows.every((r) => r.petSafe === true && r.materialType === 'fresh'), 'topic=pet 应仅返回鲜花养宠友好束');
+
+      const colorPinkRes = await requestJson(app.url, '/api/jobs?view=summary&colorFamily=pink&limit=50');
+      checkEqual(colorPinkRes.status, 200, 'colorFamily=pink 筛选应返回 200');
+      check(colorPinkRes.body.rows.every((r) => r.colorFamily === 'pink'), 'colorFamily=pink 返回项色系应全部为 pink');
+
+      const speciesFilterRes = await requestJson(app.url, '/api/jobs?view=summary&speciesId=rose&limit=50');
+      checkEqual(speciesFilterRes.status, 200, 'speciesId=rose 反查筛选应返回 200');
+      check(speciesFilterRes.body.total > 0, 'speciesId=rose 应命中含玫瑰的花束');
+
+      const warnOrDangerRow = nonArtRes.body.rows.find((r) => r.petBucket === 'warn' || r.petBucket === 'danger');
+      check(Boolean(warnOrDangerRow && Array.isArray(warnOrDangerRow.toxicIngredients) && warnOrDangerRow.toxicIngredients.length > 0), '非安全花束摘要应附带 toxicIngredients 列表');
+      if (warnOrDangerRow) {
+        const firstToxic = warnOrDangerRow.toxicIngredients[0];
+        check(
+          typeof firstToxic.name === 'string' && ['warn', 'danger'].includes(firstToxic.severity) && typeof firstToxic.reason === 'string',
+          'toxicIngredients 条目应含 name / severity / reason',
+        );
+      }
+
+      // 单条 POST /api/jobs/:id/approve 仍兼容合规仿真花束（留空 defaultGreeting 也可导出）
+      const artSingleApprove = await requestJson(app.url, `/api/jobs/${artId}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approver: '单条兼容审校员' }),
+      });
+      checkEqual(artSingleApprove.status, 200, '单条 POST /api/jobs/:id/approve 对合规仿真花束仍应保持 200 兼容');
+
+      // 4) GET /api/species?view=summary 瘦身 + GET /api/species/:id relatedBouquets + gzip + 版本化缓存
+      const fullSpeciesRes = await requestJson(app.url, '/api/species');
+      const summarySpeciesRes = await requestJson(app.url, '/api/species?view=summary');
+      checkEqual(summarySpeciesRes.status, 200, 'GET /api/species?view=summary 应返回 200');
+      checkEqual(summarySpeciesRes.body.view, 'summary', '单花摘要响应应标明 view=summary');
+      check(Array.isArray(summarySpeciesRes.body.rows) && summarySpeciesRes.body.rows.length >= 139, '单花摘要 rows 数量应不少于 139');
+      checkEqual(summarySpeciesRes.body.species, undefined, '单花摘要不得重复返回顶层 species 数组');
+      checkEqual(summarySpeciesRes.body.items, undefined, '单花摘要不得重复返回顶层 items 数组');
+      const sampleSpRow = summarySpeciesRes.body.rows[0];
+      checkEqual(sampleSpRow.species, undefined, '单花摘要行不得含嵌套 .species');
+      checkEqual(sampleSpRow.item, undefined, '单花摘要行不得含嵌套 .item');
+      checkEqual(sampleSpRow.qaReport, undefined, '单花摘要行不得含大块 .qaReport');
+      for (const field of ['id', 'name', 'latin', 'category', 'status', 'source', 'petSafe', 'petSeverity', 'petLabel', 'season', 'vibe', 'shortMeta', 'specimenUrl', 'thumbUrl', 'bouquetCount', 'publishedBouquetCount', 'updatedAt', 'qaPass', 'qaStale']) {
+        check(Object.prototype.hasOwnProperty.call(sampleSpRow, field), `单花摘要行应包含字段 ${field}`);
+      }
+      check(
+        Buffer.byteLength(summarySpeciesRes.text, 'utf8') < Buffer.byteLength(fullSpeciesRes.text, 'utf8') * 0.2,
+        'GET /api/species?view=summary 原始体积应较全量接口大幅瘦身（< 20%）',
+      );
+
+      const roseDetailRes = await requestJson(app.url, '/api/species/rose');
+      checkEqual(roseDetailRes.status, 200, 'GET /api/species/rose 应返回 200');
+      check(Array.isArray(roseDetailRes.body.relatedBouquets), 'GET /api/species/:id 应返回 relatedBouquets 数组');
+      check(Number.isInteger(roseDetailRes.body.relatedBouquetTotal) && roseDetailRes.body.relatedBouquetTotal >= roseDetailRes.body.relatedBouquets.length, 'relatedBouquetTotal 应为有效计数');
+      if (roseDetailRes.body.relatedBouquets.length > 0) {
+        const rb = roseDetailRes.body.relatedBouquets[0];
+        for (const field of ['id', 'shortName', 'name', 'form', 'status', 'materialType', 'petSafe', 'thumbUrl', 'shop']) {
+          check(Object.prototype.hasOwnProperty.call(rb, field), `relatedBouquets 项应含 ${field}`);
+        }
+      }
+
+      // Raw HTTP gzip verification
+      const gzipCheck = await new Promise((resolve, reject) => {
+        const req = http.get(
+          `${app.url}/api/species?view=summary`,
+          { headers: { 'Accept-Encoding': 'gzip' } },
+          (res) => {
+            const chunks = [];
+            res.on('data', (c) => chunks.push(c));
+            res.on('end', () => {
+              const wire = Buffer.concat(chunks);
+              const inflated = zlib.gunzipSync(wire).toString('utf8');
+              resolve({ status: res.statusCode, headers: res.headers, wireBytes: wire.length, rawBytes: Buffer.byteLength(inflated, 'utf8'), parsed: JSON.parse(inflated) });
+            });
+          },
+        );
+        req.on('error', reject);
+      });
+      checkEqual(gzipCheck.status, 200, 'gzip 请求 GET /api/species?view=summary 应返回 200');
+      checkEqual(gzipCheck.headers['content-encoding'], 'gzip', '响应头应返回 Content-Encoding: gzip');
+      check(String(gzipCheck.headers.vary || '').toLowerCase().includes('accept-encoding'), '响应头 Vary 应包含 Accept-Encoding');
+      check(gzipCheck.wireBytes < gzipCheck.rawBytes * 0.45, 'gzip 传输体积应明显小于原始 JSON');
+      checkEqual(gzipCheck.parsed.rows.length, summarySpeciesRes.body.rows.length, 'gzip 解压内容应与原文完全一致');
+
+      // Versioned media cache control check
+      const spVersioned = await fetch(`${app.url}/species-files/rose/images/specimen.jpg?v=2026`);
+      const spUnversioned = await fetch(`${app.url}/species-files/rose/images/specimen.jpg`);
+      checkEqual(spVersioned.headers.get('cache-control'), 'private, max-age=3600', '带 ?v= 的 /species-files/ 应返回 max-age=3600');
+      checkEqual(spUnversioned.headers.get('cache-control'), 'private, max-age=30', '无 ?v= 的 /species-files/ 应保持 max-age=30');
+      const jobVersioned = await fetch(`${app.url}/files/${artId}/media/cover/cover.jpg?v=2026`);
+      const jobUnversioned = await fetch(`${app.url}/files/${artId}/media/cover/cover.jpg`);
+      checkEqual(jobVersioned.headers.get('cache-control'), 'private, max-age=3600', '带 ?v= 的 /files/ 应返回 max-age=3600');
+      checkEqual(jobUnversioned.headers.get('cache-control'), 'private, max-age=30', '无 ?v= 的 /files/ 应保持 max-age=30');
+
+      // 5) GET /api/dashboard 结构与对账
+      const dashRes = await requestJson(app.url, '/api/dashboard');
+      checkEqual(dashRes.status, 200, 'GET /api/dashboard 应返回 200');
+      const rr = dashRes.body.releaseReadiness;
+      for (const key of ['totalJobs', 'publishedNonArtificial', 'pendingNonArtificial', 'isolatedArtificialPending', 'totalSpecies', 'publishedSpecies', 'pendingSpecies', 'qaPassCount', 'qaWarnCount', 'qaFailCount', 'qaStaleCount', 'petDigestMismatchCount', 'currentPetDbDigest', 'petDbRecordCount', 'missingShopCount']) {
+        check(Object.prototype.hasOwnProperty.call(rr, key), `releaseReadiness 应含字段 ${key}`);
+      }
+      checkEqual(rr.currentPetDbDigest, PET_DB_DIGEST, 'releaseReadiness.currentPetDbDigest 应与服务端一致');
+      check(Array.isArray(dashRes.body.shopMatrix) && dashRes.body.shopMatrix.length > 0, 'dashboard.shopMatrix 应为非空数组');
+      check(dashRes.body.shopMatrix.some((s) => s.shop === 'aliceflower.sg'), 'dashboard.shopMatrix 应含回退解析出的 aliceflower.sg');
+      for (const matrixKey of ['allNonArtificial', 'petSafeOnly']) {
+        const m = dashRes.body.gapMatrix[matrixKey];
+        check(Boolean(m && m.byForm && m.byColor && m.cells), `gapMatrix.${matrixKey} 结构应完整`);
+        const formSum = Object.values(m.byForm).reduce((a, b) => a + b, 0);
+        const colorSum = Object.values(m.byColor).reduce((a, b) => a + b, 0);
+        checkEqual(formSum, m.total, `gapMatrix.${matrixKey}.byForm 总和应等于 total`);
+        checkEqual(colorSum, m.total, `gapMatrix.${matrixKey}.byColor 总和应等于 total`);
+      }
+      check(Array.isArray(dashRes.body.topGaps), 'dashboard.topGaps 应为数组');
+      checkEqual(dashRes.body.topicCoverage.length, 5, 'dashboard.topicCoverage 应包含 5 大专题');
+
+      // 6) 受控 POST /api/jobs/batch-qa（仅重算 QA，绝不改 status / 不签核发布）
+      const unauthBatchQa = await fetch(`${app.url}/api/jobs/batch-qa`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: app.url },
+        body: JSON.stringify({ staleOnly: true }),
+      });
+      checkEqual(unauthBatchQa.status, 403, '无 CSRF 令牌调用 POST /api/jobs/batch-qa 应返回 403');
+
+      const overLimitBatchQa = await requestJson(app.url, '/api/jobs/batch-qa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
+        body: JSON.stringify({ ids: Array.from({ length: 201 }, (_, i) => `job-x-${i}`) }),
+      });
+      checkEqual(overLimitBatchQa.status, 400, 'batch-qa 超过 200 条上限必须返回 400');
+
+      // 将一条待审与一条已发布花束在内存中标为 qaStale=true 验证 staleOnly 刷新且绝不改状态
+      const stalePendingTarget = app.store.listJobs().find((j) => j && j.status === 'ready_for_review' && resolveMaterialType(j) !== 'artificial')
+        || app.store.listJobs().find((j) => j && j.status === 'needs_attention');
+      const stalePubTarget = app.store.listJobs().find((j) => j && j.status === 'published' && resolveMaterialType(j) !== 'artificial');
+      check(Boolean(stalePubTarget), '应存在已发布花束用于验证 batch-qa');
+      const trackedIds = [stalePendingTarget?.id, stalePubTarget.id].filter(Boolean);
+      const beforeSnapshots = new Map(trackedIds.map((id) => {
+        const j = app.store.getJob(id);
+        j.qa = null;
+        j.qaStale = true;
+        return [id, { status: j.status, updatedAt: j.updatedAt, exportsLen: (j.exports || []).length }];
+      }));
+
+      const staleFilterRes = await requestJson(app.url, '/api/jobs?view=summary&qaHealth=stale&limit=50');
+      check(staleFilterRes.body.total >= trackedIds.length, 'qaHealth=stale 应精准筛出过期任务');
+
+      const batchQaRes = await requestJson(app.url, '/api/jobs/batch-qa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
+        body: JSON.stringify({ staleOnly: true, limit: 50 }),
+      });
+      checkEqual(batchQaRes.status, 200, 'POST /api/jobs/batch-qa staleOnly 应返回 200');
+      check(batchQaRes.body.processedCount >= trackedIds.length, 'batch-qa 应处理所有过期任务');
+      checkEqual(batchQaRes.body.remainingStaleCount, 0, 'batch-qa 刷新后不应残留过期任务');
+      for (const [id, snap] of beforeSnapshots.entries()) {
+        const after = app.store.getJob(id);
+        checkEqual(after.qaStale, false, `batch-qa 后 ${id} 应清除 qaStale`);
+        check(Boolean(after.qa && after.qa.summary), `batch-qa 后 ${id} 应生成最新 QA 报告`);
+        checkEqual(after.status, snap.status, `batch-qa 严禁修改 ${id} 的 status`);
+        checkEqual(after.updatedAt, snap.updatedAt, `batch-qa 应保持 ${id} 的 updatedAt 不变`);
+        checkEqual((after.exports || []).length, snap.exportsLen, `batch-qa 严禁自动签核导出 ${id}`);
+      }
+
+      info(`指挥中心后端契约回归通过（新增 ${assertionCount - cmdBefore} 项断言）`);
     }
 
     step('收尾校验：mock 原图与品牌图标未被修改');

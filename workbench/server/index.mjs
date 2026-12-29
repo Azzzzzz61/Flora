@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import {
   ASSETS_MOCK_DIR,
   CATALOG_SPECIES,
@@ -28,6 +29,7 @@ import {
   approveSpecies,
   approveJob,
   batchApproveJobs,
+  batchRerunJobsQA,
   createJob,
   createWorkbenchSpecies,
   ensureSeedJobs,
@@ -48,6 +50,22 @@ import {
   unpublishSpecies,
 } from './pipeline.mjs';
 import {
+  PUBLISHED_JOB_STATUSES,
+  analyzeJobPetSafety,
+  buildDashboardData,
+  buildSeasonPeakIndex,
+  buildSpeciesUsageStats,
+  computeQueueFacets,
+  getJobQaHealth,
+  getSpeciesPetSeverity,
+  isPublishedJob,
+  jobHasSpeciesId,
+  jobShopId,
+  jobShopKey,
+  matchesJobTopic,
+  resolveJobColorFamily,
+} from './analytics.mjs';
+import {
   BOUQUET_FORMS,
   MATERIAL_TYPES,
   curationFields,
@@ -61,7 +79,7 @@ const MAX_BODY_BYTES = 120 * 1024 * 1024;
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff']);
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 const STUDIO_TOKEN_FILE = '.studio.token';
-const PUBLISHED_JOB_STATUSES = new Set(['published', 'exported', 'approved']);
+const GZIP_MIN_BYTES = 1024;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -172,11 +190,27 @@ function assertProtectedWriteRequest(req, security, pathname) {
   }
 }
 
+function appendVaryHeader(res, token) {
+  const existing = res.getHeader('Vary');
+  if (!existing) {
+    res.setHeader('Vary', token);
+    return;
+  }
+  const values = String(existing)
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!values.some((part) => part.toLowerCase() === token.toLowerCase())) {
+    values.push(token);
+    res.setHeader('Vary', values.join(', '));
+  }
+}
+
 function applyCors(req, res, boundPort = 0) {
   const origin = req.headers.origin;
   if (typeof origin === 'string' && origin && sameStudioOrigin(req, boundPort)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
+    appendVaryHeader(res, 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
@@ -185,19 +219,26 @@ function applyCors(req, res, boundPort = 0) {
 
 function sendJson(req, res, status, payload, config, boundPort = 0) {
   applyCors(req, res, boundPort);
+  appendVaryHeader(res, 'Accept-Encoding');
   let body;
   try {
     body = redactSecrets(JSON.stringify(payload), config);
   } catch {
     body = JSON.stringify({ ok: false, error: '响应序列化失败' });
   }
-  res.writeHead(status, {
+  const rawBuffer = Buffer.from(body, 'utf8');
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  const useGzip = /\bgzip\b/i.test(acceptEncoding) && rawBuffer.length > GZIP_MIN_BYTES;
+  const outBuffer = useGzip ? zlib.gzipSync(rawBuffer, { level: 6 }) : rawBuffer;
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(body),
+    'Content-Length': outBuffer.length,
     'Cache-Control': 'no-store',
-  });
+  };
+  if (useGzip) headers['Content-Encoding'] = 'gzip';
+  res.writeHead(status, headers);
   if (req.method === 'HEAD') res.end();
-  else res.end(body);
+  else res.end(outBuffer);
 }
 
 function sendError(req, res, status, message, config, extra = {}) {
@@ -674,21 +715,6 @@ function summarizeClusters(jobs) {
   };
 }
 
-function jobShopId(job) {
-  return String(
-    job?.sourceMeta?.shopId ||
-      job?.sourceMeta?.handle ||
-      job?.sourceMeta?.blogger ||
-      (job?.origin === 'flora-base' ? 'flora-base' : ''),
-  )
-    .trim()
-    .replace(/^@+/, '');
-}
-
-function jobShopKey(job) {
-  return jobShopId(job).toLowerCase();
-}
-
 function isJobApprovable(job) {
   return Boolean(job && !job.qaStale && job.qa?.summary?.canApprove === true && isJobQaFresh(job, job.qa));
 }
@@ -737,7 +763,7 @@ function latestExportVersionOf(job) {
   return 0;
 }
 
-function serializeJobSummary(job, { store, groups }) {
+function serializeJobSummary(job, { store, groups, speciesMap = new Map() }) {
   const clusterKey = deriveJobCluster(job).clusterKey;
   const clusterSize = groups.get(clusterKey)?.length || 1;
   const curation = jobCuration(job);
@@ -756,6 +782,9 @@ function serializeJobSummary(job, { store, groups }) {
   const placement = curation.plushiePlacement;
   const hasPlushie =
     placement === 'embedded' || placement === 'detached' || (!placement && job.sourceMeta?.hasPlushie === true);
+  const { petBucket, toxicIngredients } = analyzeJobPetSafety(job, speciesMap);
+  const colorFamily = resolveJobColorFamily(job, speciesMap);
+  const qaHealth = getJobQaHealth(job);
   return {
     id: job.id,
     origin: job.origin || 'workbench',
@@ -767,6 +796,9 @@ function serializeJobSummary(job, { store, groups }) {
     stemsSummary: job.bouquet?.stemsSummary || '',
     form: bouquetFormOf(job.bouquet || {}) || 'creative-bouquet',
     petSafe: job.bouquet?.petSafe === true,
+    petBucket,
+    toxicIngredients,
+    colorFamily,
     dailyLight: job.bouquet?.dailyLight === true,
     ...curation,
     hasPlushie,
@@ -782,6 +814,7 @@ function serializeJobSummary(job, { store, groups }) {
     hasRejection: Boolean(job.lastRejection || (Array.isArray(job.rejections) && job.rejections.length > 0)),
     qaStale: Boolean(job.qaStale),
     qaStaleReason: getJobQaStaleReason(job),
+    qaHealth,
     qaSummary,
     canApprove,
   };
@@ -804,14 +837,26 @@ function decodeJobsCursor(raw) {
   }
 }
 
-function filterJobsByParams(all, groups, searchParams) {
+function matchesJobStatusFilter(job, status) {
+  if (!status) return true;
+  if (status === 'pending') return !PUBLISHED_JOB_STATUSES.has(job.status);
+  if (status === 'published') return PUBLISHED_JOB_STATUSES.has(job.status);
+  return job.status === status;
+}
+
+function filterJobsByParams(all, groups, searchParams, { speciesMap = new Map(), seasonPeakIndex = null } = {}) {
   const clusterKey = searchParams.get('clusterKey') || '';
   const plushie = searchParams.get('plushie') || '';
-  const materialType = searchParams.get('materialType') || '';
-  const status = searchParams.get('status') || '';
+  const materialType = (searchParams.get('materialType') || '').trim();
+  const status = (searchParams.get('status') || '').trim();
   const shop = (searchParams.get('shop') || '').trim().replace(/^@+/, '').toLowerCase();
   const form = (searchParams.get('form') || '').trim();
   const petSafeParam = (searchParams.get('petSafe') || '').trim().toLowerCase();
+  const petBucketParam = (searchParams.get('petBucket') || '').trim().toLowerCase();
+  const topicParam = (searchParams.get('topic') || '').trim().toLowerCase();
+  const colorFamilyParam = (searchParams.get('colorFamily') || '').trim().toLowerCase();
+  const qaHealthParam = (searchParams.get('qaHealth') || '').trim().toLowerCase();
+  const speciesIdParam = (searchParams.get('speciesId') || '').trim();
   const multiClusterOnly = ['1', 'true'].includes((searchParams.get('multiClusterOnly') || '').trim().toLowerCase());
   const dailyLightOnly = ['1', 'true'].includes((searchParams.get('dailyLight') || '').trim().toLowerCase());
   const query = (searchParams.get('q') || '').trim().toLowerCase();
@@ -819,16 +864,15 @@ function filterJobsByParams(all, groups, searchParams) {
   const selected = clusterKey ? groups.get(clusterKey) || [] : all;
   return selected.filter((job) => {
     if (!job) return false;
-    if (materialType && resolveMaterialType(job) !== materialType) return false;
-    if (status) {
-      if (status === 'pending') {
-        if (PUBLISHED_JOB_STATUSES.has(job.status)) return false;
-      } else if (status === 'published') {
-        if (!PUBLISHED_JOB_STATUSES.has(job.status)) return false;
-      } else if (job.status !== status) {
+    if (materialType) {
+      const mat = resolveMaterialType(job);
+      if (materialType === 'non-artificial') {
+        if (mat === 'artificial') return false;
+      } else if (mat !== materialType) {
         return false;
       }
     }
+    if (!matchesJobStatusFilter(job, status)) return false;
     if (shop && jobShopKey(job) !== shop) return false;
     if (form && !matchesBouquetForm(job.bouquet || {}, form)) return false;
     if (petSafeParam === 'true' || petSafeParam === '1') {
@@ -836,6 +880,11 @@ function filterJobsByParams(all, groups, searchParams) {
     } else if (petSafeParam === 'false' || petSafeParam === '0') {
       if (job.bouquet?.petSafe !== false) return false;
     }
+    if (petBucketParam && analyzeJobPetSafety(job, speciesMap).petBucket !== petBucketParam) return false;
+    if (topicParam && !matchesJobTopic(job, topicParam, speciesMap, seasonPeakIndex)) return false;
+    if (colorFamilyParam && resolveJobColorFamily(job, speciesMap) !== colorFamilyParam) return false;
+    if (qaHealthParam && getJobQaHealth(job) !== qaHealthParam) return false;
+    if (speciesIdParam && !jobHasSpeciesId(job, speciesIdParam)) return false;
     if (dailyLightOnly && job.bouquet?.dailyLight !== true) return false;
     if (multiClusterOnly) {
       const ck = deriveJobCluster(job).clusterKey;
@@ -914,7 +963,7 @@ function computeJobsSummaryCounts(all, filteredCount) {
   };
 }
 
-function serializeJob(job, { store, groups = groupJobs(store.listJobs()) }) {
+function serializeJob(job, { store, groups = groupJobs(store.listJobs()), speciesMap = new Map() }) {
   const clone = JSON.parse(JSON.stringify(job));
   clone.clusterKey = deriveJobCluster(job).clusterKey;
   clone.clusterSize = groups.get(clone.clusterKey)?.length || 1;
@@ -965,8 +1014,13 @@ function serializeJob(job, { store, groups = groupJobs(store.listJobs()) }) {
       : null,
   }));
   const canApprove = isJobApprovable(job);
+  const { petBucket, toxicIngredients } = analyzeJobPetSafety(job, speciesMap);
+  clone.petBucket = petBucket;
+  clone.toxicIngredients = toxicIngredients;
+  clone.colorFamily = resolveJobColorFamily(job, speciesMap);
   clone.qaStale = Boolean(job.qaStale);
   clone.qaStaleReason = getJobQaStaleReason(job);
+  clone.qaHealth = getJobQaHealth(job);
   clone.qaSummary = clone.qa?.summary ? { ...clone.qa.summary, canApprove } : null;
   clone.qaReport = clone.qa || null;
   clone.canApprove = canApprove;
@@ -998,6 +1052,70 @@ function serializeSpecies(record, { speciesStore, config }) {
   clone.qaSummary = clone.qaReport?.summary || null;
   clone.canApprove = Boolean(clone.qaReport?.summary?.canApprove);
   return { ...clone, species: clone, item: clone };
+}
+
+/** 单花轻量摘要（去除 6 倍嵌套冗余与大块 qaReport，单条仅保留列表与画廊所需字段） */
+function serializeSpeciesSummary(record, { speciesStore, usageStats }) {
+  const specimenRel = record.media?.specimen || SPECIES_MEDIA_SPECIMEN;
+  const specimenExists = Boolean(speciesStore.getSpecimenPathIfExists(record.id));
+  const version = record.updatedAt || '';
+  const specimenUrl = specimenExists ? speciesFileUrl(record.id, specimenRel, version) : null;
+  const usage = usageStats?.get(record.id);
+  const qaReport = record.qaReport || null;
+  const qaStale = Boolean(
+    !qaReport ||
+      (qaReport.petDbDigest && qaReport.petDbDigest !== PET_DB_DIGEST),
+  );
+  const qaPass = Boolean(!qaStale && qaReport?.summary?.canApprove === true);
+  return {
+    id: record.id,
+    name: record.name || '',
+    latin: record.latin || '',
+    category: record.category || 'cut-flower',
+    status: record.status || 'draft',
+    source: record.origin || 'workbench',
+    petSafe: record.petSafe === true,
+    petSeverity: getSpeciesPetSeverity(record),
+    petLabel: record.petLabel || '',
+    season: record.season || '',
+    vibe: record.vibe || '',
+    shortMeta: record.shortMeta || '',
+    specimenUrl,
+    thumbUrl: specimenUrl,
+    bouquetCount: usage ? usage.bouquetCount : 0,
+    publishedBouquetCount: usage ? usage.publishedBouquetCount : 0,
+    updatedAt: version,
+    qaPass,
+    qaStale,
+  };
+}
+
+function listRelatedBouquetsForSpecies(speciesId, { store }) {
+  const matched = [];
+  for (const job of store.listJobs()) {
+    if (!job || resolveMaterialType(job) === 'artificial') continue;
+    if (jobHasSpeciesId(job, speciesId)) matched.push(job);
+  }
+  matched.sort((a, b) => {
+    const pubDiff = Number(isPublishedJob(b)) - Number(isPublishedJob(a));
+    if (pubDiff !== 0) return pubDiff;
+    return (b.updatedAt || '').localeCompare(a.updatedAt || '') || a.id.localeCompare(b.id);
+  });
+  const relatedBouquets = matched.slice(0, 48).map((job) => {
+    const { coverUrl, coverThumbUrl } = resolveJobCoverUrls(job, store);
+    return {
+      id: job.id,
+      shortName: job.bouquet?.shortName || '',
+      name: job.bouquet?.name || '',
+      form: bouquetFormOf(job.bouquet || {}) || 'creative-bouquet',
+      status: job.status,
+      materialType: resolveMaterialType(job),
+      petSafe: job.bouquet?.petSafe === true,
+      thumbUrl: coverThumbUrl || coverUrl || null,
+      shop: jobShopId(job),
+    };
+  });
+  return { relatedBouquets, relatedBouquetTotal: matched.length };
 }
 
 function computeSpeciesCounts(items) {
@@ -1086,7 +1204,7 @@ function serveStaticFile(req, res, filePath, config, { cacheControl = 'no-cache'
   stream.pipe(res);
 }
 
-function handleFiles(req, res, pathname, { store, config }) {
+function handleFiles(req, res, pathname, url, { store, config }) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     sendError(req, res, 405, '仅支持 GET / HEAD', config);
     return;
@@ -1129,13 +1247,14 @@ function handleFiles(req, res, pathname, { store, config }) {
     sendError(req, res, 400, '禁止路径穿越', config);
     return;
   }
+  const versioned = Boolean(url?.searchParams?.get('v'));
   serveStaticFile(req, res, abs, config, {
-    cacheControl: 'private, max-age=30',
+    cacheControl: versioned ? 'private, max-age=3600' : 'private, max-age=30',
     rootDir: jobDir,
   });
 }
 
-function handleSpeciesFiles(req, res, pathname, { speciesStore, config }) {
+function handleSpeciesFiles(req, res, pathname, url, { speciesStore, config }) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     sendError(req, res, 405, '仅支持 GET / HEAD', config);
     return;
@@ -1178,8 +1297,9 @@ function handleSpeciesFiles(req, res, pathname, { speciesStore, config }) {
     sendError(req, res, 404, '文件不存在', config);
     return;
   }
+  const versioned = Boolean(url?.searchParams?.get('v'));
   serveStaticFile(req, res, abs, config, {
-    cacheControl: 'private, max-age=30',
+    cacheControl: versioned ? 'private, max-age=3600' : 'private, max-age=30',
     rootDir: speciesDir,
   });
 }
@@ -1272,6 +1392,7 @@ function handleStatic(req, res, pathname, { config }) {
           message: 'API 已就绪；workbench/web/ 前端尚未安装。',
           endpoints: [
             'GET /api/status',
+            'GET /api/dashboard',
             'GET /api/catalog',
             'GET /api/species',
             'POST /api/species',
@@ -1286,6 +1407,8 @@ function handleStatic(req, res, pathname, { config }) {
             'POST /api/species/:id/open-export',
             'GET /brand/flora-icon.png',
             'GET /api/jobs',
+            'POST /api/jobs/batch-approve',
+            'POST /api/jobs/batch-qa',
             'GET /api/clusters',
             'POST /api/jobs',
             'GET /api/jobs/:id',
@@ -1476,6 +1599,14 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     );
     return;
   }
+  if (pathname === '/api/dashboard' && (method === 'GET' || method === 'HEAD')) {
+    const dashboard = buildDashboardData({
+      jobs: store.listJobs(),
+      speciesList: speciesStore.listSpecies(),
+    });
+    sendJson(req, res, 200, dashboard, config, boundPort);
+    return;
+  }
   if (pathname === '/api/imports/batch') {
     if (method !== 'POST') {
       sendError(req, res, 405, '批量导入仅支持 POST', config);
@@ -1502,6 +1633,19 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     sendJson(req, res, 200, result, config, boundPort);
     return;
   }
+  if (pathname === '/api/jobs/batch-qa') {
+    if (method !== 'POST') {
+      sendError(req, res, 405, '批量重跑预审仅支持 POST', config);
+      return;
+    }
+    const buffer = await readBody(req);
+    const payload = parseJsonBuffer(buffer);
+    const result = await store.enqueueWrite(() =>
+      batchRerunJobsQA({ store, config, speciesStore, payload }),
+    );
+    sendJson(req, res, 200, result, config, boundPort);
+    return;
+  }
   if (pathname === '/api/catalog' && (method === 'GET' || method === 'HEAD')) {
     sendJson(req, res, 200, { ok: true, count: CATALOG_SPECIES.length, species: getCatalogSummary() }, config, boundPort);
     return;
@@ -1518,7 +1662,9 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
   if (pathname === '/api/jobs' && (method === 'GET' || method === 'HEAD')) {
     const all = store.listJobs();
     const groups = groupJobs(all);
-    const filtered = filterJobsByParams(all, groups, url.searchParams);
+    const speciesMap = new Map(speciesStore.listSpecies().map((sp) => [sp.id, sp]));
+    const seasonPeakIndex = buildSeasonPeakIndex(speciesMap);
+    const filtered = filterJobsByParams(all, groups, url.searchParams, { speciesMap, seasonPeakIndex });
     const view = (url.searchParams.get('view') || '').trim().toLowerCase();
     if (view === 'summary') {
       const limitRaw = url.searchParams.get('limit');
@@ -1538,9 +1684,12 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       }
       filtered.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '') || a.id.localeCompare(b.id));
       const pageItems = filtered.slice(offset, offset + limit);
-      const rows = pageItems.map((job) => serializeJobSummary(job, { store, groups }));
+      const rows = pageItems.map((job) => serializeJobSummary(job, { store, groups, speciesMap }));
       const nextCursor = offset + limit < filtered.length ? encodeJobsCursor(offset + limit, version) : null;
       const counts = computeJobsSummaryCounts(all, filtered.length);
+      const statusParam = (url.searchParams.get('status') || '').trim();
+      const queueJobs = statusParam ? all.filter((job) => job && matchesJobStatusFilter(job, statusParam)) : all;
+      const facets = computeQueueFacets(queueJobs, filtered.length, { groups, speciesMap, seasonPeakIndex });
       sendJson(
         req,
         res,
@@ -1553,6 +1702,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
           limit,
           nextCursor,
           counts,
+          facets,
           rows,
         },
         config,
@@ -1560,7 +1710,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       );
       return;
     }
-    const jobs = filtered.map((job) => serializeJob(job, { store, groups }));
+    const jobs = filtered.map((job) => serializeJob(job, { store, groups, speciesMap }));
     sendJson(req, res, 200, { ok: true, total: jobs.length, count: jobs.length, jobs, items: jobs }, config, boundPort);
     return;
   }
@@ -1568,7 +1718,8 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     const buffer = await readBody(req);
     const input = parseJobInput(req, buffer);
     const job = await store.enqueueWrite(() => createJob({ store, config, input, speciesStore }));
-    const serialized = serializeJob(job, { store, config });
+    const speciesMap = new Map(speciesStore.listSpecies().map((sp) => [sp.id, sp]));
+    const serialized = serializeJob(job, { store, config, speciesMap });
     sendJson(req, res, 201, { ...serialized, ok: true }, config, boundPort);
     return;
   }
@@ -1585,7 +1736,8 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
         sendError(req, res, 404, '任务不存在', config);
         return;
       }
-      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
+      const speciesMap = new Map(speciesStore.listSpecies().map((sp) => [sp.id, sp]));
+      sendJson(req, res, 200, { ...serializeJob(job, { store, config, speciesMap }), ok: true }, config, boundPort);
       return;
     }
     if (method === 'PATCH') {
@@ -1593,7 +1745,8 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       const patch = parseJsonBuffer(buffer);
       validateMaterialInput(patch, patch.bouquet, patch.sourceMeta ?? patch.source_meta);
       const job = await store.enqueueWrite(() => patchJob({ store, config, jobId, patch, speciesStore }));
-      sendJson(req, res, 200, { ...serializeJob(job, { store, config }), ok: true }, config, boundPort);
+      const speciesMap = new Map(speciesStore.listSpecies().map((sp) => [sp.id, sp]));
+      sendJson(req, res, 200, { ...serializeJob(job, { store, config, speciesMap }), ok: true }, config, boundPort);
       return;
     }
     sendError(req, res, 405, '不支持的请求方法', config);
@@ -1734,9 +1887,56 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
   // ── 花材库（花鉴母库）REST API ─────────────────────────────
   if (pathname === '/api/species' && (method === 'GET' || method === 'HEAD')) {
     const records = speciesStore.listSpecies();
+    const view = (url.searchParams.get('view') || '').trim().toLowerCase();
+    if (view === 'summary') {
+      const usageStats = buildSpeciesUsageStats(store.listJobs());
+      const counts = computeSpeciesCounts(records);
+      const categoryFilter = (url.searchParams.get('category') || '').trim();
+      const statusFilter = (url.searchParams.get('status') || '').trim();
+      const severityFilter = (url.searchParams.get('petSeverity') || '').trim().toLowerCase();
+      const query = (url.searchParams.get('q') || '').trim().toLowerCase();
+      let rows = records.map((record) => serializeSpeciesSummary(record, { speciesStore, usageStats }));
+      if (categoryFilter && categoryFilter !== 'all') {
+        rows = rows.filter((row) => row.category === categoryFilter);
+      }
+      if (statusFilter && statusFilter !== 'all') {
+        rows = rows.filter((row) =>
+          statusFilter === 'published'
+            ? row.status === 'published' || row.status === 'approved'
+            : row.status === statusFilter,
+        );
+      }
+      if (severityFilter && severityFilter !== 'all') {
+        rows = rows.filter((row) => row.petSeverity === severityFilter);
+      }
+      if (query) {
+        rows = rows.filter((row) =>
+          [row.id, row.name, row.latin, row.vibe, row.season, row.shortMeta, row.petLabel]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .includes(query),
+        );
+      }
+      sendJson(
+        req,
+        res,
+        200,
+        {
+          ok: true,
+          view: 'summary',
+          total: rows.length,
+          counts,
+          rows,
+        },
+        config,
+        boundPort,
+      );
+      return;
+    }
     const items = records.map((record) => serializeSpecies(record, { speciesStore, config }));
     const counts = computeSpeciesCounts(items);
-    sendJson(req, res, 200, { ok: true, species: items, items, counts }, config);
+    sendJson(req, res, 200, { ok: true, species: items, items, counts }, config, boundPort);
     return;
   }
   if (pathname === '/api/species' && method === 'POST') {
@@ -1776,6 +1976,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       try {
         const record = ensureSpeciesQaReport({ speciesStore, config, id: speciesId });
         const serialized = serializeSpecies(record, { speciesStore, config });
+        const { relatedBouquets, relatedBouquetTotal } = listRelatedBouquetsForSpecies(speciesId, { store });
         sendJson(
           req,
           res,
@@ -1786,8 +1987,11 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
             species: serialized,
             item: serialized,
             qaReport: serialized.qaReport,
+            relatedBouquets,
+            relatedBouquetTotal,
           },
           config,
+          boundPort,
         );
       } catch (error) {
         sendError(req, res, error.statusCode || 400, error.message, config);
@@ -1967,11 +2171,11 @@ function createRequestHandler({ store, speciesStore, config, security = {} }) {
         return;
       }
       if (pathname.startsWith('/files/')) {
-        handleFiles(req, res, pathname, { store, config });
+        handleFiles(req, res, pathname, url, { store, config });
         return;
       }
       if (pathname.startsWith('/species-files/')) {
-        handleSpeciesFiles(req, res, pathname, { speciesStore, config });
+        handleSpeciesFiles(req, res, pathname, url, { speciesStore, config });
         return;
       }
       if (pathname.startsWith('/catalog-files/')) {

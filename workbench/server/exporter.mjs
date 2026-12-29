@@ -398,7 +398,7 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
       secondary: bouquet.recipeSummary?.secondary || '',
       foliage: bouquet.recipeSummary?.foliage || '',
     } : deriveRecipeSummary(stems),
-    defaultGreeting: bouquet.defaultGreeting,
+    defaultGreeting: typeof bouquet.defaultGreeting === 'string' ? bouquet.defaultGreeting : '',
     aiReason: bouquet.aiReason,
     stems,
   };
