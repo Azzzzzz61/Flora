@@ -489,22 +489,88 @@ function listFilesRecursive(dir, base = dir) {
   return result;
 }
 
-export function getNextExportVersion(distDir, bouquetId) {
-  const safeId = safeBouquetId(bouquetId);
+function nextExportVersion(distDir, parts, label) {
   const distRoot = path.resolve(distDir);
-  const bouquetDist = path.join(distRoot, safeId);
-  if (!fs.existsSync(bouquetDist)) return 1;
+  const target = path.join(distRoot, ...parts);
+  if (!fs.existsSync(target)) return 1;
   const distReal = fs.realpathSync(distRoot);
-  const bouquetReal = fs.realpathSync(bouquetDist);
-  if (!(bouquetReal === distReal || bouquetReal.startsWith(distReal + path.sep))) {
-    throw exporterError('导出目录越界（符号链接逃逸已拒绝）', 400);
+  const targetReal = fs.realpathSync(target);
+  if (!(targetReal === distReal || targetReal.startsWith(distReal + path.sep))) {
+    throw exporterError(label + '导出目录越界（符号链接逃逸已拒绝）', 400);
   }
   let max = 0;
-  for (const name of fs.readdirSync(bouquetReal)) {
+  for (const name of fs.readdirSync(targetReal)) {
     const match = /^v(\d+)$/.exec(name);
     if (match) max = Math.max(max, Number(match[1]));
   }
   return max + 1;
+}
+
+export function getNextExportVersion(distDir, bouquetId) {
+  return nextExportVersion(distDir, [safeBouquetId(bouquetId)], '');
+}
+
+function hashExportFiles(stagingDir) {
+  return listFilesRecursive(stagingDir).map(({ rel, full }) => ({
+    path: rel,
+    bytes: fs.statSync(full).size,
+    sha256: sha256File(full),
+  }));
+}
+
+function finishExport({ stagingDir, finalDir, version, identity, packageDir, qaReport,
+  approvedBy, approvedAt, approvalNote, config, transaction }) {
+  // 全部已导出文件 SHA-256（qa-report.json 自身排除，避免自引用哈希）
+  const fileEntries = hashExportFiles(stagingDir);
+  const fileHashes = Object.fromEntries(fileEntries.map((entry) => [entry.path, entry.sha256]));
+
+  const qaExport = scrubConfigSecrets({
+    ...qaReport,
+    summary: { ...(qaReport.summary || {}) },
+    approvedBy,
+    approvedAt,
+    approvalNote,
+    approval: {
+      approvedBy,
+      approvedAt,
+      note: approvalNote,
+    },
+    export: {
+      ...identity,
+      version,
+      packageDir,
+      exportedAt: approvedAt,
+      fileCount: fileEntries.length + 1,
+    },
+    files: fileEntries,
+    fileHashes,
+    hashAlgorithm: 'SHA-256',
+    hashNote: '所有导出文件 SHA-256；qa-report.json 自身不写入自引用哈希',
+  }, config);
+  fs.writeFileSync(
+    path.join(stagingDir, 'qa-report.json'),
+    JSON.stringify(qaExport, null, 2) + '\n',
+    'utf8',
+  );
+
+  if (fs.existsSync(finalDir)) {
+    throw exporterError(`导出目标版本目录已存在：v${version}`, 409);
+  }
+  const exportedFiles = hashExportFiles(stagingDir);
+  transaction.install(stagingDir, finalDir);
+  return {
+    ok: true,
+    ...identity,
+    version,
+    packageDir,
+    dir: finalDir,
+    files: exportedFiles,
+    fileHashes,
+    approvedBy,
+    approvedAt,
+    approvalNote,
+    qaSummary: qaExport.summary,
+  };
 }
 
 /**
@@ -617,65 +683,10 @@ export function exportBouquet(job, options = {}) {
       'utf8',
     );
 
-    // 全部已导出文件 SHA-256（qa-report.json 自身排除，避免自引用哈希）
-    const fileEntries = listFilesRecursive(stagingDir).map(({ rel, full }) => ({
-      path: rel,
-      bytes: fs.statSync(full).size,
-      sha256: sha256File(full),
-    }));
-    const fileHashes = Object.fromEntries(fileEntries.map((entry) => [entry.path, entry.sha256]));
-
-    const qaExport = scrubConfigSecrets({
-      ...qaReport,
-      summary: { ...(qaReport.summary || {}) },
-      approvedBy,
-      approvedAt,
-      approvalNote,
-      approval: {
-        approvedBy,
-        approvedAt,
-        note: approvalNote,
-      },
-      export: {
-        bouquetId,
-        version,
-        packageDir: `${bouquetId}/v${version}`,
-        exportedAt: approvedAt,
-        fileCount: fileEntries.length + 1,
-      },
-      files: fileEntries,
-      fileHashes,
-      hashAlgorithm: 'SHA-256',
-      hashNote: '所有导出文件 SHA-256；qa-report.json 自身不写入自引用哈希',
-    }, config);
-    fs.writeFileSync(
-      path.join(stagingDir, 'qa-report.json'),
-      JSON.stringify(qaExport, null, 2) + '\n',
-      'utf8',
-    );
-
-    if (fs.existsSync(finalDir)) {
-      throw exporterError(`导出目标版本目录已存在：v${version}`, 409);
-    }
-    const exportedFiles = listFilesRecursive(stagingDir).map(({ rel, full }) => ({
-      path: rel,
-      bytes: fs.statSync(full).size,
-      sha256: sha256File(full),
-    }));
-    options.transaction.install(stagingDir, finalDir);
-    return {
-      ok: true,
-      bouquetId,
-      version,
-      packageDir: `${bouquetId}/v${version}`,
-      dir: finalDir,
-      files: exportedFiles,
-      fileHashes,
-      approvedBy,
-      approvedAt,
-      approvalNote,
-      qaSummary: qaExport.summary,
-    };
+    return finishExport({
+      stagingDir, finalDir, version, identity: { bouquetId }, packageDir: bouquetId + '/v' + version,
+      qaReport, approvedBy, approvedAt, approvalNote, config, transaction: options.transaction,
+    });
   } catch (error) {
     try {
       fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -730,21 +741,7 @@ function resolveSpeciesFile(speciesDir, relativePath, label) {
 }
 
 export function getNextSpeciesExportVersion(distDir, speciesId) {
-  const safeId = safeSpeciesId(speciesId);
-  const distRoot = path.resolve(distDir);
-  const speciesDist = path.join(distRoot, 'species', safeId);
-  if (!fs.existsSync(speciesDist)) return 1;
-  const distReal = fs.realpathSync(distRoot);
-  const speciesReal = fs.realpathSync(speciesDist);
-  if (!(speciesReal === distReal || speciesReal.startsWith(distReal + path.sep))) {
-    throw exporterError('花材导出目录越界（符号链接逃逸已拒绝）', 400);
-  }
-  let max = 0;
-  for (const name of fs.readdirSync(speciesReal)) {
-    const match = /^v(\d+)$/.exec(name);
-    if (match) max = Math.max(max, Number(match[1]));
-  }
-  return max + 1;
+  return nextExportVersion(distDir, ['species', safeSpeciesId(speciesId)], '花材');
 }
 
 export function buildExportSpeciesRecord(species) {
@@ -916,61 +913,10 @@ export function exportSpeciesPackage(species, options = {}) {
       'utf8',
     );
 
-    const fileEntries = listFilesRecursive(stagingDir).map(({ rel, full }) => ({
-      path: rel,
-      bytes: fs.statSync(full).size,
-      sha256: sha256File(full),
-    }));
-    const fileHashes = Object.fromEntries(fileEntries.map((entry) => [entry.path, entry.sha256]));
-    const qaExport = scrubConfigSecrets(
-      {
-        ...qaReport,
-        summary: { ...(qaReport.summary || {}) },
-        approvedBy,
-        approvedAt,
-        approvalNote,
-        approval: { approvedBy, approvedAt, note: approvalNote },
-        export: {
-          speciesId,
-          version,
-          packageDir: `species/${speciesId}/v${version}`,
-          exportedAt: approvedAt,
-          fileCount: fileEntries.length + 1,
-        },
-        files: fileEntries,
-        fileHashes,
-        hashAlgorithm: 'SHA-256',
-        hashNote: '所有导出文件 SHA-256；qa-report.json 自身不写入自引用哈希',
-      },
-      config,
-    );
-    fs.writeFileSync(
-      path.join(stagingDir, 'qa-report.json'),
-      JSON.stringify(qaExport, null, 2) + '\n',
-      'utf8',
-    );
-    if (fs.existsSync(finalDir)) {
-      throw exporterError(`导出目标版本目录已存在：v${version}`, 409);
-    }
-    const exportedFiles = listFilesRecursive(stagingDir).map(({ rel, full }) => ({
-      path: rel,
-      bytes: fs.statSync(full).size,
-      sha256: sha256File(full),
-    }));
-    options.transaction.install(stagingDir, finalDir);
-    return {
-      ok: true,
-      speciesId,
-      version,
-      packageDir: `species/${speciesId}/v${version}`,
-      dir: finalDir,
-      files: exportedFiles,
-      fileHashes,
-      approvedBy,
-      approvedAt,
-      approvalNote,
-      qaSummary: qaExport.summary,
-    };
+    return finishExport({
+      stagingDir, finalDir, version, identity: { speciesId }, packageDir: 'species/' + speciesId + '/v' + version,
+      qaReport, approvedBy, approvedAt, approvalNote, config, transaction: options.transaction,
+    });
   } catch (error) {
     try {
       fs.rmSync(stagingDir, { recursive: true, force: true });

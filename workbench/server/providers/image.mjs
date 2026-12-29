@@ -62,13 +62,6 @@ function mimeForPath(filePath) {
   return 'image/jpeg';
 }
 
-function extFromMime(mime) {
-  if (/png/i.test(mime || '')) return '.png';
-  if (/webp/i.test(mime || '')) return '.webp';
-  if (/gif/i.test(mime || '')) return '.gif';
-  return '.jpg';
-}
-
 function detectImageExt(buffer) {
   if (!buffer || buffer.length < 12) return '.jpg';
   if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return '.png';

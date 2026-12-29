@@ -1360,6 +1360,78 @@ function openInFinder(dir) {
   });
 }
 
+async function openExport(req, res, config, { distDir, id, records, requestedVersion, species = false }) {
+  const exportsList = Array.isArray(records) ? records : [];
+  if (exportsList.length === 0) {
+    sendError(req, res, 409, species ? '该花材尚未导出任何版本' : '该任务尚未导出任何版本', config);
+    return;
+  }
+  let record = exportsList[exportsList.length - 1];
+  if (requestedVersion !== undefined) {
+    const requested = Number(requestedVersion);
+    record = exportsList.find((item) => Number(item.version) === requested);
+    if (!record) {
+      sendError(req, res, 404, `未找到 v${requested} 导出记录`, config);
+      return;
+    }
+  }
+  const version = Number(record.version);
+  if (!Number.isInteger(version) || version <= 0) {
+    sendError(req, res, 409, '导出记录版本号不合法', config);
+    return;
+  }
+  const distRoot = path.resolve(distDir);
+  const parts = species ? ['species', id] : [id];
+  const targetDir = path.resolve(distRoot, ...parts, `v${version}`);
+  if (!targetDir.startsWith(distRoot + path.sep)) {
+    sendError(req, res, 400, '导出目录越界', config);
+    return;
+  }
+  if (!fs.existsSync(targetDir)) {
+    sendError(req, res, 404, '导出目录不存在，请重新签核导出', config);
+    return;
+  }
+  const targetReal = resolveRealPathWithin(distRoot, targetDir);
+  if (!targetReal) {
+    sendError(req, res, 403, '导出目录越界（符号链接逃逸已拒绝）', config);
+    return;
+  }
+  if (!fs.statSync(targetReal).isDirectory()) {
+    sendError(req, res, 404, '导出目录不存在，请重新签核导出', config);
+    return;
+  }
+  const relative = [...parts, 'v' + version].join('/');
+  if (process.platform !== 'darwin') {
+    sendJson(
+      req,
+      res,
+      200,
+      { ok: false, opened: false, error: 'open-export 仅支持 macOS', relative },
+      config,
+    );
+    return;
+  }
+  try {
+    await openInFinder(targetReal);
+    sendJson(
+      req,
+      res,
+      200,
+      {
+        ok: true,
+        opened: true,
+        relative,
+        dir: targetReal,
+        path: targetReal,
+        version,
+      },
+      config,
+    );
+  } catch (error) {
+    sendError(req, res, 500, `无法打开 Finder：${error.message}`, config);
+  }
+}
+
 async function handleApi(req, res, url, { store, speciesStore, config, security = {} }) {
   const boundPort = Number(security.getPort ? security.getPort() : security.boundPort || 0);
   let pathname = url.pathname;
@@ -1653,77 +1725,10 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       return;
     }
     if (action === 'open-export') {
-      const buffer = await readBody(req);
-      const body = parseJsonBuffer(buffer);
-      const job = store.getJob(jobId);
-      const exportsList = Array.isArray(job?.exports) ? job.exports : [];
-      if (exportsList.length === 0) {
-        sendError(req, res, 409, '该任务尚未导出任何版本', config);
-        return;
-      }
-      let record = exportsList[exportsList.length - 1];
-      if (body.version !== undefined) {
-        const requested = Number(body.version);
-        record = exportsList.find((item) => Number(item.version) === requested);
-        if (!record) {
-          sendError(req, res, 404, `未找到 v${requested} 导出记录`, config);
-          return;
-        }
-      }
-      const version = Number(record.version);
-      if (!Number.isInteger(version) || version <= 0) {
-        sendError(req, res, 409, '导出记录版本号不合法', config);
-        return;
-      }
-      const distRoot = path.resolve(store.distDir);
-      const targetDir = path.resolve(distRoot, jobId, `v${version}`);
-      if (!targetDir.startsWith(distRoot + path.sep)) {
-        sendError(req, res, 400, '导出目录越界', config);
-        return;
-      }
-      if (!fs.existsSync(targetDir)) {
-        sendError(req, res, 404, '导出目录不存在，请重新签核导出', config);
-        return;
-      }
-      const targetReal = resolveRealPathWithin(distRoot, targetDir);
-      if (!targetReal) {
-        sendError(req, res, 403, '导出目录越界（符号链接逃逸已拒绝）', config);
-        return;
-      }
-      if (!fs.statSync(targetReal).isDirectory()) {
-        sendError(req, res, 404, '导出目录不存在，请重新签核导出', config);
-        return;
-      }
-      if (process.platform !== 'darwin') {
-        sendJson(
-          req,
-          res,
-          200,
-          { ok: false, opened: false, error: 'open-export 仅支持 macOS', relative: `${jobId}/v${version}` },
-          config,
-        );
-        return;
-      }
-      try {
-        await openInFinder(targetReal);
-        sendJson(
-          req,
-          res,
-          200,
-          {
-            ok: true,
-            opened: true,
-            relative: `${jobId}/v${version}`,
-            dir: targetReal,
-            path: targetReal,
-            version,
-          },
-          config,
-        );
-      } catch (error) {
-        sendError(req, res, 500, `无法打开 Finder：${error.message}`, config);
-      }
-      return;
+      const body = parseJsonBuffer(await readBody(req));
+      return openExport(req, res, config, {
+        distDir: store.distDir, id: jobId, records: store.getJob(jobId)?.exports, requestedVersion: body.version,
+      });
     }
   }
   // ── 花材库（花鉴母库）REST API ─────────────────────────────
@@ -1936,81 +1941,10 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       return;
     }
     if (action === 'open-export') {
-      const buffer = await readBody(req);
-      const body = parseJsonBuffer(buffer);
-      const exportsList = Array.isArray(existingSpecies.exports) ? existingSpecies.exports : [];
-      if (exportsList.length === 0) {
-        sendError(req, res, 409, '该花材尚未导出任何版本', config);
-        return;
-      }
-      let record = exportsList[exportsList.length - 1];
-      if (body.version !== undefined) {
-        const requested = Number(body.version);
-        record = exportsList.find((item) => Number(item.version) === requested);
-        if (!record) {
-          sendError(req, res, 404, `未找到 v${requested} 导出记录`, config);
-          return;
-        }
-      }
-      const version = Number(record.version);
-      if (!Number.isInteger(version) || version <= 0) {
-        sendError(req, res, 409, '导出记录版本号不合法', config);
-        return;
-      }
-      const distRoot = path.resolve(store.distDir);
-      const targetDir = path.resolve(distRoot, 'species', speciesId, `v${version}`);
-      if (!targetDir.startsWith(distRoot + path.sep)) {
-        sendError(req, res, 400, '导出目录越界', config);
-        return;
-      }
-      if (!fs.existsSync(targetDir)) {
-        sendError(req, res, 404, '导出目录不存在，请重新签核导出', config);
-        return;
-      }
-      const targetReal = resolveRealPathWithin(distRoot, targetDir);
-      if (!targetReal) {
-        sendError(req, res, 403, '导出目录越界（符号链接逃逸已拒绝）', config);
-        return;
-      }
-      if (!fs.statSync(targetReal).isDirectory()) {
-        sendError(req, res, 404, '导出目录不存在，请重新签核导出', config);
-        return;
-      }
-      if (process.platform !== 'darwin') {
-        sendJson(
-          req,
-          res,
-          200,
-          {
-            ok: false,
-            opened: false,
-            error: 'open-export 仅支持 macOS',
-            relative: `species/${speciesId}/v${version}`,
-          },
-          config,
-        );
-        return;
-      }
-      try {
-        await openInFinder(targetReal);
-        sendJson(
-          req,
-          res,
-          200,
-          {
-            ok: true,
-            opened: true,
-            relative: `species/${speciesId}/v${version}`,
-            dir: targetReal,
-            path: targetReal,
-            version,
-          },
-          config,
-        );
-      } catch (error) {
-        sendError(req, res, 500, `无法打开 Finder：${error.message}`, config);
-      }
-      return;
+      const body = parseJsonBuffer(await readBody(req));
+      return openExport(req, res, config, {
+        distDir: store.distDir, id: speciesId, records: existingSpecies.exports, requestedVersion: body.version, species: true,
+      });
     }
   }
   sendError(req, res, 404, 'API 路由不存在', config);

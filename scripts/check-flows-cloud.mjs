@@ -42,7 +42,10 @@ import { createUserHandler } from '../cloudfunctions/flora-user/handler.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(THIS_DIR, '..');
-const MP_ROOT = path.join(ROOT, 'miniprogram');
+const SOURCE = path.join(ROOT, 'miniprogram');
+const compiled = process.argv[2] === '--pack';
+const MP_ROOT = compiled ? path.resolve(process.argv[3]) : SOURCE;
+const extension = compiled ? 'js' : 'ts';
 
 const require = createRequire(import.meta.url);
 require.extensions['.ts'] = (mod, filename) => {
@@ -335,11 +338,11 @@ global.wx = {
   },
 };
 
-const load = (rel) => require(path.join(MP_ROOT, rel));
+const load = (rel) => require(path.join(rel.startsWith('mock/') ? SOURCE : MP_ROOT, rel));
 
 function loadComponent(name, props = {}) {
   const rel = name.includes('/') ? name : path.join('components', name);
-  const full = require.resolve(path.join(MP_ROOT, rel, 'index.ts'));
+  const full = require.resolve(path.join(MP_ROOT, rel, 'index.' + extension));
   delete require.cache[full];
   require(full);
   const propValues = {};
@@ -363,7 +366,7 @@ function loadComponent(name, props = {}) {
 }
 
 function loadPage(rel) {
-  const full = require.resolve(path.join(MP_ROOT, rel.includes('/') ? rel : `pkg-tiaohua/pages/${rel}`, 'index.ts'));
+  const full = require.resolve(path.join(MP_ROOT, rel.includes('/') ? rel : `pkg-tiaohua/pages/${rel}`, 'index.' + extension));
   delete require.cache[full];
   require(full);
   return {
@@ -680,10 +683,11 @@ const { RECIPIENT_AFFINITY, VIBE_AFFINITY, DEFAULT_PICKER_ORDER } = load('mock/s
 
 // 切换小程序 FEATURES 为 Cloud 模式并加载业务模块
 const { FEATURES, validateCloudBaseConfig } = load('config/features');
-FEATURES.USE_MOCK_DATA = false;
+if (compiled) assert.equal(FEATURES.USE_MOCK_DATA, false);
+else FEATURES.USE_MOCK_DATA = false;
 FEATURES.MOCK_LATENCY_MS = 0;
 
-const appMod = load('app.ts');
+const appMod = load('app.' + extension);
 const requestMod = load('services/request');
 const catalogClient = load('services/catalog-client');
 const bouquetSvc = load('services/bouquet');
@@ -834,6 +838,15 @@ async function test24And1298PaginationAndParity() {
   const sim = await bouquetSvc.listSimilarBouquets(rel24.bouquetSummaries[0].id, 4);
   assert.equal(sim.length, 4);
   assert.ok(!sim.some((x) => x.id === rel24.bouquetSummaries[0].id));
+  const similarIds = buildSimilarBouquetsIndex(rel24.bouquetSummaries, 4);
+  for (const { id } of rel24.bouquetSummaries) {
+    const remote = await catalogHandler({ apiVersion: 1, op: 'catalog.similar',
+      input: { version: rel24.version, bouquetId: id, limit: 4 } });
+    assert.equal(remote.code, 0);
+    assert.deepEqual(remote.data.items.map(b => b.id), similarIds[id]);
+    assert.deepEqual(bouquetSvc.pickSimilarBouquets(id, rel24.bouquetSummaries).map(b => b.id), similarIds[id]);
+    assert.deepEqual((await bouquetSvc.listSimilarBouquets(id)).map(b => b.id), similarIds[id]);
+  }
   const roseCount = await bouquetSvc.countBouquetsBySpecies('rose');
   const roseExpectedCount = rel24.bouquetSummaries.filter((b) => b.speciesIds.includes('rose')).length;
   assert.equal(roseCount, roseExpectedCount);
@@ -859,6 +872,46 @@ async function test24And1298PaginationAndParity() {
     await sceneSvc.matchScenePickerBouquetsAsync({ ...mild, mildScentOnly: true }), '旧低香参数与新偏好完全等效');
   assert.ok(sceneRes.items.every((r) => r.matchReason && !/\bAI\b|人工智能/i.test(r.matchReason)), '场景快选理由使用审定规则且零 AI 话术');
   assert.equal(metrics.detailObjectFetches, 0, '列表/相似/计数/同属/场景快选全程 0 详情对象读取');
+
+  // 相同快照走静态索引与云函数降级两条路径。破坏客户端收到的索引字节，
+  // 服务端对象保持完好，断言确实切换到签名游标，并与预计算结果逐页逐项比对。
+  const filters = [{ king: 'gift' }, { king: 'season', season: 'summer', sub: 'gentle' },
+    { keyword: '玫瑰', petSafeOnly: true }, { form: 'bouquet' }];
+  const scenes = [{ recipient: 'friend', shuffleSeed: 9, limit: 5, offset: 5 },
+    { recipient: 'mom', colorFamily: 'pink', petSafeOnly: true, shuffleSeed: 2 },
+    { vibe: 'mild', longLastingOnly: true, shuffleSeed: 7 }];
+  for (const fallback of [false, true]) {
+    catalogClient.invalidateCatalogVersion();
+    store.clear();
+    tamperObjectKey = fallback ? rel24.manifest.indexes.bouquetsKey : '';
+    const start = metrics.catalogFnCalls.length;
+    try {
+      for (const query of filters) {
+        const expected = queryAndRankBouquets(rel24.bouquetSummaries, query, rel24.speciesSummaries);
+        let cursor = null;
+        for (let offset = 0; offset === 0 || offset < expected.length; offset += 3) {
+          const page = await bouquetSvc.listBouquetPage(query, cursor, 3);
+          assert.equal(page.total, expected.length);
+          assert.deepEqual(page.items.map(b => b.id), expected.slice(offset, offset + 3).map(b => b.id));
+          cursor = page.nextCursor;
+          assert.equal(Boolean(cursor), offset + 3 < expected.length);
+          if (cursor) assert.equal(cursor.startsWith('loc:'), !fallback);
+        }
+      }
+      for (const filter of scenes) {
+        const query = { ...mild, ...filter };
+        const expected = matchScenePickerBouquets(query, rel24.bouquetSummaries, rel24.speciesSummaries, {
+          recipientAffinity: RECIPIENT_AFFINITY, vibeAffinity: VIBE_AFFINITY, defaultOrder: DEFAULT_PICKER_ORDER,
+        });
+        assert.deepEqual(await sceneSvc.matchScenePickerBouquetsAsync(query), expected);
+      }
+      const calls = metrics.catalogFnCalls.slice(start);
+      assert.equal(calls.includes('catalog.page'), fallback);
+      assert.equal(calls.includes('catalog.scene'), fallback);
+    } finally {
+      tamperObjectKey = '';
+    }
+  }
 
   // 2) 合成 1,298 束压测（1,286 植物 + 12 仿真隔离）全量分页无重漏 & 40903 换版重拉
   const syntheticBouquets = [];
@@ -1594,7 +1647,7 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
 
 async function testCloudLegalAndCompliance() {
   // 1) Cloud 模式隐私与服务协议必须如实披露微信 OpenID 跨设备云同步，零假本地表述、零 AI 话术
-  const { buildLegalSections } = load('pkg-wode/pages/legal/index.ts');
+  const { buildLegalSections } = load('pkg-wode/pages/legal/index.' + extension);
   const terms = buildLegalSections('terms', false);
   const privacy = buildLegalSections('privacy', false);
   const allText = [...terms, ...privacy].map((s) => `${s.heading}\n${s.body}`).join('\n');
@@ -1783,7 +1836,7 @@ async function testOverlayStage2AndPackPlaceholderGuard(rel) {
 
 async function main() {
   try {
-    checkMiniUi(MP_ROOT, 'ts');
+    checkMiniUi(MP_ROOT, extension);
     await testConfigAndSingleInit();
     console.log('✓ [Cloud] configGuardAndSingleInit');
 

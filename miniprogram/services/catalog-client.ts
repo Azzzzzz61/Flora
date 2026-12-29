@@ -1,7 +1,8 @@
+import { CATALOG_ALGO_VERSION } from '../config/catalog-constants';
 import { FEATURES } from '../config/features';
 import { resolveCatalogObjectUrl } from '../config/media';
 import { normalizeBouquetRecord } from '../types/bouquet';
-import type { BouquetItem, BouquetSummary } from '../types/bouquet';
+import type { BouquetItem, BouquetSummary, Page } from '../types/bouquet';
 import type { RecipientKey, VibeKey } from '../types/scene-picker';
 import type { FlowerSpecies, SpeciesSummary } from '../types/species';
 import { sha256Text } from '../utils/sha256';
@@ -582,4 +583,39 @@ export async function getCatalogDetailObject<T extends BouquetItem | FlowerSpeci
     }
     throw error;
   }
+}
+
+export const MAX_PAGE_LIMIT = 30;
+
+export function clampLimit(limit: number): number {
+  return Math.max(1, Math.min(MAX_PAGE_LIMIT, Math.floor(limit)));
+}
+
+export function localPage<T>(
+  version: string, queryDigest: string, offset: number, items: readonly T[], total: number,
+): Page<T> {
+  const next = offset + items.length;
+  const nextCursor = next < total ? `loc:${version}:${queryDigest}:${CATALOG_ALGO_VERSION}:${next}` : null;
+  return { version, items, total, nextCursor };
+}
+
+export function decodeLocalCursor(
+  cursor: string, version: string, queryDigest: string, kind: 'species' | 'bouquet',
+): number {
+  const parts = cursor.split(':');
+  if (parts.length !== 5 || parts[0] !== 'loc') {
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '分页游标格式不合法');
+  }
+  const [, ver, digest, algo, rawOffset] = parts;
+  if (ver !== version) {
+    throw new FloraApiError(ERROR_CODES.SNAPSHOT_STALE, '目录版本已切换，请从首页重新加载');
+  }
+  if (digest !== queryDigest || Number(algo) !== CATALOG_ALGO_VERSION) {
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, kind === 'species' ? '筛选条件已变化，请重新加载' : '筛选条件已变化，请从第一页重新加载');
+  }
+  const offset = Number(rawOffset);
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '分页偏移不合法');
+  }
+  return offset;
 }

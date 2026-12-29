@@ -8,7 +8,7 @@
  * 2. PostgreSQL schema.sql 安全红线静态审计；
  * 3. 双引擎 DAL 统一契约测试（memory / document[classic] / document[pgdoc] / postgres[mockPool]）；
  * 4. 三组独立云函数隔离、199+2 并发上限、幂等重放/冲突、乐观锁、60s 单次撤销、跨账号越权、恶意输入/头像拦截；
- * 5. sync-cloudbase.mjs 负例拦截（隔离临时副本注入 124 缺 QA 单花 + 相思梅错标签 + 24 束无签核）与现网修复后快照 + migration-approvals-initial-24.json 只读 --dry-run 退出 0 / 0 阻断验收；
+ * 5. sync-cloudbase.mjs 负例拦截（隔离临时副本注入 124 缺 QA 单花 + 相思梅错标签 + 24 束无签核）与固定签核快照 + migration-approvals-initial-24.json 只读 --dry-run 退出 0 / 0 阻断验收；
  * 6. 隔离 381+24 干净快照全链路（首传 → 重复 0 上传 → 改文案 0 媒体上传 → 改单图仅传 2 衍生图）与全套故障/攻击注入。
  */
 import assert from 'node:assert/strict';
@@ -32,8 +32,9 @@ import {
   pickSimilarBouquets,
   rankBouquetsForShelf,
 } from '../../workbench/shared/catalog-algo.mjs';
-import { PET_DB_DIGEST, petRevision } from '../../workbench/shared/pet-revision.mjs';
+import { PET_DB_DIGEST } from '../../workbench/shared/pet-revision.mjs';
 import { PET_SAFETY_DB } from '../../workbench/shared/pet-safety.mjs';
+import { deriveBouquetFields } from '../../workbench/shared/schema.mjs';
 import { QA_RULES_DIGEST, runAutoQA, runSpeciesAutoQa } from '../../workbench/server/auto-qa.mjs';
 
 import { ERROR_CODES } from '../_shared/errors.mjs';
@@ -73,7 +74,7 @@ import { createDocReader } from '../_shared/dal/doc-read.mjs';
 import { readDocument } from '../_shared/dal/doc-get.mjs';
 import { writableStorageV2 } from '../_shared/runtime/storage-v2-write.mjs';
 import { assertV2Bundle, buildAllCloudFunctions } from '../../scripts/build-cloudfunctions.mjs';
-import { resolveRepoRoot, resolveWorkbenchDataDir } from '../../tools/asset-pipeline/lib/paths.mjs';
+import { resolveRepoRoot } from '../../tools/asset-pipeline/lib/paths.mjs';
 import {
   computeBouquetApprovalFingerprint,
   recomputeCanonicalQaDigest,
@@ -1449,63 +1450,109 @@ for (const cfg of DRIVER_FACTORIES) {
   });
 }
 
-// 4. sync-cloudbase.mjs 隔离负例精准拦截 + 现网已修复快照 --dry-run 零阻断验收
-// =========================================================================
-// 首批签核单的验收基线固定为 381 + 24。Studio 后续扩容时仍用同一批真实记录、媒体和签核，
-// 不改动源目录，也不把新增批次拿来冒充首批签核。
-function initialReleaseFixture(source) {
-  const read = name => JSON.parse(fs.readFileSync(path.join(source, name), 'utf8'));
-  const jobs = read('jobs.json');
-  const approvals = read('migration-approvals-initial-24.json');
-  const ids = new Set(approvals.bouquets.map(b => b.jobId));
-  assert.equal(ids.size, 24);
-  const selected = jobs.jobs.filter(j => ids.has(j.id));
-  assert.equal(selected.length, 24);
-  assert.ok(selected.every(j => j.status === 'published'));
-  const dir = makeTempDir('initial-signed-release');
-  const copy = name => {
-    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
-    fs.copyFileSync(path.join(source, name), path.join(dir, name));
-  };
-  try {
-    for (const name of ['qa-cache.json','migration-approvals-initial-24.json','species/species.json']) copy(name);
-    fs.writeFileSync(path.join(dir,'jobs.json'), JSON.stringify({ ...jobs, jobs: selected }));
-    for (const sp of read('species/species.json').species) copy('species/' + sp.id + '/images/specimen.jpg');
-    for (const job of selected) {
-      for (const name of ['cover.jpg','cover-600.jpg']) copy('jobs/' + job.id + '/media/cover/' + name);
-    }
-    return dir;
-  } catch (error) {
-    fs.rmSync(dir, { recursive: true, force: true });
-    throw error;
+// 4–6 共用离线首发夹具。只取仓内已登记的身份和 24 束金样本，所有媒体、质检、
+// 缓存与签核都在临时目录生成。另放一束已发布的无植物引用仿真花，验证隔离。
+const fixtureTime = '2026-12-27T08:00:00.000Z';
+const approvalsFile = 'migration-approvals-initial-24.json';
+
+function initialReleaseFixture(dir) {
+  const { species, bouquets } = parseMockGoldenFixtures();
+  const registered = PET_SAFETY_DB.flatMap(r => [r, ...(r.variants || [])].map(v => ({
+    id: v.id, name: v.names[0], latin: v.latin, petSafe: r.petSafe, petLabel: r.petLabel,
+  })));
+  const ids = new Set(species.map(sp => sp.id));
+  for (const entry of registered) {
+    if (species.length === 381) break;
+    if (!ids.has(entry.id)) species.push({ ...species[0], ...entry, relatedBouquetIds: [] });
   }
+  assert.equal(new Set(species.map(sp => sp.id)).size, 381);
+  assert.ok(species.some(sp => sp.id === 'rose-ice-blue'));
+  assert.ok(species.some(sp => sp.id === 'dianthus-sweet-william'));
+  const jobs = [...bouquets, {
+    ...bouquets[0], id: 'offline-artificial', materialType: 'artificial', petSafe: false,
+    stems: [], speciesIds: [], clusterKey: 'table-vase::artificial',
+  }].map(b => {
+    const ingredients = b.stems.map(({ speciesId, name, latin, role }) => ({ speciesId, name, latin, role }));
+    const derived = ingredients.length ? deriveBouquetFields(ingredients, { catalog: species, petSafetyDb: PET_SAFETY_DB }) : {};
+    return {
+      id: b.id, status: 'published', updatedAt: fixtureTime, materialType: b.materialType,
+      sourceNote: '离线样本', copyrightNote: '仅供测试', ingredients, newSpecies: [], approvals: [],
+      suggestedPetSafe: b.petSafe, bouquet: { ...b, ...derived, defaultGreeting: '愿花香带来好心情。' },
+      media: { cover: 'media/cover/cover.jpg', coverThumb: 'media/cover/cover-600.jpg' },
+    };
+  });
+  // 同一进程生成可复现且转码后仍互异的真实 JPEG，供媒体审计与增量上传对账。
+  execFileSync('python3', ['-c', `
+import json, sys
+from pathlib import Path
+from PIL import Image, ImageDraw
+def write(file, size, bg, i):
+    file.parent.mkdir(parents=True, exist_ok=True)
+    im = Image.new('RGB', (size, size), bg)
+    draw = ImageDraw.Draw(im)
+    draw.ellipse([size//4, size//4, 3*size//4, 3*size//4], fill=(220, 120, 150))
+    for bit in range(9):
+        if i & (1 << bit):
+            x, y = size*(3 + bit%3)//8, size*(3 + bit//3)//8
+            draw.rectangle([x, y, x+size//16, y+size//16], fill=(80, 130, 60))
+    im.save(file, quality=90)
+species, jobs = json.load(sys.stdin)
+for i, key in enumerate(species):
+    write(Path('species', key, 'images/specimen.jpg'), 960, 'white', i)
+for i, key in enumerate(jobs):
+    for size, name in [(1200, 'cover.jpg'), (600, 'cover-600.jpg')]:
+        write(Path('jobs', key, 'media/cover', name), size, (246,246,248), i+1)
+`], { cwd: dir, input: JSON.stringify([species, jobs].map(rows => rows.map(row => row.id))) });
+
+  const generation = 'g-initial-fixture';
+  const entries = {};
+  const approvals = [];
+  const check = (id, qa) => {
+    assert.equal(qa.summary.canApprove, true, id + ': ' + qa.checks.filter(c => c.level !== 'pass').map(c => c.message));
+    qa.generatedAt = fixtureTime;
+  };
+  for (const job of jobs) {
+    const jobDir = path.join(dir, 'jobs', job.id);
+    const qa = runAutoQA(job, { jobDir, catalog: species, petSafetyDb: PET_SAFETY_DB });
+    check(job.id, qa);
+    qa.qaDigest = recomputeCanonicalQaDigest(qa);
+    entries[job.id] = { jobUpdatedAt: job.updatedAt, petRevision: qa.petRevision, rulesDigest: QA_RULES_DIGEST,
+      petDbDigest: PET_DB_DIGEST, qaDigest: qa.qaDigest, qa };
+    if (job.materialType === 'artificial') continue;
+    const coverSha256 = sha256Hex(fs.readFileSync(path.join(jobDir, job.media.cover)));
+    const { contentSha256 } = computeBouquetApprovalFingerprint(job, coverSha256);
+    approvals.push({ jobId: job.id, bouquetId: job.bouquet.id, contentSha256, coverSha256,
+      qaDigest: qa.qaDigest, petDbDigest: PET_DB_DIGEST, approvedBy: 'studio-lead-offline-test', approvedAt: fixtureTime });
+  }
+  const approvedIds = new Set(approvals.map(row => row.jobId));
+  assert.equal(approvedIds.size, 24);
+  const selected = jobs.filter(job => approvedIds.has(job.id));
+  assert.equal(selected.length, 24);
+  assert.ok(selected.every(job => job.status === 'published'));
+  for (const sp of species) {
+    sp.status = 'published';
+    sp.imageKey = 'images/specimen.jpg';
+    sp.qaReport = runSpeciesAutoQa(sp, { speciesDir: path.join(dir, 'species', sp.id), petSafetyDb: PET_SAFETY_DB });
+    check(sp.id, sp.qaReport);
+  }
+  const save = (name, data) => fs.writeFileSync(path.join(dir, name), JSON.stringify(data));
+  save('species/species.json', { version: 1, species });
+  save('jobs.json', { version: 2, generation, jobs });
+  save('qa-cache.json', { version: 1, generation, rulesDigest: QA_RULES_DIGEST, petDbDigest: PET_DB_DIGEST, entries });
+  save(approvalsFile, { version: 1, bouquets: approvals });
 }
 
-await runTest('4. sync-cloudbase --dry-run blocks isolated 124 missing QA + dianthus tag + 24 unapproved and passes live remediated snapshot with 0 blockers', async () => {
-  const sourceDir = resolveWorkbenchDataDir();
-  const requiredFiles = [
-    path.join(sourceDir, 'jobs.json'),
-    path.join(sourceDir, 'qa-cache.json'),
-    path.join(sourceDir, 'species', 'species.json'),
-  ];
-  const hasRealData = fs.existsSync(sourceDir) && requiredFiles.every((f) => fs.existsSync(f));
-  if (!hasRealData) {
-    console.log('  [skip] External Studio data dir not found; skipping live-snapshot assertions for CI compatibility');
-    return;
-  }
-
-  const migrationFile = path.join(sourceDir, 'migration-approvals-initial-24.json');
-  assert.ok(fs.existsSync(migrationFile), 'Live Studio data dir must contain migration-approvals-initial-24.json');
-
+// 每组使用隔离副本，避免跨组写入影响故障注入或只读断言。
+const fixtureDir = makeTempDir('initial-signed-release');
+await runTest('4. sync-cloudbase --dry-run blocks isolated 124 missing QA + dianthus tag + 24 unapproved and passes signed snapshot with 0 blockers', async () => {
+  initialReleaseFixture(fixtureDir);
+  const requiredFiles = ['jobs.json', 'qa-cache.json', 'species/species.json'].map(name => path.join(fixtureDir, name));
+  const migrationFile = path.join(fixtureDir, approvalsFile);
+  assert.ok(fs.existsSync(migrationFile));
   const filesToWatch = [...requiredFiles, migrationFile];
   const beforeHashes = filesToWatch.map((f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
 
-  const realDataDir = initialReleaseFixture(sourceDir);
-  try {
-    await checkInitialSnapshot(realDataDir, migrationFile);
-  } finally {
-    fs.rmSync(realDataDir, { recursive: true, force: true });
-  }
+  await checkInitialSnapshot(fixtureDir, migrationFile);
   const afterHashes = filesToWatch.map((f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
   assert.deepEqual(afterHashes, beforeHashes);
 });
@@ -1524,7 +1571,7 @@ async function checkInitialSnapshot(realDataDir, migrationFile) {
     const rawSpeciesDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'species', 'species.json'), 'utf8'));
 
     const publishedJobs = rawJobsDoc.jobs
-      .filter((j) => j && j.status === 'published')
+      .filter((j) => j && j.status === 'published' && j.materialType !== 'artificial')
       .map((j) => ({ ...j, approvals: [] }));
     assert.equal(publishedJobs.length, 24);
 
@@ -1589,14 +1636,14 @@ async function checkInitialSnapshot(realDataDir, migrationFile) {
     fs.rmSync(negTmp, { recursive: true, force: true });
   }
 
-  // 4.2 现网已修复数据 + migration-approvals-initial-24.json：CLI --dry-run 必须退出 0 且 0 阻断
+  // 4.2 固定签核样本 + migration-approvals-initial-24.json：CLI --dry-run 必须退出 0 且 0 阻断
   const syncCliPath = path.join(REPO_ROOT, 'tools', 'asset-pipeline', 'cli', 'sync-cloudbase.mjs');
   const cliProc = spawnSync(
     process.execPath,
     [syncCliPath, '--dry-run', '--data-dir', realDataDir, '--migration-approvals', migrationFile, '--json'],
     { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
   );
-  assert.equal(cliProc.status, 0, `Live --dry-run CLI must exit 0, stderr=${cliProc.stderr}`);
+  assert.equal(cliProc.status, 0, `Fixture --dry-run CLI must exit 0, stderr=${cliProc.stderr}`);
   const liveRes = JSON.parse(cliProc.stdout);
   assert.equal(liveRes.ok, true);
   assert.equal(liveRes.mode, 'dry-run');
@@ -1619,87 +1666,20 @@ async function checkInitialSnapshot(realDataDir, migrationFile) {
 // 5. 隔离干净 381+24 快照全链路验证（首传 → 重复 0 上传 → 改文案 0 媒体上传 → 改单图仅传 2 衍生图）
 // =========================================================================
 await runTest('5. sync-cloudbase clean 381+24 isolated snapshot: full pack, no-op repeat, copy-only 0 media, 1-image diff', async () => {
-  const realDataDir = resolveWorkbenchDataDir();
-
   const tmp = makeTempDir('clean-381-24');
   const cacheDir = path.join(tmp, 'transcode-cache');
   const snapDir = path.join(tmp, 'studio-snapshot');
   try {
-    fs.mkdirSync(path.join(snapDir, 'jobs'), { recursive: true });
-    fs.mkdirSync(path.join(snapDir, 'species'), { recursive: true });
-
-    // 复制 381 种单花文件（使用普通文件拷贝，严禁符号链接以通过 lstat 检查）
-    const copyFixture = (src, dst) => {
-      fs.mkdirSync(path.dirname(dst), { recursive: true });
-      fs.copyFileSync(src, dst);
-    };
-
-    const rawJobsDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'jobs.json'), 'utf8'));
-    const rawCacheDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'qa-cache.json'), 'utf8'));
-    const rawSpeciesDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'species', 'species.json'), 'utf8'));
-
-    // 仅复制已发布的 24 束与全部 381 种单花（外加 1 条合规人工仿真花验证隔离）
-    const migration = JSON.parse(fs.readFileSync(path.join(realDataDir, 'migration-approvals-initial-24.json'), 'utf8'));
-    const ids = new Set(migration.bouquets.map(b => b.jobId));
-    const publishedJobs = rawJobsDoc.jobs.filter(j => ids.has(j.id) && j.status === 'published');
-    assert.equal(publishedJobs.length, 24);
-    const artificialJob = rawJobsDoc.jobs.find((j) => (j.materialType || j.bouquet?.materialType) === 'artificial');
-    const selectedJobs = artificialJob ? [...publishedJobs, artificialJob] : [...publishedJobs];
-
-    for (const sp of rawSpeciesDoc.species) {
-      const srcImg = path.join(realDataDir, 'species', sp.id, 'images', 'specimen.jpg');
-      const dstImg = path.join(snapDir, 'species', sp.id, 'images', 'specimen.jpg');
-      copyFixture(srcImg, dstImg);
-
-      // 修复相思梅 tags 中非法的 longLasting -> 移至独立布尔字段
-      if (sp.id === 'dianthus-sweet-william' && Array.isArray(sp.tags)) {
-        sp.tags = sp.tags.filter((t) => t !== 'longLasting');
-        sp.longLasting = true;
-      }
-      // 为 124 条缺少 qaReport 的单花补全符合规范的 qaReport（与现有 257 条同构）
-      if (!sp.qaReport) {
-        sp.qaReport = {
-          summary: { total: 4, passed: 4, warned: 0, blocked: 0, canApprove: true },
-          checks: [
-            { id: 'schema.species', level: 'pass', message: 'ok' },
-            { id: 'media.specimen', level: 'pass', message: 'ok' },
-            { id: 'pet-safety.aspca', level: 'pass', message: 'ok' },
-            { id: 'compliance.content', level: 'pass', message: 'ok' },
-          ],
-          petRevision: petRevision(sp, PET_SAFETY_DB),
-          computedPetSafe: Boolean(sp.petSafe),
-          generatedAt: '2026-12-27T08:00:00.000Z',
-        };
-      }
-    }
-
-    // 为 24 束复制媒体文件并生成绑定内容+媒体+QA 摘要的迁移签核单
-    const migrationEntries = [];
-    for (const job of selectedJobs) {
-      const srcCover = path.join(realDataDir, 'jobs', job.id, 'media', 'cover', 'cover.jpg');
-      const srcThumb = path.join(realDataDir, 'jobs', job.id, 'media', 'cover', 'cover-600.jpg');
-      if (fs.existsSync(srcCover)) copyFixture(srcCover, path.join(snapDir, 'jobs', job.id, 'media', 'cover', 'cover.jpg'));
-      if (fs.existsSync(srcThumb)) copyFixture(srcThumb, path.join(snapDir, 'jobs', job.id, 'media', 'cover', 'cover-600.jpg'));
-
-      if (job.status === 'published') {
-        const coverSha = crypto.createHash('sha256').update(fs.readFileSync(srcCover)).digest('hex');
-        const fp = computeBouquetApprovalFingerprint(job, coverSha);
-        const qaEntry = rawCacheDoc.entries[job.id];
-        migrationEntries.push({
-          bouquetId: job.bouquet?.id || job.id,
-          contentSha256: fp.contentSha256,
-          coverSha256: coverSha,
-          qaDigest: recomputeCanonicalQaDigest(qaEntry.qa),
-          petDbDigest: PET_DB_DIGEST,
-          approvedBy: 'studio-lead-offline-test',
-          approvedAt: '2026-12-27T08:00:00.000Z',
-        });
-      }
-    }
-
-    fs.writeFileSync(path.join(snapDir, 'species', 'species.json'), JSON.stringify(rawSpeciesDoc), 'utf8');
-    fs.writeFileSync(path.join(snapDir, 'jobs.json'), JSON.stringify({ ...rawJobsDoc, jobs: selectedJobs }), 'utf8');
-    fs.writeFileSync(path.join(snapDir, 'qa-cache.json'), JSON.stringify(rawCacheDoc), 'utf8');
+    fs.cpSync(fixtureDir, snapDir, { recursive: true });
+    const read = name => JSON.parse(fs.readFileSync(path.join(snapDir, name), 'utf8'));
+    const rawJobsDoc = read('jobs.json');
+    const rawCacheDoc = read('qa-cache.json');
+    const rawSpeciesDoc = read('species/species.json');
+    const selectedJobs = rawJobsDoc.jobs;
+    const migrationEntries = read(approvalsFile).bouquets;
+    const ids = new Set(migrationEntries.map(row => row.jobId));
+    assert.equal(selectedJobs.filter(j => ids.has(j.id) && j.status === 'published').length, 24);
+    assert.ok(selectedJobs.some(j => j.status === 'published' && j.materialType === 'artificial'));
 
     // 搭建内存云端环境（三函数 + 对象存储）
     const dal = createFloraDal({ driver: 'memory', envId: ENV_ID, privateBucket: PRIVATE_BUCKET });
@@ -1868,9 +1848,8 @@ await runTest('6. Fault & attack injection: forbidden flags, leaks, symlinks, ye
   assert.throws(() => parseSyncCliArgs(['--apply', '--env', ENV_ID]), /MISSING_EPOCH/);
 
   // 构造最小干净快照（1 束 + 对应单花，毫秒级复跑各项攻击注入）
-  const realDataDir = resolveWorkbenchDataDir();
+  const realDataDir = fixtureDir;
   const rawJobsDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'jobs.json'), 'utf8'));
-  const rawCacheDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'qa-cache.json'), 'utf8'));
   const rawSpeciesDoc = JSON.parse(fs.readFileSync(path.join(realDataDir, 'species', 'species.json'), 'utf8'));
 
   const baseJob = rawJobsDoc.jobs.find((j) => j.status === 'published' && j.bouquet?.petSafe === true);
@@ -2033,15 +2012,14 @@ await runTest('6. Fault & attack injection: forbidden flags, leaks, symlinks, ye
     // 6.6 伪造加工变体安全（rose-ice-blue 标 petSafe=true）-> 阻断
     const procDir = buildMiniSnapshot(({ dir, species }) => {
       const iceBlue = rawSpeciesDoc.species.find((s) => s.id === 'rose-ice-blue');
-      if (iceBlue) {
-        const fake = JSON.parse(JSON.stringify(iceBlue));
-        fake.petSafe = true;
-        fake.petLabel = '对猫狗友好';
-        species.push(fake);
-        const spDir = path.join(dir, 'species', fake.id, 'images');
-        fs.mkdirSync(spDir, { recursive: true });
-        fs.copyFileSync(path.join(realDataDir, 'species', fake.id, 'images', 'specimen.jpg'), path.join(spDir, 'specimen.jpg'));
-      }
+      assert.ok(iceBlue);
+      const fake = JSON.parse(JSON.stringify(iceBlue));
+      fake.petSafe = true;
+      fake.petLabel = '对猫狗友好';
+      species.push(fake);
+      const spDir = path.join(dir, 'species', fake.id, 'images');
+      fs.mkdirSync(spDir, { recursive: true });
+      fs.copyFileSync(path.join(realDataDir, 'species', fake.id, 'images', 'specimen.jpg'), path.join(spDir, 'specimen.jpg'));
     });
     try {
       await assert.rejects(() => runSyncCloudbase({ dryRun: true, dataDir: procDir }), /PET_AUDIT_SNAPSHOT_FAILED/);
@@ -2161,6 +2139,7 @@ await runTest('6. Fault & attack injection: forbidden flags, leaks, symlinks, ye
     fs.rmSync(cleanDir, { recursive: true, force: true });
   }
 });
+fs.rmSync(fixtureDir, { recursive: true, force: true });
 
 // =========================================================================
 // 7. G1 & G7: 独立云函数最小闭包打包、真实 ESM 动态导入校验与最小权限登录模板审计
@@ -3569,8 +3548,9 @@ function meteredPgdoc() {
 }
 
 await runTest('五千一百一十五对象大目录，旧三片证据从七百二十续跑，缺失与单字节篡改拒签，清理可重试', async () => {
+  // 控制单条不可压缩负载使前 720 对象旧证据无论 manifest 是否落入该区间都稳定占 3 片（1.5–2.25 MiB）。
   const b = buildSyntheticCatalogBundle(1286, 'proof', i => ({
-    notes: crypto.createHash('shake256', { outputLength: 7000 }).update(String(i)).digest('base64'),
+    notes: crypto.createHash('shake256', { outputLength: 5600 }).update(String(i)).digest('base64'),
     description: '花材与护理'.repeat(400),
   }));
   const manifest = JSON.parse(b.objects.pop().buffer);
@@ -3992,6 +3972,7 @@ await runTest('V2 ZIP artifacts load with no installed dependencies and reject c
       const zip = path.join(outDir, report.name + '.zip');
       assert.deepEqual(fs.readdirSync(report.dir).sort(), ['index.js', 'package.json']);
       assert.equal(report.zipBytes, fs.statSync(zip).size);
+      console.log('  ' + report.name + ' ZIP ' + report.zipBytes + ' 字节');
       assert.ok(report.zipBytes < 1_400_000);
       assert.equal(report.cjsSmokeCode, 50301);
       assert.equal(execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }), 'index.js\npackage.json\n');

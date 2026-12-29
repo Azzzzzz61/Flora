@@ -75,12 +75,6 @@ function httpError(message, statusCode = 400) {
   return error;
 }
 
-function sha256File(filePath) {
-  const hash = crypto.createHash('sha256');
-  hash.update(fs.readFileSync(filePath));
-  return hash.digest('hex');
-}
-
 function sha256Buffer(buffer) {
   return crypto.createHash('sha256').update(buffer).digest('hex');
 }
@@ -360,66 +354,6 @@ function slugifySpeciesId(value) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   return slug.length >= 2 ? slug.slice(0, 60) : `species-${crypto.randomBytes(2).toString('hex')}`;
-}
-
-function resolveIngredientImageAbs(job, jobDir, ingredient, speciesStore = null) {
-  const roots = controlledResourceRoots(jobDir);
-  if (!ingredient || ingredient.role === 'wrapping') {
-    if (ingredient?.imagePath && isSafeRelativeMediaKey(ingredient.imagePath)) {
-      const abs = jobReadPath(jobDir, ingredient.imagePath);
-      if (fs.existsSync(abs)) return abs;
-    }
-    return null;
-  }
-  // 优先级 1：工作台花材库最新 approved 单花白底图
-  if (speciesStore && ingredient.speciesId) {
-    const approvedPath = speciesStore.findApprovedSpecimenPath(ingredient.speciesId);
-    if (approvedPath && fs.existsSync(approvedPath)) {
-      const allowed = assertControlledAbsolutePath(
-        approvedPath,
-        roots,
-        `花材「${ingredient.name || ingredient.speciesId || '未命名'}」花材库标本图`,
-      );
-      if (fs.existsSync(allowed)) return allowed;
-    }
-  }
-  // 优先级 2：当前任务 newSpecies / media 图；优先级 3：Flora 原生 18 种图
-  const candidates = [];
-  if (ingredient.imagePath) candidates.push(ingredient.imagePath);
-  if (ingredient.speciesId) {
-    if (job.media.species?.[ingredient.speciesId]) candidates.push(job.media.species[ingredient.speciesId]);
-    if (job.media.catalogSpecies?.[ingredient.speciesId]) {
-      candidates.push(job.media.catalogSpecies[ingredient.speciesId]);
-    }
-    const sp = (job.newSpecies || []).find((item) => item.id === ingredient.speciesId);
-    if (sp?.imageKey) candidates.push(sp.imageKey);
-    const catalogSpecies = getCatalogSpeciesById(ingredient.speciesId);
-    if (catalogSpecies?.imageExists) candidates.push(catalogSpecies.imagePath);
-  }
-  for (const candidate of candidates) {
-    if (!candidate) continue;
-    if (path.isAbsolute(candidate)) {
-      const allowed = assertControlledAbsolutePath(
-        candidate,
-        roots,
-        `花材「${ingredient.name || ingredient.speciesId || '未命名'}」imagePath`,
-      );
-      if (fs.existsSync(allowed)) return allowed;
-      continue;
-    }
-    if (!isSafeRelativeMediaKey(candidate)) continue;
-    const abs = jobReadPath(jobDir, candidate);
-    if (fs.existsSync(abs)) return abs;
-  }
-  return null;
-}
-
-function buildSpecItems(job, jobDir, speciesStore = null) {
-  return (job.ingredients || []).map((ingredient) => ({
-    role: ingredient.role,
-    label: ingredient.name || ingredient.speciesId || ingredient.role,
-    imagePath: resolveIngredientImageAbs(job, jobDir, ingredient, speciesStore) || '',
-  }));
 }
 
 function applyDerivedBouquetFields(job, options = {}) {

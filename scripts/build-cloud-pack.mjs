@@ -24,6 +24,7 @@ import { withBuildOutput } from './build-output.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import ts from 'typescript';
+import { transformSync } from 'esbuild';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SRC_MP = path.join(ROOT, 'miniprogram');
@@ -179,6 +180,54 @@ function formatDiagnostics(builtMpDir, diagnostics) {
   });
 }
 
+// 只替换本次生产副本中 FEATURES 的字面量关闭项。按 TS 符号判定，
+// 不改同名局部变量、参数、传给配置校验器的自定义对象或字符串。
+function foldCloudFlags(program, root) {
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(path.join(root, 'config/features.ts'));
+  const symbol = checker.getExportsOfModule(checker.getSymbolAtLocation(source)).find(s => s.name === 'FEATURES');
+  const config = symbol?.valueDeclaration?.initializer;
+  const flags = new Set(['USE_MOCK_DATA', 'ENABLE_GUANGHUA', 'ENABLE_UGC_POSTING', 'ENABLE_PHONE_AUTH']);
+  if (!config || !ts.isObjectLiteralExpression(config) || config.properties.some(p =>
+    !ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name))) throw new Error('生产开关必须直接声明');
+  for (const flag of flags) {
+    if (config.properties.find(p => p.name.text === flag)?.initializer.kind !== ts.SyntaxKind.FalseKeyword) {
+      throw new Error('生产开关未明确关闭 ' + flag);
+    }
+  }
+
+  const touched = new Set();
+  const before = context => file => {
+    function visit(node) {
+      if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && flags.has(node.name.text)) {
+        const ref = checker.getSymbolAtLocation(node.expression);
+        if (ref && (ref === symbol || (ref.flags & ts.SymbolFlags.Alias && checker.getAliasedSymbol(ref) === symbol))) {
+          touched.add(file.fileName);
+          return context.factory.createFalse();
+        }
+      }
+      return ts.visitEachChild(node, visit, context);
+    }
+    return ts.visitNode(file, visit);
+  };
+  // 基线与产物采用相同语法优化，不把格式变化算入开关折叠收益。
+  const optimize = code => transformSync(code, {
+    target: 'es2020', charset: 'utf8', minifySyntax: true, treeShaking: true,
+  }).code;
+  const savings = new Map();
+  const result = program.emit(undefined, (file, code, _bom, _error, sources) => {
+    if (!touched.has(sources[0].fileName)) return;
+    const output = optimize(code);
+    const baseline = optimize(fs.readFileSync(file, 'utf8'));
+    savings.set(path.relative(root, file), Buffer.byteLength(baseline) - Buffer.byteLength(output));
+    fs.writeFileSync(file, output);
+  }, undefined, false, { before: [before] });
+  if (result.emitSkipped || result.diagnostics.length || !touched.size || savings.size !== touched.size) {
+    throw new Error('生产开关折叠失败');
+  }
+  return savings;
+}
+
 function compileAndPruneCloudPack(builtMpDir, tsFiles) {
   const baseTsConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'tsconfig.json'), 'utf8'));
   const parsed = ts.convertCompilerOptionsFromJson(baseTsConfig.compilerOptions, ROOT);
@@ -208,9 +257,9 @@ function compileAndPruneCloudPack(builtMpDir, tsFiles) {
   if (emitResult.emitSkipped || emitResult.diagnostics.length > 0) {
     throw new Error(`Cloud 裁剪包 TypeScript 编译失败:\n  ${formatDiagnostics(builtMpDir, emitResult.diagnostics).join('\n  ')}`);
   }
-  for (const tsFile of tsFiles) {
-    fs.unlinkSync(tsFile);
-  }
+  const savings = foldCloudFlags(program, builtMpDir);
+  for (const tsFile of tsFiles) fs.unlinkSync(tsFile);
+  return savings;
 }
 
 function fmtKB(bytes) {
@@ -499,7 +548,7 @@ function main() {
     if (preScan.tsFiles.length === 0) {
       throw new Error('Cloud 裁剪包未找到待编译的 .ts 源码');
     }
-    compileAndPruneCloudPack(targetBase, preScan.tsFiles);
+    const savings = compileAndPruneCloudPack(targetBase, preScan.tsFiles);
 
     // 校验 2：全量扫描最终产物（0 密钥/本机路径、0 .webp、0 .ts、0 .map、0 残余静态 mock 导入）
     scanOutput(targetBase);
@@ -514,6 +563,11 @@ function main() {
     // 校验 3：扁平结构、页面/组件四件套完整性、node --check 语法校验与相对 require 目标闭环
     verifyCompiledCloudPack(targetBase, scan);
     checkMiniUi(targetBase, 'js');
+    // 无 --out 的离线验收直接运行上述 JS 产物，覆盖优化后的运行时行为。
+    if (!opts.out) {
+      execFileSync(process.execPath, [path.join(ROOT, 'scripts/check-flows-cloud.mjs'), '--pack', targetBase],
+        { stdio: 'inherit' });
+    }
 
     // 校验 4：同口径包体门禁（按最终扁平纯 JS 产物实测，排除 project.config.json）
     const appJson = JSON.parse(fs.readFileSync(path.join(targetBase, 'app.json'), 'utf8'));
@@ -528,7 +582,14 @@ function main() {
     const mainBytes = scan.totalBytes - subTotalBytes;
     const mockMainBytes = dirSize(SRC_MP) - subRoots.reduce((sum, r) => sum + dirSize(path.join(SRC_MP, r)), 0);
 
+    let mainSaved = 0;
+    let totalSaved = 0;
+    for (const [file, bytes] of savings) {
+      if (!subRoots.includes(file.split(path.sep)[0])) mainSaved += bytes;
+      totalSaved += bytes;
+    }
     console.log('Flora CloudBase 生产裁剪包检查（扁平根目录纯 JS）：');
+    console.log('  同口径开关折叠净减：主包 ' + mainSaved + ' 字节，总包 ' + totalSaved + ' 字节');
     console.log(`  主包合计: ${fmtKB(mainBytes)}（${mainBytes} 字节） / <1800 KiB（相比 Mock 主包 ${fmtKB(mockMainBytes)} 释放 ${fmtKB(mockMainBytes - mainBytes)}）`);
     for (const item of subReport) {
       console.log(`  分包 [${item.root}]: ${fmtKB(item.bytes)}（${item.bytes} 字节） / 2048.0 KB`);

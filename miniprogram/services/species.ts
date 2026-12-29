@@ -1,5 +1,4 @@
 import {
-  CATALOG_ALGO_VERSION,
   HUAJIAN_HOT_SPECIES_IDS,
   HUAJIAN_SEASON_TABS,
   SEASON_MONTHS,
@@ -23,10 +22,14 @@ import type {
 import { canonicalJson, sha256Text } from '../utils/sha256';
 import {
   bootstrapCatalog,
+  clampLimit,
+  decodeLocalCursor,
   getCatalogDetailObject,
   getSpeciesIndex,
   invalidateCatalogVersion,
   isCatalogDegraded,
+  localPage,
+  MAX_PAGE_LIMIT,
 } from './catalog-client';
 import { getBouquetById } from './bouquet';
 import { MOCK_DATA } from './mock-data';
@@ -41,7 +44,6 @@ export function getSpeciesFilterOptions(): readonly SpeciesFilterOption[] {
 type AnySpecies = SpeciesSummary | FlowerSpecies;
 const MOCK_SPECIES_VERSION = 'mock-v1';
 const DEFAULT_SPECIES_LIMIT = 24;
-const MAX_SPECIES_LIMIT = 30;
 const GENUS_PATTERN = /^[A-Za-z][A-Za-z-]*$/;
 
 export function extractSpeciesGenus(latin?: string | null): string {
@@ -175,48 +177,21 @@ function querySpeciesLocal<T extends AnySpecies>(
   return list;
 }
 
-function encodeLocalCursor(version: string, queryDigest: string, offset: number): string {
-  return `loc:${version}:${queryDigest}:${CATALOG_ALGO_VERSION}:${offset}`;
-}
-
-function decodeLocalCursor(cursor: string, version: string, queryDigest: string): number {
-  const parts = cursor.split(':');
-  if (parts.length !== 5 || parts[0] !== 'loc') {
-    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '分页游标格式不合法');
-  }
-  const [, ver, digest, algo, rawOffset] = parts;
-  if (ver !== version) {
-    throw new FloraApiError(ERROR_CODES.SNAPSHOT_STALE, '目录版本已切换，请从首页重新加载');
-  }
-  if (digest !== queryDigest || Number(algo) !== CATALOG_ALGO_VERSION) {
-    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '筛选条件已变化，请重新加载');
-  }
-  const offset = Number(rawOffset);
-  if (!Number.isInteger(offset) || offset < 0) {
-    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '分页偏移不合法');
-  }
-  return offset;
-}
-
 /** 统一分页读取单花摘要（默认 24 上限 30，版本化游标与 40903 校验） */
 export async function listSpeciesPage(
   query: SpeciesListQuery = {},
   cursor: string | null = null,
   limit = DEFAULT_SPECIES_LIMIT,
 ): Promise<Page<SpeciesSummary>> {
-  const safeLimit = Math.max(1, Math.min(MAX_SPECIES_LIMIT, Math.floor(limit)));
+  const safeLimit = clampLimit(limit);
   const norm = normalizeSpeciesQuery(query);
   const queryDigest = sha256Text(canonicalJson({ kind: 'species', query: norm }));
 
   if (FEATURES.USE_MOCK_DATA) {
-    const offset = cursor ? decodeLocalCursor(cursor, MOCK_SPECIES_VERSION, queryDigest) : 0;
+    const offset = cursor ? decodeLocalCursor(cursor, MOCK_SPECIES_VERSION, queryDigest, 'species') : 0;
     const filtered = querySpeciesLocal(MOCK_DATA.species, norm);
     const items = filtered.slice(offset, offset + safeLimit).map(toSpeciesSummary);
-    const nextOffset = offset + items.length;
-    const nextCursor = nextOffset < filtered.length
-      ? encodeLocalCursor(MOCK_SPECIES_VERSION, queryDigest, nextOffset)
-      : null;
-    return mockDelay({ version: MOCK_SPECIES_VERSION, items, total: filtered.length, nextCursor });
+    return mockDelay(localPage(MOCK_SPECIES_VERSION, queryDigest, offset, items, filtered.length));
   }
 
   if (isCatalogDegraded() && norm.filter === 'petSafe') {
@@ -246,18 +221,14 @@ export async function listSpeciesPage(
     }
   }
 
-  const offset = cursor ? decodeLocalCursor(cursor, version, queryDigest) : 0;
+  const offset = cursor ? decodeLocalCursor(cursor, version, queryDigest, 'species') : 0;
 
   try {
     const idx = await getSpeciesIndex(ptr);
     if (idx && idx.version === version) {
       const filtered = querySpeciesLocal(idx.items, norm);
       const items = filtered.slice(offset, offset + safeLimit).map(toSpeciesSummary);
-      const nextOffset = offset + items.length;
-      const nextCursor = nextOffset < filtered.length
-        ? encodeLocalCursor(version, queryDigest, nextOffset)
-        : null;
-      return { version, items, total: filtered.length, nextCursor };
+      return localPage(version, queryDigest, offset, items, filtered.length);
     }
   } catch {
     // 回退至云函数
@@ -312,8 +283,8 @@ export async function getSpeciesSummaries(
     // 回退 batch
   }
 
-  for (let i = 0; i < unique.length; i += MAX_SPECIES_LIMIT) {
-    const chunk = unique.slice(i, i + MAX_SPECIES_LIMIT);
+  for (let i = 0; i < unique.length; i += MAX_PAGE_LIMIT) {
+    const chunk = unique.slice(i, i + MAX_PAGE_LIMIT);
     const res = await callFlora<{
       readonly items: readonly { readonly id: string; readonly status: string; readonly item: SpeciesSummary | null }[];
     }>('flora-catalog', 'catalog.batch', { version: ptr.version, kind: 'species', ids: chunk });

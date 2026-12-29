@@ -1,19 +1,6 @@
-import type { FlowerSpecies, HuajianCollection, SpeciesFilterKey } from '../types/species';
+import type { FlowerSpecies, HuajianCollection } from '../types/species';
 
-export interface SpeciesFilterOption {
-  readonly key: SpeciesFilterKey;
-  readonly label: string;
-}
-
-export const SPECIES_FILTER_OPTIONS: readonly SpeciesFilterOption[] = [
-  { key: 'all', label: '全部' },
-  { key: 'seasonal', label: '当季正美' },
-  { key: 'petSafe', label: '养宠安全' },
-  { key: 'longLasting', label: '超长花期' },
-  { key: 'romantic', label: '温柔浪漫' },
-  { key: 'elder', label: '送长辈' },
-  { key: 'minimal', label: '清冷高级' },
-];
+export { SPECIES_FILTER_OPTIONS, type SpeciesFilterOption } from '../config/catalog-constants';
 
 export const MOCK_SPECIES: readonly FlowerSpecies[] = [
   {

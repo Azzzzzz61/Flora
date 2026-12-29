@@ -156,6 +156,27 @@ function buildOutputPackageJson(raw) {
   return `${JSON.stringify(pkg, null, 2)}\n`;
 }
 
+// 独立包只允许目录入口与两个零运行时依赖的纯算法，拒绝符号链接、额外模块和外部依赖。
+function buildCatalogVendor() {
+  const inputs = [
+    VENDOR_ALGO_SRC,
+    path.join(ROOT, 'miniprogram/services/shelf-core.ts'),
+    path.join(ROOT, 'miniprogram/pkg-tiaohua/services/scene-core.ts'),
+  ];
+  if (inputs.some(file => fs.realpathSync(file) !== file)) throw new Error('禁止算法文件使用链接');
+  const { buildSync } = createRequire(import.meta.url)('esbuild');
+  const { metafile, outputFiles } = buildSync({
+    absWorkingDir: ROOT, entryPoints: [VENDOR_ALGO_SRC], bundle: true, write: false,
+    platform: 'node', target: 'node24', format: 'esm', charset: 'utf8', metafile: true,
+  });
+  const files = Object.keys(metafile.inputs).map(file => path.resolve(ROOT, file));
+  if (files.length !== inputs.length || files.some(file => !inputs.includes(file)) ||
+      Object.values(metafile.outputs).some(out => out.imports.length)) {
+    throw new Error('目录算法包含未授权依赖');
+  }
+  return outputFiles[0].text;
+}
+
 function buildOneFunction(spec, outBaseDir) {
   const srcFnDir = path.join(CF_ROOT, spec.name);
   const dstFnDir = path.join(outBaseDir, spec.name);
@@ -189,8 +210,7 @@ function buildOneFunction(spec, outBaseDir) {
       const dest = path.resolve(path.dirname(file), name);
       const rel = path.relative(dstFnDir, dest);
       if (rel === '_vendor/catalog-algo.mjs') {
-        if (fs.realpathSync(VENDOR_ALGO_SRC) !== VENDOR_ALGO_SRC) throw new Error('禁止算法文件使用链接');
-        writeFileEnsureDir(dest, fs.readFileSync(VENDOR_ALGO_SRC, 'utf8'));
+        if (!visited.has(dest)) writeFileEnsureDir(dest, buildCatalogVendor());
       } else if (rel.startsWith('_shared/')) {
         const source = path.join(CF_ROOT, rel);
         if (fs.realpathSync(source) !== source) throw new Error('非法共享模块链接');
