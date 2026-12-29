@@ -6245,7 +6245,7 @@ select:focus-visible {
 .batch-review-bar {
   flex-shrink: 0;
   margin: 8px 14px 2px;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border-radius: 12px;
   border: 1px solid var(--line-strong);
   background: #FAF9FC;
@@ -6253,18 +6253,21 @@ select:focus-visible {
 
 .batch-review-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
   min-width: 0;
 }
 
 .batch-review-meta {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
   min-width: 0;
   font-size: 11px;
+  line-height: 1.3;
   color: var(--ink-2);
   white-space: nowrap;
 }
@@ -6279,9 +6282,11 @@ select:focus-visible {
 }
 
 .batch-clear-btn {
-  padding: 2px 5px;
+  flex-shrink: 0;
+  padding: 2px 6px;
   border-radius: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
+  line-height: 1.2;
   color: var(--iris);
   background: transparent;
   white-space: nowrap;
@@ -6292,13 +6297,16 @@ select:focus-visible {
 }
 
 .btn-batch-approve {
-  flex-shrink: 0;
-  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 30px;
   padding: 0 10px;
   border-radius: 999px;
   background: var(--ink);
   color: #FFFFFF;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
   transition: opacity var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);

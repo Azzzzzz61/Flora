@@ -1074,6 +1074,7 @@ function serializeSpeciesSummary(record, { speciesStore, usageStats }) {
     category: record.category || 'cut-flower',
     status: record.status || 'draft',
     source: record.origin || 'workbench',
+    syncScope: typeof record.syncScope === 'string' && record.syncScope ? record.syncScope : null,
     petSafe: record.petSafe === true,
     petSeverity: getSpeciesPetSeverity(record),
     petLabel: record.petLabel || '',

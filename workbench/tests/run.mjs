@@ -5394,9 +5394,17 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       checkEqual(sampleSpRow.species, undefined, '单花摘要行不得含嵌套 .species');
       checkEqual(sampleSpRow.item, undefined, '单花摘要行不得含嵌套 .item');
       checkEqual(sampleSpRow.qaReport, undefined, '单花摘要行不得含大块 .qaReport');
-      for (const field of ['id', 'name', 'latin', 'category', 'status', 'source', 'petSafe', 'petSeverity', 'petLabel', 'season', 'vibe', 'shortMeta', 'specimenUrl', 'thumbUrl', 'bouquetCount', 'publishedBouquetCount', 'updatedAt', 'qaPass', 'qaStale']) {
+      for (const field of ['id', 'name', 'latin', 'category', 'status', 'source', 'syncScope', 'petSafe', 'petSeverity', 'petLabel', 'season', 'vibe', 'shortMeta', 'specimenUrl', 'thumbUrl', 'bouquetCount', 'publishedBouquetCount', 'updatedAt', 'qaPass', 'qaStale']) {
         check(Object.prototype.hasOwnProperty.call(sampleSpRow, field), `单花摘要行应包含字段 ${field}`);
       }
+      const summaryMpCount = summarySpeciesRes.body.rows.filter((sp) => sp.syncScope === 'miniprogram').length;
+      const fullMpCount = fullSpeciesRes.body.items.filter((sp) => sp.syncScope === 'miniprogram').length;
+      checkEqual(summaryMpCount, fullMpCount, '单花摘要 syncScope=miniprogram 计数应与全量接口一致');
+      checkEqual(summaryMpCount, 63, '单花摘要中「小程序已同步」数量应精准为 63');
+      check(
+        Buffer.byteLength(summarySpeciesRes.text, 'utf8') < 300 * 1024,
+        'GET /api/species?view=summary 原始体积应远低于 300 KB',
+      );
       check(
         Buffer.byteLength(summarySpeciesRes.text, 'utf8') < Buffer.byteLength(fullSpeciesRes.text, 'utf8') * 0.2,
         'GET /api/species?view=summary 原始体积应较全量接口大幅瘦身（< 20%）',
