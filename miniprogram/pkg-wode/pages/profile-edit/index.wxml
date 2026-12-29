@@ -26,7 +26,11 @@
             <image class="nc-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" />
             <image class="nc-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
           </view>
-          <view class="nc-user"><image class="nc-avatar" src="{{avatarUrl}}" mode="aspectFill" />
+          <view class="nc-user">
+            <view wx:if="{{avatarFallback}}" class="nc-avatar nc-avatar--fallback" aria-label="{{profile.nickname}}默认头像">
+              <text class="nc-avatar-initial">{{profileInitial}}</text>
+            </view>
+            <image wx:else class="nc-avatar" src="{{avatarUrl}}" mode="aspectFill" binderror="onAvatarError" />
             <view class="nc-meta"><view class="name-row"><text class="nc-name">{{profile.nickname}}</text>
               <text wx:if="{{profile.city && profile.city !== '不展示'}}" class="city-label">{{profile.city}}</text></view>
               <text wx:if="{{profile.bio}}" class="nc-bio">{{profile.bio}}</text>
@@ -57,7 +61,10 @@
       <view wx:if="{{dirty}}" class="notice"><text>有未保存修改 · 点击底部保存生效</text><button disabled="{{saving}}" bindtap="restore">还原</button></view>
       <view class="field"><text class="field-label">头像</text>
         <button class="avatar-picker" disabled="{{saving}}" aria-label="选择微信头像" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
-          <image src="{{draftAvatarUrl}}" mode="aspectFill" /><view class="camera" aria-hidden="true"><view class="flora-ico flora-ico-camera"></view></view>
+          <view wx:if="{{draftAvatarFallback}}" class="avatar-picker-fallback" aria-hidden="true">
+            <text class="nc-avatar-initial">{{profileInitial}}</text>
+          </view>
+          <image wx:else src="{{draftAvatarUrl}}" mode="aspectFill" binderror="onDraftAvatarError" /><view class="camera" aria-hidden="true"><view class="flora-ico flora-ico-camera"></view></view>
         </button>
       </view>
       <view class="field"><text class="field-label">昵称</text>

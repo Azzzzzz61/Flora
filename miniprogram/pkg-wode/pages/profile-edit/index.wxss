@@ -78,6 +78,27 @@
   background-color: var(--surface-warm);
 }
 
+.nc-avatar--fallback,
+.avatar-picker-fallback {
+  background-color: var(--flora-accent-iris-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avatar-picker-fallback {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.nc-avatar-initial {
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--fg);
+}
+
 .nc-meta {
   flex: 1;
   display: flex;

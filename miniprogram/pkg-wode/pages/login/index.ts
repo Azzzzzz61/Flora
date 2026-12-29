@@ -3,7 +3,7 @@ import type { FloraAppOption } from '../../../app';
 import { FEATURES } from '../../../config/features';
 import { BRAND_ASSETS, resolveMediaUrl } from '../../../config/media';
 import { getSeasonMeta } from '../../../config/seasons';
-import { getUserSession, loginWithWeChatOpenId, logout, uploadUserAvatar } from '../../../services/user';
+import { getUserSession, loginWithWeChatOpenId, logout, resolveUserAvatarUrl, uploadUserAvatar } from '../../../services/user';
 import type { UserProfile, UserSession } from '../../../types/user';
 import { confirmProfileAction } from '../../utils/profile-action';
 
@@ -55,7 +55,7 @@ Page({
     const profile = session.isLoggedIn ? session.profile : null;
     this.setData({
       profile,
-      avatarUrl: resolveMediaUrl(profile?.avatarKey || '') || BRAND_ASSETS.icon,
+      avatarUrl: resolveUserAvatarUrl(profile?.avatarKey),
       ready: true,
       loadFailed: false,
       policyAgreed: false,
@@ -66,6 +66,16 @@ Page({
       previewUrl: '',
       focusNickname: false,
     });
+  },
+  onAvatarError() {
+    if (this.data.avatarUrl && this.data.avatarUrl !== BRAND_ASSETS.icon) {
+      this.setData({ avatarUrl: BRAND_ASSETS.icon });
+    }
+  },
+  onPreviewAvatarError() {
+    if (this.data.previewUrl) {
+      this.setData({ previewUrl: '' });
+    }
   },
   onChooseAvatar(e: WechatMiniprogram.CustomEvent<{ avatarUrl: string }>) {
     const url = e.detail.avatarUrl;

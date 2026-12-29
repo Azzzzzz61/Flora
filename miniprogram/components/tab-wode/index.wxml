@@ -41,7 +41,10 @@
           <!-- 已设置资料态个人资料头 -->
           <view wx:else class="profile-card">
             <view class="profile-user">
-              <image class="profile-avatar" src="{{profileAvatarUrl}}" mode="aspectFill" />
+              <view wx:if="{{profileAvatarFallback}}" class="profile-avatar profile-avatar--fallback" aria-label="{{profile.nickname}}默认头像">
+                <text class="profile-avatar-initial">{{profileInitial}}</text>
+              </view>
+              <image wx:else class="profile-avatar" src="{{profileAvatarUrl}}" mode="aspectFill" binderror="onAvatarError" />
               <view class="profile-meta">
                 <text class="profile-name">{{profile.nickname}}</text>
                 <view wx:if="{{profile.city && profile.city !== '不展示'}}" class="profile-city">
@@ -62,7 +65,7 @@
           </view>
 
           <!-- 收藏夹：无论是否设置头像昵称均可随时查看并直出花束卡 -->
-          <view class="saved-heading">收藏的花束<text class="saved-count tabular">{{savedTotal || savedCards.length}} 款</text></view>
+          <view class="saved-heading">收藏的花束<text class="saved-count tabular">{{savedTotal}} 款</text></view>
 
           <view wx:if="{{savedCards.length === 0}}" class="flora-empty">
             <text class="flora-empty__title">还没有收藏的花束</text>

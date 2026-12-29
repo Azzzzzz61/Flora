@@ -11,6 +11,7 @@ import {
   getUserSession,
   listSavedBouquetPage,
   logout,
+  resolveUserAvatarUrl,
 } from '../../services/user';
 import { ERROR_CODES, FloraApiError } from '../../services/request';
 import type { SavedPageCursor, UserProfile } from '../../types/user';
@@ -33,6 +34,23 @@ interface SavedBouquetCardView {
 }
 
 const SAVED_PAGE_LIMIT = 20;
+const MAX_EMPTY_PAGE_DRAINS = 5;
+
+function getProfileInitial(nickname?: string | null): string {
+  const first = Array.from((nickname || '').trim())[0];
+  return first ? first.toUpperCase() : 'F';
+}
+
+function computeEffectiveSavedTotal(
+  cardsLength: number,
+  rawSavedTotal: number,
+  hasMore: boolean,
+  unresolvedCount: number,
+): number {
+  if (!hasMore) return cardsLength;
+  const adjusted = Math.max(0, rawSavedTotal - Math.max(0, unresolvedCount));
+  return Math.max(cardsLength, adjusted);
+}
 
 Component({
   options: { pureDataPattern: /^_/ },
@@ -44,6 +62,8 @@ Component({
     _clearingCache: false,
     _clearingProfile: false,
     _savedNextCursor: null as SavedPageCursor | null,
+    _rawSavedTotal: 0,
+    _unresolvedSavedMap: {} as Record<string, true>,
     _loadingMoreSaved: false,
     _refreshing: false,
     nav: getNavMetrics(),
@@ -55,6 +75,8 @@ Component({
     brandIcon: resolveMediaUrl(BRAND_ASSETS.icon),
     profile: null as UserProfile | null,
     profileAvatarUrl: '',
+    profileAvatarFallback: false,
+    profileInitial: 'F',
     savedTotal: 0,
     savedHasMore: false,
     savedLoadingMore: false,
@@ -74,7 +96,10 @@ Component({
     headerBottom() { return this.data.nav.totalHeaderHeight; },
     discardEntries() {
       this.data._refreshVersion++;
-      this.setData({ savedCards: [], ready: false });
+      this.data._savedNextCursor = null;
+      this.data._rawSavedTotal = 0;
+      this.data._unresolvedSavedMap = {};
+      this.setData({ savedCards: [], savedTotal: 0, savedHasMore: false, ready: false });
     },
     onResize() { this.setData({ nav: getNavMetrics() }); },
     syncSeason() {
@@ -126,19 +151,23 @@ Component({
 
     async reconcileSavedCards(
       firstPageIds: readonly string[],
-      savedTotal: number,
+      rawSavedTotal: number,
       firstPageNextCursor: SavedPageCursor | null,
     ): Promise<{
       readonly cards: SavedBouquetCardView[];
       readonly keepExisting: boolean;
       readonly nextCursor: SavedPageCursor | null;
       readonly hasMore: boolean;
+      readonly unresolvedMap: Record<string, true>;
     }> {
       const existing = this.data.savedCards;
       const mutationState = getSavedMutationState();
+      const prevUnresolved = this.data._unresolvedSavedMap || {};
+      const prevUnresolvedCount = Object.keys(prevUnresolved).length;
       const unchanged =
         this.data.ready &&
-        savedTotal === this.data.savedTotal &&
+        prevUnresolvedCount === 0 &&
+        rawSavedTotal === this.data._rawSavedTotal &&
         firstPageIds.length <= existing.length &&
         firstPageIds.every((id, i) => existing[i]?.bouquetId === id);
 
@@ -149,6 +178,7 @@ Component({
           keepExisting: true,
           nextCursor: this.data._savedNextCursor,
           hasMore: this.data.savedHasMore,
+          unresolvedMap: prevUnresolved,
         };
       }
 
@@ -163,9 +193,11 @@ Component({
 
         if (continuousDelta) {
           let nextCards = existing.slice();
+          const nextUnresolved: Record<string, true> = { ...prevUnresolved };
           const toInsertIds: string[] = [];
           for (const entry of delta) {
             nextCards = nextCards.filter((card) => card.bouquetId !== entry.bouquetId);
+            delete nextUnresolved[entry.bouquetId];
             if (entry.saved) {
               const existingIdx = toInsertIds.indexOf(entry.bouquetId);
               if (existingIdx >= 0) toInsertIds.splice(existingIdx, 1);
@@ -175,6 +207,9 @@ Component({
           if (toInsertIds.length > 0) {
             const inserted = await this.mapRecordsToCards(toInsertIds);
             const insertedIds = new Set(inserted.map((c) => c.bouquetId));
+            for (const id of toInsertIds) {
+              if (!insertedIds.has(id)) nextUnresolved[id] = true;
+            }
             nextCards = [...inserted, ...nextCards.filter((c) => !insertedIds.has(c.bouquetId))];
           }
           // 校验增量对账后的前排与最新首页一致，且确保没有把已翻页截断
@@ -183,7 +218,7 @@ Component({
             firstPageIds.every((id, i) => nextCards[i]?.bouquetId === id);
           if (headMatches) {
             this.data._lastSavedMutationVersion = mutationState.version;
-            const hasMore = nextCards.length < savedTotal;
+            const hasMore = nextCards.length + Object.keys(nextUnresolved).length < rawSavedTotal;
             let nextCursor = hasMore ? this.data._savedNextCursor : null;
             if (hasMore && nextCards.length <= SAVED_PAGE_LIMIT) {
               nextCursor = firstPageNextCursor;
@@ -199,6 +234,7 @@ Component({
               keepExisting: false,
               nextCursor,
               hasMore: Boolean(nextCursor),
+              unresolvedMap: nextUnresolved,
             };
           }
         }
@@ -213,12 +249,17 @@ Component({
           if (overlapCount >= Math.max(1, firstPageIds.length - 3)) {
             const fetched = missingHeadIds.length ? await this.mapRecordsToCards(missingHeadIds) : [];
             const fetchedMap = new Map(fetched.map((c) => [c.bouquetId, c]));
+            const nextUnresolved: Record<string, true> = { ...prevUnresolved };
+            for (const id of missingHeadIds) {
+              if (fetchedMap.has(id)) delete nextUnresolved[id];
+              else nextUnresolved[id] = true;
+            }
             const headCards = firstPageIds
               .map((id) => existingMap.get(id) || fetchedMap.get(id))
               .filter((c): c is SavedBouquetCardView => Boolean(c));
             const merged = [...headCards, ...tail];
             this.data._lastSavedMutationVersion = mutationState.version;
-            const hasMore = merged.length < savedTotal;
+            const hasMore = merged.length + Object.keys(nextUnresolved).length < rawSavedTotal;
             const nextCursor = hasMore
               ? (FEATURES.USE_MOCK_DATA && merged.length > 0
                   ? `mock_cur:${merged[merged.length - 1].bouquetId}`
@@ -229,18 +270,25 @@ Component({
               keepExisting: false,
               nextCursor,
               hasMore: Boolean(nextCursor),
+              unresolvedMap: nextUnresolved,
             };
           }
         }
       }
 
       const freshCards = await this.mapRecordsToCards(firstPageIds);
+      const resolvedIds = new Set(freshCards.map((c) => c.bouquetId));
+      const unresolvedMap: Record<string, true> = {};
+      for (const id of firstPageIds) {
+        if (!resolvedIds.has(id)) unresolvedMap[id] = true;
+      }
       this.data._lastSavedMutationVersion = mutationState.version;
       return {
         cards: freshCards,
         keepExisting: false,
         nextCursor: firstPageNextCursor,
         hasMore: Boolean(firstPageNextCursor),
+        unresolvedMap,
       };
     },
 
@@ -255,19 +303,56 @@ Component({
       const reconciled = await this.reconcileSavedCards(ids, savedPage.savedTotal, savedPage.nextCursor);
       if (version !== this.data._refreshVersion) return;
 
-      this.data._savedNextCursor = reconciled.nextCursor;
+      let cards = reconciled.cards;
+      let nextCursor = reconciled.nextCursor;
+      let hasMore = reconciled.hasMore;
+      let rawSavedTotal = savedPage.savedTotal;
+      let keepExisting = reconciled.keepExisting;
+      const unresolvedMap: Record<string, true> = { ...reconciled.unresolvedMap };
+
+      // 首页全为失效旧 ID 且仍有后续页时，最多自动续拉数页以定位有效收藏或确认彻底为空
+      for (let guard = 0; guard < MAX_EMPTY_PAGE_DRAINS && cards.length === 0 && nextCursor; guard += 1) {
+        const extraPage = await listSavedBouquetPage(nextCursor, SAVED_PAGE_LIMIT);
+        if (version !== this.data._refreshVersion) return;
+        const extraIds = extraPage.items.map((rec) => rec.bouquetId);
+        const extraCards = await this.mapRecordsToCards(extraIds);
+        if (version !== this.data._refreshVersion) return;
+        const resolvedSet = new Set(extraCards.map((c) => c.bouquetId));
+        for (const id of extraIds) {
+          if (resolvedSet.has(id)) delete unresolvedMap[id];
+          else unresolvedMap[id] = true;
+        }
+        cards = extraCards;
+        rawSavedTotal = extraPage.savedTotal;
+        nextCursor = extraPage.nextCursor;
+        hasMore = Boolean(nextCursor);
+        keepExisting = false;
+      }
+
+      this.data._savedNextCursor = nextCursor;
+      this.data._rawSavedTotal = rawSavedTotal;
+      this.data._unresolvedSavedMap = unresolvedMap;
+      const effectiveSavedTotal = computeEffectiveSavedTotal(
+        cards.length,
+        rawSavedTotal,
+        hasMore,
+        Object.keys(unresolvedMap).length,
+      );
+
       this.setData({
         ready: true,
         isLoggedIn: session.isLoggedIn,
         profile: session.isLoggedIn ? session.profile : null,
         profileAvatarUrl: session.isLoggedIn && session.profile
-          ? (resolveMediaUrl(session.profile.avatarKey) || resolveMediaUrl(BRAND_ASSETS.icon))
+          ? resolveUserAvatarUrl(session.profile.avatarKey)
           : '',
-        savedTotal: savedPage.savedTotal,
+        profileAvatarFallback: false,
+        profileInitial: getProfileInitial(session.isLoggedIn ? session.profile?.nickname : ''),
+        savedTotal: effectiveSavedTotal,
         savedLoadingMore: false,
         savedLoadMoreFailed: false,
-        ...(!reconciled.keepExisting
-          ? { savedHasMore: reconciled.hasMore, savedCards: reconciled.cards }
+        ...(!keepExisting
+          ? { savedHasMore: hasMore, savedCards: cards }
           : {}),
       });
     },
@@ -281,16 +366,30 @@ Component({
       try {
         const nextPage = await listSavedBouquetPage(this.data._savedNextCursor, SAVED_PAGE_LIMIT);
         if (version !== this.data._refreshVersion) return;
-        const moreCards = await this.mapRecordsToCards(nextPage.items.map((r) => r.bouquetId));
+        const pageIds = nextPage.items.map((r) => r.bouquetId);
+        const moreCards = await this.mapRecordsToCards(pageIds);
         if (version !== this.data._refreshVersion) return;
+        const resolvedInPage = new Set(moreCards.map((c) => c.bouquetId));
+        for (const id of pageIds) {
+          if (resolvedInPage.has(id)) delete this.data._unresolvedSavedMap[id];
+          else this.data._unresolvedSavedMap[id] = true;
+        }
         const existing = new Set(this.data.savedCards.map((c) => c.bouquetId));
         const deduped = moreCards.filter((c) => !existing.has(c.bouquetId));
         this.data._savedNextCursor = nextPage.nextCursor;
+        this.data._rawSavedTotal = nextPage.savedTotal;
+        const nextHasMore = Boolean(nextPage.nextCursor);
         const startIndex = this.data.savedCards.length;
+        const effectiveSavedTotal = computeEffectiveSavedTotal(
+          startIndex + deduped.length,
+          nextPage.savedTotal,
+          nextHasMore,
+          Object.keys(this.data._unresolvedSavedMap).length,
+        );
         if (deduped.length > 0) {
           const patch: Record<string, unknown> = {
-            savedTotal: nextPage.savedTotal,
-            savedHasMore: Boolean(nextPage.nextCursor),
+            savedTotal: effectiveSavedTotal,
+            savedHasMore: nextHasMore,
             savedLoadingMore: false,
             savedLoadMoreFailed: false,
           };
@@ -303,8 +402,8 @@ Component({
           }
         } else {
           this.setData({
-            savedTotal: nextPage.savedTotal,
-            savedHasMore: Boolean(nextPage.nextCursor),
+            savedTotal: effectiveSavedTotal,
+            savedHasMore: nextHasMore,
             savedLoadingMore: false,
             savedLoadMoreFailed: false,
           });
@@ -324,6 +423,17 @@ Component({
         this.setData({ savedLoadingMore: false, savedLoadMoreFailed: true });
       } finally {
         if (version === this.data._refreshVersion) this.data._loadingMoreSaved = false;
+      }
+    },
+
+    onAvatarError() {
+      const fallbackIcon = resolveMediaUrl(BRAND_ASSETS.icon);
+      if (this.data.profileAvatarUrl && this.data.profileAvatarUrl !== fallbackIcon) {
+        this.setData({ profileAvatarUrl: fallbackIcon, profileAvatarFallback: false });
+        return;
+      }
+      if (!this.data.profileAvatarFallback) {
+        this.setData({ profileAvatarFallback: true });
       }
     },
 
@@ -420,7 +530,7 @@ Component({
         this.data._refreshVersion += 1;
         this.data._loadingMoreSaved = false;
         this.data._refreshing = false;
-        this.setData({ isLoggedIn: false, profile: null, profileAvatarUrl: '' });
+        this.setData({ isLoggedIn: false, profile: null, profileAvatarUrl: '', profileAvatarFallback: false, profileInitial: 'F' });
         wx.showToast({ title: this.data.isLocalMode ? '已退出资料状态' : '已清除个人资料', icon: 'none' });
       } catch {
         wx.showToast({ title: '操作失败，请重试', icon: 'none' });

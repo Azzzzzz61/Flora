@@ -4415,9 +4415,180 @@ async function overlayTransitionsStage2() {
   }
 }
 
+async function wodeStaleCacheDefense() {
+  const read = rel => fs.readFileSync(nodePath.resolve(__dirname, '../miniprogram', rel), 'utf8');
+  const wodeWxml = read('components/tab-wode/index.wxml');
+  const editWxml = read('pkg-wode/pages/profile-edit/index.wxml');
+  const loginWxml = read('pkg-wode/pages/login/index.wxml');
+  assert.ok(wodeWxml.includes('binderror="onAvatarError"') && wodeWxml.includes('profileAvatarFallback'),
+    'tab-wode 头像必须绑定 binderror 兜底与优雅默认占位');
+  assert.ok(wodeWxml.includes('{{savedTotal}} 款') && !wodeWxml.includes('savedTotal || savedCards.length'),
+    'tab-wode 收藏计数必须直接展示对账后的有效 savedTotal');
+  assert.ok(editWxml.includes('binderror="onAvatarError"') && editWxml.includes('binderror="onDraftAvatarError"'),
+    'profile-edit 名片头像与编辑头像均须绑定 binderror 兜底');
+  assert.ok(loginWxml.includes('binderror="onAvatarError"') && loginWxml.includes('binderror="onPreviewAvatarError"'),
+    'login 页头像展示与选图预览均须绑定 binderror 兜底');
+
+  const sessionBackup = store.get(STORAGE_KEYS.SESSION);
+  const savedBackup = store.get(STORAGE_KEYS.SAVED_BOUQUETS);
+  const origGetFs = wx.getFileSystemManager;
+  const makeRec = id => ({ bouquetId: id, savedAt: '2026-12-08T10:00:00.000Z', selectedPrefs: [], customNote: '' });
+
+  try {
+    // 1) 注入旧缓存已下线 Mock 头像 guanghua/customer-received-tulip.jpg -> 源头安全回退，绝不发红错请求
+    store.set(STORAGE_KEYS.SESSION, {
+      isLoggedIn: true,
+      identityReady: true,
+      hasProfile: true,
+      policyAgreed: true,
+      updatedAt: '2026-12-08T10:00:00.000Z',
+      profile: {
+        id: 'legacy-u1',
+        nickname: '花友旧档',
+        avatarKey: 'guanghua/customer-received-tulip.jpg',
+        city: '上海 · 静安',
+        bio: '旧版缓存资料',
+        authMode: 'openid_profile',
+      },
+    });
+    const sanitizedSession = await account.getUserSession();
+    assert.equal(sanitizedSession.isLoggedIn, true);
+    assert.equal(sanitizedSession.profile.avatarKey, '', '旧缓存已废弃 guanghua/ 头像必须在服务层源头置空回退');
+
+    const me = tabView('wode');
+    await me.refresh();
+    assert.equal(me.data.profileAvatarUrl, '/assets/brand/flora-icon.png', 'tab-wode 绝不请求已清理的 guanghua/ 头像路径');
+    assert.equal(me.data.profileAvatarFallback, false);
+
+    const editor = page('pkg-wode/pages/profile-edit');
+    await editor.refresh();
+    assert.equal(editor.data.avatarUrl, '/assets/brand/flora-icon.png', '名片预览头像自动回退品牌默认图');
+    assert.equal(editor.data.draftAvatarUrl, '/assets/brand/flora-icon.png', '编辑页头像预览同步回退品牌默认图');
+
+    const loginPage = page('pkg-wode/pages/login');
+    await loginPage.refresh();
+    assert.equal(loginPage.data.avatarUrl, '/assets/brand/flora-icon.png', '登录页已登录头像同步回退品牌默认图');
+
+    // 2) 运行期失效本地路径触发 binderror -> 立即清除坏 URL 回退品牌图，极端二次失败再退首字优雅圆标
+    store.set(STORAGE_KEYS.SESSION, {
+      isLoggedIn: true,
+      identityReady: true,
+      hasProfile: true,
+      policyAgreed: true,
+      updatedAt: '2026-12-08T10:00:00.000Z',
+      profile: {
+        id: 'legacy-u2',
+        nickname: '小满花房',
+        avatarKey: 'wxfile://usr/stale-avatar-missing.jpg',
+        city: '杭州 · 西湖',
+        bio: '',
+        authMode: 'openid_profile',
+      },
+    });
+    await me.refresh();
+    assert.equal(me.data.profileAvatarUrl, 'wxfile://usr/stale-avatar-missing.jpg', '无 fs 探针时合法 wxfile:// 正常透传');
+    me.onAvatarError();
+    assert.equal(me.data.profileAvatarUrl, '/assets/brand/flora-icon.png', 'binderror 触发后立即清除坏 URL 并回退默认品牌头像');
+    assert.equal(me.data.profileAvatarFallback, false);
+    me.onAvatarError();
+    assert.equal(me.data.profileAvatarFallback, true, '默认图标异常时优雅降级首字圆标，绝不出现空白灰圈');
+    assert.equal(me.data.profileInitial, '小');
+
+    await editor.refresh();
+    assert.equal(editor.data.avatarUrl, 'wxfile://usr/stale-avatar-missing.jpg');
+    editor.onAvatarError();
+    assert.equal(editor.data.avatarUrl, '/assets/brand/flora-icon.png', '名片头像 binderror 清除坏 URL');
+    editor.onDraftAvatarError();
+    assert.equal(editor.data.draftAvatarUrl, '/assets/brand/flora-icon.png', '编辑头像 binderror 清除坏 URL');
+
+    // 若运行环境提供 FileSystemManager.accessSync 且文件已不存在，读取会话阶段即提前过滤失效 wxfile://
+    wx.getFileSystemManager = () => ({
+      accessSync(filePath) {
+        if (filePath.includes('stale-avatar-missing')) throw new Error('ENOENT');
+      },
+    });
+    const fsCheckedSession = await account.getUserSession();
+    assert.equal(fsCheckedSession.profile.avatarKey, '', '本机已删除的 wxfile:// 头像应在读取阶段安全回退');
+    delete wx.getFileSystemManager;
+
+    // 3) 注入 4 条失效旧收藏 ID -> tab-wode 标题计数与空态完全自洽（0 款 + 空态），且不误删原始存储
+    const staleIds = ['lychee', 'bucket-rose', 'cappuccino', 'cake-peach'];
+    store.set(STORAGE_KEYS.SAVED_BOUQUETS, staleIds.map(makeRec));
+    account.resetCloudUserStateForTest();
+    const meStale = tabView('wode');
+    await meStale.refresh();
+    assert.equal(meStale.data.savedCards.length, 0, '4 条失效旧 ID 过滤后展示空态');
+    assert.equal(meStale.data.savedHasMore, false);
+    assert.equal(meStale.data.savedTotal, 0, '全失效时标题计数必须为 0 款，严禁出现「4 款 + 空态」矛盾');
+    assert.equal(store.get(STORAGE_KEYS.SAVED_BOUQUETS).length, 4, '不破坏性删除本地原始收藏记录，避免跨环境误删');
+
+    await editor.refresh();
+    assert.equal(editor.data.tiles.length, 0, '名片页 4 条失效旧 ID 过滤后不展示残缺卡片');
+    assert.equal(editor.data.total, 0, '名片页底部收藏总数同步扣除失效 ID，绝不展示「已收藏 4 款」');
+
+    // 4) 混合场景（2 失效 + 2 有效）-> 精确扣除失效旧 ID
+    store.set(STORAGE_KEYS.SAVED_BOUQUETS, [
+      makeRec('lychee'),
+      makeRec('tulip-moss-box'),
+      makeRec('cake-peach'),
+      makeRec('marigold-sculpture'),
+    ]);
+    account.resetCloudUserStateForTest();
+    await meStale.refresh();
+    assert.equal(meStale.data.savedCards.length, 2);
+    assert.equal(meStale.data.savedTotal, 2, '2 失效 + 2 有效时精确显示 2 款');
+    assert.equal(meStale.data.savedHasMore, false);
+    await editor.refresh();
+    assert.equal(editor.data.tiles.length, 2);
+    assert.equal(editor.data.total, 2, '名片页混合收藏计数同样精确为 2 款');
+
+    // 5) 多页分页场景：含部分失效 ID（25 条：首页 2 失效 + 18 有效，次页 1 失效 + 4 有效）与全有效 24 条
+    const allBq = await catalog.listBouquets();
+    const valid22 = allBq.slice(0, 22).map(b => b.id);
+    const pagedMixed = [
+      makeRec('lychee'),
+      ...valid22.slice(0, 18).map(makeRec),
+      makeRec('bucket-rose'),
+      makeRec('cappuccino'),
+      ...valid22.slice(18, 22).map(makeRec),
+    ];
+    store.set(STORAGE_KEYS.SAVED_BOUQUETS, pagedMixed);
+    account.resetCloudUserStateForTest();
+    const mePaged = tabView('wode');
+    await mePaged.activate();
+    assert.equal(mePaged.data.savedCards.length, 18, '多页首屏过滤 2 条失效 ID 后展示 18 张有效卡');
+    assert.equal(mePaged.data.savedHasMore, true, '多页首屏仍有下一页');
+    assert.equal(mePaged.data.savedTotal, 23, '多页未加载完时扣除已知 2 条失效 ID，暂计 23 款');
+    await mePaged.onReachBottom();
+    assert.equal(mePaged.data.savedCards.length, 22, '翻完末页后展示全部 22 张有效卡');
+    assert.equal(mePaged.data.savedHasMore, false);
+    assert.equal(mePaged.data.savedTotal, 22, '加载完毕后精确收敛为 22 款有效收藏');
+
+    store.set(STORAGE_KEYS.SAVED_BOUQUETS, allBq.slice(0, 24).map(b => makeRec(b.id)));
+    account.resetCloudUserStateForTest();
+    const meValidMulti = tabView('wode');
+    await meValidMulti.activate();
+    assert.equal(meValidMulti.data.savedCards.length, 20);
+    assert.equal(meValidMulti.data.savedHasMore, true);
+    assert.equal(meValidMulti.data.savedTotal, 24, '正常多页有效收藏总数保持完整 24 款');
+    await meValidMulti.onReachBottom();
+    assert.equal(meValidMulti.data.savedCards.length, 24);
+    assert.equal(meValidMulti.data.savedHasMore, false);
+    assert.equal(meValidMulti.data.savedTotal, 24);
+  } finally {
+    if (origGetFs === undefined) delete wx.getFileSystemManager;
+    else wx.getFileSystemManager = origGetFs;
+    if (sessionBackup === undefined) store.delete(STORAGE_KEYS.SESSION);
+    else store.set(STORAGE_KEYS.SESSION, sessionBackup);
+    if (savedBackup === undefined) store.delete(STORAGE_KEYS.SAVED_BOUQUETS);
+    else store.set(STORAGE_KEYS.SAVED_BOUQUETS, savedBackup);
+    account.resetCloudUserStateForTest();
+  }
+}
+
 (async () => {
   console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
-  for (const test of [tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, personalSubjectCompliance, milestone2Polish, overlayTransitionsStage2]) {
+  for (const test of [tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, milestone2Polish, overlayTransitionsStage2]) {
     await test();
     console.log('✓ [Mock] ' + test.name);
   }

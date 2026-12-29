@@ -7,11 +7,20 @@ import {
   getCityOptions,
   getUserSession,
   listSavedBouquetPage,
+  resolveUserAvatarUrl,
   updateUserProfile,
   uploadUserAvatar,
 } from '../../../services/user';
-import type { UserProfile } from '../../../types/user';
+import type { SavedPageCursor, UserProfile } from '../../../types/user';
 import { renderNamecard, type NamecardTile } from '../../utils/namecard-canvas';
+
+const NAMECARD_TILE_LIMIT = 3;
+const MAX_NAMECARD_EXTRA_PAGES = 5;
+
+function getProfileInitial(nickname?: string | null): string {
+  const first = Array.from((nickname || '').trim())[0];
+  return first ? first.toUpperCase() : 'F';
+}
 
 function fields(profile: UserProfile | null) {
   return {
@@ -68,6 +77,9 @@ Page({
     total: 0,
     avatarUrl: '',
     draftAvatarUrl: '',
+    avatarFallback: false,
+    draftAvatarFallback: false,
+    profileInitial: 'F',
     cityOptions: getCityOptions(),
     ...fields(null),
     dirty: false,
@@ -111,32 +123,81 @@ Page({
           ...fields(null),
           avatarUrl: '',
           draftAvatarUrl: '',
+          avatarFallback: false,
+          draftAvatarFallback: false,
+          profileInitial: 'F',
           posterPath: '',
         });
         return;
       }
       // 名片仅取最近 3 张与总数，再批量映射摘要（零全详情读取）
-      const recentPage = await listSavedBouquetPage(null, 3);
+      const recentPage = await listSavedBouquetPage(null, NAMECARD_TILE_LIMIT);
       if (this.version !== version) return;
       const recentIds = recentPage.items.map((item) => item.bouquetId);
       const summaryMap = await getBouquetSummaries(recentIds);
       if (this.version !== version) return;
 
       const keepDraft = this.data.profile?.id === profile.id && this.data.dirty;
-      const tiles: NamecardTile[] = recentIds
-        .map((id) => summaryMap.get(id))
-        .filter((b): b is NonNullable<typeof b> => Boolean(b))
-        .map((b) => ({
+      const tiles: NamecardTile[] = [];
+      let unresolvedCount = 0;
+      for (const id of recentIds) {
+        const b = summaryMap.get(id);
+        if (!b) {
+          unresolvedCount += 1;
+          continue;
+        }
+        tiles.push({
           shortName: b.shortName,
           coverUrl: resolveMediaUrl(b.thumbImageKey || b.coverImageKey),
           exportCoverUrl: resolveMediaUrl(b.coverImageKey),
-        }));
+        });
+      }
+
+      let rawTotal = recentPage.savedTotal;
+      let nextCursor: SavedPageCursor | null = recentPage.nextCursor;
+      let validCount = tiles.length;
+      // 仅当前 3 条命中失效旧 ID 且存在后续页时补拉，避免名片展示「已收藏 N 款」却为空态
+      for (
+        let guard = 0;
+        guard < MAX_NAMECARD_EXTRA_PAGES && unresolvedCount > 0 && tiles.length < NAMECARD_TILE_LIMIT && nextCursor;
+        guard += 1
+      ) {
+        const extraPage = await listSavedBouquetPage(nextCursor, 20);
+        if (this.version !== version) return;
+        const extraIds = extraPage.items.map((item) => item.bouquetId);
+        const extraMap = await getBouquetSummaries(extraIds);
+        if (this.version !== version) return;
+        for (const id of extraIds) {
+          const b = extraMap.get(id);
+          if (!b) {
+            unresolvedCount += 1;
+            continue;
+          }
+          validCount += 1;
+          if (tiles.length < NAMECARD_TILE_LIMIT) {
+            tiles.push({
+              shortName: b.shortName,
+              coverUrl: resolveMediaUrl(b.thumbImageKey || b.coverImageKey),
+              exportCoverUrl: resolveMediaUrl(b.coverImageKey),
+            });
+          }
+        }
+        rawTotal = extraPage.savedTotal;
+        nextCursor = extraPage.nextCursor;
+      }
+
+      const effectiveTotal = nextCursor
+        ? Math.max(validCount, rawTotal - unresolvedCount)
+        : validCount;
+
       this.setData({
         profile,
-        avatarUrl: resolveMediaUrl(profile.avatarKey) || BRAND_ASSETS.icon,
+        avatarUrl: resolveUserAvatarUrl(profile.avatarKey),
+        avatarFallback: false,
+        profileInitial: getProfileInitial(profile.nickname),
         ready: true,
         loadFailed: false,
-        total: recentPage.savedTotal,
+        total: effectiveTotal,
         tiles,
         posterPath: '',
       });
@@ -164,8 +225,32 @@ Page({
     );
   },
   restore() {
-    this.setData({ ...fields(this.data.profile), draftAvatarUrl: this.data.avatarUrl, nameError: '', focusNickname: false });
+    this.setData({
+      ...fields(this.data.profile),
+      draftAvatarUrl: this.data.avatarUrl,
+      draftAvatarFallback: false,
+      nameError: '',
+      focusNickname: false,
+    });
     this.setDirty(false);
+  },
+  onAvatarError() {
+    if (this.data.avatarUrl && this.data.avatarUrl !== BRAND_ASSETS.icon) {
+      this.setData({ avatarUrl: BRAND_ASSETS.icon, avatarFallback: false });
+      return;
+    }
+    if (!this.data.avatarFallback) {
+      this.setData({ avatarFallback: true });
+    }
+  },
+  onDraftAvatarError() {
+    if (this.data.draftAvatarUrl && this.data.draftAvatarUrl !== BRAND_ASSETS.icon) {
+      this.setData({ draftAvatarUrl: BRAND_ASSETS.icon, draftAvatarFallback: false });
+      return;
+    }
+    if (!this.data.draftAvatarFallback) {
+      this.setData({ draftAvatarFallback: true });
+    }
   },
   onSwitchMode(e: WechatMiniprogram.BaseEvent) {
     if (!this.data.saving && !this.data.exporting) {
@@ -174,7 +259,13 @@ Page({
   },
   onChooseAvatar(e: WechatMiniprogram.CustomEvent<{ avatarUrl: string }>) {
     const key = e.detail.avatarUrl;
-    if (key) this.setData({ draftAvatarKey: key, draftAvatarUrl: resolveMediaUrl(key) });
+    if (key) {
+      this.setData({
+        draftAvatarKey: key,
+        draftAvatarUrl: resolveMediaUrl(key) || BRAND_ASSETS.icon,
+        draftAvatarFallback: false,
+      });
+    }
     this.checkDraft();
   },
   onNicknameInput(e: WechatMiniprogram.Input) {
@@ -214,7 +305,14 @@ Page({
         bio: draftBio,
       });
       this.version += 1;
-      this.setData({ profile: updated, avatarUrl: resolveMediaUrl(updated.avatarKey) || BRAND_ASSETS.icon, mode: 'share', posterPath: '' });
+      this.setData({
+        profile: updated,
+        avatarUrl: resolveUserAvatarUrl(updated.avatarKey),
+        avatarFallback: false,
+        profileInitial: getProfileInitial(updated.nickname),
+        mode: 'share',
+        posterPath: '',
+      });
       this.restore();
       wx.showToast({ title: '资料已保存', icon: 'success' });
     } catch {

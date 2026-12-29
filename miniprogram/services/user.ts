@@ -1,5 +1,6 @@
 import { CITY_OPTIONS } from '../config/catalog-constants';
 import { FEATURES, getWxCloud } from '../config/features';
+import { BRAND_ASSETS, isBrandAssetPath, resolveMediaUrl } from '../config/media';
 import type { BouquetRecipeCard } from '../types/bouquet';
 import type {
   ProfileDraft,
@@ -90,7 +91,68 @@ function saveLocalSession(session: LocalSession): void {
 
 function lastLocalProfile(): UserProfile | null {
   const stored = readStorageStrict<LocalSession | null>(STORAGE_KEYS.SESSION, null);
-  return stored?.profile ?? stored?.lastProfile ?? null;
+  const raw = stored?.profile ?? stored?.lastProfile ?? null;
+  return raw ? sanitizeLocalProfile(raw) : null;
+}
+
+function isLocalFileAccessible(filePath: string): boolean {
+  const fs = typeof wx !== 'undefined' && typeof wx.getFileSystemManager === 'function'
+    ? wx.getFileSystemManager()
+    : null;
+  if (!fs || typeof fs.accessSync !== 'function') return true;
+  try {
+    fs.accessSync(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isActiveMockMediaKey(relPath: string): boolean {
+  if (!FEATURES.USE_MOCK_DATA || !relPath) return false;
+  for (const item of MOCK_DATA.bouquets) {
+    if (item.coverImageKey?.replace(/^\/+/, '') === relPath) return true;
+    if (item.thumbImageKey?.replace(/^\/+/, '') === relPath) return true;
+  }
+  for (const item of MOCK_DATA.species) {
+    if (item.imageKey?.replace(/^\/+/, '') === relPath) return true;
+    if (item.thumbImageKey?.replace(/^\/+/, '') === relPath) return true;
+  }
+  return false;
+}
+
+/**
+ * 清理旧缓存中已废弃的本地 Mock 路径（如历史已下线目录）或已失效的本机文件路径，
+ * 从源头避免渲染层请求不存在的图片触发红错；合法预设、云端与现存本机头像原样保留。
+ */
+export function sanitizeUserAvatarKey(rawKey?: string | null): string {
+  if (!rawKey || typeof rawKey !== 'string') return '';
+  const key = rawKey.trim();
+  if (!key) return '';
+  const resolved = resolveMediaUrl(key);
+  if (!resolved) return '';
+  if (isBrandAssetPath(resolved)) return key;
+  if (resolved.startsWith('wxfile://')) {
+    if (!FEATURES.USE_MOCK_DATA) return '';
+    return isLocalFileAccessible(resolved) ? key : '';
+  }
+  if (resolved.startsWith('/assets/mock/')) {
+    if (!FEATURES.USE_MOCK_DATA) return '';
+    const rel = resolved.slice('/assets/mock/'.length);
+    return isActiveMockMediaKey(rel) ? key : '';
+  }
+  return key;
+}
+
+export function resolveUserAvatarUrl(rawKey?: string | null): string {
+  const safeKey = sanitizeUserAvatarKey(rawKey);
+  return (safeKey ? resolveMediaUrl(safeKey) : '') || resolveMediaUrl(BRAND_ASSETS.icon);
+}
+
+function sanitizeLocalProfile(profile: UserProfile): UserProfile {
+  const safeAvatarKey = sanitizeUserAvatarKey(profile.avatarKey);
+  if (safeAvatarKey === profile.avatarKey) return profile;
+  return { ...profile, avatarKey: safeAvatarKey };
 }
 
 function assertCloudWritable(): void {
@@ -111,13 +173,14 @@ export async function getUserSession(): Promise<UserSession> {
     // 云模式去除 cached.isLoggedIn 短路，静默获取可信微信身份对应的云端资料与版本（零强登弹窗）
     const me = await callFlora<CloudUserMeResponse>('flora-user', 'user.me', {}, { dedupeKey: 'user.me' });
     cloudRev = me.rev;
+    const safeProfile = me.hasProfile && me.profile ? sanitizeLocalProfile(me.profile) : null;
     return {
-      isLoggedIn: Boolean(me.hasProfile && me.profile),
+      isLoggedIn: Boolean(safeProfile),
       identityReady: true,
-      hasProfile: Boolean(me.hasProfile && me.profile),
+      hasProfile: Boolean(safeProfile),
       rev: me.rev,
       savedTotal: me.savedTotal,
-      profile: me.hasProfile ? me.profile : null,
+      profile: safeProfile,
       policyAgreed: Boolean(me.policyAgreed),
       updatedAt: new Date().toISOString(),
     };
@@ -130,7 +193,7 @@ export async function getUserSession(): Promise<UserSession> {
       identityReady: true,
       hasProfile: true,
       accessToken: cached.accessToken,
-      profile: cached.profile,
+      profile: sanitizeLocalProfile(cached.profile),
       policyAgreed: cached.policyAgreed,
       updatedAt: cached.updatedAt,
     });
@@ -268,7 +331,7 @@ export async function loginWithWeChatOpenId(input: WeChatOpenIdLoginInput): Prom
     profile: {
       ...previous,
       nickname,
-      avatarKey: input.avatarKey || previous.avatarKey,
+      avatarKey: sanitizeUserAvatarKey(input.avatarKey) || previous.avatarKey,
       authMode: 'openid_profile',
       maskedPhone: undefined,
     },
@@ -368,7 +431,7 @@ export async function updateUserProfile(draft: ProfileDraft): Promise<UserProfil
   const updated: UserProfile = {
     ...base,
     nickname,
-    avatarKey: draft.avatarKey || base.avatarKey,
+    avatarKey: sanitizeUserAvatarKey(draft.avatarKey) || base.avatarKey,
     city: draft.city,
     bio: draft.bio.trim().slice(0, 36),
   };

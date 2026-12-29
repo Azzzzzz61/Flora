@@ -1,5 +1,6 @@
-import { BRAND_ASSETS, resolveMediaUrl } from '../../config/media';
+import { BRAND_ASSETS } from '../../config/media';
 import type { SeasonMeta } from '../../config/seasons';
+import { resolveUserAvatarUrl } from '../../services/user';
 import type { UserProfile } from '../../types/user';
 import { loadCanvasImage, verifyExportedCanvasFile } from '../../utils/canvas-image';
 import { CANVAS_COLORS, CANVAS_DPR } from '../../utils/canvas-tokens';
@@ -74,7 +75,7 @@ export async function renderNamecard(
   season: SeasonMeta,
 ): Promise<string> {
   // 品牌 PNG、头像（失败回退预设）、名片精选 JPG（失败报错终止，禁出白图）
-  const avatarRef = resolveMediaUrl(profile.avatarKey) || BRAND_ASSETS.icon;
+  const avatarRef = resolveUserAvatarUrl(profile.avatarKey);
   const [icon, cn, en, avatar, ...photos] = await Promise.all([
     loadCanvasImage(canvas, BRAND_ASSETS.icon, 'brand'),
     loadCanvasImage(canvas, BRAND_ASSETS.wordmarkCn, 'brand'),
