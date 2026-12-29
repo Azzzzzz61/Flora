@@ -5033,9 +5033,125 @@ async function wodeStaleCacheDefense() {
   }
 }
 
+async function privacyRefuseUx() {
+  const origSaveAlbum = wx.saveImageToPhotosAlbum;
+  const origShowToast = wx.showToast;
+  const origShowModal = wx.showModal;
+  const origOpenSetting = wx.openSetting;
+  const origGetSetting = wx.getSetting;
+  const toasts = [];
+  let modalCalls = 0;
+  let openSettingCalls = 0;
+  let getSettingCalls = 0;
+  let saveAttempts = [];
+
+  const resetSpy = () => {
+    toasts.length = 0;
+    modalCalls = 0;
+    openSettingCalls = 0;
+    getSettingCalls = 0;
+    saveAttempts = [];
+  };
+
+  try {
+    wx.showToast = opts => { toasts.push(opts); };
+    wx.showModal = async () => { modalCalls += 1; return { confirm: true, cancel: false }; };
+    wx.openSetting = async () => { openSettingCalls += 1; return { authSetting: { 'scope.writePhotosAlbum': true } }; };
+    wx.getSetting = async () => { getSettingCalls += 1; return { authSetting: { 'scope.writePhotosAlbum': false } }; };
+
+    // 1) 花束配方卡：隐私弹窗拒绝（errno 104 / privacy 文案）先于系统相册权限判断，严禁误弹去设置弹窗
+    const card = await openRecipe({ bouquetId: 'tulip-moss-box' });
+    stubRecipeExportCanvas(card);
+    for (const err of [
+      { errno: 104, errMsg: 'saveImageToPhotosAlbum:fail privacy permission is not authorized' },
+      { errMsg: 'saveImageToPhotosAlbum:fail privacy scope not agreed' },
+    ]) {
+      resetSpy();
+      wx.saveImageToPhotosAlbum = () => Promise.reject(err);
+      await card.onSave();
+      assert.deepEqual(toasts, [{ title: '需同意隐私指引后才能保存图片', icon: 'none' }], '花束卡隐私拒绝提示友好');
+      assert.equal(modalCalls, 0, '花束卡隐私拒绝严禁弹出系统设置弹窗');
+      assert.equal(openSettingCalls, 0, '花束卡隐私拒绝严禁调用 wx.openSetting');
+      assert.equal(card.data.retryAction, '', '花束卡隐私拒绝不挂失败重试态');
+      assert.equal(card.data.exporting, false);
+    }
+
+    // 花束配方卡：系统相册权限被拒仍保留引导打开设置页并重试保存
+    resetSpy();
+    wx.saveImageToPhotosAlbum = ({ filePath }) => {
+      saveAttempts.push(filePath);
+      if (saveAttempts.length === 1) return Promise.reject({ errMsg: 'saveImageToPhotosAlbum:fail auth deny' });
+      return Promise.resolve();
+    };
+    await card.onSave();
+    assert.equal(modalCalls, 1, '花束卡系统相册被拒仍弹出引导弹窗');
+    assert.equal(openSettingCalls, 1, '花束卡系统相册被拒仍调用 wx.openSetting');
+    assert.equal(saveAttempts.length, 2, '授权后自动重试保存花束卡');
+    assert.deepEqual(toasts, [{ title: '花束卡已保存', icon: 'success' }]);
+
+    // 2) 个人名片：隐私弹窗拒绝（errno 104 / privacy 文案）直接友好提示，不笼统报导出失败
+    const editor = page('pkg-wode/pages/profile-edit');
+    editor.setData({
+      profile: {
+        id: 'u-privacy-test',
+        nickname: '测试花友',
+        avatarKey: '',
+        city: '上海 · 静安',
+        bio: '',
+        authMode: 'openid_profile',
+      },
+      posterPath: 'memory.png',
+    });
+    editor.restore();
+    for (const err of [
+      { errno: 104, errMsg: 'saveImageToPhotosAlbum:fail privacy permission is not authorized' },
+      { errMsg: 'saveImageToPhotosAlbum:fail privacy permission is not authorized' },
+    ]) {
+      resetSpy();
+      wx.saveImageToPhotosAlbum = () => Promise.reject(err);
+      await editor.exportCard(tap({ action: 'save' }));
+      assert.deepEqual(toasts, [{ title: '需同意隐私指引后才能保存图片', icon: 'none' }], '名片隐私拒绝提示友好');
+      assert.equal(getSettingCalls, 0, '名片隐私拒绝不误走 getSetting');
+      assert.equal(modalCalls, 0, '名片隐私拒绝严禁弹出系统设置弹窗');
+      assert.equal(openSettingCalls, 0, '名片隐私拒绝严禁调用 wx.openSetting');
+      assert.equal(editor.data.exporting, false);
+    }
+
+    // 个人名片：系统相册权限被拒仍保留引导打开设置页并重试保存
+    resetSpy();
+    wx.saveImageToPhotosAlbum = ({ filePath }) => {
+      saveAttempts.push(filePath);
+      if (saveAttempts.length === 1) return Promise.reject({ errMsg: 'saveImageToPhotosAlbum:fail auth deny' });
+      return Promise.resolve();
+    };
+    await editor.exportCard(tap({ action: 'save' }));
+    assert.equal(getSettingCalls, 1, '名片系统相册被拒正常查询设置');
+    assert.equal(modalCalls, 1, '名片系统相册被拒仍弹出引导弹窗');
+    assert.equal(openSettingCalls, 1, '名片系统相册被拒仍调用 wx.openSetting');
+    assert.equal(saveAttempts.length, 2, '授权后自动重试保存名片');
+    assert.deepEqual(toasts, [{ title: '名片已存入相册', icon: 'success' }]);
+
+    // 3) chooseAvatar 在用户拒绝或取消（空 avatarUrl）时静默安全返回
+    const loginPage = page('pkg-wode/pages/login');
+    loginPage.onChooseAvatar({ detail: { avatarUrl: '' } });
+    assert.equal(loginPage.data.selectedAvatar, '');
+    assert.equal(loginPage.data.previewUrl, '');
+    editor.onChooseAvatar({ detail: { avatarUrl: '' } });
+    assert.equal(editor.data.draftAvatarKey, '');
+    assert.equal(editor.data.dirty, false);
+  } finally {
+    wx.saveImageToPhotosAlbum = origSaveAlbum;
+    wx.showToast = origShowToast;
+    wx.showModal = origShowModal;
+    wx.openSetting = origOpenSetting;
+    if (origGetSetting === undefined) delete wx.getSetting;
+    else wx.getSetting = origGetSetting;
+  }
+}
+
 (async () => {
   console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
-  for (const test of [localCacheCleanup, tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, milestone2Polish, overlayTransitionsStage2]) {
+  for (const test of [localCacheCleanup, tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, privacyRefuseUx, milestone2Polish, overlayTransitionsStage2]) {
     await test();
     console.log('✓ [Mock] ' + test.name);
   }

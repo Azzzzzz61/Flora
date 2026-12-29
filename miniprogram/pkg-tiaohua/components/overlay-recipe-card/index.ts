@@ -50,6 +50,13 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
+function isPrivacyDenied(error: unknown): boolean {
+  const errno = error && typeof error === 'object' && 'errno' in error
+    ? (error as { errno?: unknown }).errno
+    : undefined;
+  return errno === 104 || /privacy/i.test(errorMessage(error));
+}
+
 async function shareImage(path: string) {
   if (typeof wx.showShareImageMenu === 'function') {
     try {
@@ -79,6 +86,10 @@ async function saveImage(filePath: string) {
   try {
     await wx.saveImageToPhotosAlbum({ filePath });
   } catch (error) {
+    if (isPrivacyDenied(error)) {
+      wx.showToast({ title: '需同意隐私指引后才能保存图片', icon: 'none' });
+      return;
+    }
     if (!/auth(?:orize)?[\s.:_-]*(?:deny|denied)|authorize/i.test(errorMessage(error))) throw error;
     const choice = await wx.showModal({
       title: '允许保存花束卡',

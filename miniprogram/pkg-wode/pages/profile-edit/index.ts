@@ -31,10 +31,24 @@ function fields(profile: UserProfile | null) {
   };
 }
 
+function isPrivacyDenied(error: unknown): boolean {
+  const errno = error && typeof error === 'object' && 'errno' in error
+    ? (error as { errno?: unknown }).errno
+    : undefined;
+  const errMsg = error && typeof error === 'object' && 'errMsg' in error
+    ? String((error as { errMsg?: unknown }).errMsg)
+    : String(error);
+  return errno === 104 || /privacy/i.test(errMsg);
+}
+
 async function saveToAlbum(filePath: string) {
   try {
     await wx.saveImageToPhotosAlbum({ filePath });
   } catch (error) {
+    if (isPrivacyDenied(error)) {
+      wx.showToast({ title: '需同意隐私指引后才能保存图片', icon: 'none' });
+      return;
+    }
     const settings = await wx.getSetting({});
     if (settings.authSetting['scope.writePhotosAlbum'] !== false) throw error;
     const choice = await wx.showModal({
