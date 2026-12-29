@@ -31,11 +31,14 @@
           enable-flex="{{true}}"
           enhanced="{{true}}"
           show-scrollbar="{{false}}"
+          scroll-into-view="{{activeSubTabScrollId}}"
+          scroll-with-animation="{{true}}"
         >
           <view class="filter-track" aria-role="group" aria-label="{{channelMeta.title}}分类轻筛">
             <view
               wx:for="{{subTabs}}"
               wx:key="key"
+              id="col-sub-{{item.key}}"
               class="filter-chip {{activeSubTab === item.key ? 'active' : ''}}"
               hover-class="is-pressed"
               hover-start-time="20"
@@ -132,6 +135,7 @@
                 <text>加载失败</text>
                 <text class="flora-img-retry__action">重试</text>
               </view>
+              <flora-watermark wx:if="{{!item.imageError}}" size="sm" />
             </view>
             <view class="col-info">
               <text class="col-name">{{item.shortName}}</text>

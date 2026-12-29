@@ -1007,18 +1007,19 @@ async function huajian() {
     && loginWxml.includes('nicknameError') && loginWxml.includes('onTogglePolicy')
     && loginTs.includes('policyError') && loginTs.includes('nicknameError') && loginTs.includes('onLogout'),
   '登录页保留头像昵称能力、协议勾选拦截与退出流程且零手机号授权');
-  assert.ok(loginWxml.includes('收藏心仪花束') && loginWxml.includes('把中意的款式收进个人收藏夹')
-    && loginWxml.includes('一键保存花束卡') && loginWxml.includes('随时查看完整花材配比，保存相册或分享好友。')
-    && loginWxml.includes('专属花艺名片') && loginWxml.includes('定制你的头像、城市与花艺签名。')
-    && !loginWxml.includes('记住定制偏好') && !loginWxml.includes('微信配方卡')
-    && !/\.benefits\s*\{[^}]*border:\s*1px/s.test(loginWxss)
-    && !/\.openid-card\s*\{[^}]*border:\s*1px/s.test(loginWxss)
-    && /\.nick-input\s*\{[^}]*border:\s*1px solid var\(--flora-border-input\)/s.test(loginWxss),
-  '个人资料设置页无框排印、新说明文案与昵称清晰边界生效');
+  assert.ok(!loginWxml.includes('收藏心仪花束') && !loginWxml.includes('brand-squircle')
+    && !loginWxml.includes('openid-card') && !loginWxml.includes('记住定制偏好') && !loginWxml.includes('微信配方卡')
+    && loginWxml.includes('轻点选择头像') && loginWxml.includes('login-skeleton')
+    && loginWxml.includes('account-avatar--fallback') && loginWxml.includes('profileInitial')
+    && !loginWxss.includes('--flora-border-input')
+    && !loginWxss.includes('.benefits') && !loginWxss.includes('.openid-card')
+    && /\.nick-input\s*\{[^}]*background-color:\s*var\(--surface-warm\)[^}]*border:\s*1\.5px solid transparent/s.test(loginWxss)
+    && /\.nick-input\.is-focused\s*\{[^}]*border-color:\s*var\(--fg\)/s.test(loginWxss),
+  '个人资料设置页极简画册对齐版无灰大盒、居中头像与柔灰无边输入域生效');
   assert.ok(/\.checkbox\s*\{[^}]*border:\s*1\.5px solid var\(--meta\)/s.test(loginWxss)
     && /\.checkbox\s*\{[^}]*background-color:\s*var\(--surface\)/s.test(loginWxss)
-    && /\.nick-input\s*\{[^}]*background-color:\s*var\(--surface\)[^}]*border:\s*1px solid var\(--flora-border-input\)/s.test(loginWxss),
-  '登录页未选复选框与昵称输入框边界对比度满足 >= 3:1');
+    && /\.avatar-img\s*\{[^}]*width:\s*76px;[^}]*height:\s*76px;/s.test(loginWxss),
+  '登录页未选复选框边界对比度满足 >= 3:1 且居中 76px 圆形头像对齐编辑资料页');
   for (const tile of wall.data.tiles) {
     assert.ok(tile.meaningShort && tile.meaningShort.length >= 4 && tile.meaningShort.length <= 6, tile.id);
     assert.ok(tile.name && tile.imageUrl);
@@ -2596,6 +2597,13 @@ async function profileAndLogin() {
     const created = await account.getUserSession();
     assert.equal(created.isLoggedIn, true);
     assert.equal(created.profile.nickname, '花间小满');
+    assert.equal(login.data.avatarFallback, true, '空头像走淡鸢尾紫圆底首字兜底而非品牌 Logo');
+    assert.equal(login.data.avatarUrl, '');
+    assert.equal(login.data.profileInitial, '花');
+    login.setData({ avatarUrl: 'https://example.invalid/broken.jpg', avatarFallback: false });
+    login.onAvatarError();
+    assert.equal(login.data.avatarFallback, true, '头像加载失败回退淡鸢尾紫圆底首字头像');
+    assert.equal(login.data.avatarUrl, '');
 
     // 3) 编辑资料与退出资料状态（无修改不触发保存；退出后本机收藏仍保留）
     const editor = page('pkg-wode/pages/profile-edit');
@@ -4025,6 +4033,11 @@ async function personalSubjectCompliance() {
   const legal = thinPage('pkg-wode/pages/legal');
   legal.onLoad({ doc: 'privacy' });
   assert.equal(legal.data.policyVersion, 'v1.0');
+  assert.equal(legal.data.scrolled, false);
+  legal.onPageScroll({ scrollTop: 9 });
+  assert.equal(legal.data.scrolled, true);
+  legal.onPageScroll({ scrollTop: 0 });
+  assert.equal(legal.data.scrolled, false);
   const privacy = legal.data.sections.map(s => s.body).join(' ');
   for (const token of ['开屏动画已看状态', '最近搜索记录', '清除本地缓存', 'JPEG', 'PNG', '不读取微信好友列表或群信息']) {
     assert.ok(privacy.includes(token), token);
@@ -4899,7 +4912,9 @@ async function wodeStaleCacheDefense() {
 
     const loginPage = page('pkg-wode/pages/login');
     await loginPage.refresh();
-    assert.equal(loginPage.data.avatarUrl, '/assets/brand/flora-icon.png', '登录页已登录头像同步回退品牌默认图');
+    assert.equal(loginPage.data.avatarUrl, '', '登录页已登录空头像不再用品牌 Logo 充当用户头像');
+    assert.equal(loginPage.data.avatarFallback, true, '登录页已登录空头像切换为淡鸢尾紫圆底首字头像');
+    assert.equal(loginPage.data.profileInitial, '花', '登录页首字头像取昵称首字');
 
     // 2) 运行期失效本地路径触发 binderror -> 立即清除坏 URL 回退品牌图，极端二次失败再退首字优雅圆标
     store.set(STORAGE_KEYS.SESSION, {

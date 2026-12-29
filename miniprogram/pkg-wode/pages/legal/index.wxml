@@ -1,16 +1,30 @@
-<view class="flora-page">
-  <top-nav title="{{doc === 'privacy' ? '隐私政策' : '用户协议'}}" showBack="{{true}}" bordered="{{true}}" />
+<view class="flora-page legal-page">
+  <top-nav title="{{doc === 'privacy' ? '隐私政策' : '用户协议'}}" showBack="{{true}}" bordered="{{scrolled}}" />
   <view class="legal-body">
-    <view class="switcher">
-      <button class="{{doc === 'terms' ? 'active' : ''}}" data-doc="terms" bindtap="onSwitch">用户协议</button>
-      <button class="{{doc === 'privacy' ? 'active' : ''}}" data-doc="privacy" bindtap="onSwitch">隐私政策</button>
+    <view class="switcher" aria-role="tablist" aria-label="协议与政策切换">
+      <button
+        class="switcher-tab {{doc === 'terms' ? 'active' : ''}}"
+        data-doc="terms"
+        bindtap="onSwitch"
+        aria-role="tab"
+        aria-selected="{{doc === 'terms'}}"
+      >用户协议</button>
+      <button
+        class="switcher-tab {{doc === 'privacy' ? 'active' : ''}}"
+        data-doc="privacy"
+        bindtap="onSwitch"
+        aria-role="tab"
+        aria-selected="{{doc === 'privacy'}}"
+      >隐私政策</button>
     </view>
-    <text class="legal-head">芙洛拉 Flora {{doc === 'privacy' ? '隐私政策' : '用户协议'}}</text>
-    <text class="date tabular">更新日期 · 2026 年 12 月 27 日</text>
+    <view class="legal-header">
+      <text class="legal-head">芙洛拉 Flora {{doc === 'privacy' ? '隐私政策' : '用户协议'}}</text>
+      <text class="date tabular">版本 {{policyVersion}} · 更新日期 {{updatedAt}}</text>
+    </view>
     <view wx:for="{{sections}}" wx:key="heading" class="section">
       <text class="heading">{{item.heading}}</text>
       <text class="legal-p" user-select="true">{{item.body}}</text>
     </view>
-    <button class="flora-cta-outline" open-type="feedback">联系运营者 · 意见反馈</button>
+    <button class="feedback-cta" open-type="feedback" aria-label="联系运营者与意见反馈">联系运营者 · 意见反馈</button>
   </view>
 </view>

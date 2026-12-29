@@ -75,9 +75,19 @@ export function buildLegalSections(doc: DocumentKey, useMockData = FEATURES.USE_
 }
 
 Page({
-  data: { policyVersion: 'v1.0', doc: 'terms' as DocumentKey, sections: buildLegalSections('terms') },
+  data: {
+    policyVersion: 'v1.0',
+    updatedAt: '2026 年 12 月 27 日',
+    scrolled: false,
+    doc: 'terms' as DocumentKey,
+    sections: buildLegalSections('terms'),
+  },
   onLoad(options: Record<string, string | undefined>) {
     this.selectDoc(options.doc === 'privacy' ? 'privacy' : 'terms');
+  },
+  onPageScroll(e: WechatMiniprogram.Page.IPageScrollOption) {
+    const scrolled = e.scrollTop > 8;
+    if (scrolled !== this.data.scrolled) this.setData({ scrolled });
   },
   onSwitch(e: WechatMiniprogram.BaseEvent) {
     this.selectDoc(e.currentTarget.dataset.doc === 'privacy' ? 'privacy' : 'terms');

@@ -1,52 +1,112 @@
 <view class="flora-page login-page {{seasonClass}}">
   <top-nav title="{{isLocalMode ? '个人资料设置' : '账号与登录'}}" showBack="{{true}}" bordered="{{scrolled}}" />
   <view class="login-body">
-    <button wx:if="{{loadFailed}}" class="flora-cta-outline" bindtap="refresh">加载失败，点击重试</button>
-    <text wx:elif="{{!ready}}">正在读取资料…</text>
-    <view wx:elif="{{profile}}" class="openid-card signed-in">
-      <image class="account-avatar" src="{{avatarUrl}}" mode="aspectFill" binderror="onAvatarError" />
-      <text class="headline">{{profile.nickname}}</text>
-      <text class="mode-badge">{{isLocalMode ? '已设置 · 本机花艺名片' : '已登录 · 微信账号'}}</text>
-      <button class="flora-cta-primary" bindtap="onReturnToMe">返回「我的」</button>
-      <button class="logout-btn" disabled="{{busy}}" bindtap="onLogout">{{isLocalMode ? '退出资料状态' : '清除个人资料'}}</button>
+    <view wx:if="{{loadFailed}}" class="flora-empty">
+      <text class="flora-empty__title">资料加载失败</text>
+      <text class="flora-empty__sub">请检查网络后重试读取个人资料</text>
+      <button class="retry-btn" bindtap="refresh" aria-label="重新加载个人资料">点击重试</button>
     </view>
-    <block wx:else>
-      <view class="brand-hero">
-        <view class="brand-squircle"><image class="brand-ico" src="{{brandAssets.icon}}" mode="aspectFit" /></view>
-        <view class="brand-words">
-          <image class="bw-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" />
-          <image class="bw-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" />
-        </view>
-        <text class="headline">定制你的专属花艺名片</text>
-        <text class="sub">花束图鉴与{{isLocalMode ? '本机收藏' : '云端同步收藏'}}无需设置即可直接使用；填写头像与昵称，生成你的个人花艺名片。</text>
+
+    <view wx:elif="{{!ready}}" class="login-skeleton" aria-hidden="true">
+      <view class="skel-avatar flora-skeleton"></view>
+      <view class="skel-line skel-title flora-skeleton"></view>
+      <view class="skel-line skel-sub flora-skeleton"></view>
+      <view class="skel-field flora-skeleton"></view>
+      <view class="skel-btn flora-skeleton"></view>
+    </view>
+
+    <view wx:elif="{{profile}}" class="signed-stage">
+      <view wx:if="{{avatarFallback}}" class="account-avatar account-avatar--fallback" aria-label="{{profile.nickname}}默认头像">
+        <text class="account-avatar-initial">{{profileInitial}}</text>
       </view>
-      <view class="benefits">
-        <view><text>收藏心仪花束</text><text>把中意的款式收进个人收藏夹，{{isLocalMode ? '保存在本机' : '同步至云端'}}随时翻看。</text></view>
-        <view><text>一键保存花束卡</text><text>随时查看完整花材配比，保存相册或分享好友。</text></view>
-        <view><text>专属花艺名片</text><text>定制你的头像、城市与花艺签名。</text></view>
+      <image wx:else class="account-avatar" src="{{avatarUrl}}" mode="aspectFill" binderror="onAvatarError" />
+      <text class="headline">{{profile.nickname}}</text>
+      <text class="status-pill">{{isLocalMode ? '本机花艺名片已设置' : '云端花艺名片已设置'}}</text>
+      <view class="signed-actions">
+        <button class="flora-cta-primary" bindtap="onReturnToMe">返回「我的」</button>
+        <button class="logout-btn" disabled="{{busy}}" bindtap="onLogout">{{isLocalMode ? '退出资料状态' : '清除个人资料'}}</button>
       </view>
-      <view class="openid-card">
-        <view class="login-fields">
-          <button class="choose-avatar" aria-label="选择微信头像" disabled="{{busy}}" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
-            <image wx:if="{{previewUrl}}" src="{{previewUrl}}" mode="aspectFill" binderror="onPreviewAvatarError" />
-            <view wx:else class="avatar-placeholder" aria-hidden="true"><view class="flora-ico flora-ico-user"></view></view>
-            <text>选头像</text>
-          </button>
-          <input class="nick-input {{nickFocused ? 'is-focused' : ''}}" type="nickname" maxlength="16" aria-label="微信昵称" value="{{nickname}}" disabled="{{busy}}" focus="{{focusNickname}}"
-            placeholder="填写昵称" bindinput="onNicknameInput" bindfocus="onFocusNickname" bindblur="onBlurNickname" />
+    </view>
+
+    <view wx:else class="setup-stage">
+      <view class="brand-head">
+        <view class="brand-mark">
+          <image class="brand-ico" src="{{brandAssets.icon}}" mode="aspectFit" aria-hidden="true" />
+          <image class="bw-cn" src="{{brandAssets.wordmarkCn}}" mode="heightFix" aria-label="芙洛拉" />
+          <image class="bw-en" src="{{brandAssets.wordmarkEn}}" mode="heightFix" aria-label="Flora" />
         </view>
-        <text wx:if="{{nicknameError}}" class="policy-error">{{nicknameError}}</text>
+        <text class="headline">设置个人花艺名片</text>
+        <text class="sub">花束图鉴与{{isLocalMode ? '本机收藏' : '云端同步收藏'}}无需设置即可直接使用</text>
+      </view>
+
+      <view class="avatar-section">
+        <button
+          class="avatar-picker"
+          aria-label="选择微信头像"
+          disabled="{{busy}}"
+          open-type="chooseAvatar"
+          bindchooseavatar="onChooseAvatar"
+        >
+          <image
+            wx:if="{{previewUrl}}"
+            class="avatar-img"
+            src="{{previewUrl}}"
+            mode="aspectFill"
+            binderror="onPreviewAvatarError"
+          />
+          <view wx:else class="avatar-placeholder" aria-hidden="true">
+            <view class="flora-ico flora-ico-user"></view>
+          </view>
+          <view class="camera-badge" aria-hidden="true">
+            <view class="flora-ico flora-ico-camera"></view>
+          </view>
+        </button>
+        <text class="avatar-hint">轻点选择头像</text>
+      </view>
+
+      <view class="form-section">
+        <view class="field">
+          <text class="field-label">昵称</text>
+          <input
+            class="nick-input {{nicknameError ? 'is-error' : ''}} {{nickFocused ? 'is-focused' : ''}}"
+            type="nickname"
+            maxlength="16"
+            cursor-spacing="{{96}}"
+            aria-label="微信昵称"
+            value="{{nickname}}"
+            disabled="{{busy}}"
+            focus="{{focusNickname}}"
+            placeholder="填写昵称（1–16 个字）"
+            bindinput="onNicknameInput"
+            bindfocus="onFocusNickname"
+            bindblur="onBlurNickname"
+          />
+          <text wx:if="{{nicknameError}}" class="field-error">{{nicknameError}}</text>
+        </view>
+
         <view class="policy-row">
-          <view class="check-hit" bindtap="onTogglePolicy" aria-label="同意用户协议与隐私政策" aria-role="checkbox" aria-checked="{{policyAgreed}}">
+          <view
+            class="check-hit"
+            bindtap="onTogglePolicy"
+            aria-label="同意用户协议与隐私政策"
+            aria-role="checkbox"
+            aria-checked="{{policyAgreed}}"
+          >
             <view class="checkbox {{policyAgreed ? 'checked' : ''}}">
               <view wx:if="{{policyAgreed}}" class="flora-ico flora-ico-check" aria-hidden="true"></view>
             </view>
           </view>
-          <view class="policy-text"><text>已阅读并同意</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=terms">《用户协议》</navigator><text>与</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=privacy">《隐私政策》</navigator></view>
+          <view class="policy-text">
+            <text>已阅读并同意</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=terms">《用户协议》</navigator><text>与</text><navigator class="policy-link" url="/pkg-wode/pages/legal/index?doc=privacy">《隐私政策》</navigator>
+          </view>
         </view>
+
         <text wx:if="{{policyError}}" class="policy-error">{{policyError}}</text>
-        <button class="flora-cta-primary" disabled="{{busy}}" bindtap="onOpenIdLogin">{{isLocalMode ? '保存并生成名片' : '微信登录'}}</button>
+
+        <button class="flora-cta-primary submit-btn" disabled="{{busy}}" bindtap="onOpenIdLogin">
+          {{busy ? '正在保存…' : (isLocalMode ? '保存并生成名片' : '微信登录')}}
+        </button>
       </view>
-    </block>
+    </view>
   </view>
 </view>

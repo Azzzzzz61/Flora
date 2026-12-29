@@ -1490,7 +1490,11 @@ async function testIdentitySecurityConcurrencyAndUserFlows(rel) {
   const modals = [];
   const clears = () => metrics.userFnCalls.filter(op => op === 'user.profile.clear').length;
   const before = clears();
-  wx.showModal = async options => { modals.push(options); return { confirm, cancel: !confirm }; };
+  wx.showModal = async options => {
+    modals.push(options);
+    assert.equal(login.data.busy, false, '退出确认弹窗期间不得提前置 busy 忙态');
+    return { confirm, cancel: !confirm };
+  };
   const shell = loadPage('pages/tiaohua');
   shell.selectComponent = selector => selector === '#tab-2' ? wodePage : null;
   shell.data.activeTab = 2;

@@ -260,6 +260,10 @@ function checkMiniUi(root, extension) {
     'title="{{channelMeta.title}}"',
     'wx:for="{{subTabs}}"',
     'scroll-x',
+    'scroll-into-view="{{activeSubTabScrollId}}"',
+    'scroll-with-animation="{{true}}"',
+    'id="col-sub-{{item.key}}"',
+    '<flora-watermark wx:if="{{!item.imageError}}" size="sm" />',
     'filter-scroll-wrap',
     'pet-trust-pill',
     'onSelectSubTab',
@@ -277,8 +281,18 @@ function checkMiniUi(root, extension) {
     '专题页模板违反纯白画布、零输入、零流雾或零 AI 红线',
   );
   assert.ok(!collectionJson.includes('mist-orb'), '专题页组件禁止声明 mist-orb');
+  assert.equal(
+    JSON.parse(collectionJson).usingComponents?.['flora-watermark'],
+    '/components/flora-watermark/index',
+    '专题页组件须注册 flora-watermark 微水印',
+  );
   assert.match(collectionWxss, /grid-template-columns:\s*repeat\(2/, '专题页必须采用双列画册网格');
-  assert.match(collectionWxss, /\.col-media\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1/s, '专题页卡片封面须为 1:1 正方形');
+  assert.match(collectionWxss, /\.col-media\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1;[^}]*border-radius:\s*var\(--radius-md\);/s,
+    '专题页卡片封面须为 1:1 正方形与 16px 圆角 var(--radius-md)');
+  assert.match(collectionWxss, /\.skel-media\s*\{[^}]*border-radius:\s*var\(--radius-md\);/s,
+    '专题页骨架封面须同步 16px 圆角 var(--radius-md)');
+  assert.doesNotMatch(collectionWxss, /font-size:\s*\d+(?:\.\d+)?(?:px|rpx)/,
+    '专题页所有字号须统一使用 Design Tokens，禁止硬编码 px/rpx 字号');
   assert.ok(
     !collectionWxss.includes('flora-top-wash')
       && !collectionWxss.includes('--flora-wash')
@@ -460,22 +474,75 @@ function checkMiniUi(root, extension) {
     'top-nav 须在冷启单页态自动切换回首页小房子图标',
   );
 
-  // 全仓自定义组件 WXSS 零标签选择器守卫（防回归微信小程序黄色 WXSS 警告）
+  // 开屏跳过按钮规范收口 + 登录页极简画册对齐版 + 双协议高定排版与无障碍收口守卫
+  const splashWxss = read('components/flora-splash/index.wxss');
+  assert.match(
+    splashWxss,
+    /\.splash-skip\s*\{[^}]*padding:\s*6px 14px;[^}]*border-radius:\s*var\(--radius-pill\);[^}]*border:\s*1px solid rgba\(11,\s*5,\s*29,\s*0\.14\);[^}]*color:\s*var\(--fg-2\);[^}]*font-size:\s*var\(--text-xs\);/s,
+    'flora-splash 跳过胶囊须使用标准 px、var(--radius-pill)、var(--fg-2) 与 var(--text-xs)',
+  );
+  assert.doesNotMatch(splashWxss, /font-size:\s*\d+(?:\.\d+)?rpx/, 'flora-splash 禁止出现 rpx 字号');
+
+  const loginWxml = read('pkg-wode/pages/login/index.wxml');
+  const loginWxss = read('pkg-wode/pages/login/index.wxss');
+  const legalWxml = read('pkg-wode/pages/legal/index.wxml');
+  const legalWxss = read('pkg-wode/pages/legal/index.wxss');
+  assert.ok(
+    loginWxml.includes('轻点选择头像')
+      && loginWxml.includes('login-skeleton')
+      && loginWxml.includes('account-avatar--fallback')
+      && loginWxml.includes('profileInitial')
+      && !loginWxml.includes('正在读取资料')
+      && !loginWxml.includes('brand-squircle')
+      && !loginWxml.includes('benefits'),
+    '登录页须完成极简画册对齐、骨架态升级与首字头像兜底',
+  );
+  assert.ok(
+    !loginWxss.includes('--flora-border-input')
+      && loginWxss.includes('padding: 20px 16px')
+      && loginWxss.split('.login-body {').length === 2,
+    '登录页须合并 .login-body、对齐 16px 左右边距并移除硬边框令牌',
+  );
+  assert.ok(
+    legalWxml.includes('bordered="{{scrolled}}"')
+      && legalWxml.includes('aria-role="tablist"')
+      && legalWxml.includes('aria-role="tab"')
+      && legalWxml.includes('aria-selected="{{doc === \'terms\'}}"')
+      && legalWxml.includes('版本 {{policyVersion}} · 更新日期 {{updatedAt}}')
+      && legalWxml.includes('class="feedback-cta"')
+      && legalWxml.includes('open-type="feedback"')
+      && !legalWxml.includes('flora-cta-outline'),
+    '双协议页须接入滚动态顶栏、无障碍标签页语义、版本日期行与柔灰意见反馈胶囊',
+  );
+  assert.ok(
+    legalWxss.includes('padding: 16px 16px')
+      && legalWxss.split('.legal-body {').length === 2
+      && /\.legal-page \.feedback-cta\s*\{[^}]*height:\s*52px;[^}]*border-radius:\s*var\(--radius-pill\);[^}]*background-color:\s*var\(--surface-warm\);/s.test(legalWxss),
+    '双协议页须合并 .legal-body、对齐 16px 左右边距并采用 52px 柔灰无边框胶囊按钮',
+  );
+
+  // 全仓自定义组件及目标页面 WXSS 零标签选择器守卫（防回归微信小程序黄色 WXSS 警告）
   const tagSelectorRe = /(?:^|[\s,>+~])(view|text|image|button|input|textarea|scroll-view|navigator|canvas|video|icon|label|form|picker|switch|slider)\b/;
+  const checkedPageWxss = new Set([
+    'pkg-wode/pages/login/index.wxss',
+    'pkg-wode/pages/legal/index.wxss',
+  ]);
   for (const rel of fs.readdirSync(root, { recursive: true })) {
     if (!rel.endsWith('.wxss')) continue;
+    const normRel = rel.replace(/\\/g, '/');
     const jsonFile = path.join(root, rel.replace(/\.wxss$/, '.json'));
-    if (!fs.existsSync(jsonFile)) continue;
     let isComponent = false;
-    try { isComponent = JSON.parse(fs.readFileSync(jsonFile, 'utf8')).component === true; } catch { isComponent = false; }
-    if (!isComponent) continue;
+    if (fs.existsSync(jsonFile)) {
+      try { isComponent = JSON.parse(fs.readFileSync(jsonFile, 'utf8')).component === true; } catch { isComponent = false; }
+    }
+    if (!isComponent && !checkedPageWxss.has(normRel)) continue;
     const wxssContent = read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
     for (const block of wxssContent.split('}')) {
       const idx = block.indexOf('{');
       if (idx < 0) continue;
       const selector = block.slice(0, idx).trim();
       if (!selector || selector.startsWith('@')) continue;
-      assert.doesNotMatch(selector, tagSelectorRe, `${rel} 组件 WXSS 禁止使用标签选择器: ${selector}`);
+      assert.doesNotMatch(selector, tagSelectorRe, `${normRel} WXSS 禁止使用标签选择器: ${selector}`);
     }
   }
 }
