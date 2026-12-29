@@ -2,6 +2,8 @@ import type { FloraAppOption } from '../../app';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { getSeasonMeta } from '../../config/seasons';
 import { updateOverlayScrollTop } from '../../utils/overlay-stack';
+import { goToTab } from '../../utils/tab-shell';
+import { listBouquetPage } from '../../services/bouquet';
 
 /** 全部 6 类浮层共用的基础属性声明 */
 export const OVERLAY_BASE_PROPERTIES = {
@@ -38,7 +40,13 @@ export function notifyOverlayReady(ctx: OverlayHostContext): void {
 }
 
 export function triggerOverlayClose(ctx: OverlayHostContext): void {
-  ctx.triggerEvent('close', { key: ctx.data.overlayKey });
+  if (ctx.data.overlayMode) ctx.triggerEvent('close', { key: ctx.data.overlayKey });
+  else if (getCurrentPages().length > 1) wx.navigateBack({ fail: () => goToTab(1) });
+  else goToTab(1);
+}
+
+export async function firstShelfBouquetId(): Promise<string> {
+  return (await listBouquetPage()).items[0]?.id || '';
 }
 
 export function buildInitialScrollPatch(

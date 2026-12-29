@@ -79,14 +79,6 @@ export function getRecipeCardImageUrls(recipe: BouquetRecipeCard): {
   };
 }
 
-export function getRecipeNotes(recipe: BouquetRecipeCard): string[] {
-  return [
-    recipe.budget.trim() && '预算：' + recipe.budget.trim(),
-    recipe.pickupTime.trim() && '取花时间：' + recipe.pickupTime.trim(),
-    recipe.customNote.trim() && '备注：' + recipe.customNote.trim(),
-  ].filter(Boolean);
-}
-
 function cleanSummaryField(value?: string): string {
   return String(value || '').replace(/\s+/g, ' ').trim();
 }

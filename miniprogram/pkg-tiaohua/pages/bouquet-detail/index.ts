@@ -7,7 +7,7 @@ Page({
   onLoad(options: Record<string, string | undefined> = {}) {
     this.setData({
       ready: true,
-      bouquetId: options.id || 'marigold-sculpture',
+      bouquetId: options.id || options.bouquetId || '',
     });
   },
 });

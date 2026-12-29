@@ -405,6 +405,34 @@ async function memoryWarning() {
 
 async function lockedPetFilters() {
   const service = load('pkg-tiaohua/services/scene-picker');
+  const { MOCK_DATA } = load('services/mock-data');
+  const { removeSceneFilter } = load('pkg-tiaohua/services/scene-core');
+  const selected = { recipient: 'elder', form: 'all', petSafeOnly: true };
+  const onlySafe = service.matchScenePickerBouquets(selected);
+  assert.ok(onlySafe.items.every(item => !item.matchReason.includes('猫狗友好')
+    && item.matchReason.startsWith('适合送长辈')));
+  const missing = load('config/catalog-constants').SCENE_FORM_OPTIONS.find(({ key }) =>
+    !service.matchScenePickerBouquets({ ...selected, form: key }).totalMatched);
+  assert.ok(missing);
+  const query = { ...selected, form: missing.key };
+  const options = service.computeSingleRelaxOptions(query, MOCK_DATA);
+  assert.deepEqual(options.map(o => [o.key, o.releaseCount]), [['form', onlySafe.totalMatched]]);
+  const allActive = { ...query, colorFamily: 'pink', longLastingOnly: true, mildScentOnly: true };
+  for (const key of ['form', 'color', 'longLastingOnly', 'mildScentOnly', 'recipient']) {
+    assert.equal(removeSceneFilter(allActive, key).petSafeOnly, true);
+  }
+  const single = scenePickerComponent();
+  await single.applyMatch(query);
+  assert.deepEqual(single.data.singleRelaxOptions, options);
+  assert.equal(single.data.activeFormScrollId, 'form-' + missing.key);
+  await single.onRelaxSingleFilter(tap({ key: 'petSafeOnly' }));
+  assert.equal(single.data.totalMatched, 0);
+  await single.onRelaxSingleFilter(tap({ key: 'form' }));
+  assert.equal(single.data.petSafeOnly, true);
+  assert.equal(single.data.recipient, 'elder');
+  assert.equal(single.data.totalMatched, options[0].releaseCount);
+  assert.equal(single.data.activeFormScrollId, 'form-all');
+  assert.deepEqual(single.data.singleRelaxOptions, []);
   const match = service.matchScenePickerBouquetsAsync;
   const toast = wx.showToast;
   const picker = scenePickerComponent();
@@ -1932,6 +1960,28 @@ async function browse() {
   bouquetDetail.onBack();
   assert.equal(route, '/pages/tiaohua/index', '无上一页时回到挑花首页');
   pageStackLength = 2;
+  for (const kind of ['search', 'scene-picker', 'recipe-card', 'collection']) {
+    const path = 'pkg-tiaohua/components/overlay-' + kind;
+    const standalone = mountComponent(path);
+    const before = backCount;
+    standalone.onBack();
+    assert.equal(backCount, before + 1);
+    pageStackLength = 1;
+    route = '';
+    standalone.onBack();
+    assert.equal(route, '/pages/tiaohua/index');
+    pageStackLength = 2;
+    const overlay = mountComponent(path, { overlayMode: true, overlayKey: kind });
+    overlay.onBack();
+    assert.deepEqual(overlay.events, [['close', { key: kind }]]);
+  }
+  const first = (await catalog.listBouquetPage()).items[0].id;
+  const coldDetail = page('bouquet-detail');
+  await coldDetail.onLoad({});
+  assert.equal(coldDetail.data.bouquet.id, first);
+  const coldRecipe = page('recipe-card');
+  await coldRecipe.onLoad({});
+  assert.equal(coldRecipe.data.recipe.bouquetId, first);
   bouquetDetail.onPreview();
   assert.deepEqual(previewCall, {
     urls: [bouquetDetail.data.coverUrl],
@@ -2003,6 +2053,52 @@ async function mediaSafety() {
 
 async function search() {
   const s = searchComponent();
+  const { MOCK_DATA } = load('services/mock-data');
+  const { searchByIntent } = load('pkg-tiaohua/services/search-intent');
+  const ids = items => items.map(item => item.id).sort();
+  const safe = items => ids(items.filter(item => item.petSafe === true));
+  assert.deepEqual(s.data.hotQueries, ['韩式手捧', '抱抱桶', '精致花盒', '瓶插桌花', '蝴蝶兰', '郁金香', '芍药', '猫狗友好']);
+  for (const keyword of ['猫狗友好', '猫狗', '猫狗安全', '养宠友好', '宠物友好']) {
+    const { bouquets, species } = searchByIntent(keyword, MOCK_DATA);
+    assert.deepEqual(ids(bouquets), safe(MOCK_DATA.bouquets));
+    assert.deepEqual(ids(species), safe(MOCK_DATA.species));
+    assert.equal(bouquets.length, 9);
+    assert.deepEqual(ids((await catalog.listBouquetPage({ keyword })).items), ids(bouquets));
+  }
+  const sample = { ...MOCK_DATA.bouquets[0], name: '永生花 干花', petSafe: false };
+  const fixture = { species: MOCK_DATA.species, bouquets: [
+    { ...sample, id: 'fresh', materialType: 'fresh' },
+    { ...sample, id: 'dried', materialType: 'dried-preserved' },
+    { ...sample, id: 'fake', materialType: 'artificial' },
+  ] };
+  for (const term of ['干花', '永生花']) assert.deepEqual(ids(searchByIntent(term, fixture).bouquets), ['dried']);
+  assert.deepEqual(ids(searchByIntent('耐放', MOCK_DATA).species), ids(MOCK_DATA.species.filter(sp => sp.longLasting === true)));
+  assert.deepEqual(ids(searchByIntent('淡雅', MOCK_DATA).species), ids(MOCK_DATA.species.filter(load('utils/species-color').isMildScentSpecies)));
+  assert.ok(searchByIntent('Peony', MOCK_DATA).species.some(sp => sp.name.includes('芍药')));
+  await s.runSearch('猫狗 月球测试');
+  assert.equal(s.data.empty, true);
+  assert.deepEqual(s.data.suggestions, []);
+  s.onClear();
+  const original = MOCK_DATA.bouquets;
+  try {
+    MOCK_DATA.bouquets = Array.from({ length: 65 }, (_, i) => ({ ...sample, id: 'safe-' + i, petSafe: true }));
+    await s.runSearch('猫狗');
+    assert.equal(s.data.totalBouquetCount, 65);
+    assert.equal(s.data.hasMoreBouquets, true);
+    assert.equal(s.data.bouquetResults.length, 30);
+    await Promise.all([s.onLoadMoreBouquets(), s.onLoadMoreBouquets()]);
+    assert.equal(s.data.bouquetResults.length, 60);
+    await s.onLoadMoreBouquets();
+    assert.deepEqual(ids(s.data.bouquetResults), ids(MOCK_DATA.bouquets));
+    assert.equal(s.data.hasMoreBouquets, false);
+    await s.runSearch('猫狗');
+    const stale = s.onLoadMoreBouquets();
+    s.onClear();
+    await stale;
+    assert.equal(s.data.bouquetResults.length, 0);
+  } finally {
+    MOCK_DATA.bouquets = original;
+  }
   assert.equal(s.data.searched, false);
   s.onScroll({ detail: { scrollTop: 8 } });
   assert.equal(s.data.scrolled, false);
@@ -2015,8 +2111,19 @@ async function search() {
   assert.ok(s.data.hotQueries.includes('韩式手捧') && s.data.hotQueries.includes('抱抱桶') && s.data.hotQueries.includes('精致花盒'), '热搜词升级为小红书高频形态词');
   for (const hot of s.data.hotQueries) {
     await query(hot);
+    assert.ok(s.data.bouquetResults.length, hot);
     assert.ok(s.data.bouquetResults.length > 0 || s.data.speciesResults.length > 0, '热搜词命中非空: ' + hot);
   }
+  assert.deepEqual(s.data.searchHistory, [...s.data.hotQueries].reverse());
+  const restored = searchComponent().attach();
+  assert.deepEqual(restored.data.searchHistory, s.data.searchHistory);
+  await restored.onPickHistory(tap({ q: '芍药' }));
+  assert.equal(restored.data.searchHistory[0], '芍药');
+  assert.equal(new Set(restored.data.searchHistory).size, 8);
+  restored.onClearHistory();
+  assert.deepEqual(wx.getStorageSync('flora_search_history_v1'), []);
+  await withStorageFull(() => restored.runSearch('猫狗'));
+  assert.equal(restored.data.bouquetResults.length, 9);
   for (const term of ['韩式手捧', '迷你小束', '法式自然', '抱抱桶', '精致花盒', '瓶插桌花', '手提花篮', '创意花束']) {
     await query(term);
     assert.ok(s.data.bouquetResults.length > 0, '新形态词搜出花束: ' + term);
@@ -4113,10 +4220,8 @@ async function milestone2Polish() {
   assert.equal(searchTiao.data.speciesFirst, false, '从挑花进搜索优先展示花束');
   const origListBq2 = catalog.listBouquetPage;
   try {
-    let calls = 0;
     catalog.listBouquetPage = async (...args) => {
-      calls += 1;
-      if (calls === 2) throw new Error('suggestions fail');
+      if (!args[0]?.keyword && args[2] === 3) throw new Error('suggestions fail');
       return origListBq2(...args);
     };
     await searchTiao.runSearch('月球测试空态容错');
@@ -4543,6 +4648,12 @@ async function overlayTransitionsStage2() {
     const thinRc = thinPage('pkg-tiaohua/pages/recipe-card');
     thinRc.onLoad({ source: 'saved', bouquetId: 'tulip-moss-box' });
     assert.deepEqual(thinRc.data, { ready: true, bouquetId: 'tulip-moss-box', source: 'saved' });
+    for (const shell of [thinBq, thinRc]) {
+      shell.onLoad({ bouquetId: 'first' });
+      assert.equal(shell.data.bouquetId, 'first');
+      shell.onLoad({ id: 'second', bouquetId: 'first' });
+      assert.equal(shell.data.bouquetId, 'second');
+    }
     const thinSearch = thinPage('pkg-tiaohua/pages/search');
     thinSearch.onLoad({ scope: 'huajian', keyword: '玫瑰' });
     assert.deepEqual(thinSearch.data, { ready: true, scope: 'huajian', initialKeyword: '玫瑰' });

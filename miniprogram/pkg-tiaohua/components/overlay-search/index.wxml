@@ -93,6 +93,7 @@
     show-scrollbar="{{false}}"
     scroll-top="{{scrollTarget}}"
     bindscroll="onScroll"
+    bindscrolltolower="onLoadMoreBouquets"
   >
     <view class="search-pad {{overlayMode ? 'search-pad--inplace' : ''}}">
       <view wx:if="{{!overlayMode}}" class="search-box">

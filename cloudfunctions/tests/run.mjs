@@ -30,6 +30,8 @@ import {
   scoreRecipientMatch,
   matchScenePickerBouquets,
   pickSimilarBouquets,
+  queryAndRankBouquets,
+  querySpeciesList,
   rankBouquetsForShelf,
 } from '../../workbench/shared/catalog-algo.mjs';
 import { PET_DB_DIGEST } from '../../workbench/shared/pet-revision.mjs';
@@ -537,6 +539,28 @@ await runTest('1. Shared catalog-algo matches miniprogram 24 bouquets & 63 speci
   assert.ok(hot.length >= 6);
   const evergreen = filterSpeciesBySeason(species, 'evergreen');
   assert.ok(evergreen.length > 0);
+});
+
+await runTest('降级养宠检索只接受布尔真值，纯意图命中全集，组合词保留花名', () => {
+  const { bouquets, species } = parseMockGoldenFixtures();
+  const ids = items => items.map(item => item.id).sort();
+  for (const [items, query] of [
+    [bouquets, (pool, keyword) => queryAndRankBouquets(pool, { keyword }, species)],
+    [species, (pool, keyword) => querySpeciesList(pool, { keyword })],
+  ]) {
+    const pool = [...items, ...[false, undefined, 1, 'true'].map((petSafe, i) => ({
+      ...items[0], id: 'unsafe-' + i, name: '猫狗友好 玫瑰', petLabel: '猫狗安全', petSafe,
+    }))];
+    const safe = pool.filter(item => item.petSafe === true);
+    assert.ok(safe.length);
+    for (const term of ['猫狗', '养宠友好', '猫狗安全', '猫狗友好', '养宠', '宠物友好', '宠物安全']) {
+      assert.deepEqual(ids(query(pool, term)), ids(safe), term);
+    }
+    const roses = query(safe, '玫瑰');
+    assert.ok(roses.length && roses.length < safe.length);
+    assert.deepEqual(ids(query(pool, '猫狗 玫瑰')), ids(roses));
+    assert.deepEqual(ids(query(pool, '养宠友好玫瑰')), ids(roses));
+  }
 });
 
 await runTest('1.1 空亲和表下的对象评分、主花真色与偏好硬过滤', () => {

@@ -24,7 +24,7 @@ import {
 } from '../../services/catalog-client';
 import { MOCK_DATA } from '../../services/mock-data';
 import { callFlora, ERROR_CODES, FloraApiError, mockDelay } from '../../services/request';
-import { createSceneCore, type ScenePickerMatchOptions } from './scene-core';
+import { createSceneCore, type ScenePickerMatchOptions, type SingleRelaxOption } from './scene-core';
 
 export type { ScenePickerMatchOptions } from './scene-core';
 
@@ -45,9 +45,9 @@ export function getSceneFormOptions(): readonly ScenePickerOption<BouquetFormFil
 
 const {
   isMildScentBouquet, resolveBouquetColorFamily, scoreRecipientMatch, buildRuleMatchReason,
-  computeRelaxedSceneQuery, scenePage, matchScene,
+  computeRelaxedSceneQuery, computeSingleRelaxOptions, scenePage, matchScene,
 } = createSceneCore({ bouquetFormOf, matchesBouquetForm, normalizeBouquetRecord }, FORM_LABEL_MAP);
-export { isMildScentBouquet, resolveBouquetColorFamily, scoreRecipientMatch, buildRuleMatchReason, computeRelaxedSceneQuery };
+export { isMildScentBouquet, resolveBouquetColorFamily, scoreRecipientMatch, buildRuleMatchReason, computeRelaxedSceneQuery, computeSingleRelaxOptions };
 
 export function matchScenePickerBouquets(
   query: ScenePickerQuery,
@@ -77,9 +77,12 @@ function assertPetFilterAvailable(query: ScenePickerQuery): void {
 export async function matchScenePickerBouquetsAsync(
   query: ScenePickerQuery,
   limit = query.limit ?? 12,
+  onEmpty?: (options: SingleRelaxOption[]) => void,
 ): Promise<ScenePickerResult> {
   if (FEATURES.USE_MOCK_DATA) {
-    return mockDelay(matchScenePickerBouquets({ ...query, limit }));
+    const result = matchScenePickerBouquets({ ...query, limit });
+    if (!result.totalMatched) onEmpty?.(computeSingleRelaxOptions(query, MOCK_DATA));
+    return mockDelay(result);
   }
 
   assertPetFilterAvailable(query);
@@ -98,7 +101,9 @@ export async function matchScenePickerBouquetsAsync(
   assertPetFilterAvailable(query);
   if (indexes && indexes[0] && indexes[1]) {
     const [bIdx, sIdx, sceneCfg] = indexes;
-    return matchScenePickerBouquets(query, bIdx.items, sIdx.items, { ...sceneCfg?.config, limit });
+    const result = matchScenePickerBouquets(query, bIdx.items, sIdx.items, { ...sceneCfg?.config, limit });
+    if (!result.totalMatched) onEmpty?.(computeSingleRelaxOptions(query, { bouquets: bIdx.items, species: sIdx.items }));
+    return result;
   }
 
   const res = await callFlora<ScenePickerResult & { readonly total: number }>(
@@ -116,6 +121,9 @@ export async function matchScenePickerBouquetsAsync(
     },
   );
   assertPetFilterAvailable(query);
+  if (query.petSafeOnly && res.items.some(rec => rec.bouquet.petSafe !== true)) {
+    throw new FloraApiError(ERROR_CODES.SERVICE_UNAVAILABLE, '养宠安全信息待核实');
+  }
   const totalMatched = res.totalMatched ?? res.total;
   const items = res.items.map(rec => ({
     ...rec, bouquet: normalizeBouquetRecord(rec.bouquet), formLabel: FORM_LABEL_MAP[bouquetFormOf(rec.bouquet)],

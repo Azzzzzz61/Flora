@@ -24,6 +24,7 @@ import {
   matchScenePickerBouquetsAsync,
 } from '../../services/scene-picker';
 import { getBouquetPetNote, PET_UNVERIFIED, type PetTone } from '../../utils/pet-safety';
+import { removeSceneFilter, type SingleRelaxOption } from '../../services/scene-core';
 
 const PAGE_SIZE = 12;
 
@@ -116,6 +117,10 @@ Component({
     shuffleSeed: 0,
     hasActiveFilters: false,
     canRelaxFilters: false,
+    singleRelaxOptions: [] as SingleRelaxOption[],
+    activeRecipientScrollId: 'recipient-all',
+    activeColorScrollId: 'color-all',
+    activeFormScrollId: 'form-all',
     recommendations: [] as RecommendationCardView[],
     totalMatched: 0,
   },
@@ -291,6 +296,10 @@ Component({
         ...merged,
         hasActiveFilters,
         canRelaxFilters,
+        singleRelaxOptions: [],
+        activeRecipientScrollId: 'recipient-' + (merged.recipient || 'all'),
+        activeColorScrollId: 'color-' + (merged.colorFamily || 'all'),
+        activeFormScrollId: 'form-' + merged.form,
         catalogDegraded: isCatalogDegraded(),
         ready: false,
         loadFailed: false,
@@ -303,7 +312,10 @@ Component({
 
       try {
         const query = this.buildQuery(merged, 0);
-        const result = await matchScenePickerBouquetsAsync(query, PAGE_SIZE);
+        let singleRelaxOptions: SingleRelaxOption[] = [];
+        const result = await matchScenePickerBouquetsAsync(query, PAGE_SIZE, options => {
+          singleRelaxOptions = options;
+        });
         if (this.data._disposed || seq !== this.data._requestSeq) return;
         const recommendations = await this.mapRecommendations(result.items, seq);
         if (!recommendations) return;
@@ -314,6 +326,7 @@ Component({
           loadFailed: false,
           catalogDegraded: isCatalogDegraded(),
           recommendations,
+          singleRelaxOptions,
           totalMatched: result.totalMatched,
           hasMore: result.hasMore,
           listAnimTick: this.data.listAnimTick + 1,
@@ -419,6 +432,12 @@ Component({
         wx.vibrateShort({ type: 'light' });
       }
       return this.applyMatch({ shuffleSeed: this.data.shuffleSeed + 1 });
+    },
+
+    onRelaxSingleFilter(e: WechatMiniprogram.BaseEvent) {
+      const option = this.data.singleRelaxOptions.find(item => item.key === e.currentTarget.dataset.key);
+      if (!option || !this.data.ready) return;
+      return this.applyMatch({ ...removeSceneFilter(this.buildQuery(this.data, 0), option.key), shuffleSeed: 0 });
     },
 
     async onRelaxFilters() {

@@ -7,7 +7,7 @@
  * - miniprogram/services/*（Phase B 对接与金样本 100% 逐 ID 对齐）
  */
 
-import { createShelfCore } from '../../miniprogram/services/shelf-core.ts';
+import { createShelfCore, splitPetQuery } from '../../miniprogram/services/shelf-core.ts';
 import { createSceneCore } from '../../miniprogram/pkg-tiaohua/services/scene-core.ts';
 
 export const CATALOG_ALGO_VERSION = 1;
@@ -298,7 +298,9 @@ export function querySpeciesList(speciesList, query = {}) {
   const filter = query.filter && query.filter !== 'all' ? query.filter : 'all';
   const season = query.season || 'spring';
   const seasonTab = query.seasonTab || '';
-  const words = normalizeKeywordWords(query.keyword);
+  const { requirePetSafe, text } = splitPetQuery(typeof query.keyword === 'string' ? query.keyword : '');
+  const words = normalizeKeywordWords(text);
+  if (requirePetSafe) list = list.filter(sp => sp.petSafe === true);
 
   if (category !== 'all') {
     list = list.filter((sp) => sp.category === category);
@@ -322,10 +324,8 @@ export function querySpeciesList(speciesList, query = {}) {
     });
   }
   if (words.length > 0) {
-    const requirePetSafe = words.some((w) => /猫狗友好|养宠|宠物安全/.test(w));
     const requireFoliage = words.some((w) => /叶材|绿叶/.test(w));
     list = list.filter((sp) => {
-      if (requirePetSafe && sp.petSafe !== true) return false;
       if (requireFoliage && sp.category !== 'foliage') return false;
       const searchable = [
         sp.name,
@@ -341,7 +341,6 @@ export function querySpeciesList(speciesList, query = {}) {
         ...(Array.isArray(sp.giftFor) ? sp.giftFor : []),
         ...(Array.isArray(sp.tags) ? sp.tags : []),
         sp.category === 'foliage' ? '叶材 绿叶' : '切花 鲜花',
-        sp.petSafe ? '猫狗友好 养宠 宠物安全' : '',
       ].join(' ').toLowerCase();
       return words.every((word) => searchable.includes(word));
     });

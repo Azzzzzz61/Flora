@@ -1,7 +1,7 @@
 import { resolveMediaUrl } from '../../../config/media';
 import { listBouquetPage } from '../../../services/bouquet';
 import { isCatalogDegraded } from '../../../services/catalog-client';
-import { listSpeciesPage } from '../../../services/species';
+import { searchCatalog, type BouquetBatch } from '../../services/search-intent';
 import type { BouquetSummary } from '../../../types/bouquet';
 import type { SpeciesSummary } from '../../../types/species';
 import { getHeaderLayout } from '../../../utils/catalog-header';
@@ -18,6 +18,17 @@ import {
 
 const TIAOHUA_SEARCH_PLACEHOLDER = '搜花材、韩式手捧、抱抱桶、送长辈…';
 const HUAJIAN_SEARCH_PLACEHOLDER = '搜花名、花语、颜色、养宠…';
+const HISTORY_KEY = 'flora_search_history_v1';
+
+function readHistory(): string[] {
+  try {
+    const value: unknown = wx.getStorageSync(HISTORY_KEY);
+    if (Array.isArray(value)) {
+      return [...new Set(value.filter((q): q is string => typeof q === 'string' && !!q.trim()))].slice(0, 8);
+    }
+  } catch { /* 本地存储不可用时仍允许搜索 */ }
+  return [];
+}
 
 interface BouquetResultView {
   readonly id: string;
@@ -67,6 +78,8 @@ Component({
 
   data: {
     _version: 0,
+    _nextBatch: undefined as BouquetBatch['next'],
+    _loadingMore: false,
     _initialized: false,
     _focusTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     header: getHeaderLayout(),
@@ -85,14 +98,17 @@ Component({
     placeholder: TIAOHUA_SEARCH_PLACEHOLDER,
     speciesResults: [] as SpeciesResultView[],
     speciesTotal: 0,
-    hotQueries: ['韩式手捧', '抱抱桶', '精致花盒', '瓶插桌花', '荔枝玫瑰', '郁金香', '马醉木', '猫狗友好'],
+    hotQueries: ['韩式手捧', '抱抱桶', '精致花盒', '瓶插桌花', '蝴蝶兰', '郁金香', '芍药', '猫狗友好'],
+    searchHistory: [] as string[],
+    hasMoreBouquets: false,
+    totalBouquetCount: 0,
     bouquetResults: [] as BouquetResultView[],
     bouquetTotal: 0,
   },
 
   lifetimes: {
     attached() {
-      this.setData({ header: getHeaderLayout() });
+      this.setData({ header: getHeaderLayout(), searchHistory: readHistory() });
       notifyOverlayReady(this);
       this.initSearch({
         scope: this.properties.scope,
@@ -103,6 +119,7 @@ Component({
 
     detached() {
       this.data._version += 1;
+      this.data._nextBatch = undefined;
       if (this.data._focusTimer !== undefined) {
         clearTimeout(this.data._focusTimer);
         this.data._focusTimer = undefined;
@@ -183,36 +200,34 @@ Component({
       syncOverlayScroll(this, e, 8);
     },
 
-    onInput(e: WechatMiniprogram.Input) {
-      this.clearFocusTimer();
+    resetResults(keyword: string, loading = false) {
       this.data._version += 1;
+      this.data._nextBatch = undefined;
+      this.data._loadingMore = false;
       this.setData({
-        keyword: e.detail.value,
-        searched: false,
-        loading: false,
+        keyword,
+        searched: loading,
+        loading,
         empty: false,
         failed: false,
+        suggestions: [],
         bouquetResults: [],
         bouquetTotal: 0,
+        totalBouquetCount: 0,
+        hasMoreBouquets: false,
         speciesResults: [],
         speciesTotal: 0,
       });
     },
 
+    onInput(e: WechatMiniprogram.Input) {
+      this.clearFocusTimer();
+      this.resetResults(e.detail.value);
+    },
+
     onClear() {
-      this.data._version += 1;
-      this.setData({
-        keyword: '',
-        searched: false,
-        loading: false,
-        empty: false,
-        failed: false,
-        focus: true,
-        bouquetResults: [],
-        bouquetTotal: 0,
-        speciesResults: [],
-        speciesTotal: 0,
-      });
+      this.resetResults('');
+      this.setData({ focus: true });
     },
 
     onBlur() {
@@ -222,8 +237,20 @@ Component({
     onPickHot(e: WechatMiniprogram.BaseEvent) {
       const q = (e.currentTarget.dataset as { q?: string }).q;
       if (!q) return;
-      this.setData({ keyword: q });
-      this.runSearch(q);
+      return this.runSearch(q);
+    },
+
+    onPickHistory(e: WechatMiniprogram.BaseEvent) {
+      return this.onPickHot(e);
+    },
+
+    saveHistory(searchHistory: string[]) {
+      this.setData({ searchHistory });
+      try { wx.setStorageSync(HISTORY_KEY, searchHistory); } catch { /* 仅保留本次会话 */ }
+    },
+
+    onClearHistory() {
+      this.saveHistory([]);
     },
 
     onSearch() {
@@ -237,26 +264,17 @@ Component({
         this.onClear();
         return;
       }
-      if (/养宠|猫|狗|宠物/.test(kw) && isCatalogDegraded()) {
+      const pets = /养宠|猫|狗|宠物/.test(kw);
+      if (pets && isCatalogDegraded()) {
+        this.resetResults(kw);
         wx.showToast({ title: '目录待更新，暂时停用养宠安全搜索', icon: 'none' });
         return;
       }
-      const version = ++this.data._version;
-      this.setData({
-        loading: true,
-        searched: true,
-        empty: false,
-        failed: false,
-        bouquetResults: [],
-        bouquetTotal: 0,
-        speciesResults: [],
-        speciesTotal: 0,
-      });
+      this.resetResults(kw, true);
+      const version = this.data._version;
+      this.saveHistory([kw, ...this.data.searchHistory.filter(q => q !== kw)].slice(0, 8));
       try {
-        const [bouquetPage, speciesPage] = await Promise.all([
-          listBouquetPage({ keyword: kw }, null, 30),
-          listSpeciesPage({ keyword: kw }, null, 30),
-        ]);
+        const { bouquetPage, speciesPage } = await searchCatalog(kw);
         if (version !== this.data._version) return;
 
         const bouquets = bouquetPage.items;
@@ -274,21 +292,49 @@ Component({
         });
         const empty = !bouquets.length && !speciesResults.length;
         // 空态推荐失败不得覆盖已成功的搜索结果
-        const recommended = empty
+        const recommended = empty && !pets && !/永生|干花/.test(kw)
           ? (await listBouquetPage({}, null, 3).catch(() => ({ items: [] as BouquetSummary[] }))).items
           : [];
         if (version !== this.data._version) return;
+        this.data._nextBatch = bouquetPage.next;
         this.setData({
           loading: false,
+          searched: true,
           empty,
           speciesResults,
           speciesTotal: speciesPage.total,
           bouquetResults: bouquets.map(toResult),
           bouquetTotal: bouquetPage.total,
+          totalBouquetCount: bouquetPage.total,
+          hasMoreBouquets: Boolean(bouquetPage.next),
           suggestions: recommended.map(toResult),
         });
       } catch {
         if (version === this.data._version) this.setData({ loading: false, failed: true });
+      }
+    },
+
+    async onLoadMoreBouquets() {
+      const { _nextBatch, _version, _loadingMore, keyword } = this.data;
+      if (!_nextBatch || _loadingMore) return;
+      this.data._loadingMore = true;
+      try {
+        const batch = await _nextBatch();
+        if (_version !== this.data._version) return;
+        if (/养宠|猫|狗|宠物/.test(keyword) && isCatalogDegraded()) {
+          this.resetResults(keyword);
+          wx.showToast({ title: '目录待更新，暂时停用养宠安全搜索', icon: 'none' });
+          return;
+        }
+        this.data._nextBatch = batch.next;
+        const offset = this.data.bouquetResults.length;
+        const patch: Record<string, BouquetResultView> = {};
+        batch.items.forEach((b, i) => { patch['bouquetResults[' + (offset + i) + ']'] = toResult(b); });
+        this.setData({ ...patch, hasMoreBouquets: Boolean(batch.next) });
+      } catch {
+        if (_version === this.data._version) wx.showToast({ title: '加载失败，请重试', icon: 'none' });
+      } finally {
+        if (_version === this.data._version) this.data._loadingMore = false;
       }
     },
 

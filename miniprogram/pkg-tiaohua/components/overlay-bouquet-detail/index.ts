@@ -10,6 +10,7 @@ import { getNavMetrics } from '../../../utils/nav';
 import { openFloraRoute, type OverlaySeed } from '../../../utils/overlay-stack';
 import {
   buildInitialScrollPatch,
+  firstShelfBouquetId,
   handleMediaListError,
   handleMediaListRetry,
   notifyOverlayReady,
@@ -106,7 +107,7 @@ Component({
       }
       if (Object.keys(initPatch).length) this.setData(initPatch);
       notifyOverlayReady(this);
-      this.loadBouquet(this.properties.bouquetId || 'marigold-sculpture');
+      this.loadBouquet(this.properties.bouquetId);
     },
 
     detached() {
@@ -141,9 +142,9 @@ Component({
     async loadBouquet(id?: string) {
       const seq = ++this.data._loadSeq;
       try {
-        const bouquetId = id || 'marigold-sculpture';
+        const bouquetId = id || await firstShelfBouquetId();
         // 阶段 1：优先拉取主花束立即上屏（安全证据未齐前先保守显示 PET_UNVERIFIED）
-        const bouquet = await getBouquetById(bouquetId);
+        const bouquet = bouquetId ? await getBouquetById(bouquetId) : null;
         if (seq !== this.data._loadSeq) return;
         if (!bouquet) {
           this.setData({ message: '未找到这款花束', seedCoverUrl: '', seedName: '', seedBadgeText: '' });

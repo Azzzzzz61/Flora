@@ -22,6 +22,7 @@ import type { OverlaySeed } from '../../../utils/overlay-stack';
 import { queryRecipeExportCanvas, renderRecipeCardToTempFile } from '../../utils/recipe-canvas';
 import {
   buildInitialScrollPatch,
+  firstShelfBouquetId,
   notifyOverlayReady,
   OVERLAY_TOP_PROPERTIES,
   syncOverlayScroll,
@@ -207,7 +208,7 @@ Component({
 
     async initRecipe(options: Record<string, string | undefined> = {}) {
       this.ensureCache();
-      this.data._requestedId = options.bouquetId || '';
+      this.data._requestedId = options.id || options.bouquetId || '';
       this.setData({ fromSaved: options.source === 'saved' });
       await this.loadCards();
     },
@@ -236,8 +237,13 @@ Component({
       this.setData({ ready: false, loadError: false, switchFailedId: '' });
       this.data._cardCache?.clear();
       try {
-        const id = this.data._requestedId || 'marigold-sculpture';
+        const id = this.data._requestedId || (this.data.fromSaved ? '' : await firstShelfBouquetId());
         if (!this.data.fromSaved) {
+          if (!id) {
+            this.setData({ ready: true });
+            this.display(null);
+            return;
+          }
           // 普通预览秒开：仅按需拉取当前单款花束与单条已存偏好，绝不遍历最多 500 条收藏列表
           this.data._historyItems = [];
           const [savedRecord, bouquet] = await Promise.all([

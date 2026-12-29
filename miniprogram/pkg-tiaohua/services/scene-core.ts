@@ -6,6 +6,29 @@ type AnyBouquet = BouquetSummary | BouquetItem;
 type AnySpecies = SpeciesSummary | FlowerSpecies;
 type SpeciesMap = ReadonlyMap<string, AnySpecies>;
 
+export interface SceneSummaries {
+  readonly bouquets: readonly AnyBouquet[];
+  readonly species: readonly AnySpecies[];
+}
+
+export type RelaxKey = 'form' | 'longLastingOnly' | 'mildScentOnly' | 'color' | 'recipient';
+export interface SingleRelaxOption {
+  readonly key: RelaxKey;
+  readonly label: string;
+  readonly releaseCount: number;
+}
+
+export function removeSceneFilter(query: ScenePickerQuery, key: RelaxKey): ScenePickerQuery {
+  const next = { ...query, offset: 0 };
+  switch (key) {
+    case 'form': return { ...next, form: 'all' };
+    case 'longLastingOnly': return { ...next, longLastingOnly: false };
+    case 'mildScentOnly': return { ...next, mildScentOnly: false, vibe: query.vibe === 'mild' ? '' : query.vibe };
+    case 'color': return { ...next, colorFamily: '' };
+    case 'recipient': return { ...next, recipient: '' };
+  }
+}
+
 export interface ScenePickerMatchOptions {
   readonly limit?: number;
   readonly recipientAffinity?: Readonly<Partial<Record<RecipientKey, readonly string[]>>>;
@@ -145,16 +168,15 @@ export function createSceneCore(
   };
 
   function buildRuleMatchReason(
-    bouquet: Pick<AnyBouquet, 'petSafe'>,
+    _bouquet: Pick<AnyBouquet, 'petSafe'>,
     query: ScenePickerQuery,
     color: ColorFamilyKey | '' = query.colorFamily || '',
   ): string {
     const tags = [];
-    if (query.petSafeOnly && bouquet.petSafe === true) tags.push('猫狗友好');
+    if (query.recipient) tags.push(RECIPIENT_REASON[query.recipient]);
+    if (color) tags.push(COLOR_REASON[color]);
     if (query.longLastingOnly) tags.push('瓶插耐放');
     if (query.mildScentOnly || query.vibe === 'mild') tags.push('淡雅低香');
-    if (color) tags.push(COLOR_REASON[color]);
-    if (query.recipient) tags.push(RECIPIENT_REASON[query.recipient]);
     tags.push('花礼灵感', '日常精选');
     return tags.slice(0, 2).join(' · ');
   }
@@ -178,6 +200,22 @@ export function createSceneCore(
     readonly colorFamily: ColorFamilyKey;
     readonly score: number;
     readonly index: number;
+  }
+
+  function computeSingleRelaxOptions(query: ScenePickerQuery, summaries: SceneSummaries): SingleRelaxOption[] {
+    const options: SingleRelaxOption[] = [];
+    function tryRemove(key: RelaxKey, label: string) {
+      const next = removeSceneFilter(query, key);
+      // 只取总数，避免为每个选项生成整页推荐。
+      const { totalMatched } = matchScene(next, summaries.bouquets, summaries.species, { limit: 1 });
+      if (totalMatched) options.push({ key, label, releaseCount: totalMatched });
+    }
+    if (query.form && query.form !== 'all') tryRemove('form', FORM_LABEL_MAP[query.form]);
+    if (query.longLastingOnly) tryRemove('longLastingOnly', '耐放');
+    if (query.mildScentOnly || query.vibe === 'mild') tryRemove('mildScentOnly', '淡雅低香');
+    if (query.colorFamily) tryRemove('color', COLOR_REASON[query.colorFamily]);
+    if (query.recipient) tryRemove('recipient', RECIPIENT_REASON[query.recipient]);
+    return options.sort((a, b) => b.releaseCount - a.releaseCount);
   }
 
   // 以剩余最高分为锚点，仅在近分窗口内轮换。窗口独立于页长，续页复现同一前缀。
@@ -279,6 +317,6 @@ export function createSceneCore(
 
   return {
     isMildScentBouquet, resolveBouquetColorFamily, scoreRecipientMatch, buildRuleMatchReason,
-    computeRelaxedSceneQuery, scenePage, matchScene,
+    computeRelaxedSceneQuery, computeSingleRelaxOptions, scenePage, matchScene,
   };
 }

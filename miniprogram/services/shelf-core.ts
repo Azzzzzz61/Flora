@@ -5,6 +5,11 @@ import type { SpeciesSummary } from '../types/species';
 type AnyBouquet = BouquetSummary | BouquetItem;
 type SpeciesList = readonly Pick<SpeciesSummary, 'id' | 'name' | 'peakMonths'>[];
 
+export function splitPetQuery(text: string) {
+  const requirePetSafe = /猫狗|养宠|宠物|猫|狗/.test(text);
+  return { requirePetSafe, text: requirePetSafe ? text.replace(/猫狗|养宠|宠物|猫|狗|友好|安全/g, ' ').trim() : text };
+}
+
 export interface ShelfRankOptions {
   readonly strictClusterCap?: boolean;
   readonly windowSize?: number;
@@ -276,7 +281,7 @@ export function createShelfCore(
       king: query.king && query.king !== 'all' ? query.king : '',
       season: query.season || '',
       speciesId: typeof query.speciesId === 'string' ? query.speciesId.trim() : '',
-      petSafeOnly: Boolean(query.petSafeOnly),
+      petSafeOnly: Boolean(query.petSafeOnly) || splitPetQuery(query.keyword || '').requirePetSafe,
       keyword: typeof query.keyword === 'string' ? query.keyword.normalize('NFC').trim().slice(0, 40) : '',
     } as const;
   }
@@ -338,7 +343,7 @@ export function createShelfCore(
       list = list.filter((b) => Array.isArray(b.speciesIds) && b.speciesIds.includes(norm.speciesId));
     }
     if (norm.keyword) {
-      const words = norm.keyword.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+      const words = splitPetQuery(norm.keyword).text.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
       list = list.filter((b) => {
         const formLabel = FORM_LABEL_MAP[bouquetFormOf(b)] || '';
         const dir = FORM_DIRECTORY_META[bouquetFormOf(b)];
@@ -351,6 +356,7 @@ export function createShelfCore(
           ...speciesNames, ...recipeValues,
           String(b.badgeText || '').includes('长辈') ? '送妈妈 母亲节' : '',
           dir?.aliases,
+          b.petSafe === true ? '猫狗友好 养宠友好 养宠安全 宠物安全 宠物友好' : '',
         ].join(' ').toLowerCase();
         return words.every((word) => searchable.includes(word));
       });
