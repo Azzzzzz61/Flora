@@ -5,15 +5,17 @@ import { getSeasonMeta } from '../../../config/seasons';
 import type { CollectionChannelKey } from '../../../types/collection';
 
 Page({
+  shareCoverUrl: '',
+
   data: {
     ready: false,
-    shareCover: '',
     channel: 'daily' as CollectionChannelKey,
     seasonClass: '',
   },
 
   onLoad(options: Record<string, string | undefined> = {}) {
     const channel = normalizeCollectionChannel(options.channel || options.key);
+    this.shareCoverUrl = '';
     this.setData({ ready: true, channel });
     this.syncSeason();
   },
@@ -28,13 +30,13 @@ Page({
   },
 
   onShareCover(event: WechatMiniprogram.CustomEvent<{ imageUrl: string }>) {
-    this.setData({ shareCover: event.detail.imageUrl });
+    this.shareCoverUrl = event.detail?.imageUrl || '';
   },
 
   onShareAppMessage() {
     const meta = COLLECTION_CHANNELS.find((item) => item.key === this.data.channel) || COLLECTION_CHANNELS[0];
     return {
-      ...(this.data.shareCover ? { imageUrl: this.data.shareCover } : {}),
+      ...(this.shareCoverUrl ? { imageUrl: this.shareCoverUrl } : {}),
       title: `芙洛拉 · ${meta.title}`,
       path: `/pkg-tiaohua/pages/collection/index?channel=${meta.key}`,
     };

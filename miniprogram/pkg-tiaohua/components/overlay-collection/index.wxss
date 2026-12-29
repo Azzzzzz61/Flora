@@ -131,7 +131,7 @@
 .filter-track {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: 36px;
   padding: 0 26px 0 0;
 }
@@ -140,7 +140,7 @@
   position: relative;
   flex: none;
   height: 28px;
-  padding: 0 12px;
+  padding: 0 9px;
   border-radius: var(--radius-pill);
   background-color: var(--surface-warm);
   color: var(--fg);
