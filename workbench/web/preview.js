@@ -483,8 +483,6 @@ export function buildPreviewModel({
     (typeof bouquet.stemsSummary === 'string' ? bouquet.stemsSummary.trim() : '');
   const stems = buildStemsView(safeJob, ingredients, assets);
   const species = buildSpeciesView(safeJob, status, assets, ingredients, speciesLibrary);
-  const greetingRaw = String(safeJob.card?.greeting ?? bouquet.defaultGreeting ?? '');
-  const greetingText = greetingRaw.trim() || '（未填写贺卡语）';
   return {
     mode: 'bouquet',
     jobId: safeJob.id || '',
@@ -497,8 +495,6 @@ export function buildPreviewModel({
     toneLabel: bouquet.toneLabel || '',
     form: normalizeFormValue(bouquet.form, bouquet.wrappingStyle),
     formLabel: formDisplayLabel(bouquet.form, bouquet.wrappingStyle),
-    greeting: greetingRaw,
-    greetingText,
     aiReason: bouquet.aiReason || '',
     recipe,
     stemsSummary,
@@ -740,10 +736,6 @@ function renderRecipeCard(model) {
             <span class="pv-tag pv-tag-success" data-pv="vaseLife">${escapeHtml(model.vaseLife)}</span>
             <span class="pv-tag pv-tag-soft" data-pv="formLabel">${escapeHtml(model.formLabel)}</span>
           </div>
-          <div class="pv-ticket-greeting">
-            <span class="pv-greeting-k">附手写贺卡语</span>
-            <span class="pv-greeting-v">「<span data-pv="greeting">${escapeHtml(model.greetingText)}</span>」</span>
-          </div>
         </div>
         <div class="pv-ticket-footer">
           <span>灵感参考配方 · 可按当日鲜切微调</span>
@@ -891,7 +883,6 @@ export function syncPhoneLive(root, model) {
     sizeSpec: model.sizeSpec,
     vaseLife: model.vaseLife,
     formLabel: model.formLabel,
-    greeting: model.greetingText,
     'recipe-main': model.recipe.main,
     'recipe-secondary': model.recipe.secondary,
     'recipe-foliage': model.recipe.foliage,

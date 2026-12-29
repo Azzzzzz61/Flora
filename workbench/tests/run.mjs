@@ -5518,6 +5518,395 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       info(`指挥中心后端契约回归通过（新增 ${assertionCount - cmdBefore} 项断言）`);
     }
 
+    step('指挥中心前端升级回归：总览看板、中栏统一筛选、键盘极速审图流、QA 过期解锁、仿真硬锁、单花轻载反查与无贺卡语残留');
+    {
+      const feBefore = assertionCount;
+      const appJsSource = fs.readFileSync(path.join(WORKBENCH, 'web', 'app.js'), 'utf8');
+      const indexHtmlSource = fs.readFileSync(path.join(WORKBENCH, 'web', 'index.html'), 'utf8');
+      const previewJsSource = fs.readFileSync(path.join(WORKBENCH, 'web', 'preview.js'), 'utf8');
+      const stylesCssSource = fs.readFileSync(path.join(WORKBENCH, 'web', 'styles.css'), 'utf8');
+
+      // 1) 静态契约断言
+      check(indexHtmlSource.includes('id="workbenchSwitch"') && indexHtmlSource.includes('data-mode="overview"'), 'index.html 顶栏切换器应包含独立「总览」一级标签');
+      check(indexHtmlSource.includes('id="overviewView"') && indexHtmlSource.includes('id="isolationBannerMount"'), 'index.html 应包含总览容器与仿真隔离横幅挂载点');
+      check(indexHtmlSource.includes('id="reviewNavBar"') && indexHtmlSource.includes('id="reviewShortcutBar"') && indexHtmlSource.includes('id="relatedBouquetsMount"'), 'index.html 应包含极速审图导航栏、快捷键提示条与单花关联花束挂载点');
+      check(appJsSource.includes('/api/dashboard') && appJsSource.includes('/api/jobs/batch-qa'), 'app.js 应接入 GET /api/dashboard 与 POST /api/jobs/batch-qa');
+      check(appJsSource.includes('/api/species?view=summary'), 'app.js 单花列表与启动加载应改用 GET /api/species?view=summary');
+      check(!appJsSource.includes('data-edit="bouquet.defaultGreeting"') && !appJsSource.includes('手写贺卡语'), 'app.js 应已彻底移除停用的手写贺卡语 UI');
+      check(!appJsSource.includes('18 种预加载') && !appJsSource.includes('127 花材库映射') && !appJsSource.includes('上云图床后一键全量放开'), 'app.js 应已清理 3 处过期旧文案');
+      check(appJsSource.includes('仿真花处于隔离保护态，禁止快捷签核') && appJsSource.includes('仿真隔离禁批签'), 'app.js 应内置仿真花键盘快捷签核硬锁与网格禁批签标注');
+      check(!previewJsSource.includes('附手写贺卡语') && !previewJsSource.includes('pv-ticket-greeting'), 'preview.js 花束卡实时预览应彻底移除附手写贺卡语残留');
+      check(stylesCssSource.includes('.topbar-mode-switch') && stylesCssSource.includes('.ov-heatmap-table') && stylesCssSource.includes('.unified-filter-bar') && stylesCssSource.includes('.related-bouquets-grid'), 'styles.css 应包含总览热力表、统一筛选栏与单花反查样式');
+
+      // 2) 花束卡实时预览函数实测无手写贺卡语残留
+      const cardPreviewModel = buildPreviewModel({
+        job: {
+          id: 'card-no-greeting',
+          ingredients: [{ role: 'main', speciesId: 'rose', name: '荔枝玫瑰' }],
+          bouquet: {
+            name: '清雅粉玫手捧',
+            shortName: '清雅粉玫',
+            form: 'korean-bouquet',
+            sizeSpec: '中号',
+            vaseLife: '瓶插 5–7 天',
+            defaultGreeting: '这条历史贺卡语不应再出现在预览卡中',
+          },
+        },
+      });
+      const cardHtml = renderPhoneHTML(cardPreviewModel, { tab: 'card' }).content;
+      check(!cardHtml.includes('附手写贺卡语') && !cardHtml.includes('历史贺卡语不应再出现'), 'renderPhoneHTML(card) 渲染结果不得含手写贺卡语');
+
+      // 3) VM 实测总览、统一筛选、QA 解锁、键盘流、仿真硬锁、单花轻载与反查
+      const extractFn = (name) => {
+        const i = appJsSource.indexOf(`function ${name}(`);
+        check(i >= 0, `app.js 应定义函数 ${name}`);
+        return appJsSource.slice(appJsSource.lastIndexOf('\n', i) + 1, appJsSource.indexOf('\n}', i) + 2);
+      };
+      const makeEl = (id = '') => {
+        const classes = new Set();
+        const attrs = new Map();
+        return {
+          id,
+          hidden: false,
+          innerHTML: '',
+          textContent: '',
+          value: '',
+          scrollTop: 0,
+          dataset: {},
+          classList: {
+            add: (...xs) => xs.forEach((x) => classes.add(x)),
+            remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+            toggle: (x, f) => (f === undefined ? (classes.has(x) ? classes.delete(x) : classes.add(x)) : f ? classes.add(x) : classes.delete(x)),
+            contains: (x) => classes.has(x),
+          },
+          setAttribute: (k, v) => attrs.set(k, String(v)),
+          getAttribute: (k) => attrs.get(k) || '',
+          querySelector: () => null,
+          querySelectorAll: () => [],
+        };
+      };
+      const domMap = new Map([
+        ['#overviewView', makeEl('overviewView')],
+        ['#galleryView', makeEl('galleryView')],
+        ['#qaMount', makeEl('qaMount')],
+        ['#isolationBannerMount', makeEl('isolationBannerMount')],
+        ['#relatedBouquetsMount', makeEl('relatedBouquetsMount')],
+        ['#queueCurationBar', makeEl('queueCurationBar')],
+        ['#queueList', makeEl('queueList')],
+        ['#batchReviewBar', makeEl('batchReviewBar')],
+        ['.workspace', makeEl('workspace')],
+      ]);
+      const vmState = {
+        status: { catalog: [] },
+        csrfToken: app.sessionToken,
+        jobs: [],
+        jobDetails: new Map(),
+        jobsSummary: { rows: [], nextCursor: null, total: 0, version: '', counts: null, facets: null, loading: false },
+        dashboard: { data: null, loading: false, error: '', heatmapMode: 'all', batchQaBusy: false },
+        selectedJobs: new Map(),
+        selectedJobMeta: new Map(),
+        species: [],
+        speciesSummaryCounts: null,
+        speciesQueueLimit: 48,
+        speciesGalleryLimit: 48,
+        speciesModeVisited: false,
+        shortcutHintOpen: false,
+        clusters: null,
+        clusterMap: new Map(),
+        activeJobId: null,
+        activeSpeciesId: null,
+        mode: 'overview',
+        modeTabs: { bouquet: 'pending', species: 'pending' },
+        leftTab: 'pending',
+        pendingView: 'detail',
+        publishedView: 'grid',
+        pendingGridScrollTop: 0,
+        publishedGridScrollTop: 0,
+        queueCuration: {
+          shop: '', form: '', status: '', materialType: '', topic: '', colorFamily: '',
+          petSafe: '', petBucket: '', qaHealth: '', speciesId: '', speciesName: '',
+          dailyLightOnly: false, multiClusterOnly: false, plushieOnly: false, clusterKey: '', query: '',
+        },
+        bouquetGallery: { filter: 'all', query: '', multiClusterOnly: false, plushieOnly: false, clusterKey: '' },
+        speciesGallery: { filter: 'all', query: '' },
+        speciesSearch: '',
+        assetVersions: new Map(),
+        editRevisions: new Map(),
+        savedRevisions: new Map(),
+        speciesEditRevisions: new Map(),
+        speciesSavedRevisions: new Map(),
+        saveState: { id: null, status: 'idle', at: null, message: '' },
+        speciesSaveState: { id: null, status: 'idle', at: null, message: '' },
+        stageTab: 'cover',
+        previewTab: 'detail',
+        previewDetailTab: 'cover',
+        previewSpeciesTab: 'story',
+        previewSaved: true,
+        qaExpanded: false,
+        qaSpeciesExpanded: false,
+        compareRefIndex: 0,
+        busy: {},
+        modal: null,
+      };
+      const feToasts = [];
+      const feRequests = [];
+      let feApproveCalls = 0;
+      let feRejectOpenCalls = 0;
+      let feStageRenderCalls = 0;
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const feVm = vm.createContext({
+        state: vmState,
+        document: {
+          querySelector: (sel) => domMap.get(sel) || null,
+          querySelectorAll: () => [],
+          getElementById: (id) => domMap.get(`#${id}`) || null,
+        },
+        Headers,
+        URLSearchParams,
+        SUMMARY_PAGE_LIMIT: 48,
+        SPECIES_PAGE_LIMIT: 48,
+        PUBLISHED_STATUSES: ['published', 'exported', 'approved'],
+        COLOR_FAMILIES: ['pink', 'cream', 'peach', 'crimson', 'cool', 'green'],
+        COLOR_FAMILY_LABELS: { pink: '柔粉主花', cream: '奶白香槟', peach: '蜜桃暖阳', crimson: '浓郁酒红', cool: '清冷蓝紫', green: '森系绿意' },
+        UNIFIED_MATERIAL_OPTIONS: [['', '全部材质'], ['non-artificial', '排除仿真'], ['fresh', '鲜切花'], ['dried-preserved', '干花·永生'], ['artificial', '仿真工艺']],
+        TOPIC_FILTER_OPTIONS: [['', '全部专题'], ['daily', '日常见面'], ['festival', '节日限定'], ['season', '当季花信'], ['cool', '冷感酷黑'], ['pet', '养宠友好']],
+        COLOR_FILTER_OPTIONS: [['', '全部色系'], ['pink', '柔粉主花'], ['cream', '奶白香槟'], ['peach', '蜜桃暖阳'], ['crimson', '浓郁酒红'], ['cool', '清冷蓝紫'], ['green', '森系绿意']],
+        PET_BUCKET_OPTIONS: [['', '全部养宠'], ['safe', '养宠友好'], ['warn', '有毒慎用'], ['danger', '对猫剧毒'], ['dried-preserved', '干花·永生'], ['artificial', '仿真隔离']],
+        QA_HEALTH_OPTIONS: [['', '全部预审'], ['pass', '预审通过'], ['warn', '有提醒'], ['fail', '红灯拦截'], ['stale', '缓存过期']],
+        SEASON_LABELS: { spring: '春', summer: '夏', autumn: '秋', winter: '冬' },
+        SPECIES_SUBGROUP_LABELS: { rose: '玫瑰', main: '主花', filler: '配花', 'foliage-branch': '叶枝果材' },
+        FORM_LABELS: PREVIEW_FORM_LABELS,
+        LEGACY_FORM_LABELS: PREVIEW_LEGACY_FORM_LABELS,
+        normalizeFormValue: previewNormalizeFormValue,
+        formDisplayLabel: previewFormDisplayLabel,
+        LEAF_SVG: '<svg></svg>',
+        escapeHtml: esc,
+        escapeAttr: esc,
+        formatTimeLabel: () => '21:00:00',
+        $: (sel) => domMap.get(sel) || null,
+        $$: () => [],
+        revisionOf: () => 0,
+        savedRevisionOf: () => 0,
+        speciesRevisionOf: () => 0,
+        speciesSavedRevisionOf: () => 0,
+        ensureVersions: () => {},
+        speciesSpecimenUrl: (sp) => sp?.specimenUrl || '',
+        speciesSubGroupOf: (sp) => (sp?.category === 'foliage' ? 'foliage-branch' : 'main'),
+        seasonShortLabel: (sp) => sp?.season || '',
+        galleryBadgeLabel: () => '已发布',
+        publishedVersionOf: () => 0,
+        speciesNameById: (id) => (vmState.species.find((s) => s.id === id)?.name || id),
+        buildAssets: (job) => ({ cover: '', coverThumb: '', references: job?.referenceUrls || [] }),
+        prioritizeChecksForSummary: (c) => c,
+        qaPillLabel: (c) => c.title || c.id,
+        renderQaCheckRow: () => '',
+        captureSpeciesDraft: () => ({}),
+        applySpeciesDraft: () => {},
+        toast: (msg, kind) => feToasts.push({ msg, kind }),
+        renderLeft: () => {},
+        renderCenter: () => {},
+        renderRight: () => {},
+        renderStage: () => { feStageRenderCalls += 1; },
+        renderAll: () => {},
+        resetWorkspaceScroll: () => {},
+        ensureJobDetail: async () => null,
+        approveJob: () => { feApproveCalls += 1; },
+        openRejectModal: () => { feRejectOpenCalls += 1; },
+        closeModal: () => { vmState.modal = null; },
+        isNewJobModalLocked: () => false,
+        handleAction: () => {},
+        flushPendingSave: () => {},
+        flushPendingSpeciesSave: () => {},
+        submitReject: () => {},
+        submitRegenPrompt: () => {},
+        fetch: async (route, options = {}) => {
+          const headers = new Headers(options.headers);
+          headers.set('Origin', app.url);
+          feRequests.push({ route, method: options.method || 'GET' });
+          return fetch(app.url + route, { ...options, headers });
+        },
+      });
+      const feVmFns = [
+        'apiFetch',
+        'apiGet',
+        'findJob',
+        'activeJob',
+        'findSpecies',
+        'activeSpecies',
+        'indexOfSpecies',
+        'isPublishedStatus',
+        'isPublishedJob',
+        'isPendingJob',
+        'isPublishedSpecies',
+        'isPendingSpecies',
+        'pendingJobs',
+        'publishedJobs',
+        'pendingSpeciesList',
+        'publishedSpeciesList',
+        'isPendingGridView',
+        'isPublishedGalleryView',
+        'isGalleryView',
+        'jobMaterialType',
+        'jobClusterKey',
+        'jobClusterSize',
+        'jobPlushiePlacement',
+        'isPlushieJob',
+        'isJobCheckableForBatch',
+        'hasPendingCurationFilter',
+        'summaryRowToJobStub',
+        'buildSummaryJobsUrl',
+        'loadJobsSummary',
+        'parseSpeciesListResponse',
+        'loadSpeciesList',
+        'ensureSpeciesDetail',
+        'heatmapCellClass',
+        'loadDashboard',
+        'renderOverview',
+        'jumpFromDashboard',
+        'renderBouquetUnifiedFilterBarHTML',
+        'renderQueueCurationBar',
+        'renderIsolationBanner',
+        'renderQA',
+        'renderSpeciesGalleryCard',
+        'renderSpeciesRelatedBouquets',
+        'applyJobSelection',
+        'filteredQueueJobs',
+        'bouquetMatchesQuery',
+        'navigateReviewJob',
+        'cycleReferenceImage',
+        'quickApproveActiveJob',
+        'isTextInputFocused',
+        'onDocumentKeydown',
+        'setWorkbenchMode',
+      ];
+      vm.runInContext(`let summaryRequest = 0;\n${feVmFns.map(extractFn).join('\n')}`, feVm);
+
+      // 3-a) 总览看板加载 + 渲染 + 点击热力格跳转联动
+      const dashData = await feVm.loadDashboard({ force: true });
+      check(Boolean(dashData && dashData.ok), 'loadDashboard 应成功拉取 GET /api/dashboard');
+      const ovHtml = domMap.get('#overviewView').innerHTML;
+      check(ovHtml.includes('Flora Studio · 资产指挥总览') && ovHtml.includes('8 形态 × 6 主花色系缺口热力表'), '总览看板应渲染指挥标题与 8×6 热力表');
+      check(ovHtml.includes('aliceflower.sg') && ovHtml.includes('5 大专题覆盖度') && ovHtml.includes('Top 选源补货缺口雷达'), '总览看板应渲染花店贡献（含 aliceflower.sg）、专题覆盖与缺口雷达');
+
+      feVm.jumpFromDashboard({ status: 'published', materialType: 'non-artificial', form: 'korean-bouquet', colorFamily: 'pink', speciesId: 'rose', speciesName: '荔枝玫瑰' });
+      await new Promise((r) => setTimeout(r, 80));
+      checkEqual(vmState.mode, 'bouquet', '点击总览跳转应切入花束工作台');
+      checkEqual(vmState.leftTab, 'published', '点击已发布缺口格应落入已发布队列');
+      const builtUrl = feVm.buildSummaryJobsUrl({ tab: 'published' });
+      check(
+        builtUrl.includes('status=published') &&
+          builtUrl.includes('materialType=non-artificial') &&
+          builtUrl.includes('form=korean-bouquet') &&
+          builtUrl.includes('colorFamily=pink') &&
+          builtUrl.includes('speciesId=rose'),
+        'buildSummaryJobsUrl 应在已发布视图透传全部统一筛选维度',
+      );
+      const unifiedBarHtml = feVm.renderBouquetUnifiedFilterBarHTML();
+      check(unifiedBarHtml.includes('data-bouquet-filter="shop"') && unifiedBarHtml.includes('data-bouquet-filter="topic"') && unifiedBarHtml.includes('data-bouquet-filter="petBucket"') && unifiedBarHtml.includes('单花反查'), '中栏统一筛选栏应渲染全维度下拉与单花反查芯片');
+      feVm.renderQueueCurationBar();
+      checkEqual(domMap.get('#queueCurationBar').hidden, true, '左栏旧冗余筛选区应已隐藏瘦身');
+
+      // 3-b) 单束精修 QA 过期死锁解锁
+      const staleMockJob = { id: 'stale-qa-job', status: 'ready_for_review', materialType: 'fresh', qa: null, qaStale: true, qaStaleReason: '毒理库已更新' };
+      vmState.mode = 'bouquet';
+      vmState.leftTab = 'pending';
+      vmState.pendingView = 'detail';
+      vmState.jobs = [staleMockJob];
+      vmState.activeJobId = staleMockJob.id;
+      feVm.renderQA();
+      const staleQaHtml = domMap.get('#qaMount').innerHTML;
+      check(staleQaHtml.includes('data-action="qa-rerun"') && staleQaHtml.includes('重跑预审'), 'job.qa 为 null 或 qaStale=true 时必须始终渲染可点击的「重跑预审」按钮');
+
+      // 3-c) 仿真花隔离横幅 + 禁止批签 + 键盘极速审图流（含输入框静默保护与仿真花硬锁）
+      const artMockJob = {
+        id: 'art-kb-job',
+        status: 'ready_for_review',
+        materialType: 'artificial',
+        canApprove: true,
+        qaStale: false,
+        referenceUrls: ['/ref1.jpg', '/ref2.jpg'],
+        bouquet: { form: 'gift-box', materialType: 'artificial', shortName: '仿真礼盒' },
+      };
+      const freshMockJob = {
+        id: 'fresh-kb-job',
+        status: 'ready_for_review',
+        materialType: 'fresh',
+        canApprove: true,
+        qaStale: false,
+        referenceUrls: ['/refA.jpg', '/refB.jpg'],
+        bouquet: { form: 'korean-bouquet', materialType: 'fresh', shortName: '鲜花手捧' },
+      };
+      vmState.queueCuration.shop = '';
+      vmState.queueCuration.form = '';
+      vmState.queueCuration.materialType = '';
+      vmState.queueCuration.colorFamily = '';
+      vmState.queueCuration.speciesId = '';
+      vmState.jobs = [artMockJob, freshMockJob];
+      vmState.activeJobId = artMockJob.id;
+      checkEqual(feVm.isJobCheckableForBatch(artMockJob), false, '前端 isJobCheckableForBatch 必须拦截仿真花束');
+      feVm.renderIsolationBanner();
+      check(domMap.get('#isolationBannerMount').innerHTML.includes('仿真工艺 · 隔离保护'), '仿真花单束精修页应渲染红琥珀隔离横幅');
+
+      // 输入框聚焦时快捷键必须静默
+      const fakeInputEvent = { key: 'a', target: { tagName: 'INPUT' }, preventDefault() {} };
+      feVm.onDocumentKeydown(fakeInputEvent);
+      checkEqual(feToasts.length, 0, 'INPUT 聚焦按 A 键必须静默不触发快捷签核');
+      checkEqual(feApproveCalls, 0, 'INPUT 聚焦按 A 键不得调用 approveJob');
+
+      // 弹窗打开时快捷键必须静默
+      vmState.modal = { type: 'status' };
+      feVm.onDocumentKeydown({ key: 'ArrowRight', target: { tagName: 'BODY' }, preventDefault() {} });
+      checkEqual(vmState.activeJobId, artMockJob.id, '弹窗打开时按方向键不得切束');
+      vmState.modal = null;
+
+      // 仿真花按 A 键必须红提示硬拦截
+      feVm.onDocumentKeydown({ key: 'a', target: { tagName: 'BODY' }, preventDefault() {} });
+      checkEqual(feApproveCalls, 0, '仿真花束按 A 键绝不可调用 approveJob');
+      check(feToasts.some((t) => t.kind === 'error' && t.msg.includes('仿真花处于隔离保护态，禁止快捷签核')), '仿真花按 A 键应弹出醒目红提示');
+
+      // Space 轮换原帖多图
+      let spacePrevented = false;
+      feVm.onDocumentKeydown({ key: ' ', target: { tagName: 'BODY' }, preventDefault() { spacePrevented = true; } });
+      checkEqual(spacePrevented, true, 'Space 切原图应调用 preventDefault 防页面滚动');
+      checkEqual(vmState.compareRefIndex, 1, 'Space 应切换至下一张参考图');
+      check(feStageRenderCalls > 0, 'Space 切图应重绘舞台');
+
+      // ArrowRight 切到下一束鲜花，按 A 触发签核，按 R 打开驳回弹窗
+      feVm.onDocumentKeydown({ key: 'ArrowRight', target: { tagName: 'BODY' }, preventDefault() {} });
+      checkEqual(vmState.activeJobId, freshMockJob.id, 'ArrowRight 应切换至下一束花束');
+      feVm.onDocumentKeydown({ key: 'a', target: { tagName: 'BODY' }, preventDefault() {} });
+      checkEqual(feApproveCalls, 1, '合规非仿真待审花束按 A 键应触发签核');
+      feVm.onDocumentKeydown({ key: 'r', target: { tagName: 'BODY' }, preventDefault() {} });
+      checkEqual(feRejectOpenCalls, 1, '按 R 键应打开驳回弹窗');
+
+      // 3-d) 单花 384 瘦身加载 + 剧毒红标 + 关联花束反查 + 待审为 0 自动落入已发布
+      const spLoaded = await feVm.loadSpeciesList();
+      check(feRequests.some((r) => r.route === '/api/species?view=summary'), 'loadSpeciesList 必须请求 GET /api/species?view=summary');
+      check(Array.isArray(spLoaded) && spLoaded.length >= 139, 'loadSpeciesList 应正确解析 summary rows');
+      const dangerSp = spLoaded.find((s) => s.petSeverity === 'danger') || { id: 'lily-test', name: '百合', petSafe: false, petSeverity: 'danger', bouquetCount: 12, specimenUrl: '/species-files/rose/images/specimen.jpg?v=1' };
+      const spCardHtml = feVm.renderSpeciesGalleryCard(dangerSp);
+      check(spCardHtml.includes('对猫剧毒') && spCardHtml.includes('is-danger') && spCardHtml.includes('loading="lazy" decoding="async"'), '单花剧毒卡片应渲染红色「对猫剧毒」徽章并启用懒加载');
+
+      // 切入花材且待审数为 0 时自动落入「已发布」
+      vmState.species = spLoaded.map((s) => ({ ...s, status: 'published' }));
+      vmState.mode = 'bouquet';
+      vmState.modeTabs.species = 'pending';
+      feVm.setWorkbenchMode('species');
+      checkEqual(vmState.leftTab, 'published', '切入花材工作台且待终审为 0 时应自动落入「已发布」');
+
+      const roseDetail = await feVm.ensureSpeciesDetail('rose', { force: true });
+      check(Boolean(roseDetail && roseDetail._hasFullDetail && Array.isArray(roseDetail.relatedBouquets)), 'ensureSpeciesDetail 应按需拉取单花详情与 relatedBouquets');
+      vmState.activeSpeciesId = 'rose';
+      feVm.renderSpeciesRelatedBouquets();
+      const relHtml = domMap.get('#relatedBouquetsMount').innerHTML;
+      check(relHtml.includes('出现在') && relHtml.includes('束花束中'), '单花详情应渲染「出现在 X 束花束中」反查区块');
+      if (roseDetail.relatedBouquetTotal > 0) {
+        check(relHtml.includes('在花束库查看全部') && relHtml.includes('loading="lazy" decoding="async"'), '单花反查区块应渲染懒加载花束缩略图与一键查看全部按钮');
+      }
+
+      info(`指挥中心前端升级回归通过（新增 ${assertionCount - feBefore} 项断言）`);
+    }
+
     step('收尾校验：mock 原图与品牌图标未被修改');
     checkEqual(sha256File(MOCK_IMAGE), mockBefore, 'miniprogram/assets/mock 原始图片不得被修改');
     checkEqual(sha256File(MOCK_SPECIES_IMAGE), mockSpeciesBefore, 'miniprogram 单花 mock 图不得被修改');

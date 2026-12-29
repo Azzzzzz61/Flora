@@ -1,12 +1,10 @@
 /**
  * Flora Studio 本地审核工作台 · 应用逻辑（纯原生 ES Module）
  *
- * 双工作台三栏结构：
- * - 左：花束任务队列 / 花材母库（18 种预加载 + 新花材），顶部「花束 ｜ 花材」切换
- * - 中：
- *   - 花束模式：正面成品与原帖多图对照 + 机器预审 + 花束信息与花材叶材精修 + 新花材自动建档 + 签核动作条
- *   - 花材模式：单花标本 / 对比原图 + 单花预审 + 无框花鉴百科精修 + 入库导出动作条
- * - 右：实时预览（花束模式：挑花 / 详情 / 花束卡 / 单花；花材模式：花鉴百科实时预览）
+ * 三工作台指挥结构：
+ * - 总览：发版前兆指示灯、8 形态 × 6 色系缺口热力表、Top 补货雷达、花店占比矩阵与 5 大专题覆盖
+ * - 花束：精简队列 + 中栏统一全库多维筛选 + 键盘极速审图流 + 机器预审 + 配方精修 + 实时预览
+ * - 花材：全量单花标本与养宠毒理母库（轻量摘要分页）+ 单花预审 + 花鉴百科精修 + 关联花束反查
  *
  * 零外部依赖、零 CDN；所有服务端错误来自本地 /api/* 契约。
  */
@@ -71,8 +69,68 @@ const SPECIES_GALLERY_FILTERS = Object.freeze([
   ['filler', '配花'],
   ['foliage-branch', '叶枝果材'],
   ['petSafe', '养宠友好'],
+  ['petDanger', '对猫剧毒'],
+  ['petWarn', '有毒慎用'],
   ['miniprogram', '小程序已同步'],
 ]);
+
+const COLOR_FAMILIES = Object.freeze(['pink', 'cream', 'peach', 'crimson', 'cool', 'green']);
+const COLOR_FAMILY_LABELS = Object.freeze({
+  pink: '柔粉主花',
+  cream: '奶白香槟',
+  peach: '蜜桃暖阳',
+  crimson: '浓郁酒红',
+  cool: '清冷蓝紫',
+  green: '森系绿意',
+});
+
+const UNIFIED_MATERIAL_OPTIONS = Object.freeze([
+  ['', '全部材质'],
+  ['non-artificial', '排除仿真'],
+  ['fresh', '鲜切花'],
+  ['dried-preserved', '干花·永生'],
+  ['artificial', '仿真工艺'],
+]);
+
+const TOPIC_FILTER_OPTIONS = Object.freeze([
+  ['', '全部专题'],
+  ['daily', '日常见面'],
+  ['festival', '节日限定'],
+  ['season', '当季花信'],
+  ['cool', '冷感酷黑'],
+  ['pet', '养宠友好'],
+]);
+
+const COLOR_FILTER_OPTIONS = Object.freeze([
+  ['', '全部色系'],
+  ...COLOR_FAMILIES.map((key) => [key, COLOR_FAMILY_LABELS[key]]),
+]);
+
+const PET_BUCKET_OPTIONS = Object.freeze([
+  ['', '全部养宠'],
+  ['safe', '养宠友好'],
+  ['warn', '有毒慎用'],
+  ['danger', '对猫剧毒'],
+  ['dried-preserved', '干花·永生'],
+  ['artificial', '仿真隔离'],
+]);
+
+const QA_HEALTH_OPTIONS = Object.freeze([
+  ['', '全部预审'],
+  ['pass', '预审通过'],
+  ['warn', '有提醒'],
+  ['fail', '红灯拦截'],
+  ['stale', '缓存过期'],
+]);
+
+const SEASON_LABELS = Object.freeze({
+  spring: '春',
+  summer: '夏',
+  autumn: '秋',
+  winter: '冬',
+});
+
+const SPECIES_PAGE_LIMIT = 48;
 
 const QA_PILL_ORDER = [
   'media.cover',
@@ -190,7 +248,7 @@ const BOUQUET_JOB_STEPS = [
   {
     title: '识花建档与配方映射',
     pending: '等待标准化完成',
-    active: '正在补全中文花束信息与 127 花材库映射…',
+    active: '正在补全中文花束信息与花材母库映射…',
     done: '已完成花束信息与花材叶材配方整理',
   },
   {
@@ -310,11 +368,24 @@ const state = {
     total: 0,
     version: '',
     counts: null,
+    facets: null,
     loading: false,
+  },
+  dashboard: {
+    data: null,
+    loading: false,
+    error: '',
+    heatmapMode: 'all',
+    batchQaBusy: false,
   },
   selectedJobs: new Map(),
   selectedJobMeta: new Map(),
   species: [],
+  speciesSummaryCounts: null,
+  speciesQueueLimit: SPECIES_PAGE_LIMIT,
+  speciesGalleryLimit: SPECIES_PAGE_LIMIT,
+  speciesModeVisited: false,
+  shortcutHintOpen: false,
   clusters: null,
   clusterMap: new Map(),
   activeJobId: null,
@@ -331,7 +402,13 @@ const state = {
     form: '',
     status: '',
     materialType: '',
+    topic: '',
+    colorFamily: '',
     petSafe: '',
+    petBucket: '',
+    qaHealth: '',
+    speciesId: '',
+    speciesName: '',
     dailyLightOnly: false,
     multiClusterOnly: false,
     plushieOnly: false,
@@ -397,6 +474,10 @@ function summaryRowToJobStub(row) {
       qaSummary: row.qaSummary ?? cached.qaSummary ?? null,
       qaStale: Boolean(row.qaStale),
       qaStaleReason: row.qaStaleReason || '',
+      qaHealth: row.qaHealth || cached.qaHealth || '',
+      petBucket: row.petBucket || cached.petBucket || '',
+      toxicIngredients: Array.isArray(row.toxicIngredients) ? row.toxicIngredients : cached.toxicIngredients || [],
+      colorFamily: row.colorFamily || cached.colorFamily || '',
       canApprove: Boolean(row.canApprove),
     };
   }
@@ -451,6 +532,10 @@ function summaryRowToJobStub(row) {
     qaSummary: row.qaSummary || null,
     qaStale: Boolean(row.qaStale),
     qaStaleReason: row.qaStaleReason || '',
+    qaHealth: row.qaHealth || '',
+    petBucket: row.petBucket || '',
+    toxicIngredients: Array.isArray(row.toxicIngredients) ? row.toxicIngredients : [],
+    colorFamily: row.colorFamily || '',
     canApprove: Boolean(row.canApprove),
     _isSummaryStub: true,
   };
@@ -461,31 +546,41 @@ function buildSummaryJobsUrl({ tab = state.leftTab, cursor = '', limit = SUMMARY
   params.set('view', 'summary');
   params.set('limit', String(limit));
   if (cursor) params.set('cursor', cursor);
+  const q = state.queueCuration || {};
+  const g = state.bouquetGallery || {};
   if (tab === 'published') {
     params.set('status', 'published');
-    const g = state.bouquetGallery;
-    if (g.filter && g.filter !== 'all') {
-      if (g.filter === 'dailyLight') params.set('dailyLight', 'true');
-      else if (g.filter === 'petSafe') params.set('petSafe', 'true');
-      else params.set('form', g.filter);
-    }
-    if (g.query && g.query.trim()) params.set('q', g.query.trim());
-    if (g.clusterKey) params.set('clusterKey', g.clusterKey);
-    if (g.multiClusterOnly) params.set('multiClusterOnly', 'true');
-    if (g.plushieOnly) params.set('plushie', 'any');
   } else {
-    const q = state.queueCuration;
     params.set('status', q.status || 'pending');
-    if (q.shop) params.set('shop', q.shop);
-    if (q.form) params.set('form', q.form);
-    if (q.materialType) params.set('materialType', q.materialType);
-    if (q.petSafe) params.set('petSafe', q.petSafe);
-    if (q.dailyLightOnly) params.set('dailyLight', 'true');
-    if (q.clusterKey) params.set('clusterKey', q.clusterKey);
-    if (q.multiClusterOnly) params.set('multiClusterOnly', 'true');
-    if (q.plushieOnly) params.set('plushie', 'any');
-    if (q.query && q.query.trim()) params.set('q', q.query.trim());
   }
+  const shop = q.shop || '';
+  const form = q.form || (tab === 'published' && g.filter && !['all', 'dailyLight', 'petSafe'].includes(g.filter) ? g.filter : '');
+  const materialType = q.materialType || '';
+  const topic = q.topic || '';
+  const colorFamily = q.colorFamily || '';
+  const petSafe = q.petSafe || (tab === 'published' && g.filter === 'petSafe' ? 'true' : '');
+  const petBucket = q.petBucket || '';
+  const qaHealth = q.qaHealth || '';
+  const speciesId = q.speciesId || '';
+  const dailyLightOnly = Boolean(q.dailyLightOnly || (tab === 'published' && g.filter === 'dailyLight'));
+  const clusterKey = q.clusterKey || (tab === 'published' ? g.clusterKey || '' : '');
+  const multiClusterOnly = Boolean(q.multiClusterOnly || (tab === 'published' && g.multiClusterOnly));
+  const plushieOnly = Boolean(q.plushieOnly || (tab === 'published' && g.plushieOnly));
+  const queryText = String(q.query || (tab === 'published' ? g.query || '' : '')).trim();
+  if (shop) params.set('shop', shop);
+  if (form) params.set('form', form);
+  if (materialType) params.set('materialType', materialType);
+  if (topic) params.set('topic', topic);
+  if (colorFamily) params.set('colorFamily', colorFamily);
+  if (petSafe) params.set('petSafe', petSafe);
+  if (petBucket) params.set('petBucket', petBucket);
+  if (qaHealth) params.set('qaHealth', qaHealth);
+  if (speciesId) params.set('speciesId', speciesId);
+  if (dailyLightOnly) params.set('dailyLight', 'true');
+  if (clusterKey) params.set('clusterKey', clusterKey);
+  if (multiClusterOnly) params.set('multiClusterOnly', 'true');
+  if (plushieOnly) params.set('plushie', 'any');
+  if (queryText) params.set('q', queryText);
   return `/api/jobs?${params.toString()}`;
 }
 
@@ -520,6 +615,7 @@ async function loadJobsSummary({ append = false, autoSelectFirst = false, tab = 
       total: Number(response?.total ?? mergedRows.length),
       version: response?.version || '',
       counts: response?.counts || state.jobsSummary.counts,
+      facets: response?.facets || state.jobsSummary.facets || null,
       loading: false,
     };
     for (const row of incomingRows) {
@@ -677,12 +773,16 @@ function detailPublishInfo(record) {
   return { label: '已发布', kind: 'published', version: 0 };
 }
 
+function isOverviewMode() {
+  return state.mode === 'overview';
+}
+
 function isPendingGridView() {
   return state.mode === 'bouquet' && state.leftTab === 'pending' && state.pendingView === 'grid';
 }
 
 function isPublishedGalleryView() {
-  return state.leftTab === 'published' && state.publishedView === 'grid';
+  return (state.mode === 'bouquet' || state.mode === 'species') && state.leftTab === 'published' && state.publishedView === 'grid';
 }
 
 function isGalleryView() {
@@ -690,15 +790,15 @@ function isGalleryView() {
 }
 
 function isJobCheckableForBatch(job) {
-  return Boolean(job && isPendingJob(job) && job.canApprove === true);
+  return Boolean(job && isPendingJob(job) && job.canApprove === true && jobMaterialType(job) !== 'artificial');
 }
 
 function jobUncheckableReason(job) {
   if (!job) return '当前不可签核';
-  if (job.qaStale) return '预审缓存已过期，请进入单束精修重跑预审';
-  if (jobMaterialType(job) === 'artificial' && job.canApprove !== true) {
-    return '仿真工艺花束未通过预审，请进入单束精修核对';
+  if (jobMaterialType(job) === 'artificial') {
+    return '仿真花处于隔离保护态，禁止批量签核（请进入单束精修单独核对）';
   }
+  if (job.qaStale) return '预审缓存已过期，请进入单束精修重跑预审';
   const summary = job.qa?.summary || job.qaSummary;
   if (summary && Number(summary.blocked) > 0) return '存在红灯拦截项，请先进入单束精修处理';
   if (summary && Number(summary.warned) > 0) return '存在待确认项（如新花材/提醒），请先进入单束精修确认';
@@ -707,7 +807,7 @@ function jobUncheckableReason(job) {
 }
 
 function hasPendingCurationFilter() {
-  const q = state.queueCuration;
+  const q = state.queueCuration || {};
   return Boolean(
     q.multiClusterOnly ||
       q.plushieOnly ||
@@ -717,7 +817,12 @@ function hasPendingCurationFilter() {
       q.shop ||
       q.form ||
       q.status ||
+      q.topic ||
+      q.colorFamily ||
       q.petSafe ||
+      q.petBucket ||
+      q.qaHealth ||
+      q.speciesId ||
       String(q.query || '').trim(),
   );
 }
@@ -1214,18 +1319,21 @@ function renderSpeciesCard(sp) {
   const imageUrl = speciesSpecimenUrl(sp);
   const selected = sp.id === state.activeSpeciesId;
   const categoryLabel = SPECIES_CATEGORY_LABELS[sp.category === 'foliage' ? 'foliage' : 'cut-flower'];
+  const isDanger = sp.petSeverity === 'danger';
+  const count = Number(sp.bouquetCount) || 0;
   return `
     <button type="button" class="species-card ${selected ? 'is-selected' : ''}" data-action="select-species" data-species-id="${escapeAttr(sp.id)}" aria-pressed="${selected}">
       <span class="species-thumb">${
         imageUrl
-          ? `<img src="${escapeAttr(imageUrl)}" alt="${escapeAttr(sp.name || '花材')}" draggable="false">`
+          ? `<img src="${escapeAttr(imageUrl)}" alt="${escapeAttr(sp.name || '花材')}" loading="lazy" decoding="async" draggable="false">`
           : LEAF_SVG
       }</span>
       <span class="species-main">
         <span class="species-name">${escapeHtml(sp.name || '未命名花材')}</span>
         <span class="species-meta">
           <span class="species-pill ${pill.cls}">${escapeHtml(pill.label)}</span>
-          <span class="species-cat">${escapeHtml(categoryLabel)}</span>
+          ${isDanger ? '<span class="species-pill is-danger">对猫剧毒</span>' : ''}
+          <span class="species-cat">${escapeHtml(categoryLabel)}${count > 0 ? ` · <span class="tabular">${count}束</span>` : ''}</span>
         </span>
       </span>
     </button>`;
@@ -1257,6 +1365,7 @@ function renderQueueTabs() {
 
 function filteredQueueJobs() {
   const base = state.leftTab === 'published' ? publishedJobs() : pendingJobs();
+  const q = state.queueCuration || {};
   const {
     multiClusterOnly,
     plushieOnly,
@@ -1267,12 +1376,21 @@ function filteredQueueJobs() {
     form,
     status,
     petSafe,
+    petBucket,
+    qaHealth,
     query,
-  } = state.queueCuration;
+  } = q;
   const normShop = String(shop || '').trim().replace(/^@+/, '').toLowerCase();
   const normQuery = String(query || '').trim().toLowerCase();
   return base.filter((job) => {
-    if (materialType && jobMaterialType(job) !== materialType) return false;
+    if (materialType) {
+      const mat = jobMaterialType(job);
+      if (materialType === 'non-artificial') {
+        if (mat === 'artificial') return false;
+      } else if (mat !== materialType) {
+        return false;
+      }
+    }
     if (clusterKey && jobClusterKey(job) !== clusterKey) return false;
     if (multiClusterOnly && jobClusterSize(job) < 2) return false;
     if (plushieOnly && !isPlushieJob(job)) return false;
@@ -1288,9 +1406,11 @@ function filteredQueueJobs() {
         : actual === normalizeFormValue(form);
       if (!matched) return false;
     }
-    if (status && job.status !== status) return false;
+    if (state.leftTab !== 'published' && status && job.status !== status) return false;
     if (petSafe === 'true' && job.bouquet?.petSafe !== true) return false;
     if (petSafe === 'false' && job.bouquet?.petSafe !== false) return false;
+    if (petBucket && job.petBucket && job.petBucket !== petBucket) return false;
+    if (qaHealth && job.qaHealth && job.qaHealth !== qaHealth) return false;
     if (normQuery && !bouquetMatchesQuery(job, normQuery)) return false;
     return true;
   });
@@ -1308,90 +1428,27 @@ function renderBatchReviewBar() {
   const busy = Boolean(state.busy['batch-approve']);
   bar.hidden = false;
   bar.innerHTML = `
-    <div class="batch-review-meta">
-      <span>已人工勾选 <strong class="batch-review-count tabular">${selectedCount}</strong> 束</span>
-      ${
-        selectedCount > 0
-          ? '<button type="button" class="batch-clear-btn" data-action="clear-batch-selection">清空</button>'
-          : ''
-      }
-    </div>
-    <button type="button" class="btn-batch-approve" data-action="open-batch-approve" ${selectedCount === 0 || busy ? 'disabled' : ''}>
-      ${busy ? '签核中…' : `批量签核所选（${selectedCount} 束）`}
-    </button>`;
+    <div class="batch-review-row">
+      <div class="batch-review-meta">
+        <span class="batch-review-label">已人工勾选 <strong class="batch-review-count tabular">${selectedCount}</strong> 束</span>
+        ${
+          selectedCount > 0
+            ? '<button type="button" class="batch-clear-btn" data-action="clear-batch-selection">清空</button>'
+            : ''
+        }
+      </div>
+      <button type="button" class="btn-batch-approve" data-action="open-batch-approve" ${selectedCount === 0 || busy ? 'disabled' : ''}>
+        ${busy ? '签核中…' : `批量签核所选（${selectedCount} 束）`}
+      </button>
+    </div>`;
 }
 
 function renderQueueCurationBar() {
   const bar = $('#queueCurationBar');
   if (!bar) return;
-  if (state.mode !== 'bouquet') {
-    bar.hidden = true;
-    bar.innerHTML = '';
-    return;
-  }
-  const counts = state.jobsSummary.counts;
-  const base = state.leftTab === 'published' ? publishedJobs() : pendingJobs();
-  const { multiClusterOnly, plushieOnly, clusterKey, materialType, shop, form, status, petSafe } = state.queueCuration;
-  const materialScoped = materialType ? base.filter((job) => jobMaterialType(job) === materialType) : base;
-  const multiCount = materialScoped.filter((job) => jobClusterSize(job) >= 2).length;
-  const plushieCount = materialScoped.filter(isPlushieJob).length;
-  const activeClusterCount = clusterKey ? materialScoped.filter((job) => jobClusterKey(job) === clusterKey).length : 0;
-  const materialPills = QUEUE_MATERIAL_FILTERS.map(([value, label]) => {
-    const count = value
-      ? Number(counts?.byMaterial?.[value] ?? base.filter((job) => jobMaterialType(job) === value).length)
-      : Number(counts?.all ?? base.length);
-    const active = materialType === value;
-    return `<button type="button" class="curation-pill ${active ? 'active' : ''}" aria-pressed="${active}" data-action="set-material-filter" data-scope="queue" data-material="${escapeAttr(value)}">
-      <span>${escapeHtml(label)}</span><span class="curation-pill-count tabular">${count}</span>
-    </button>`;
-  }).join('');
-  const shops = Array.isArray(counts?.shops) ? counts.shops : [];
-  const shopOptions = [
-    `<option value="">全部店铺${shops.length ? ` (${shops.length})` : ''}</option>`,
-    ...shops.map((s) => `<option value="${escapeAttr(s)}" ${shop === s ? 'selected' : ''}>${escapeHtml(s)} (${Number(counts?.byShop?.[s] || 0)})</option>`),
-  ].join('');
-  const formOptions = QUEUE_FORM_FILTERS.map(([val, label]) => {
-    const count = val && counts?.byForm ? Number(counts.byForm[val] || 0) : null;
-    const text = count !== null ? `${label} (${count})` : label;
-    return `<option value="${escapeAttr(val)}" ${form === val ? 'selected' : ''}>${escapeHtml(text)}</option>`;
-  }).join('');
-  const statusOptions = QUEUE_STATUS_FILTERS.map(
-    ([val, label]) => `<option value="${escapeAttr(val)}" ${status === val ? 'selected' : ''}>${escapeHtml(label)}</option>`,
-  ).join('');
-  const petOptions = QUEUE_PET_FILTERS.map(
-    ([val, label]) => `<option value="${escapeAttr(val)}" ${petSafe === val ? 'selected' : ''}>${escapeHtml(label)}</option>`,
-  ).join('');
-  bar.hidden = false;
-  bar.innerHTML = `
-    <div class="curation-pill-row curation-material-row" role="group" aria-label="材质筛选">
-      ${materialPills}
-    </div>
-    <div class="curation-select-grid" role="group" aria-label="店铺、形态、状态与养宠筛选">
-      <select class="curation-select" data-queue-filter="shop" aria-label="按店铺筛选">${shopOptions}</select>
-      <select class="curation-select" data-queue-filter="form" aria-label="按花束形态筛选">${formOptions}</select>
-      ${
-        state.leftTab === 'pending'
-          ? `<select class="curation-select" data-queue-filter="status" aria-label="按预审状态筛选">${statusOptions}</select>`
-          : ''
-      }
-      <select class="curation-select" data-queue-filter="petSafe" aria-label="按养宠安全筛选">${petOptions}</select>
-    </div>
-    <div class="curation-pill-row" role="group" aria-label="队列策展筛选">
-      <button type="button" class="curation-pill ${multiClusterOnly ? 'active' : ''}" aria-pressed="${multiClusterOnly}" data-action="toggle-curation-filter" data-scope="queue" data-filter="multiClusterOnly">
-        <span>仅看相似簇</span><span class="curation-pill-count tabular">${multiCount}</span>
-      </button>
-      <button type="button" class="curation-pill ${plushieOnly ? 'active' : ''}" aria-pressed="${plushieOnly}" data-action="toggle-curation-filter" data-scope="queue" data-filter="plushieOnly">
-        <span>仅看玩偶款</span><span class="curation-pill-count tabular">${plushieCount}</span>
-      </button>
-    </div>
-    ${
-      clusterKey
-        ? `<div class="cluster-focus-banner">
-            <span class="cluster-focus-text" title="${escapeAttr(clusterKey)}">同簇：${escapeHtml(formatClusterLabel(clusterKey))} <em class="tabular">(${activeClusterCount})</em></span>
-            <button type="button" class="cluster-focus-clear" data-action="clear-cluster-filter" data-scope="queue" aria-label="清除同簇筛选">清除</button>
-          </div>`
-        : ''
-    }`;
+  // 全部多维筛选已统一收归中栏顶部筛选条，左栏瘦身为纯精简队列
+  bar.hidden = true;
+  bar.innerHTML = '';
 }
 
 function renderQueueList() {
@@ -1410,7 +1467,12 @@ function renderQueueList() {
       }</div>`;
       return;
     }
-    listEl.innerHTML = list.map((sp) => renderSpeciesCard(sp)).join('');
+    const limit = Number(state.speciesQueueLimit) || SPECIES_PAGE_LIMIT;
+    const visible = list.slice(0, limit);
+    const loadMoreHtml = list.length > visible.length
+      ? `<button type="button" class="queue-load-more tabular" data-action="load-more-species-queue">加载更多（已显示 ${visible.length} / ${list.length}）</button>`
+      : '';
+    listEl.innerHTML = visible.map((sp) => renderSpeciesCard(sp)).join('') + loadMoreHtml;
     return;
   }
   const list = filteredQueueJobs();
@@ -1418,7 +1480,7 @@ function renderQueueList() {
   if (!list.length) {
     listEl.innerHTML = `<div class="queue-empty">${
       hasCurationFilter
-        ? '当前筛选条件下没有匹配花束。<br><button type="button" class="inline-link queue-empty-reset" data-action="reset-queue-curation">清除队列筛选</button>'
+        ? '当前筛选条件下没有匹配花束。<br><button type="button" class="inline-link queue-empty-reset" data-action="reset-queue-curation">清除全部筛选</button>'
         : state.leftTab === 'published'
           ? '还没有已发布的花束。<br>发布后会出现在已发布画廊。'
           : '待终审队列为空。<br>点击右上角「+ 创建新花束」或把花束参考图拖入窗口任意位置开始。'
@@ -1449,7 +1511,9 @@ function renderModeSwitch() {
     bouquetCount.textContent = String(state.jobsSummary.counts?.all ?? state.jobs.length);
   }
   const speciesCount = $('#speciesCount');
-  if (speciesCount) speciesCount.textContent = String(state.species.length);
+  if (speciesCount) {
+    speciesCount.textContent = String(state.speciesSummaryCounts?.total ?? state.species.length);
+  }
 
   const titleEl = $('#leftTitle');
   if (titleEl) titleEl.textContent = state.mode === 'species' ? '花材母库' : '任务队列';
@@ -1758,14 +1822,53 @@ function renderQaCheckRow(check) {
     </div>`;
 }
 
+function renderIsolationBanner() {
+  const mount = $('#isolationBannerMount');
+  if (!mount) return;
+  if (state.mode !== 'bouquet') {
+    mount.innerHTML = '';
+    return;
+  }
+  const job = activeJob();
+  if (!job || jobMaterialType(job) !== 'artificial') {
+    mount.innerHTML = '';
+    return;
+  }
+  mount.innerHTML = `
+    <div class="isolation-banner" role="alert">
+      <div class="isolation-banner-main">
+        <span class="isolation-badge">仿真工艺 · 隔离保护</span>
+        <span class="isolation-title">禁入小程序主池与批量签核 · 不入花鉴单花母库</span>
+      </div>
+      <span class="isolation-sub">仿真花束已强制隔离（petSafe 固定 false），批量签核与键盘 A 快捷签核均已硬锁拦截。</span>
+    </div>`;
+}
+
 function renderQA() {
   const mount = $('#qaMount');
   if (!mount) return;
   const kind = state.mode === 'species' ? 'species' : 'bouquet';
   const source = kind === 'species' ? activeSpecies() : activeJob();
-  const qa = kind === 'species' ? source?.qaReport : source?.qa;
-  if (!source || !qa) {
+  if (!source) {
     mount.innerHTML = '';
+    return;
+  }
+  const qa = kind === 'species' ? source.qaReport : source.qa;
+  const isStale = Boolean(source.qaStale === true || !qa);
+  const busyQa = Boolean(state.busy['qa'] || state.busy['species-qa']);
+  const rerunBtnHtml = `<button type="button" class="qa-rerun ${isStale ? 'is-stale-cta' : ''}" data-action="qa-rerun" ${busyQa ? 'disabled' : ''}>${busyQa ? '重跑中…' : '重跑预审'}</button>`;
+
+  if (!qa) {
+    const staleReason = source.qaStaleReason || '尚未生成机器预审报告或毒理库已更新';
+    mount.innerHTML = `
+      <div class="qa-strip is-stale">
+        <div class="qa-summary">
+          <span class="qa-dot is-warn" aria-hidden="true"></span>
+          <span class="tabular">预审缓存已过期 / 待执行</span>
+        </div>
+        <div class="qa-warn-reason" title="${escapeAttr(staleReason)}">${escapeHtml(staleReason)}</div>
+        <div class="qa-strip-actions">${rerunBtnHtml}</div>
+      </div>`;
     return;
   }
   const summary = qa.summary || {};
@@ -1776,8 +1879,9 @@ function renderQA() {
   const total = Number(summary.total) || checks.length;
   const isBlocked = blocked > 0;
   const blockCheck = checks.find((check) => check && check.level === 'block');
+  const staleReason = isStale ? (source.qaStaleReason || '预审缓存已过期，请重跑后签核') : '';
   const inlineReason = isBlocked && blockCheck ? `拦截：${blockCheck.message || blockCheck.title || '存在红灯项'}` : '';
-  const warnReason = !isBlocked && warned > 0 ? `${warned} 项待确认` : '';
+  const warnReason = !isBlocked && isStale ? staleReason : (!isBlocked && warned > 0 ? `${warned} 项待确认` : '');
   const prioritized = prioritizeChecksForSummary(checks, kind);
   const visibleChecks = prioritized.slice(0, 4);
   const expanded = kind === 'species' ? state.qaSpeciesExpanded : state.qaExpanded;
@@ -1792,23 +1896,26 @@ function renderQA() {
     ? `<div class="qa-detail" id="qaDetail">
         <div class="qa-detail-head">
           <div class="qa-detail-title">完整体检明细 <span class="qa-counts tabular">通过 ${passed} · 提醒 ${warned} · 拦截 ${blocked} · 共 ${total} 项</span></div>
-          <button type="button" class="qa-rerun" data-action="qa-rerun" ${state.busy['qa'] || state.busy['species-qa'] ? 'disabled' : ''}>${state.busy['qa'] || state.busy['species-qa'] ? '重跑中…' : '重跑预审'}</button>
+          ${rerunBtnHtml}
         </div>
         <div class="qa-check-list">${checks.map((check) => renderQaCheckRow(check)).join('')}</div>
       </div>`
     : '';
   mount.innerHTML = `
-    <div class="qa-strip ${isBlocked ? 'is-block' : ''}">
+    <div class="qa-strip ${isBlocked ? 'is-block' : isStale ? 'is-stale' : ''}">
       <div class="qa-summary">
-        <span class="qa-dot ${isBlocked ? 'is-block' : warned > 0 ? 'is-warn' : ''}" aria-hidden="true"></span>
-        <span class="tabular">机器预审 ${passed}/${total} 通过</span>
+        <span class="qa-dot ${isBlocked ? 'is-block' : (isStale || warned > 0) ? 'is-warn' : ''}" aria-hidden="true"></span>
+        <span class="tabular">${isStale ? `预审已过期 · 上次 ${passed}/${total}` : `机器预审 ${passed}/${total} 通过`}</span>
       </div>
       ${inlineReason ? `<div class="qa-block-reason" title="${escapeAttr(inlineReason)}">${escapeHtml(inlineReason)}</div>` : ''}
-      ${warnReason ? `<div class="qa-warn-reason">${escapeHtml(warnReason)}</div>` : ''}
+      ${warnReason ? `<div class="qa-warn-reason" title="${escapeAttr(warnReason)}">${escapeHtml(warnReason)}</div>` : ''}
       <div class="qa-pills" aria-label="机器预审项目">${pills}</div>
-      <button type="button" class="qa-expand" data-action="qa-toggle" aria-expanded="${expanded}" aria-controls="qaDetail">
-        <span>全部 ${total} 项明细</span><span class="qa-chevron" aria-hidden="true">▾</span>
-      </button>
+      <div class="qa-strip-actions">
+        ${rerunBtnHtml}
+        <button type="button" class="qa-expand" data-action="qa-toggle" aria-expanded="${expanded}" aria-controls="qaDetail">
+          <span>全部 ${total} 项</span><span class="qa-chevron" aria-hidden="true">▾</span>
+        </button>
+      </div>
     </div>
     ${detail}`;
 }
@@ -1979,6 +2086,24 @@ function renderPetSuggestionHTML(job) {
   }`;
 }
 
+function renderToxicIngredientsHTML(job) {
+  const list = Array.isArray(job?.toxicIngredients) ? job.toxicIngredients : [];
+  if (!list.length) return '';
+  const items = list
+    .map((entry) => {
+      const isDanger = entry.severity === 'danger';
+      const cls = isDanger ? 'toxic-chip is-danger' : 'toxic-chip is-warn';
+      const label = `${isDanger ? '☠ 剧毒' : '⚠ 慎用'} · ${entry.name || entry.speciesId || '花材'}`;
+      const title = entry.reason || (isDanger ? '对猫狗剧毒' : '养宠慎用');
+      if (entry.speciesId) {
+        return `<button type="button" class="${cls}" data-action="jump-to-species" data-species-id="${escapeAttr(entry.speciesId)}" title="${escapeAttr(title)}（点击直查单花百科）">${escapeHtml(label)}</button>`;
+      }
+      return `<span class="${cls}" title="${escapeAttr(title)}">${escapeHtml(label)}</span>`;
+    })
+    .join('');
+  return `<div class="toxic-ingredients-bar" aria-label="具名非安全花材明细"><span class="toxic-bar-label">非安全花材：</span>${items}</div>`;
+}
+
 function renderEditor() {
   const mount = $('#editorMount');
   if (!mount) return;
@@ -2083,6 +2208,7 @@ function renderEditor() {
             <div class="pet-hint ${mismatch ? 'is-mismatch' : ''}" id="petSuggestionBox">${renderPetSuggestionHTML(job)}</div>
           </div>
         </div>
+        ${renderToxicIngredientsHTML(job)}
       </div>
       <div class="editor-columns">
         <div class="ingredients-panel">
@@ -2101,16 +2227,10 @@ function renderEditor() {
         <div class="greeting-panel">
           <div class="greeting-card">
             <div class="greeting-head">
-              <span class="greeting-title"><span class="greeting-ico" aria-hidden="true">✎</span>手写贺卡语</span>
-              <span class="greeting-hint">同步到花束卡预览</span>
+              <span class="greeting-title">推荐语 <em>aiReason</em></span>
+              <span class="greeting-hint">用于挑花与配方说明</span>
             </div>
-            <textarea class="greeting-input" data-edit="bouquet.defaultGreeting" rows="4" placeholder="写一句随花附上的祝福…">${escapeHtml(bouquet.defaultGreeting || '')}</textarea>
-            <div class="greeting-divider"></div>
-            <div class="greeting-head">
-              <span class="greeting-title is-sub">推荐语 <em>aiReason</em></span>
-              <span class="greeting-hint">用于挑花与花束卡说明</span>
-            </div>
-            <textarea class="reason-input" data-edit="bouquet.aiReason" rows="3" placeholder="一句克制、有画面感的推荐理由…">${escapeHtml(bouquet.aiReason || '')}</textarea>
+            <textarea class="reason-input" data-edit="bouquet.aiReason" rows="4" placeholder="一句克制、有画面感的推荐理由…">${escapeHtml(bouquet.aiReason || '')}</textarea>
             <div class="greeting-divider"></div>
             <details class="prompt-details" ${job.authorCaption || job.sourceMeta?.postUrl ? 'open' : ''}>
               <summary class="prompt-summary">
@@ -2337,6 +2457,70 @@ function renderSpeciesEditor(mount) {
     </section>`;
 }
 
+function renderSpeciesRelatedBouquets() {
+  const mount = $('#relatedBouquetsMount');
+  if (!mount) return;
+  if (state.mode !== 'species') {
+    mount.innerHTML = '';
+    return;
+  }
+  const sp = activeSpecies();
+  if (!sp) {
+    mount.innerHTML = '';
+    return;
+  }
+  const total = Number(sp.relatedBouquetTotal ?? sp.bouquetCount ?? 0);
+  const list = Array.isArray(sp.relatedBouquets) ? sp.relatedBouquets : [];
+  if (!sp._hasFullDetail && total > 0 && list.length === 0) {
+    mount.innerHTML = `
+      <section class="related-bouquets-section" aria-label="单花关联花束反查">
+        <div class="related-bouquets-head">
+          <h2 class="section-kicker">出现在 <span class="tabular">${total}</span> 束花束中</h2>
+          <span class="section-hint">正在加载关联花束…</span>
+        </div>
+      </section>`;
+    return;
+  }
+  const cardsHtml = list.length
+    ? `<div class="related-bouquets-grid">${list
+        .map((item) => {
+          const name = item.shortName || item.name || item.id;
+          const formLabel = formDisplayLabel(item.form);
+          const pub = isPublishedStatus(item.status);
+          return `<button type="button" class="related-bouquet-card" data-action="open-related-bouquet" data-job-id="${escapeAttr(item.id)}" data-status="${escapeAttr(item.status || '')}" title="点击直跳花束「${escapeAttr(name)}」精修">
+            <span class="related-bouquet-thumb">${
+              item.thumbUrl
+                ? `<img src="${escapeAttr(item.thumbUrl)}" alt="${escapeAttr(name)}" loading="lazy" decoding="async" draggable="false">`
+                : `<span class="gallery-placeholder" aria-hidden="true">${LEAF_SVG}</span>`
+            }</span>
+            <span class="related-bouquet-meta">
+              <span class="related-bouquet-name">${escapeHtml(name)}</span>
+              <span class="related-bouquet-tags">
+                <span class="gallery-tag is-form">${escapeHtml(formLabel)}</span>
+                <span class="gallery-tag ${pub ? 'is-lime' : 'is-warn'}">${pub ? '已发布' : '待终审'}</span>
+              </span>
+            </span>
+          </button>`;
+        })
+        .join('')}</div>`
+    : '<div class="related-bouquets-empty">当前花束库中暂无引用该单花的非仿真花束。</div>';
+  mount.innerHTML = `
+    <section class="related-bouquets-section" aria-label="单花关联花束反查">
+      <div class="related-bouquets-head">
+        <div class="related-bouquets-title-group">
+          <h2 class="section-kicker">出现在 <span class="tabular">${total}</span> 束花束中</h2>
+          <span class="section-hint">${list.length < total ? `展示前 ${list.length} 束 · 点击卡片直跳花束精修` : '点击任意卡片直跳花束精修'}</span>
+        </div>
+        ${
+          total > 0
+            ? `<button type="button" class="btn-ghost related-bouquets-all-btn" data-action="view-species-bouquets" data-species-id="${escapeAttr(sp.id)}" data-species-name="${escapeAttr(sp.name || sp.id)}">在花束库查看全部 <span class="tabular">${total}</span> 束 →</button>`
+            : ''
+        }
+      </div>
+      ${cardsHtml}
+    </section>`;
+}
+
 /* ───────────────────────── 签核动作条 ─────────────────────── */
 
 function saveStatusText(record, saveState) {
@@ -2436,6 +2620,8 @@ function renderStandardActionBar(bar, config) {
       ? `\n      <button type="button" class="inline-link finder-link" data-action="${openExportAction}" ${state.busy[openExportBusyKey] ? 'disabled' : ''}>${state.busy[openExportBusyKey] ? '打开中…' : '在 Finder 打开'}</button>`
       : '';
     exportLine = `<span class="export-path" title="${escapeAttr(fullPath)}">最近导出 <strong class="tabular">v${escapeAttr(lastExport.version)}</strong> · <code>${escapeHtml(relative)}</code></span>${finderBtn}`;
+  } else if (item.qaStale) {
+    exportLine = '<span class="action-hint is-warn">预审缓存已过期，请点击上方「重跑预审」刷新后再发布</span>';
   } else if (blocked > 0) {
     exportLine = `<span class="action-hint is-danger">存在 ${blocked} 项红灯拦截，需先${fixVerb}后再${published ? '更新发布' : '发布'}</span>`;
   } else if (warned > 0) {
@@ -2543,11 +2729,47 @@ function renderReviewHead() {
   const badge = $('#publishedDetailBadge');
   const finderBtn = $('#publishedFinderBtn');
   const viewSwitch = $('#reviewViewSwitch');
+  const navBar = $('#reviewNavBar');
+  const shortcutBar = $('#reviewShortcutBar');
   const titleEl = $('#reviewTitle');
   const publishedDetail = state.leftTab === 'published' && state.publishedView === 'detail';
   const pendingBouquetDetail = state.mode === 'bouquet' && state.leftTab === 'pending' && state.pendingView === 'detail';
+  const bouquetDetail = state.mode === 'bouquet' && (pendingBouquetDetail || publishedDetail);
   if (viewSwitch) {
     viewSwitch.hidden = !pendingBouquetDetail;
+  }
+  if (navBar) {
+    if (bouquetDetail) {
+      const list = filteredQueueJobs();
+      const idx = list.findIndex((j) => j && j.id === state.activeJobId);
+      const total = list.length;
+      const posText = idx >= 0 ? `第 ${idx + 1} / ${total} 束` : `共 ${total} 束`;
+      const prevDisabled = idx <= 0;
+      const nextDisabled = idx < 0 || idx >= total - 1;
+      navBar.hidden = false;
+      navBar.innerHTML = `
+        <button type="button" class="review-nav-btn" data-action="review-prev" ${prevDisabled ? 'disabled' : ''} title="上一束（← 或 K）">← 上一束</button>
+        <span class="review-nav-pos tabular">${posText}</span>
+        <button type="button" class="review-nav-btn" data-action="review-next" ${nextDisabled ? 'disabled' : ''} title="下一束（→ 或 J）">下一束 →</button>
+        <button type="button" class="review-shortcut-toggle ${state.shortcutHintOpen ? 'active' : ''}" data-action="toggle-shortcut-hint" aria-expanded="${Boolean(state.shortcutHintOpen)}" title="展开或折叠键盘快捷键提示">⌨ 快捷键</button>`;
+    } else {
+      navBar.hidden = true;
+      navBar.innerHTML = '';
+    }
+  }
+  if (shortcutBar) {
+    if (bouquetDetail && state.shortcutHintOpen) {
+      shortcutBar.hidden = false;
+      shortcutBar.innerHTML = `
+        <span class="shortcut-chip"><kbd>←</kbd>/<kbd>→</kbd> 切束</span>
+        <span class="shortcut-chip"><kbd>Space</kbd> 切原图</span>
+        <span class="shortcut-chip"><kbd>A</kbd> 签核跳下束</span>
+        <span class="shortcut-chip"><kbd>R</kbd> 驳回</span>
+        <span class="shortcut-note">输入框聚焦或弹窗打开时自动静默 · 仿真花硬锁禁快捷签核</span>`;
+    } else {
+      shortcutBar.hidden = true;
+      shortcutBar.innerHTML = '';
+    }
   }
   if (pendingBouquetDetail) {
     if (backBtn) {
@@ -2595,11 +2817,13 @@ function renderReviewHead() {
 
 function renderCenter() {
   renderReviewHead();
+  renderIsolationBanner();
   renderStage();
   renderQA();
   renderRejectionNote();
   renderEditor();
   renderNewSpecies();
+  renderSpeciesRelatedBouquets();
   renderActionBar();
 }
 
@@ -2654,10 +2878,20 @@ function renderRight({ resetScroll = false } = {}) {
 
 function renderWorkspace({ resetPreviewScroll = false } = {}) {
   const workspace = document.querySelector('.workspace');
-  const gallery = isGalleryView();
-  if (workspace) workspace.classList.toggle('is-gallery', gallery);
+  const overview = state.mode === 'overview';
+  const gallery = !overview && isGalleryView();
+  if (workspace) {
+    workspace.classList.toggle('is-overview', overview);
+    workspace.classList.toggle('is-gallery', gallery);
+  }
+  const overviewView = $('#overviewView');
+  if (overviewView) overviewView.hidden = !overview;
   const galleryView = $('#galleryView');
   if (galleryView) galleryView.hidden = !gallery;
+  if (overview) {
+    if (typeof renderOverview === 'function') renderOverview();
+    return;
+  }
   if (gallery) {
     renderGallery();
     return;
@@ -2696,7 +2930,486 @@ function refreshSpeciesViews(speciesId) {
   }
 }
 
-/* ───────────────────────── 已发布宽幅画廊 ─────────────────── */
+/* ───────────────────────── 总览与选源缺口指挥看板 ─────────── */
+
+async function loadDashboard({ force = false } = {}) {
+  if (state.dashboard.loading) return null;
+  if (state.dashboard.data && !force) return state.dashboard.data;
+  state.dashboard.loading = true;
+  state.dashboard.error = '';
+  if (state.mode === 'overview') renderOverview();
+  try {
+    const data = await apiGet('/api/dashboard');
+    state.dashboard.data = data && data.ok !== false ? data : null;
+    state.dashboard.error = '';
+    return state.dashboard.data;
+  } catch (error) {
+    state.dashboard.error = error?.message || '加载总览看板失败';
+    return null;
+  } finally {
+    state.dashboard.loading = false;
+    if (state.mode === 'overview') renderOverview();
+  }
+}
+
+async function runDashboardBatchQa() {
+  if (state.dashboard.batchQaBusy) return;
+  state.dashboard.batchQaBusy = true;
+  if (state.mode === 'overview') renderOverview();
+  try {
+    const result = await apiFetch('/api/jobs/batch-qa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ staleOnly: true, limit: 200 }),
+    });
+    const processed = Number(result?.processedCount) || 0;
+    const remaining = Number(result?.remainingStaleCount) || 0;
+    toast(
+      remaining > 0
+        ? `已刷新 ${processed} 束过期预审（仅更新 QA 缓存，未签核），剩余 ${remaining} 束可再次点击续跑`
+        : `已全部刷新 ${processed} 束过期预审（仅更新 QA 缓存，未自动签核）`,
+      'success',
+    );
+    await Promise.all([
+      loadDashboard({ force: true }),
+      loadJobsSummary({ append: false, autoSelectFirst: false, tab: state.leftTab }).catch(() => {}),
+    ]);
+  } catch (error) {
+    toast(`批量重跑过期预审失败：${error?.message || '请稍后重试'}`, 'error');
+  } finally {
+    state.dashboard.batchQaBusy = false;
+    if (state.mode === 'overview') renderOverview();
+  }
+}
+
+function jumpFromDashboard(filterQuery = {}) {
+  const query = filterQuery && typeof filterQuery === 'object' ? filterQuery : {};
+  const targetTab = query.status === 'pending' ? 'pending' : 'published';
+  state.mode = 'bouquet';
+  state.leftTab = targetTab;
+  state.modeTabs.bouquet = targetTab;
+  state.pendingView = 'grid';
+  state.publishedView = 'grid';
+  state.pendingGridScrollTop = 0;
+  state.publishedGridScrollTop = 0;
+  state.selectedJobs.clear();
+  if (state.selectedJobMeta) state.selectedJobMeta.clear();
+  state.queueCuration = {
+    shop: String(query.shop || ''),
+    form: String(query.form || ''),
+    status: targetTab === 'pending' && query.jobStatus ? String(query.jobStatus) : '',
+    materialType: String(query.materialType || ''),
+    topic: String(query.topic || ''),
+    colorFamily: String(query.colorFamily || ''),
+    petSafe: query.petSafe === true || query.petSafe === 'true' ? 'true' : query.petSafe === false || query.petSafe === 'false' ? 'false' : '',
+    petBucket: String(query.petBucket || ''),
+    qaHealth: String(query.qaHealth || ''),
+    speciesId: String(query.speciesId || ''),
+    speciesName: String(query.speciesName || (query.speciesId ? speciesNameById(query.speciesId) : '')),
+    dailyLightOnly: Boolean(query.dailyLight === true || query.dailyLight === 'true'),
+    multiClusterOnly: false,
+    plushieOnly: false,
+    clusterKey: '',
+    query: String(query.q || ''),
+  };
+  state.bouquetGallery = {
+    filter: 'all',
+    query: state.queueCuration.query,
+    multiClusterOnly: false,
+    plushieOnly: false,
+    clusterKey: '',
+  };
+  loadJobsSummary({ append: false, autoSelectFirst: false, tab: targetTab })
+    .then(() => {
+      resetWorkspaceScroll();
+      renderAll({ resetPreviewScroll: true });
+    })
+    .catch(() => {
+      resetWorkspaceScroll();
+      renderAll({ resetPreviewScroll: true });
+    });
+}
+
+function heatmapCellClass(count) {
+  const n = Number(count) || 0;
+  if (n === 0) return 'is-zero';
+  if (n <= 4) return 'is-scarce';
+  if (n <= 19) return 'is-mid';
+  return 'is-rich';
+}
+
+function renderOverview() {
+  const mount = $('#overviewView');
+  if (!mount) return;
+  if (state.mode !== 'overview') {
+    mount.hidden = true;
+    return;
+  }
+  mount.hidden = false;
+  const dash = state.dashboard;
+  if (dash.loading && !dash.data) {
+    mount.innerHTML = `
+      <div class="ov-shell">
+        <div class="ov-loading">正在汇总全库资产、养宠毒理与选源缺口数据…</div>
+      </div>`;
+    return;
+  }
+  if (dash.error && !dash.data) {
+    mount.innerHTML = `
+      <div class="ov-shell">
+        <div class="empty-workbench">
+          <h2>总览看板加载失败</h2>
+          <p>${escapeHtml(dash.error)}</p>
+          <button type="button" class="btn-primary" data-action="dashboard-refresh">重试加载</button>
+        </div>
+      </div>`;
+    return;
+  }
+  const data = dash.data;
+  if (!data) {
+    mount.innerHTML = '';
+    return;
+  }
+  const rr = data.releaseReadiness || {};
+  const heatmapMode = dash.heatmapMode === 'pet' ? 'pet' : 'all';
+  const matrix = heatmapMode === 'pet' ? data.gapMatrix?.petSafeOnly : data.gapMatrix?.allNonArtificial;
+  const allTotal = Number(data.gapMatrix?.allNonArtificial?.total) || 0;
+  const petTotal = Number(data.gapMatrix?.petSafeOnly?.total) || 0;
+  const pendingNonArt = Number(rr.pendingNonArtificial) || 0;
+  const isolatedArt = Number(rr.isolatedArtificialPending) || 0;
+  const qaPass = Number(rr.qaPassCount) || 0;
+  const qaWarn = Number(rr.qaWarnCount) || 0;
+  const qaFail = Number(rr.qaFailCount) || 0;
+  const qaStale = Number(rr.qaStaleCount) || 0;
+  const digestMismatch = Number(rr.petDigestMismatchCount) || 0;
+  const forms = Object.keys(FORM_LABELS);
+
+  const jumpAttr = (obj) => escapeAttr(JSON.stringify(obj));
+
+  const heatmapRowsHtml = forms
+    .map((formKey) => {
+      const formLabel = FORM_LABELS[formKey] || formKey;
+      const rowTotal = Number(matrix?.byForm?.[formKey]) || 0;
+      const rowFilter = {
+        status: 'published',
+        materialType: 'non-artificial',
+        form: formKey,
+        ...(heatmapMode === 'pet' ? { petBucket: 'safe' } : {}),
+      };
+      const cellsHtml = COLOR_FAMILIES.map((colorKey) => {
+        const count = Number(matrix?.cells?.[formKey]?.[colorKey]) || 0;
+        const cellFilter = {
+          status: 'published',
+          materialType: 'non-artificial',
+          form: formKey,
+          colorFamily: colorKey,
+          ...(heatmapMode === 'pet' ? { petBucket: 'safe' } : {}),
+        };
+        return `<td><button type="button" class="hm-cell ${heatmapCellClass(count)} tabular" data-action="dashboard-jump" data-jump="${jumpAttr(cellFilter)}" title="点击筛查：${escapeAttr(formLabel)} × ${escapeAttr(COLOR_FAMILY_LABELS[colorKey])}（${count} 束）">${count}</button></td>`;
+      }).join('');
+      return `<tr>
+        <th><button type="button" class="hm-row-btn" data-action="dashboard-jump" data-jump="${jumpAttr(rowFilter)}">${escapeHtml(formLabel)}</button></th>
+        ${cellsHtml}
+        <td class="hm-total-cell"><button type="button" class="hm-total-btn tabular" data-action="dashboard-jump" data-jump="${jumpAttr(rowFilter)}">${rowTotal}</button></td>
+      </tr>`;
+    })
+    .join('');
+
+  const heatmapColTotalsHtml = COLOR_FAMILIES.map((colorKey) => {
+    const colTotal = Number(matrix?.byColor?.[colorKey]) || 0;
+    const colFilter = {
+      status: 'published',
+      materialType: 'non-artificial',
+      colorFamily: colorKey,
+      ...(heatmapMode === 'pet' ? { petBucket: 'safe' } : {}),
+    };
+    return `<td class="hm-total-cell"><button type="button" class="hm-total-btn tabular" data-action="dashboard-jump" data-jump="${jumpAttr(colFilter)}">${colTotal}</button></td>`;
+  }).join('');
+
+  const topGaps = Array.isArray(data.topGaps) ? data.topGaps : [];
+  const topGapsHtml = topGaps.length
+    ? topGaps
+        .map((gap) => {
+          const sevCls = gap.severity === 'critical' ? 'is-critical' : gap.severity === 'high' ? 'is-high' : 'is-medium';
+          const sevLabel = gap.severity === 'critical' ? '紧急补货' : gap.severity === 'high' ? '优先补齐' : '建议扩充';
+          return `<button type="button" class="ov-gap-card ${sevCls}" data-action="dashboard-jump" data-jump="${jumpAttr(gap.filterQuery || {})}">
+            <div class="ov-gap-head">
+              <span class="ov-gap-badge ${sevCls}">${sevLabel}</span>
+              <span class="ov-gap-title">${escapeHtml(gap.title || '')}</span>
+              <span class="ov-gap-count tabular">${Number(gap.count) || 0} 束 →</span>
+            </div>
+            <p class="ov-gap-reason">${escapeHtml(gap.reason || '')}</p>
+          </button>`;
+        })
+        .join('')
+    : '<div class="ov-empty">当前全库各形态与色系覆盖均衡，无紧急缺口。</div>';
+
+  const shopMatrix = Array.isArray(data.shopMatrix) ? data.shopMatrix : [];
+  const maxShopTotal = Math.max(1, ...shopMatrix.map((s) => Number(s.total) || 0));
+  const shopRowsHtml = shopMatrix
+    .map((entry) => {
+      const topForms = Object.entries(entry.forms || {})
+        .filter(([, n]) => n > 0)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([k, n]) => `${FORM_LABELS[k] || k} ${n}`)
+        .join(' · ');
+      const barWidth = Math.max(3, Math.round(((Number(entry.total) || 0) / maxShopTotal) * 100));
+      const shopFilter = {
+        status: Number(entry.published) > 0 ? 'published' : 'pending',
+        shop: entry.shop,
+      };
+      return `<button type="button" class="ov-shop-row" data-action="dashboard-jump" data-jump="${jumpAttr(shopFilter)}" title="点击查看 ${escapeAttr(entry.shop)} 全部花束">
+        <div class="ov-shop-main">
+          <div class="ov-shop-name-row">
+            <span class="ov-shop-name">${escapeHtml(entry.shop)}</span>
+            <span class="ov-shop-share tabular">${Number(entry.total) || 0} 束 · ${Number(entry.sharePct || 0).toFixed(1)}%</span>
+          </div>
+          <div class="ov-bar-track"><span class="ov-bar-fill" style="width:${barWidth}%"></span></div>
+          <div class="ov-shop-sub">${escapeHtml(topForms || '—')}</div>
+        </div>
+        <div class="ov-shop-pills tabular">
+          <span class="ov-mini-pill is-ok">养宠 ${Number(entry.petSafe) || 0}</span>
+          ${Number(entry.pendingArtificial) > 0 ? `<span class="ov-mini-pill is-art">仿真隔离 ${Number(entry.pendingArtificial)}</span>` : ''}
+        </div>
+      </button>`;
+    })
+    .join('');
+
+  const topics = Array.isArray(data.topicCoverage) ? data.topicCoverage : [];
+  const topicRowsHtml = topics
+    .map((topic) => {
+      const pct = Math.max(0, Math.min(100, Number(topic.sharePct) || 0));
+      const seasonNote = topic.bySeason
+        ? `<span class="ov-topic-season tabular">${Object.entries(topic.bySeason).map(([s, n]) => `${SEASON_LABELS[s] || s} ${n}`).join(' / ')}</span>`
+        : '';
+      return `<button type="button" class="ov-topic-row" data-action="dashboard-jump" data-jump="${jumpAttr(topic.filterQuery || {})}">
+        <div class="ov-topic-head">
+          <span class="ov-topic-label">${escapeHtml(topic.label)}</span>
+          ${seasonNote}
+          <span class="ov-topic-stat tabular"><strong>${Number(topic.count) || 0}</strong> 束 (${pct.toFixed(1)}%)</span>
+        </div>
+        <div class="ov-bar-track is-topic"><span class="ov-bar-fill ${topic.key === 'pet' ? 'is-ok' : ''}" style="width:${Math.max(2, pct)}%"></span></div>
+      </button>`;
+    })
+    .join('');
+
+  mount.innerHTML = `
+    <div class="ov-shell">
+      <div class="ov-head">
+        <div>
+          <h1 class="ov-title">Flora Studio · 资产指挥总览</h1>
+          <p class="ov-sub">发版前兆监控、8×6 选源缺口热力表与花店贡献全景 · 更新于 <span class="tabular">${escapeHtml(formatTimeLabel(data.generatedAt) || '刚刚')}</span></p>
+        </div>
+        <div class="ov-head-actions">
+          <button type="button" class="btn-ghost" data-action="dashboard-refresh" ${dash.loading ? 'disabled' : ''}>${dash.loading ? '刷新中…' : '刷新数据'}</button>
+          <button type="button" class="btn-primary" data-action="workbench-mode" data-mode="bouquet">进入花束库 →</button>
+        </div>
+      </div>
+
+      <section class="ov-lamps" aria-label="发版前兆指示灯带">
+        <button type="button" class="ov-lamp is-ok" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'published', materialType: 'non-artificial' })}">
+          <span class="ov-lamp-k"><span class="ov-dot is-ok"></span>已发布非仿真</span>
+          <span class="ov-lamp-v tabular">${Number(rr.publishedNonArtificial) || 0}</span>
+          <span class="ov-lamp-sub">小程序主池可上架花束</span>
+        </button>
+
+        <button type="button" class="ov-lamp ${pendingNonArt === 0 ? 'is-ok' : 'is-warn'}" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'pending', materialType: 'non-artificial' })}">
+          <span class="ov-lamp-k"><span class="ov-dot ${pendingNonArt === 0 ? 'is-ok' : 'is-warn'}"></span>待审非仿真</span>
+          <span class="ov-lamp-v tabular">${pendingNonArt}</span>
+          <span class="ov-lamp-sub">${pendingNonArt === 0 ? '绿灯 · 已清零' : '有鲜花/干花待人工终审'}</span>
+        </button>
+
+        <button type="button" class="ov-lamp ${isolatedArt > 0 ? 'is-art' : 'is-ok'}" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'pending', materialType: 'artificial' })}">
+          <span class="ov-lamp-k"><span class="ov-dot is-art"></span>隔离仿真待审</span>
+          <span class="ov-lamp-v tabular">${isolatedArt}</span>
+          <span class="ov-lamp-sub">后端硬锁禁批签 · 不入花鉴</span>
+        </button>
+
+        <div class="ov-lamp ov-lamp-qa ${qaFail > 0 ? 'is-danger' : qaStale > 0 || qaWarn > 0 ? 'is-warn' : 'is-ok'}">
+          <span class="ov-lamp-k"><span class="ov-dot ${qaFail > 0 ? 'is-danger' : qaStale > 0 || qaWarn > 0 ? 'is-warn' : 'is-ok'}"></span>预审健康态</span>
+          <div class="ov-qa-counts tabular">
+            <span class="ov-qa-tag is-ok">通过 ${qaPass}</span>
+            <button type="button" class="ov-qa-tag is-warn" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'published', qaHealth: 'warn' })}">有警 ${qaWarn}</button>
+            <button type="button" class="ov-qa-tag is-danger" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'published', qaHealth: 'fail' })}">失败 ${qaFail}</button>
+            <button type="button" class="ov-qa-tag is-stale" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'published', qaHealth: 'stale' })}">过期 ${qaStale}</button>
+          </div>
+          ${
+            qaStale > 0
+              ? `<button type="button" class="ov-batch-qa-btn" data-action="dashboard-batch-qa" ${dash.batchQaBusy ? 'disabled' : ''}>${dash.batchQaBusy ? '刷新 QA 缓存中…' : `批量重跑过期预审 (${Math.min(qaStale, 200)})`}</button>`
+              : '<span class="ov-lamp-sub">全库 QA 缓存均为最新</span>'
+          }
+        </div>
+
+        <div class="ov-lamp ${digestMismatch === 0 ? 'is-ok' : 'is-warn'}">
+          <span class="ov-lamp-k"><span class="ov-dot ${digestMismatch === 0 ? 'is-ok' : 'is-warn'}"></span>ASPCA 毒理库</span>
+          <span class="ov-lamp-v tabular">${Number(rr.petDbRecordCount) || 308}</span>
+          <span class="ov-lamp-sub tabular">${digestMismatch === 0 ? `摘要已对齐 · ${String(rr.currentPetDbDigest || '').slice(0, 8)}` : `${digestMismatch} 束需刷新毒理摘要`}</span>
+        </div>
+
+        <button type="button" class="ov-lamp is-ok" data-action="workbench-mode" data-mode="species">
+          <span class="ov-lamp-k"><span class="ov-dot is-ok"></span>单花母库健康</span>
+          <span class="ov-lamp-v tabular">${Number(rr.publishedSpecies) || 0} <small>/ ${Number(rr.totalSpecies) || 0}</small></span>
+          <span class="ov-lamp-sub">${Number(rr.pendingSpecies) > 0 ? `${rr.pendingSpecies} 种待终审` : '全部已发布 · 点击查看'}</span>
+        </button>
+      </section>
+
+      <section class="ov-card ov-heatmap-card" aria-label="8 格形态 × 6 大主花色系缺口热力表">
+        <div class="ov-card-head">
+          <div>
+            <h2 class="ov-card-title">8 形态 × 6 主花色系缺口热力表</h2>
+            <p class="ov-card-sub">0 束红底标空洞 · 1–4 束琥珀标稀缺 · 点击任意格子直接跳入花束库对应组合筛选</p>
+          </div>
+          <div class="view-mode-switch" role="tablist" aria-label="热力表视角切换">
+            <button type="button" class="view-mode-btn ${heatmapMode === 'all' ? 'active' : ''}" role="tab" aria-selected="${heatmapMode === 'all'}" data-action="dashboard-heatmap-mode" data-heatmap-mode="all">全库非仿真 (${allTotal})</button>
+            <button type="button" class="view-mode-btn ${heatmapMode === 'pet' ? 'active' : ''}" role="tab" aria-selected="${heatmapMode === 'pet'}" data-action="dashboard-heatmap-mode" data-heatmap-mode="pet">养宠友好 (${petTotal})</button>
+          </div>
+        </div>
+        <div class="ov-heatmap-wrap">
+          <table class="ov-heatmap-table">
+            <thead>
+              <tr>
+                <th>花束形态</th>
+                ${COLOR_FAMILIES.map((c) => `<th><button type="button" class="hm-col-btn" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'published', materialType: 'non-artificial', colorFamily: c, ...(heatmapMode === 'pet' ? { petBucket: 'safe' } : {}) })}">${escapeHtml(COLOR_FAMILY_LABELS[c])}</button></th>`).join('')}
+                <th>形态合计</th>
+              </tr>
+            </thead>
+            <tbody>${heatmapRowsHtml}</tbody>
+            <tfoot>
+              <tr>
+                <th>色系合计</th>
+                ${heatmapColTotalsHtml}
+                <td class="hm-total-cell"><strong class="tabular">${Number(matrix?.total) || 0}</strong></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <div class="ov-lower-grid">
+        <section class="ov-card" aria-label="Top 选源补货缺口雷达">
+          <div class="ov-card-head">
+            <div>
+              <h2 class="ov-card-title">Top 选源补货缺口雷达</h2>
+              <p class="ov-card-sub">按空白与稀缺严重度自动排序，点击直查对应花束库存</p>
+            </div>
+            <span class="ov-count-pill tabular">${topGaps.length} 项</span>
+          </div>
+          <div class="ov-gap-list">${topGapsHtml}</div>
+        </section>
+
+        <div class="ov-right-stack">
+          <section class="ov-card" aria-label="花店占比与形态贡献">
+            <div class="ov-card-head">
+              <div>
+                <h2 class="ov-card-title">花店贡献矩阵</h2>
+                <p class="ov-card-sub">含 sourceNote 回退恢复的全部来源花店 · 点击直筛店铺</p>
+              </div>
+              <span class="ov-count-pill tabular">${shopMatrix.length} 家</span>
+            </div>
+            <div class="ov-shop-list">${shopRowsHtml}</div>
+          </section>
+
+          <section class="ov-card" aria-label="5 大专题覆盖条">
+            <div class="ov-card-head">
+              <div>
+                <h2 class="ov-card-title">5 大专题覆盖度</h2>
+                <p class="ov-card-sub">与小程序首页专题同源算法 · 点击进入专题花束列表</p>
+              </div>
+            </div>
+            <div class="ov-topic-list">${topicRowsHtml}</div>
+          </section>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ───────────────────────── 统一花束筛选条 & 宽幅画廊 ───────── */
+
+function renderBouquetUnifiedFilterBarHTML() {
+  const q = state.queueCuration || {};
+  const facets = state.jobsSummary.facets || {};
+  const counts = state.jobsSummary.counts || {};
+  const isPending = state.leftTab !== 'published';
+  const shopEntries = facets.shops && Object.keys(facets.shops).length > 0
+    ? Object.entries(facets.shops)
+    : Object.entries(counts.byShop || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const shopOptions = [
+    `<option value="">全部花店 (${shopEntries.length})</option>`,
+    ...shopEntries.map(([name, cnt]) => `<option value="${escapeAttr(name)}" ${q.shop === name ? 'selected' : ''}>${escapeHtml(name)} (${Number(cnt) || 0})</option>`),
+  ].join('');
+
+  const matMap = facets.materials || counts.byMaterial || {};
+  const materialOptions = UNIFIED_MATERIAL_OPTIONS.map(([val, label]) => {
+    const cnt = val ? Number(matMap[val] ?? 0) : null;
+    const text = cnt !== null && facets.materials ? `${label} (${cnt})` : label;
+    return `<option value="${escapeAttr(val)}" ${q.materialType === val ? 'selected' : ''}>${escapeHtml(text)}</option>`;
+  }).join('');
+
+  const topicMap = facets.topics || {};
+  const topicOptions = TOPIC_FILTER_OPTIONS.map(([val, label]) => {
+    const text = val && facets.topics ? `${label} (${Number(topicMap[val]) || 0})` : label;
+    return `<option value="${escapeAttr(val)}" ${q.topic === val ? 'selected' : ''}>${escapeHtml(text)}</option>`;
+  }).join('');
+
+  const colorMap = facets.colorFamilies || {};
+  const colorOptions = COLOR_FILTER_OPTIONS.map(([val, label]) => {
+    const text = val && facets.colorFamilies ? `${label} (${Number(colorMap[val]) || 0})` : label;
+    return `<option value="${escapeAttr(val)}" ${q.colorFamily === val ? 'selected' : ''}>${escapeHtml(text)}</option>`;
+  }).join('');
+
+  const petMap = facets.petBuckets || {};
+  const petOptions = PET_BUCKET_OPTIONS.map(([val, label]) => {
+    const text = val && facets.petBuckets ? `${label} (${Number(petMap[val]) || 0})` : label;
+    return `<option value="${escapeAttr(val)}" ${q.petBucket === val ? 'selected' : ''}>${escapeHtml(text)}</option>`;
+  }).join('');
+
+  const qaMap = facets.qaHealth || {};
+  const qaOptions = QA_HEALTH_OPTIONS.map(([val, label]) => {
+    const text = val && facets.qaHealth ? `${label} (${Number(qaMap[val]) || 0})` : label;
+    return `<option value="${escapeAttr(val)}" ${q.qaHealth === val ? 'selected' : ''}>${escapeHtml(text)}</option>`;
+  }).join('');
+
+  const totalInQueue = Number(facets.totalInQueue ?? (isPending ? counts.pending : counts.published) ?? state.jobsSummary.total ?? 0);
+  const formMap = facets.forms || {};
+  const formPills = [
+    `<button type="button" class="gallery-filter ${!q.form && !q.dailyLightOnly && q.petSafe !== 'true' ? 'active' : ''}" role="tab" aria-selected="${!q.form && !q.dailyLightOnly && q.petSafe !== 'true'}" data-action="gallery-filter" data-filter="all">全部 <span class="gallery-filter-count tabular">${totalInQueue}</span></button>`,
+    ...Object.entries(FORM_LABELS).map(([key, label]) => {
+      const active = q.form === key;
+      const cnt = facets.forms ? Number(formMap[key] || 0) : null;
+      return `<button type="button" class="gallery-filter ${active ? 'active' : ''}" role="tab" aria-selected="${active}" data-action="gallery-filter" data-filter="${escapeAttr(key)}">${escapeHtml(label)}${cnt !== null ? ` <span class="gallery-filter-count tabular">${cnt}</span>` : ''}</button>`;
+    }),
+  ].join('');
+
+  const dailyCount = facets.dailyLightCount !== undefined ? Number(facets.dailyLightCount) : null;
+  const multiCount = facets.multiClusterCount !== undefined ? Number(facets.multiClusterCount) : null;
+  const plushieCount = facets.plushieCount !== undefined ? Number(facets.plushieCount) : null;
+  const hasFilter = hasPendingCurationFilter();
+  const speciesChip = q.speciesId
+    ? `<span class="active-species-chip">单花反查：<strong>${escapeHtml(q.speciesName || speciesNameById(q.speciesId))}</strong><button type="button" class="active-species-clear" data-action="clear-species-filter" aria-label="取消单花反查筛选">×</button></span>`
+    : '';
+
+  return `
+    <div class="unified-filter-bar" id="unifiedFilterBar" role="region" aria-label="花束全库多维筛选栏">
+      <div class="unified-select-row">
+        <select class="unified-select" data-bouquet-filter="shop" aria-label="按花店筛选">${shopOptions}</select>
+        <select class="unified-select" data-bouquet-filter="materialType" aria-label="按材质筛选">${materialOptions}</select>
+        <select class="unified-select" data-bouquet-filter="topic" aria-label="按专题筛选">${topicOptions}</select>
+        <select class="unified-select" data-bouquet-filter="colorFamily" aria-label="按色系筛选">${colorOptions}</select>
+        <select class="unified-select" data-bouquet-filter="petBucket" aria-label="按养宠安全分桶筛选">${petOptions}</select>
+        <select class="unified-select" data-bouquet-filter="qaHealth" aria-label="按预审状态筛选">${qaOptions}</select>
+        ${hasFilter ? '<button type="button" class="unified-reset-btn" data-action="reset-queue-curation">清空筛选</button>' : ''}
+      </div>
+      <div class="gallery-filters unified-pills-row" id="galleryFilters" role="tablist" aria-label="花束形态与策展筛选">
+        ${formPills}
+        <span class="gallery-filter-sep" aria-hidden="true"></span>
+        <button type="button" class="gallery-filter is-curation ${q.dailyLightOnly ? 'active' : ''}" aria-pressed="${Boolean(q.dailyLightOnly)}" data-action="gallery-filter" data-filter="dailyLight">日常轻束${dailyCount !== null ? ` <span class="gallery-filter-count tabular">${dailyCount}</span>` : ''}</button>
+        <button type="button" class="gallery-filter is-curation ${q.multiClusterOnly ? 'active' : ''}" aria-pressed="${Boolean(q.multiClusterOnly)}" data-action="toggle-curation-filter" data-scope="queue" data-filter="multiClusterOnly">相似簇${multiCount !== null ? ` <span class="gallery-filter-count tabular">${multiCount}</span>` : ''}</button>
+        <button type="button" class="gallery-filter is-curation ${q.plushieOnly ? 'active' : ''}" aria-pressed="${Boolean(q.plushieOnly)}" data-action="toggle-curation-filter" data-scope="queue" data-filter="plushieOnly">玩偶款${plushieCount !== null ? ` <span class="gallery-filter-count tabular">${plushieCount}</span>` : ''}</button>
+        ${speciesChip}
+      </div>
+    </div>`;
+}
 
 function bouquetStemsSummary(job) {
   const stored = job?.bouquet?.stemsSummary;
@@ -2737,6 +3450,8 @@ function matchesSpeciesGalleryFilter(sp, key) {
     return speciesSubGroupOf(sp) === key;
   }
   if (key === 'petSafe') return sp.petSafe === true;
+  if (key === 'petDanger') return sp.petSeverity === 'danger';
+  if (key === 'petWarn') return sp.petSeverity === 'warn';
   if (key === 'miniprogram') return sp.syncScope === 'miniprogram';
   return true;
 }
@@ -2775,21 +3490,15 @@ function speciesMatchesGalleryQuery(sp, query) {
 }
 
 function galleryFilteredItems() {
-  const gallery = currentGalleryState();
-  const query = String(gallery.query || '').trim().toLowerCase();
   if (state.mode === 'species') {
+    const gallery = currentGalleryState();
+    const query = String(gallery.query || '').trim().toLowerCase();
     return publishedSpeciesList().filter(
       (sp) => matchesSpeciesGalleryFilter(sp, gallery.filter) && speciesMatchesGalleryQuery(sp, query),
     );
   }
-  return publishedJobs().filter((job) => {
-    if (!matchesBouquetGalleryFilter(job, gallery.filter)) return false;
-    if (!bouquetMatchesQuery(job, query)) return false;
-    if (gallery.clusterKey && jobClusterKey(job) !== gallery.clusterKey) return false;
-    if (gallery.multiClusterOnly && jobClusterSize(job) < 2) return false;
-    if (gallery.plushieOnly && !isPlushieJob(job)) return false;
-    return true;
-  });
+  // 花束已发布列表走后端全库精确组合筛选（GET /api/jobs?view=summary&status=published&...）
+  return publishedJobs();
 }
 
 function renderBouquetGalleryCard(job) {
@@ -2840,11 +3549,14 @@ function renderBouquetGalleryCard(job) {
 function renderSpeciesGalleryCard(sp) {
   const image = speciesSpecimenUrl(sp);
   const name = sp.name || '未命名花材';
-  const meaning = sp.meaningShort || '清雅温柔';
+  const meaning = sp.meaningShort || sp.shortMeta || sp.vibe || '清雅温柔';
   const subGroup = speciesSubGroupOf(sp);
   const categoryLabel = SPECIES_SUBGROUP_LABELS[subGroup] || (sp.category === 'foliage' ? '叶枝果材' : '主花');
   const season = seasonShortLabel(sp);
-  const petLabel = sp.petSafe === true ? '养宠友好' : '养宠留意';
+  const isDanger = sp.petSeverity === 'danger';
+  const petTagClass = sp.petSafe === true ? 'is-lime' : isDanger ? 'is-danger' : 'is-warn';
+  const petLabel = sp.petSafe === true ? '养宠友好' : isDanger ? '对猫剧毒' : '有毒慎用';
+  const bouquetCount = Number(sp.bouquetCount) || 0;
   const badgeClass = sp.syncScope === 'studio-master' && !publishedVersionOf(sp) ? 'gallery-badge is-studio' : 'gallery-badge';
   return `
     <button type="button" class="gallery-card" data-action="open-published" data-kind="species" data-id="${escapeAttr(sp.id)}" aria-label="查看已发布花材 ${escapeAttr(name)} 详情">
@@ -2855,13 +3567,14 @@ function renderSpeciesGalleryCard(sp) {
             : `<span class="gallery-placeholder" aria-hidden="true">${LEAF_SVG}</span>`
         }
         <span class="${badgeClass}">${escapeHtml(galleryBadgeLabel(sp))}</span>
+        ${bouquetCount > 0 ? `<span class="species-bouquet-count-badge tabular" title="关联花束数">${bouquetCount} 束</span>` : ''}
       </span>
       <span class="gallery-body">
         <span class="gallery-name">${escapeHtml(name)}</span>
         <span class="gallery-meaning">${escapeHtml(meaning)}</span>
         <span class="gallery-tags">
           <span class="gallery-tag is-form">${escapeHtml(categoryLabel)}</span>
-          <span class="gallery-tag ${sp.petSafe === true ? 'is-lime' : 'is-warn'}">${petLabel}</span>
+          <span class="gallery-tag ${petTagClass}">${petLabel}</span>
           ${season ? `<span class="gallery-tag is-form">${escapeHtml(season)}</span>` : ''}
         </span>
       </span>
@@ -2918,10 +3631,10 @@ function renderPendingGalleryCard(job) {
         : '<span class="gallery-tag is-iris">内嵌玩偶</span>',
     );
   }
-  const footHint = !checkable
-    ? `<span class="pending-card-hint is-warn" title="${escapeAttr(checkTitle)}">${job.qaStale ? '预审过期' : '需精修'}</span>`
-    : materialType === 'artificial'
-      ? '<span class="pending-card-hint is-artificial" title="仿真工艺不入花鉴单花母库">不入花鉴</span>'
+  const footHint = materialType === 'artificial'
+    ? '<span class="pending-card-hint is-artificial" title="仿真花处于隔离保护态，禁止批量签核">仿真隔离禁批签</span>'
+    : !checkable
+      ? `<span class="pending-card-hint is-warn" title="${escapeAttr(checkTitle)}">${job.qaStale ? '预审过期' : '需精修'}</span>`
       : '';
   return `
     <div class="gallery-card is-pending-card ${checked ? 'is-batch-checked' : ''} ${checkable ? '' : 'is-unapprovable'}" role="button" tabindex="0" data-action="open-pending" data-job-id="${escapeAttr(job.id)}" aria-label="精修待终审花束 ${escapeAttr(shortName)}">
@@ -2988,18 +3701,36 @@ function renderPendingBatchBarHTML() {
 }
 
 function renderPendingActiveFilterChipsHTML() {
-  const q = state.queueCuration;
+  const q = state.queueCuration || {};
   const chips = [];
   if (q.shop) chips.push(`店铺：${q.shop}`);
   if (q.materialType) {
-    const label = QUEUE_MATERIAL_FILTERS.find(([v]) => v === q.materialType)?.[1] || q.materialType;
+    const label = q.materialType === 'non-artificial'
+      ? '排除仿真'
+      : QUEUE_MATERIAL_FILTERS.find(([v]) => v === q.materialType)?.[1] || q.materialType;
     chips.push(`材质：${label}`);
+  }
+  if (q.topic && typeof TOPIC_FILTER_OPTIONS !== 'undefined') {
+    const label = TOPIC_FILTER_OPTIONS.find(([v]) => v === q.topic)?.[1] || q.topic;
+    chips.push(`专题：${label}`);
+  }
+  if (q.colorFamily && typeof COLOR_FAMILY_LABELS !== 'undefined') {
+    chips.push(`色系：${COLOR_FAMILY_LABELS[q.colorFamily] || q.colorFamily}`);
+  }
+  if (q.petBucket && typeof PET_BUCKET_OPTIONS !== 'undefined') {
+    const label = PET_BUCKET_OPTIONS.find(([v]) => v === q.petBucket)?.[1] || q.petBucket;
+    chips.push(`养宠：${label}`);
+  }
+  if (q.qaHealth && typeof QA_HEALTH_OPTIONS !== 'undefined') {
+    const label = QA_HEALTH_OPTIONS.find(([v]) => v === q.qaHealth)?.[1] || q.qaHealth;
+    chips.push(`预审：${label}`);
   }
   if (q.status) {
     const label = QUEUE_STATUS_FILTERS.find(([v]) => v === q.status)?.[1] || q.status;
     chips.push(`状态：${label}`);
   }
   if (q.petSafe === 'false') chips.push('养宠：需高处摆放');
+  if (q.speciesId) chips.push(`单花反查：${q.speciesName || q.speciesId}`);
   if (String(q.query || '').trim()) chips.push(`关键词：“${q.query.trim()}”`);
   if (!chips.length) return '';
   return `
@@ -3131,14 +3862,19 @@ function renderPendingGallery() {
   const counts = state.jobsSummary.counts;
   const totalPending = Number(counts?.pending ?? pendingJobs().length);
   const filteredTotal = Number(state.jobsSummary.total ?? filteredQueueJobs().length);
-  const filters = BOUQUET_GALLERY_FILTERS.map(([key, label]) => {
-    const active = isPendingMainFilterActive(key);
-    return `<button type="button" class="gallery-filter ${active ? 'active' : ''}" role="tab" aria-selected="${active}" data-action="gallery-filter" data-filter="${escapeAttr(key)}">${escapeHtml(label)}</button>`;
-  }).join('');
-  const curationFilters = `
-    <span class="gallery-filter-sep" aria-hidden="true"></span>
-    <button type="button" class="gallery-filter is-curation ${q.multiClusterOnly ? 'active' : ''}" aria-pressed="${Boolean(q.multiClusterOnly)}" data-action="toggle-curation-filter" data-scope="queue" data-filter="multiClusterOnly">仅看相似簇</button>
-    <button type="button" class="gallery-filter is-curation ${q.plushieOnly ? 'active' : ''}" aria-pressed="${Boolean(q.plushieOnly)}" data-action="toggle-curation-filter" data-scope="queue" data-filter="plushieOnly">仅看玩偶款</button>`;
+  const unifiedToolbarHtml = typeof renderBouquetUnifiedFilterBarHTML === 'function'
+    ? renderBouquetUnifiedFilterBarHTML()
+    : (() => {
+        const filters = BOUQUET_GALLERY_FILTERS.map(([key, label]) => {
+          const active = isPendingMainFilterActive(key);
+          return `<button type="button" class="gallery-filter ${active ? 'active' : ''}" role="tab" aria-selected="${active}" data-action="gallery-filter" data-filter="${escapeAttr(key)}">${escapeHtml(label)}</button>`;
+        }).join('');
+        const curationFilters = `
+          <span class="gallery-filter-sep" aria-hidden="true"></span>
+          <button type="button" class="gallery-filter is-curation ${q.multiClusterOnly ? 'active' : ''}" aria-pressed="${Boolean(q.multiClusterOnly)}" data-action="toggle-curation-filter" data-scope="queue" data-filter="multiClusterOnly">仅看相似簇</button>
+          <button type="button" class="gallery-filter is-curation ${q.plushieOnly ? 'active' : ''}" aria-pressed="${Boolean(q.plushieOnly)}" data-action="toggle-curation-filter" data-scope="queue" data-filter="plushieOnly">仅看玩偶款</button>`;
+        return `<div class="gallery-filters" id="galleryFilters" role="tablist" aria-label="待终审花束筛选">${filters}${curationFilters}</div>`;
+      })();
   const activeChipsHtml = renderPendingActiveFilterChipsHTML();
   mount.hidden = false;
   mount.innerHTML = `
@@ -3146,7 +3882,7 @@ function renderPendingGallery() {
       <div class="gallery-head">
         <div class="gallery-head-text">
           <h1 class="gallery-title">待终审花束 <span class="gallery-count tabular" id="galleryCount">${filteredTotal} / ${totalPending}</span></h1>
-          <p class="gallery-sub">人工逐束核验高清大图与配方；勾选预审通过项即可批量签核，点击卡片进入单束精修</p>
+          <p class="gallery-sub">人工逐束核验高清大图与配方；勾选预审通过项即可批量签核，点击卡片进入单束精修（仿真花已隔离禁批签）</p>
         </div>
         <div class="gallery-head-actions">
           <label class="gallery-search">
@@ -3159,7 +3895,7 @@ function renderPendingGallery() {
           </div>
         </div>
       </div>
-      <div class="gallery-filters" id="galleryFilters" role="tablist" aria-label="待终审花束筛选">${filters}${curationFilters}</div>
+      ${unifiedToolbarHtml}
       <div id="pendingActiveFilters" ${activeChipsHtml ? '' : 'hidden'}>${activeChipsHtml}</div>
       <div id="galleryClusterBanner" hidden></div>
       <div class="pending-batch-bar" id="pendingBatchBar" role="region" aria-label="待终审批量签核操作条">${renderPendingBatchBarHTML()}</div>
@@ -3181,46 +3917,73 @@ function renderGalleryGrid() {
   if (!grid) return;
   const items = galleryFilteredItems();
   const isSpecies = state.mode === 'species';
-  const total = isSpecies ? publishedSpeciesList().length : publishedJobs().length;
+  const totalInQueue = isSpecies
+    ? publishedSpeciesList().length
+    : Number(state.jobsSummary.facets?.totalInQueue ?? state.jobsSummary.counts?.published ?? items.length);
+  const filteredTotal = isSpecies
+    ? items.length
+    : Number(state.jobsSummary.total ?? items.length);
   const countEl = $('#galleryCount');
   if (countEl) {
-    countEl.textContent = items.length === total ? String(total) : `${items.length} / ${total}`;
+    countEl.textContent = filteredTotal === totalInQueue ? String(totalInQueue) : `${filteredTotal} / ${totalInQueue}`;
   }
   if (!items.length) {
     const gallery = currentGalleryState();
-    const hasActiveFilter = Boolean(
-      gallery.filter !== 'all' ||
-      String(gallery.query || '').trim() ||
-      (!isSpecies && (gallery.multiClusterOnly || gallery.plushieOnly || gallery.clusterKey)),
-    );
+    const hasActiveFilter = isSpecies
+      ? Boolean(gallery.filter !== 'all' || String(gallery.query || '').trim())
+      : hasPendingCurationFilter();
     grid.innerHTML = `<div class="gallery-empty">
       <h2>${hasActiveFilter ? '没有符合条件的已发布' + (isSpecies ? '花材' : '花束') : `还没有已发布${isSpecies ? '花材' : '花束'}`}</h2>
       <p>${
         hasActiveFilter
-          ? '试试调整筛选胶囊或清空搜索关键词。'
+          ? '试试调整筛选条件或清空搜索关键词。'
           : isSpecies
             ? '在「待终审」中完成发布后，已发布花材会自动出现在这里。'
             : '在「待终审」中发布后，Flora 线上基准与工作台发布都会出现在这里。'
       }</p>
-      ${hasActiveFilter && total > 0 ? '<button type="button" class="btn-ghost" data-action="gallery-reset">查看全部已发布</button>' : ''}
+      ${hasActiveFilter && totalInQueue > 0 ? '<button type="button" class="btn-ghost" data-action="gallery-reset">查看全部已发布</button>' : ''}
     </div>`;
     return;
   }
-  const loadMoreHtml = !isSpecies && state.jobsSummary.nextCursor
-    ? `<div class="gallery-grid-footer"><button type="button" class="gallery-load-more tabular" data-action="load-more-jobs" ${state.jobsSummary.loading ? 'disabled' : ''}>${
+  if (isSpecies) {
+    const limit = Number(state.speciesGalleryLimit) || (typeof SPECIES_PAGE_LIMIT !== 'undefined' ? SPECIES_PAGE_LIMIT : 48);
+    const visible = items.slice(0, limit);
+    const remaining = Math.max(0, items.length - visible.length);
+    const footerParts = [];
+    if (remaining > 0) {
+      footerParts.push(`<button type="button" class="gallery-load-more tabular" data-action="load-more-species-gallery">加载更多（已显示 ${visible.length} / ${items.length} 种 · 剩余 ${remaining} 种）</button>`);
+    } else if (items.length > 48) {
+      footerParts.push(`<span class="gallery-end-note tabular">已加载全部 ${items.length} 种花材</span>`);
+    }
+    if (visible.length > 48) {
+      footerParts.push('<button type="button" class="btn-ghost gallery-back-top" data-action="gallery-scroll-top">回到顶部 ↑</button>');
+    }
+    const footerHtml = footerParts.length ? `<div class="gallery-grid-footer">${footerParts.join('')}</div>` : '';
+    grid.innerHTML = visible.map((item) => renderSpeciesGalleryCard(item)).join('') + footerHtml;
+    return;
+  }
+  const remaining = Math.max(0, filteredTotal - state.jobsSummary.rows.length);
+  const footerParts = [];
+  if (state.jobsSummary.nextCursor) {
+    footerParts.push(
+      `<button type="button" class="gallery-load-more tabular" data-action="load-more-jobs" ${state.jobsSummary.loading ? 'disabled' : ''}>${
         state.jobsSummary.loading
           ? '加载中…'
-          : `加载更多（已显示 ${state.jobsSummary.rows.length} / ${state.jobsSummary.total}）`
-      }</button></div>`
-    : '';
-  grid.innerHTML =
-    items
-      .map((item) => (state.mode === 'species' ? renderSpeciesGalleryCard(item) : renderBouquetGalleryCard(item)))
-      .join('') + loadMoreHtml;
+          : `加载更多（已显示 ${state.jobsSummary.rows.length} / ${filteredTotal} 束 · 剩余 ${remaining} 束）`
+      }</button>`,
+    );
+  } else if (items.length > SUMMARY_PAGE_LIMIT) {
+    footerParts.push(`<span class="gallery-end-note tabular">已加载全部 ${items.length} 束</span>`);
+  }
+  if (items.length > SUMMARY_PAGE_LIMIT) {
+    footerParts.push('<button type="button" class="btn-ghost gallery-back-top" data-action="gallery-scroll-top">回到顶部 ↑</button>');
+  }
+  const footerHtml = footerParts.length ? `<div class="gallery-grid-footer">${footerParts.join('')}</div>` : '';
+  grid.innerHTML = items.map((item) => renderBouquetGalleryCard(item)).join('') + footerHtml;
 }
 
 function renderGalleryFilterState() {
-  if (isPendingGridView()) {
+  if (isPendingGridView() || state.mode === 'bouquet') {
     renderPendingFilterState();
     return;
   }
@@ -3230,34 +3993,17 @@ function renderGalleryFilterState() {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
   });
-  $$('#galleryFilters .gallery-filter[data-action="toggle-curation-filter"]').forEach((btn) => {
-    const key = btn.dataset.filter;
-    const active = Boolean(gallery[key]);
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-pressed', String(active));
-  });
 }
 
 function renderGalleryClusterBanner() {
-  if (isPendingGridView()) {
+  if (isPendingGridView() || state.mode === 'bouquet') {
     renderPendingClusterBanner();
     return;
   }
   const host = $('#galleryClusterBanner');
   if (!host) return;
-  if (state.mode === 'species' || !state.bouquetGallery.clusterKey) {
-    host.hidden = true;
-    host.innerHTML = '';
-    return;
-  }
-  const key = state.bouquetGallery.clusterKey;
-  const matched = publishedJobs().filter((job) => jobClusterKey(job) === key).length;
-  host.hidden = false;
-  host.innerHTML = `
-    <div class="gallery-cluster-bar">
-      <span class="gallery-cluster-bar-text">当前聚焦同主花簇：<strong>${escapeHtml(formatClusterLabel(key))}</strong> <code class="gallery-cluster-code">${escapeHtml(key)}</code> <span class="tabular">（已发布 ${matched} 款）</span></span>
-      <button type="button" class="btn-ghost gallery-cluster-clear" data-action="clear-cluster-filter" data-scope="gallery">清除同簇筛选</button>
-    </div>`;
+  host.hidden = true;
+  host.innerHTML = '';
 }
 
 function renderGallery() {
@@ -3269,48 +4015,62 @@ function renderGallery() {
   if (!mount) return;
   mount.setAttribute('aria-label', '已发布画廊');
   const isSpecies = state.mode === 'species';
-  const gallery = currentGalleryState();
-  const published = isSpecies ? publishedSpeciesList() : publishedJobs();
-  const filterDefs = isSpecies ? SPECIES_GALLERY_FILTERS : BOUQUET_GALLERY_FILTERS;
-  const title = isSpecies ? '已发布花材' : '已发布花束';
-  const placeholder = isSpecies ? '搜花名 / 学名 / 花语…' : '搜花名 / 短名 / 花材 / 学名…';
-  const filters = filterDefs
-    .map(([key, label]) => {
-      const count = isSpecies
-        ? published.filter((sp) => matchesSpeciesGalleryFilter(sp, key)).length
-        : published.filter((job) => matchesBouquetGalleryFilter(job, key)).length;
+  if (isSpecies) {
+    const gallery = currentGalleryState();
+    const published = publishedSpeciesList();
+    const filters = SPECIES_GALLERY_FILTERS.map(([key, label]) => {
+      const count = published.filter((sp) => matchesSpeciesGalleryFilter(sp, key)).length;
       const badge = key === 'all' ? '' : ` <span class="gallery-filter-count tabular">${count}</span>`;
-      return `<button type="button" class="gallery-filter ${gallery.filter === key ? 'active' : ''}" role="tab" aria-selected="${gallery.filter === key}" data-action="gallery-filter" data-filter="${escapeAttr(key)}">${escapeHtml(label)}${badge}</button>`;
-    })
-    .join('');
-  const curationFilters = isSpecies
-    ? ''
-    : (() => {
-        const multiCount = published.filter((job) => jobClusterSize(job) >= 2).length;
-        const plushieCount = published.filter(isPlushieJob).length;
-        return `
-          <span class="gallery-filter-sep" aria-hidden="true"></span>
-          <button type="button" class="gallery-filter is-curation ${gallery.multiClusterOnly ? 'active' : ''}" aria-pressed="${Boolean(gallery.multiClusterOnly)}" data-action="toggle-curation-filter" data-scope="gallery" data-filter="multiClusterOnly">仅看相似簇 <span class="gallery-filter-count tabular">${multiCount}</span></button>
-          <button type="button" class="gallery-filter is-curation ${gallery.plushieOnly ? 'active' : ''}" aria-pressed="${Boolean(gallery.plushieOnly)}" data-action="toggle-curation-filter" data-scope="gallery" data-filter="plushieOnly">仅看玩偶款 <span class="gallery-filter-count tabular">${plushieCount}</span></button>`;
-      })();
+      const extraCls = key === 'petDanger' ? ' is-danger-pill' : '';
+      return `<button type="button" class="gallery-filter${extraCls} ${gallery.filter === key ? 'active' : ''}" role="tab" aria-selected="${gallery.filter === key}" data-action="gallery-filter" data-filter="${escapeAttr(key)}">${escapeHtml(label)}${badge}</button>`;
+    }).join('');
+    mount.hidden = false;
+    mount.innerHTML = `
+      <div class="gallery-top">
+        <div class="gallery-head">
+          <div class="gallery-head-text">
+            <h1 class="gallery-title">已发布花材 <span class="gallery-count tabular" id="galleryCount">${published.length}</span></h1>
+            <p class="gallery-sub">含小程序已同步与花材母库全量单花标本，点击任意卡片查看详情与关联花束</p>
+          </div>
+          <label class="gallery-search">
+            <span class="gallery-search-ico" aria-hidden="true">⌕</span>
+            <input type="search" id="gallerySearchInput" class="gallery-search-input" value="${escapeAttr(gallery.query || '')}" placeholder="搜花名 / 学名 / 花语…" aria-label="搜花名 / 学名 / 花语…" autocomplete="off">
+          </label>
+        </div>
+        <div class="gallery-filters" id="galleryFilters" role="tablist" aria-label="已发布花材筛选">${filters}</div>
+        <div id="galleryClusterBanner" hidden></div>
+      </div>
+      <div class="gallery-scroll" id="galleryScroll">
+        <div class="gallery-grid" id="galleryGrid"></div>
+      </div>`;
+    renderGalleryClusterBanner();
+    renderGalleryGrid();
+    restoreGalleryScrollTop();
+    return;
+  }
+
+  const q = state.queueCuration || {};
+  const totalPublished = Number(state.jobsSummary.facets?.totalInQueue ?? state.jobsSummary.counts?.published ?? publishedJobs().length);
+  const filteredTotal = Number(state.jobsSummary.total ?? publishedJobs().length);
+  const unifiedToolbarHtml = typeof renderBouquetUnifiedFilterBarHTML === 'function'
+    ? renderBouquetUnifiedFilterBarHTML()
+    : '';
+  const activeChipsHtml = renderPendingActiveFilterChipsHTML();
   mount.hidden = false;
   mount.innerHTML = `
     <div class="gallery-top">
       <div class="gallery-head">
         <div class="gallery-head-text">
-          <h1 class="gallery-title">${title} <span class="gallery-count tabular" id="galleryCount">${published.length}</span></h1>
-          <p class="gallery-sub">${
-            isSpecies
-              ? '含小程序已同步花材与工作台高清母库（上云图床后一键全量放开），点击任意卡片查看详情'
-              : '含 Flora 线上基准与工作台发布，点击任意卡片查看详情或更新发布'
-          }</p>
+          <h1 class="gallery-title">已发布花束 <span class="gallery-count tabular" id="galleryCount">${filteredTotal === totalPublished ? totalPublished : `${filteredTotal} / ${totalPublished}`}</span></h1>
+          <p class="gallery-sub">全库精确组合筛选与真实计数（含 Flora 线上基准与工作台发布），点击任意卡片进入精修或更新发布</p>
         </div>
         <label class="gallery-search">
           <span class="gallery-search-ico" aria-hidden="true">⌕</span>
-          <input type="search" id="gallerySearchInput" class="gallery-search-input" value="${escapeAttr(gallery.query || '')}" placeholder="${escapeAttr(placeholder)}" aria-label="${escapeAttr(placeholder)}" autocomplete="off">
+          <input type="search" id="gallerySearchInput" class="gallery-search-input" value="${escapeAttr(q.query || '')}" placeholder="搜花名 / 短名 / 花材 / 店铺…" aria-label="搜花名、短名、花材或店铺" autocomplete="off">
         </label>
       </div>
-      <div class="gallery-filters" id="galleryFilters" role="tablist" aria-label="${title}筛选">${filters}${curationFilters}</div>
+      ${unifiedToolbarHtml}
+      <div id="pendingActiveFilters" ${activeChipsHtml ? '' : 'hidden'}>${activeChipsHtml}</div>
       <div id="galleryClusterBanner" hidden></div>
     </div>
     <div class="gallery-scroll" id="galleryScroll">
@@ -3525,6 +4285,8 @@ function setLeftTab(tab) {
   state.selectedJobs.clear();
   if (state.selectedJobMeta) state.selectedJobMeta.clear();
   if (state.mode === 'species') {
+    state.speciesQueueLimit = SPECIES_PAGE_LIMIT;
+    state.speciesGalleryLimit = SPECIES_PAGE_LIMIT;
     if (next === 'pending') {
       const first = pendingSpeciesList()[0] || null;
       if (first) applySpeciesSelection(first.id);
@@ -3536,6 +4298,9 @@ function setLeftTab(tab) {
     renderAll({ resetPreviewScroll: true });
     if (next === 'pending' && state.activeSpeciesId) ensureSpeciesDetail(state.activeSpeciesId);
     return;
+  }
+  if (next === 'published' && state.queueCuration) {
+    state.queueCuration.status = '';
   }
   loadJobsSummary({ append: false, autoSelectFirst: false, tab: next })
     .then(() => {
@@ -3550,13 +4315,33 @@ function setLeftTab(tab) {
 }
 
 function setWorkbenchMode(mode) {
-  const next = mode === 'species' ? 'species' : 'bouquet';
-  if (state.mode === next) return;
-  state.modeTabs[state.mode] = state.leftTab;
+  const next = mode === 'overview' ? 'overview' : mode === 'species' ? 'species' : 'bouquet';
+  if (state.mode === next) {
+    if (next === 'overview') loadDashboard({ force: true });
+    return;
+  }
+  if (state.mode === 'bouquet' || state.mode === 'species') {
+    state.modeTabs[state.mode] = state.leftTab;
+  }
   state.mode = next;
+  if (next === 'overview') {
+    state.qaExpanded = false;
+    state.qaSpeciesExpanded = false;
+    renderAll({ resetPreviewScroll: true });
+    loadDashboard({ force: !state.dashboard.data });
+    return;
+  }
   state.leftTab = state.modeTabs[next] || 'pending';
   state.publishedView = 'grid';
   if (next === 'species') {
+    state.speciesQueueLimit = SPECIES_PAGE_LIMIT;
+    state.speciesGalleryLimit = SPECIES_PAGE_LIMIT;
+    // 切入花材工作台时，若待终审花材为 0，自动落入「已发布」画廊，免多点一次
+    if (state.leftTab === 'pending' && pendingSpeciesList().length === 0) {
+      state.leftTab = 'published';
+      state.modeTabs.species = 'published';
+    }
+    state.speciesModeVisited = true;
     state.stageTab = 'specimen';
     state.previewTab = 'species';
     state.previewSpeciesTab = 'story';
@@ -3589,31 +4374,139 @@ function setWorkbenchMode(mode) {
   }
 }
 
-async function ensureSpeciesDetail(speciesId) {
-  if (!speciesId) return;
+async function ensureSpeciesDetail(speciesId, { force = false } = {}) {
+  if (!speciesId) return null;
   const sp = findSpecies(speciesId);
-  if (!sp || sp.qaReport) return;
+  if (sp && sp._hasFullDetail && sp.qaReport && !force) return sp;
   try {
     const response = await apiGet(`/api/species/${encodeURIComponent(speciesId)}`);
     const record = response?.species || response?.item || response;
-    if (!record || !record.id) return;
+    if (!record || !record.id) return null;
+    const relatedBouquets = Array.isArray(response?.relatedBouquets) ? response.relatedBouquets : [];
+    const relatedBouquetTotal = Number(response?.relatedBouquetTotal ?? relatedBouquets.length);
     const index = indexOfSpecies(record.id);
-    if (index < 0) return;
-    const current = state.species[index];
-    const merged = { ...current, ...record };
-    if (speciesRevisionOf(speciesId) !== speciesSavedRevisionOf(speciesId)) {
+    const current = index >= 0 ? state.species[index] : {};
+    const merged = {
+      ...current,
+      ...record,
+      relatedBouquets,
+      relatedBouquetTotal,
+      bouquetCount: Number(current?.bouquetCount ?? relatedBouquetTotal),
+      _hasFullDetail: true,
+    };
+    if (index >= 0 && speciesRevisionOf(speciesId) !== speciesSavedRevisionOf(speciesId)) {
       applySpeciesDraft(merged, captureSpeciesDraft(current));
     }
-    state.species[index] = merged;
-    if (state.mode === 'species' && state.activeSpeciesId === speciesId) {
+    if (index >= 0) state.species[index] = merged;
+    else state.species.unshift(merged);
+    if (state.mode === 'species' && state.activeSpeciesId === speciesId && !isGalleryView()) {
+      renderLeft();
+      renderCenter();
+      renderRight();
+    }
+    return merged;
+  } catch {
+    return null;
+  }
+}
+
+async function jumpToSpeciesDetail(speciesId) {
+  if (!speciesId) return;
+  let sp = findSpecies(speciesId);
+  if (!sp) {
+    await loadSpeciesList().catch(() => {});
+    sp = findSpecies(speciesId);
+  }
+  if (!sp) {
+    toast(`花材母库中未找到单花：${speciesId}`, 'error');
+    return;
+  }
+  const targetTab = isPublishedSpecies(sp) ? 'published' : 'pending';
+  state.mode = 'species';
+  state.leftTab = targetTab;
+  state.modeTabs.species = targetTab;
+  state.publishedView = 'detail';
+  applySpeciesSelection(sp.id);
+  resetWorkspaceScroll();
+  renderAll({ resetPreviewScroll: true });
+  ensureSpeciesDetail(sp.id, { force: true });
+}
+
+async function openRelatedBouquet(jobId, statusHint = '') {
+  if (!jobId) return;
+  const targetTab = isPublishedStatus(statusHint) ? 'published' : 'pending';
+  state.mode = 'bouquet';
+  state.leftTab = targetTab;
+  state.modeTabs.bouquet = targetTab;
+  if (targetTab === 'pending') state.pendingView = 'detail';
+  else state.publishedView = 'detail';
+  state.activeJobId = jobId;
+  const full = await ensureJobDetail(jobId, { force: true });
+  if (!full) {
+    toast(`未找到花束 ${jobId}`, 'error');
+    return;
+  }
+  const realTab = isPublishedJob(full) ? 'published' : 'pending';
+  state.leftTab = realTab;
+  state.modeTabs.bouquet = realTab;
+  if (realTab === 'pending') state.pendingView = 'detail';
+  else state.publishedView = 'detail';
+  applyJobSelection(full.id);
+  resetWorkspaceScroll();
+  renderAll({ resetPreviewScroll: true });
+  loadJobsSummary({ append: false, autoSelectFirst: false, tab: realTab })
+    .then(() => {
       renderLeft();
       renderReviewHead();
-      renderQA();
-      renderActionBar();
-    }
-  } catch {
-    // 详情补拉失败时保持列表态，不打断当前操作
+    })
+    .catch(() => {});
+}
+
+function navigateReviewJob(delta) {
+  if (state.mode !== 'bouquet' || isGalleryView()) return;
+  const list = filteredQueueJobs();
+  if (!list.length) return;
+  const idx = list.findIndex((j) => j && j.id === state.activeJobId);
+  const nextIdx = idx < 0 ? 0 : idx + delta;
+  if (nextIdx < 0 || nextIdx >= list.length) {
+    toast(delta < 0 ? '已经是当前队列第一束' : '已经是当前队列最后一束', 'info');
+    return;
   }
+  const nextJob = list[nextIdx];
+  if (!nextJob || !nextJob.id) return;
+  applyJobSelection(nextJob.id);
+  resetWorkspaceScroll();
+  renderAll({ resetPreviewScroll: true });
+  ensureJobDetail(nextJob.id);
+}
+
+function cycleReferenceImage() {
+  if (state.mode !== 'bouquet' || isGalleryView()) return;
+  const job = activeJob();
+  if (!job) return;
+  const refs = buildAssets(job).references || [];
+  if (refs.length <= 1) return;
+  state.compareRefIndex = (Number(state.compareRefIndex || 0) + 1) % refs.length;
+  renderStage();
+}
+
+function quickApproveActiveJob() {
+  if (state.mode !== 'bouquet' || isGalleryView()) return;
+  const job = activeJob();
+  if (!job) return;
+  if (jobMaterialType(job) === 'artificial') {
+    toast('仿真花处于隔离保护态，禁止快捷签核', 'error');
+    return;
+  }
+  if (isPublishedJob(job)) {
+    toast('当前花束已发布，如需更新请点击底部「更新发布」按钮', 'info');
+    return;
+  }
+  if (job.qaStale || job.canApprove !== true) {
+    toast('当前花束预审过期或未通过，请先点击「重跑预审」核验后再签核', 'error');
+    return;
+  }
+  approveJob();
 }
 
 function setStageTab(stage) {
@@ -4046,12 +4939,24 @@ async function refreshClusters() {
 function syncQueueJobsFromApi({ preserveSearchFocus = false } = {}) {
   const shouldAutoSelect = state.leftTab === 'pending' && !isPendingGridView();
   state.pendingGridScrollTop = 0;
+  state.publishedGridScrollTop = 0;
   return loadJobsSummary({ append: false, autoSelectFirst: shouldAutoSelect, tab: state.leftTab })
     .then(() => {
       renderLeft();
       if (isGalleryView()) {
         if (preserveSearchFocus && $('#galleryGrid')) {
-          renderGalleryFilterState();
+          const toolbar = $('#unifiedFilterBar');
+          if (toolbar && typeof renderBouquetUnifiedFilterBarHTML === 'function') {
+            toolbar.outerHTML = renderBouquetUnifiedFilterBarHTML();
+          } else {
+            renderGalleryFilterState();
+          }
+          const chipsHost = $('#pendingActiveFilters');
+          if (chipsHost) {
+            const html = renderPendingActiveFilterChipsHTML();
+            chipsHost.hidden = !html;
+            chipsHost.innerHTML = html;
+          }
           renderGalleryClusterBanner();
           renderGalleryGrid();
           const scroller = $('#galleryScroll');
@@ -4079,64 +4984,48 @@ function applyPendingMainFilter(key) {
     q.dailyLightOnly = false;
     q.petSafe = '';
   } else if (key === 'dailyLight') {
-    q.form = '';
-    q.dailyLightOnly = true;
-    q.petSafe = '';
+    q.dailyLightOnly = !q.dailyLightOnly;
   } else if (key === 'petSafe') {
     q.form = '';
     q.dailyLightOnly = false;
     q.petSafe = 'true';
   } else {
-    q.form = key;
-    q.dailyLightOnly = false;
-    q.petSafe = '';
+    q.form = q.form === key ? '' : key;
   }
   return syncQueueJobsFromApi({ preserveSearchFocus: true });
 }
 
 function setMaterialFilter(scope, material) {
-  const valid = ['', 'fresh', 'dried-preserved', 'artificial'];
+  const valid = ['', 'non-artificial', 'fresh', 'dried-preserved', 'artificial'];
   const next = valid.includes(material) ? material : '';
-  if (scope !== 'queue') return Promise.resolve();
   state.queueCuration.materialType = next;
   return syncQueueJobsFromApi({ preserveSearchFocus: true });
 }
 
 function toggleCurationFilter(scope, key) {
   if (key !== 'multiClusterOnly' && key !== 'plushieOnly') return Promise.resolve();
-  if (scope === 'gallery') {
-    state.bouquetGallery[key] = !state.bouquetGallery[key];
-    return syncQueueJobsFromApi({ preserveSearchFocus: true });
-  }
   state.queueCuration[key] = !state.queueCuration[key];
+  state.bouquetGallery[key] = state.queueCuration[key];
   return syncQueueJobsFromApi({ preserveSearchFocus: true });
 }
 
 function focusClusterFilter(clusterKey, scope = 'queue') {
   const key = String(clusterKey || '').trim();
   if (!key) return Promise.resolve();
-  if (scope === 'gallery') {
-    state.bouquetGallery.clusterKey = state.bouquetGallery.clusterKey === key ? '' : key;
-    if (state.bouquetGallery.clusterKey) {
-      state.bouquetGallery.multiClusterOnly = false;
-      state.bouquetGallery.plushieOnly = false;
-    }
-    return syncQueueJobsFromApi({ preserveSearchFocus: true });
-  }
   state.queueCuration.clusterKey = state.queueCuration.clusterKey === key ? '' : key;
+  state.bouquetGallery.clusterKey = state.queueCuration.clusterKey;
   if (state.queueCuration.clusterKey) {
     state.queueCuration.multiClusterOnly = false;
     state.queueCuration.plushieOnly = false;
+    state.bouquetGallery.multiClusterOnly = false;
+    state.bouquetGallery.plushieOnly = false;
   }
   return syncQueueJobsFromApi({ preserveSearchFocus: true });
 }
 
 function clearClusterFilter(scope = 'queue') {
-  if (scope === 'gallery') {
-    state.bouquetGallery.clusterKey = '';
-    return syncQueueJobsFromApi({ preserveSearchFocus: true });
-  }
   state.queueCuration.clusterKey = '';
+  state.bouquetGallery.clusterKey = '';
   return syncQueueJobsFromApi({ preserveSearchFocus: true });
 }
 
@@ -4146,21 +5035,31 @@ function resetQueueCuration() {
     form: '',
     status: '',
     materialType: '',
+    topic: '',
+    colorFamily: '',
     petSafe: '',
+    petBucket: '',
+    qaHealth: '',
+    speciesId: '',
+    speciesName: '',
     dailyLightOnly: false,
     multiClusterOnly: false,
     plushieOnly: false,
     clusterKey: '',
     query: '',
   };
+  state.bouquetGallery = { filter: 'all', query: '', multiClusterOnly: false, plushieOnly: false, clusterKey: '' };
   const input = $('#gallerySearchInput');
-  if (input && isPendingGridView()) input.value = '';
+  if (input && state.mode === 'bouquet') input.value = '';
   return syncQueueJobsFromApi({ preserveSearchFocus: true });
 }
 
 function setQueueFilter(key, value) {
-  if (!['shop', 'form', 'status', 'petSafe'].includes(key)) return Promise.resolve();
+  if (!['shop', 'form', 'status', 'materialType', 'topic', 'colorFamily', 'petSafe', 'petBucket', 'qaHealth', 'speciesId'].includes(key)) {
+    return Promise.resolve();
+  }
   state.queueCuration[key] = String(value || '');
+  if (key === 'speciesId' && !value) state.queueCuration.speciesName = '';
   return syncQueueJobsFromApi({ preserveSearchFocus: true });
 }
 
@@ -4172,7 +5071,7 @@ function toggleSelectJobForBatch(jobId, checked, expectedUpdatedAt) {
       (state.jobs || []).find((j) => j && j.id === jobId) ||
       (state.jobsSummary?.rows || []).find((r) => r && r.id === jobId) ||
       null;
-    if (candidate && candidate.canApprove !== true) return;
+    if (candidate && (candidate.canApprove !== true || (typeof jobMaterialType === 'function' && jobMaterialType(candidate) === 'artificial'))) return;
     state.selectedJobs.set(jobId, { id: jobId, expectedUpdatedAt });
     if (state.selectedJobMeta && candidate) {
       state.selectedJobMeta.set(jobId, {
@@ -6278,7 +7177,65 @@ function handleAction(action, el) {
       loadData();
       break;
     case 'workbench-mode':
-      setWorkbenchMode(el.dataset.mode === 'species' ? 'species' : 'bouquet');
+      setWorkbenchMode(el.dataset.mode || 'bouquet');
+      break;
+    case 'dashboard-refresh':
+      loadDashboard({ force: true });
+      break;
+    case 'dashboard-heatmap-mode':
+      state.dashboard.heatmapMode = el.dataset.heatmapMode === 'pet' ? 'pet' : 'all';
+      renderOverview();
+      break;
+    case 'dashboard-jump': {
+      let parsed = {};
+      try {
+        parsed = el.dataset.jump ? JSON.parse(el.dataset.jump) : {};
+      } catch {
+        parsed = {};
+      }
+      jumpFromDashboard(parsed);
+      break;
+    }
+    case 'dashboard-batch-qa':
+      runDashboardBatchQa();
+      break;
+    case 'clear-species-filter':
+      state.queueCuration.speciesId = '';
+      state.queueCuration.speciesName = '';
+      syncQueueJobsFromApi({ preserveSearchFocus: true });
+      break;
+    case 'review-prev':
+      navigateReviewJob(-1);
+      break;
+    case 'review-next':
+      navigateReviewJob(1);
+      break;
+    case 'toggle-shortcut-hint':
+      state.shortcutHintOpen = !state.shortcutHintOpen;
+      renderReviewHead();
+      break;
+    case 'jump-to-species':
+      if (el.dataset.speciesId) jumpToSpeciesDetail(el.dataset.speciesId);
+      break;
+    case 'open-related-bouquet':
+      if (el.dataset.jobId) openRelatedBouquet(el.dataset.jobId, el.dataset.status || '');
+      break;
+    case 'view-species-bouquets':
+      if (el.dataset.speciesId) {
+        jumpFromDashboard({
+          status: 'published',
+          speciesId: el.dataset.speciesId,
+          speciesName: el.dataset.speciesName || speciesNameById(el.dataset.speciesId),
+        });
+      }
+      break;
+    case 'load-more-species-queue':
+      state.speciesQueueLimit = (Number(state.speciesQueueLimit) || SPECIES_PAGE_LIMIT) + SPECIES_PAGE_LIMIT;
+      renderQueueList();
+      break;
+    case 'load-more-species-gallery':
+      state.speciesGalleryLimit = (Number(state.speciesGalleryLimit) || SPECIES_PAGE_LIMIT) + SPECIES_PAGE_LIMIT;
+      renderGalleryGrid();
       break;
     case 'new-task':
       openNewTaskModal();
@@ -6331,31 +7288,27 @@ function handleAction(action, el) {
       break;
     case 'gallery-filter': {
       const key = el.dataset.filter || 'all';
-      if (isPendingGridView()) {
+      if (state.mode === 'bouquet') {
         if (!BOUQUET_GALLERY_FILTERS.some(([value]) => value === key)) break;
         applyPendingMainFilter(key);
         break;
       }
-      const defs = state.mode === 'species' ? SPECIES_GALLERY_FILTERS : BOUQUET_GALLERY_FILTERS;
-      if (!defs.some(([value]) => value === key)) break;
+      if (!SPECIES_GALLERY_FILTERS.some(([value]) => value === key)) break;
       currentGalleryState().filter = key;
+      state.speciesGalleryLimit = SPECIES_PAGE_LIMIT;
       renderGalleryFilterState();
       renderGalleryGrid();
       break;
     }
     case 'gallery-reset': {
-      if (isPendingGridView()) {
+      if (state.mode === 'bouquet') {
         resetQueueCuration();
         break;
       }
       const gallery = currentGalleryState();
       gallery.filter = 'all';
       gallery.query = '';
-      if (state.mode === 'bouquet') {
-        gallery.multiClusterOnly = false;
-        gallery.plushieOnly = false;
-        gallery.clusterKey = '';
-      }
+      state.speciesGalleryLimit = SPECIES_PAGE_LIMIT;
       const input = $('#gallerySearchInput');
       if (input) input.value = '';
       renderGalleryFilterState();
@@ -6557,19 +7510,21 @@ function onDocumentInput(event) {
   const el = event.target;
   if (!(el instanceof HTMLElement)) return;
   if (el.id === 'gallerySearchInput') {
-    if (isPendingGridView()) {
+    if (state.mode === 'bouquet') {
       state.queueCuration.query = el.value || '';
+      state.bouquetGallery.query = el.value || '';
       renderPendingFilterState();
-      renderPendingGalleryGrid();
       schedulePendingSearchSync();
       return;
     }
     currentGalleryState().query = el.value || '';
+    state.speciesGalleryLimit = SPECIES_PAGE_LIMIT;
     renderGalleryGrid();
     return;
   }
   if (el.id === 'speciesSearchInput') {
     state.speciesSearch = el.value || '';
+    state.speciesQueueLimit = SPECIES_PAGE_LIMIT;
     renderQueueList();
     return;
   }
@@ -6596,8 +7551,9 @@ function onDocumentChange(event) {
     toggleSelectJobForBatch(el.dataset.batchCheck, Boolean(el.checked), el.dataset.revision);
     return;
   }
-  if (el.matches('[data-queue-filter]')) {
-    setQueueFilter(el.dataset.queueFilter, el.value);
+  if (el.matches('[data-bouquet-filter]') || el.matches('[data-queue-filter]')) {
+    const key = el.dataset.bouquetFilter || el.dataset.queueFilter;
+    setQueueFilter(key, el.value);
     return;
   }
   if (el.matches('[data-species-edit]')) {
@@ -6627,41 +7583,77 @@ function onDocumentChange(event) {
   }
 }
 
+function isTextInputFocused(target) {
+  if (!target) return false;
+  const tag = String(target.tagName || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (target.isContentEditable) return true;
+  if (typeof target.closest === 'function' && target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) {
+    return true;
+  }
+  return false;
+}
+
 function onDocumentKeydown(event) {
-  const target = event.target instanceof HTMLElement ? event.target : null;
+  const target = event.target || null;
   if (event.key === 'Escape') {
     if (!state.modal) return;
     if (isNewJobModalLocked()) return;
     closeModal();
     return;
   }
-  if (!target) return;
-  if ((event.key === 'Enter' || event.key === ' ') && target.matches('[role="button"][data-action]')) {
-    event.preventDefault();
-    handleAction(target.dataset.action, target);
+  if (target && typeof target.matches === 'function') {
+    if ((event.key === 'Enter' || event.key === ' ') && target.matches('[role="button"][data-action]')) {
+      event.preventDefault();
+      handleAction(target.dataset.action, target);
+      return;
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && target.matches('input[data-edit]')) {
+      event.preventDefault();
+      target.blur();
+      flushPendingSave(state.activeJobId);
+      return;
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && target.matches('input[data-species-edit]')) {
+      event.preventDefault();
+      target.blur();
+      flushPendingSpeciesSave(state.activeSpeciesId);
+      return;
+    }
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && target.id === 'rejectReason') {
+      event.preventDefault();
+      submitReject();
+      return;
+    }
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && target.id === 'regenPromptInput') {
+      event.preventDefault();
+      submitRegenPrompt();
+      return;
+    }
+  }
+  // 单束精修键盘极速审图流：输入框/选择框/富文本聚焦或任意弹窗打开时严格静默，绝不误触
+  if (state.modal || isTextInputFocused(target) || event.metaKey || event.ctrlKey || event.altKey) {
     return;
   }
-  if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && target.matches('input[data-edit]')) {
-    event.preventDefault();
-    target.blur();
-    flushPendingSave(state.activeJobId);
+  if (state.mode !== 'bouquet' || isGalleryView()) {
     return;
   }
-  if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && target.matches('input[data-species-edit]')) {
+  const key = event.key;
+  if (key === 'ArrowLeft' || key === 'k' || key === 'K') {
     event.preventDefault();
-    target.blur();
-    flushPendingSpeciesSave(state.activeSpeciesId);
-    return;
-  }
-  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && target.id === 'rejectReason') {
+    navigateReviewJob(-1);
+  } else if (key === 'ArrowRight' || key === 'j' || key === 'J') {
     event.preventDefault();
-    submitReject();
-    return;
-  }
-  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && target.id === 'regenPromptInput') {
+    navigateReviewJob(1);
+  } else if (key === ' ' || key === 'Spacebar') {
     event.preventDefault();
-    submitRegenPrompt();
-    return;
+    cycleReferenceImage();
+  } else if (key === 'a' || key === 'A') {
+    event.preventDefault();
+    quickApproveActiveJob();
+  } else if (key === 'r' || key === 'R') {
+    event.preventDefault();
+    openRejectModal();
   }
 }
 
@@ -6774,15 +7766,38 @@ function initCatalogDatalist() {
   datalist.innerHTML = catalog.map((item) => `<option value="${escapeAttr(item.name || '')}"></option>`).join('');
 }
 
+function parseSpeciesListResponse(response) {
+  const items = Array.isArray(response?.rows)
+    ? response.rows
+    : Array.isArray(response?.species)
+      ? response.species
+      : Array.isArray(response?.items)
+        ? response.items
+        : [];
+  return items.filter((item) => item && item.id).map((item) => ({
+    ...item,
+    origin: item.origin || item.source || 'workbench',
+  }));
+}
+
 async function loadSpeciesList() {
-  const response = await apiGet('/api/species');
-  const items = Array.isArray(response?.species)
-    ? response.species
-    : Array.isArray(response?.items)
-      ? response.items
-      : [];
-  state.species = items.filter((item) => item && item.id);
-  return items;
+  const response = await apiGet('/api/species?view=summary');
+  const incoming = parseSpeciesListResponse(response);
+  const existingMap = new Map((state.species || []).map((sp) => [sp.id, sp]));
+  state.species = incoming.map((row) => {
+    const prev = existingMap.get(row.id);
+    if (prev && prev._hasFullDetail && prev.updatedAt === row.updatedAt) {
+      return {
+        ...prev,
+        bouquetCount: row.bouquetCount ?? prev.bouquetCount,
+        publishedBouquetCount: row.publishedBouquetCount ?? prev.publishedBouquetCount,
+        petSeverity: row.petSeverity || prev.petSeverity,
+      };
+    }
+    return row;
+  });
+  state.speciesSummaryCounts = response?.counts || null;
+  return state.species;
 }
 
 function applyLoadedData(status, summaryResponse, speciesResponse, clustersResponse = null) {
@@ -6795,6 +7810,7 @@ function applyLoadedData(status, summaryResponse, speciesResponse, clustersRespo
     total: Number(summaryResponse?.total ?? rows.length),
     version: summaryResponse?.version || '',
     counts: summaryResponse?.counts || null,
+    facets: summaryResponse?.facets || null,
     loading: false,
   };
   state.jobDetails.clear();
@@ -6804,12 +7820,10 @@ function applyLoadedData(status, summaryResponse, speciesResponse, clustersRespo
   for (const job of jobs) ensureVersions(job);
   state.jobs = jobs;
   applyClustersResponse(clustersResponse);
-  const speciesItems = Array.isArray(speciesResponse?.species)
-    ? speciesResponse.species
-    : Array.isArray(speciesResponse?.items)
-      ? speciesResponse.items
-      : [];
-  state.species = speciesItems.filter((item) => item && item.id);
+  state.species = parseSpeciesListResponse(speciesResponse);
+  state.speciesSummaryCounts = speciesResponse?.counts || null;
+  state.speciesQueueLimit = SPECIES_PAGE_LIMIT;
+  state.speciesGalleryLimit = SPECIES_PAGE_LIMIT;
   initCatalogDatalist();
   const pending = pendingJobs();
   const preferred = pending.find((job) => job.id === 'lychee-spiraea') || pending[0] || null;
@@ -6817,7 +7831,7 @@ function applyLoadedData(status, summaryResponse, speciesResponse, clustersRespo
   const pendingSpecies = pendingSpeciesList()[0] || null;
   state.activeSpeciesId = pendingSpecies ? pendingSpecies.id : null;
   state.mode = 'bouquet';
-  state.modeTabs = { bouquet: 'pending', species: 'pending' };
+  state.modeTabs = { bouquet: 'pending', species: pendingSpecies ? 'pending' : 'published' };
   state.leftTab = 'pending';
   state.pendingView = 'grid';
   state.publishedView = 'grid';
@@ -6828,7 +7842,13 @@ function applyLoadedData(status, summaryResponse, speciesResponse, clustersRespo
     form: '',
     status: '',
     materialType: '',
+    topic: '',
+    colorFamily: '',
     petSafe: '',
+    petBucket: '',
+    qaHealth: '',
+    speciesId: '',
+    speciesName: '',
     dailyLightOnly: false,
     multiClusterOnly: false,
     plushieOnly: false,
@@ -6855,7 +7875,7 @@ async function loadData() {
     const [status, summaryResponse, speciesResponse, clustersResponse] = await Promise.all([
       apiGet('/api/status'),
       apiGet(`/api/jobs?view=summary&limit=${SUMMARY_PAGE_LIMIT}&status=pending`),
-      apiGet('/api/species'),
+      apiGet('/api/species?view=summary'),
       apiGet('/api/clusters').catch(() => null),
     ]);
     applyLoadedData(status, summaryResponse, speciesResponse, clustersResponse);

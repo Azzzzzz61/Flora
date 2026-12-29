@@ -18,7 +18,19 @@
         <span class="brand-sub">芙洛拉工作台</span>
       </div>
 
-      <div class="topbar-center" aria-hidden="true"></div>
+      <div class="topbar-center">
+        <div class="mode-switch topbar-mode-switch" id="workbenchSwitch" role="tablist" aria-label="总览、花束与花材工作台切换">
+          <button type="button" class="mode-switch-btn" role="tab" aria-selected="false" data-action="workbench-mode" data-mode="overview">
+            <span>总览</span>
+          </button>
+          <button type="button" class="mode-switch-btn active" role="tab" aria-selected="true" data-action="workbench-mode" data-mode="bouquet">
+            <span>花束</span><span class="mode-count tabular" id="bouquetCount">0</span>
+          </button>
+          <button type="button" class="mode-switch-btn" role="tab" aria-selected="false" data-action="workbench-mode" data-mode="species">
+            <span>花材</span><span class="mode-count tabular" id="speciesCount">0</span>
+          </button>
+        </div>
+      </div>
 
       <div class="topbar-right">
         <button type="button" class="status-pill" id="statusPill" data-action="open-status" aria-haspopup="dialog" aria-label="查看模型驱动状态">
@@ -30,15 +42,9 @@
     </header>
 
     <div class="workspace">
+      <section class="overview-view" id="overviewView" hidden aria-label="资产总览与选源缺口指挥看板"></section>
+
       <aside class="queue-col" aria-label="花束任务与花材母库队列">
-        <div class="mode-switch" id="workbenchSwitch" role="tablist" aria-label="花束与花材双工作台切换">
-          <button type="button" class="mode-switch-btn active" role="tab" aria-selected="true" data-action="workbench-mode" data-mode="bouquet">
-            <span>花束</span><span class="mode-count tabular" id="bouquetCount">0</span>
-          </button>
-          <button type="button" class="mode-switch-btn" role="tab" aria-selected="false" data-action="workbench-mode" data-mode="species">
-            <span>花材</span><span class="mode-count tabular" id="speciesCount">0</span>
-          </button>
-        </div>
         <div class="col-head queue-head">
           <h1 class="col-title" id="leftTitle">任务队列</h1>
           <div class="underline-tabs queue-tabs" id="queueTabs" role="tablist" aria-label="队列分组"></div>
@@ -61,6 +67,7 @@
               <span class="published-detail-badge" id="publishedDetailBadge" hidden></span>
             </div>
             <div class="review-head-actions">
+              <div class="review-nav-bar" id="reviewNavBar" hidden></div>
               <div class="view-mode-switch" id="reviewViewSwitch" role="tablist" aria-label="待终审视图切换" hidden>
                 <button type="button" class="view-mode-btn" role="tab" aria-selected="false" data-action="pending-view" data-view="grid">网格总览</button>
                 <button type="button" class="view-mode-btn active" role="tab" aria-selected="true" data-action="pending-view" data-view="detail">单束精修</button>
@@ -68,15 +75,18 @@
               <button type="button" class="inline-link published-finder-btn" id="publishedFinderBtn" data-action="open-published-export" hidden>在 Finder 打开</button>
             </div>
           </div>
+          <div class="review-shortcut-bar" id="reviewShortcutBar" hidden></div>
           <div class="underline-tabs stage-tabs" id="stageTabs" role="tablist" aria-label="审片视图切换"></div>
         </div>
         <div class="review-scroll" id="reviewScroll">
           <div class="center-content" id="centerContent">
+            <div id="isolationBannerMount"></div>
             <div id="stageMount"></div>
             <div id="qaMount"></div>
             <div id="rejectionMount"></div>
             <div id="editorMount"></div>
             <div id="newSpeciesMount"></div>
+            <div id="relatedBouquetsMount"></div>
           </div>
         </div>
         <footer class="action-bar" id="actionBar" aria-label="终审签核操作栏"></footer>
