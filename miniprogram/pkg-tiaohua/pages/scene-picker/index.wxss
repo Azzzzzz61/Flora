@@ -1,5 +1,1 @@
-page {
-  height: 100vh;
-  overflow: hidden;
-  background-color: var(--bg);
-}
+@import "../../styles/page-shell.wxss";

@@ -18,8 +18,15 @@ import {
 } from '../../../services/user';
 import type { BouquetRecipeCard } from '../../../types/bouquet';
 import type { SavedBouquetRecord } from '../../../types/user';
-import { updateOverlayScrollTop, type OverlaySeed } from '../../../utils/overlay-stack';
+import type { OverlaySeed } from '../../../utils/overlay-stack';
 import { queryRecipeExportCanvas, renderRecipeCardToTempFile } from '../../utils/recipe-canvas';
+import {
+  buildInitialScrollPatch,
+  notifyOverlayReady,
+  OVERLAY_TOP_PROPERTIES,
+  syncOverlayScroll,
+  triggerOverlayClose,
+} from '../../utils/overlay-common';
 import { getBouquetPetNote, PET_UNVERIFIED, type PetNote } from '../../utils/pet-safety';
 
 type ExportAction = 'save' | 'share';
@@ -100,14 +107,10 @@ Component({
   },
 
   properties: {
-    overlayMode: { type: Boolean, value: false },
-    overlayKey: { type: String, value: '' },
+    ...OVERLAY_TOP_PROPERTIES,
     bouquetId: { type: String, value: '' },
     source: { type: String, value: '' },
     seed: { type: Object, value: {} as OverlaySeed },
-    initialScrollTop: { type: Number, value: 0 },
-    refreshTick: { type: Number, value: 0 },
-    isTop: { type: Boolean, value: true },
   },
 
   data: {
@@ -154,21 +157,14 @@ Component({
       this.data._cardCache = new Map<string, BouquetRecipeCard>();
       this.data._petNotes = {};
       const seed = (this.properties.seed || {}) as OverlaySeed;
-      const restoreTop = Math.max(0, Number(this.properties.initialScrollTop) || 0);
-      const initPatch: Record<string, unknown> = {};
-      if (restoreTop > 0) {
-        initPatch.scrollTarget = restoreTop;
-        initPatch.scrolled = restoreTop > 8;
-      }
+      const { patch: initPatch } = buildInitialScrollPatch(this.properties.initialScrollTop, 8);
       if (seed.coverUrl || seed.name || seed.shortName || seed.subtitle) {
         initPatch.seedCoverUrl = seed.coverUrl || '';
         initPatch.seedName = seed.name || seed.shortName || '';
         initPatch.seedSizeSpec = seed.subtitle || '';
       }
       if (Object.keys(initPatch).length) this.setData(initPatch);
-      if (this.properties.overlayMode && this.properties.overlayKey) {
-        this.triggerEvent('ready', { key: this.properties.overlayKey });
-      }
+      notifyOverlayReady(this);
       this.initRecipe({
         bouquetId: this.properties.bouquetId,
         source: this.properties.source,
@@ -217,17 +213,11 @@ Component({
     },
 
     onBack() {
-      this.triggerEvent('close', { key: this.data.overlayKey });
+      triggerOverlayClose(this);
     },
 
     onScroll(e: WechatMiniprogram.ScrollViewScroll) {
-      const top = Math.max(0, Number(e?.detail?.scrollTop) || 0);
-      const scrolled = top > 8;
-      if (scrolled !== this.data.scrolled) this.setData({ scrolled });
-      if (this.data.overlayMode && this.data.overlayKey) {
-        updateOverlayScrollTop(this.data.overlayKey, top);
-        this.triggerEvent('scrolltop', { key: this.data.overlayKey, scrollTop: top });
-      }
+      syncOverlayScroll(this, e, 8);
     },
 
     async ensureCardLoaded(bouquetId: string, record?: SavedBouquetRecord): Promise<BouquetRecipeCard | null> {

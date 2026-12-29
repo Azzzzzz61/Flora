@@ -1,5 +1,5 @@
 import { confirmProfileAction } from '../../utils/profile-action';
-import { FEATURES } from '../../config/features';
+import { FEATURES } from '../../../config/features';
 
 Component({
   properties: {

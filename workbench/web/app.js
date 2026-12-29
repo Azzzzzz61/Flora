@@ -74,20 +74,6 @@ const SPECIES_GALLERY_FILTERS = Object.freeze([
   ['miniprogram', '小程序已同步'],
 ]);
 
-const BOUQUET_QUICK_TAGS = Object.freeze([
-  '保留原始花材品种与配色',
-  '去掉手部与杂乱背景',
-  '纯白无影影棚背景',
-  '不要添加未出现的花材',
-  '保留真实包装质感',
-]);
-const SPECIES_QUICK_TAGS = Object.freeze([
-  '完整单枝入镜',
-  '保留 2–3 片自然绿叶',
-  '保留真实花瓣褶皱',
-  '纯白无影影棚底',
-]);
-
 const QA_PILL_ORDER = [
   'media.cover',
   'plushie.placement',
@@ -1578,46 +1564,6 @@ function stagePairHTML(job, assets) {
     </section>`;
 }
 
-function stageCompareHTML(job, assets) {
-  const refs = assets.references || [];
-  let index = Number.isInteger(state.compareRefIndex) ? state.compareRefIndex : 0;
-  if (refs.length > 0) index = Math.min(Math.max(0, index), refs.length - 1);
-  else index = 0;
-  state.compareRefIndex = index;
-  const referenceUrl = refs[index] || '';
-  const thumbs =
-    refs.length > 1
-      ? `<div class="compare-ref-switch" role="group" aria-label="选择参考原图">${refs
-          .map(
-            (url, i) =>
-              `<button type="button" class="compare-ref-thumb ${i === index ? 'active' : ''}" data-action="compare-ref" data-index="${i}" aria-label="查看第 ${i + 1} 张参考原图" aria-pressed="${i === index}"><img src="${escapeAttr(url)}" alt="" draggable="false"></button>`,
-          )
-          .join('')}</div>`
-      : '';
-  return `
-    <section class="stage-card stage-compare" aria-label="原始参考图与影棚标准化成品对比">
-      <div class="compare-grid">
-        <figure class="compare-panel">
-          <span class="compare-label">原始参考图${refs.length > 1 ? ` ${index + 1}/${refs.length}` : ''}</span>
-          ${
-            referenceUrl
-              ? `<img class="compare-img" src="${escapeAttr(referenceUrl)}" alt="原始参考图" draggable="false">`
-              : '<div class="compare-empty">暂无参考原图</div>'
-          }
-        </figure>
-        <figure class="compare-panel">
-          <span class="compare-label">影棚标准化成品图</span>
-          ${
-            assets.cover
-              ? `<img class="compare-img" src="${escapeAttr(assets.cover)}" alt="影棚标准化成品图" draggable="false">`
-              : '<div class="compare-empty">暂无成品图</div>'
-          }
-        </figure>
-      </div>
-      ${thumbs}
-    </section>`;
-}
-
 function renderSpeciesStage(mount) {
   const sp = activeSpecies();
   if (!sp) {
@@ -2441,98 +2387,112 @@ function renderActionBar() {
     renderPublishedJobActionBar(bar, job);
     return;
   }
-  const summary = job.qa?.summary || {};
-  const blocked = Number(summary.blocked) || 0;
-  const warned = Number(summary.warned) || 0;
-  const canApprove = job.canApprove === true;
-  const exportsList = Array.isArray(job.exports) ? job.exports : [];
-  const lastExport = job.latestExport || exportsList[exportsList.length - 1] || null;
-  const busyApprove = Boolean(state.busy['approve']);
-  const busyOpenExport = Boolean(state.busy['open-export']);
+  renderStandardActionBar(bar, {
+    item: job,
+    summary: job.qa?.summary,
+    exportPathId: job.id,
+    saveState: state.saveState,
+    approveAction: 'approve-export',
+    approveBusyKey: 'approve',
+    openExportAction: 'open-export',
+    openExportBusyKey: 'open-export',
+    published: false,
+    fixVerb: '修复',
+    readyText: '机器预审通过，可发布并生成标准资产包',
+    waitingText: '等待机器预审结果…',
+    approveReadyTitle: '通过终审并发布标准资产包',
+  });
+}
+
+function renderStandardActionBar(bar, config) {
+  const {
+    item,
+    summary,
+    exportPathId,
+    saveState,
+    approveAction,
+    approveBusyKey,
+    openExportAction,
+    openExportBusyKey,
+    published,
+    fixVerb,
+    readyText,
+    waitingText,
+    approveReadyTitle,
+    rejectTitle = '',
+    includeWarnInTitle = true,
+  } = config;
+  const blocked = Number(summary?.blocked) || 0;
+  const warned = Number(summary?.warned) || 0;
+  const canApprove = item.canApprove === true;
+  const exportsList = Array.isArray(item.exports) ? item.exports : [];
+  const lastExport = item.latestExport || exportsList[exportsList.length - 1] || null;
+  const busyApprove = Boolean(state.busy[approveBusyKey]);
   let exportLine = '';
   if (lastExport) {
-    const relative = exportPathLabel(lastExport.packageDir, job.id, lastExport.version);
-    const fullPath = exportPathFull(lastExport.packageDir, job.id, lastExport.version);
-    exportLine = `
-      <span class="export-path" title="${escapeAttr(fullPath)}">最近导出 <strong class="tabular">v${escapeAttr(lastExport.version)}</strong> · <code>${escapeHtml(relative)}</code></span>
-      <button type="button" class="inline-link finder-link" data-action="open-export" ${busyOpenExport ? 'disabled' : ''}>${busyOpenExport ? '打开中…' : '在 Finder 打开'}</button>`;
+    const relative = exportPathLabel(lastExport.packageDir, exportPathId, lastExport.version);
+    const fullPath = exportPathFull(lastExport.packageDir, exportPathId, lastExport.version);
+    const finderBtn = !published && openExportAction
+      ? `\n      <button type="button" class="inline-link finder-link" data-action="${openExportAction}" ${state.busy[openExportBusyKey] ? 'disabled' : ''}>${state.busy[openExportBusyKey] ? '打开中…' : '在 Finder 打开'}</button>`
+      : '';
+    exportLine = `<span class="export-path" title="${escapeAttr(fullPath)}">最近导出 <strong class="tabular">v${escapeAttr(lastExport.version)}</strong> · <code>${escapeHtml(relative)}</code></span>${finderBtn}`;
   } else if (blocked > 0) {
-    exportLine = `<span class="action-hint is-danger">存在 ${blocked} 项红灯拦截，需先修复红灯项后再发布</span>`;
+    exportLine = `<span class="action-hint is-danger">存在 ${blocked} 项红灯拦截，需先${fixVerb}后再${published ? '更新发布' : '发布'}</span>`;
   } else if (warned > 0) {
-    exportLine = `<span class="action-hint is-warn">存在 ${warned} 项待确认提醒，处理后即可发布</span>`;
+    exportLine = `<span class="action-hint is-warn">存在 ${warned} 项待确认提醒，处理后即可${published ? '更新发布' : '发布'}</span>`;
+  } else if (published) {
+    const publishInfo = detailPublishInfo(item);
+    exportLine = publishInfo.kind === 'base'
+      ? '<span class="action-hint is-ok">Flora 线上基准 · 可继续编辑后更新发布为新版本</span>'
+      : '<span class="action-hint is-ok">已发布 · 可继续编辑后更新发布</span>';
   } else if (canApprove) {
-    exportLine = '<span class="action-hint is-ok">机器预审通过，可发布并生成标准资产包</span>';
+    exportLine = `<span class="action-hint is-ok">${readyText}</span>`;
   } else {
-    exportLine = '<span class="action-hint">等待机器预审结果…</span>';
+    exportLine = `<span class="action-hint">${waitingText}</span>`;
   }
+  const suffix = published ? '更新发布' : '发布';
   const approveTitle = !canApprove
     ? blocked > 0
-      ? '存在红灯拦截项，请先修复后再发布'
-      : warned > 0
-        ? '存在待确认提醒，请先处理后再发布'
-        : '机器预审尚未通过，暂不可发布'
-    : '通过终审并发布标准资产包';
+      ? `存在红灯拦截项，请先${fixVerb}后再${suffix}`
+      : includeWarnInTitle && warned > 0
+        ? `存在待确认提醒，请先处理后再${suffix}`
+        : `机器预审尚未通过，暂不可${suffix}`
+    : approveReadyTitle;
+  const busyUnpublish = Boolean(state.busy['unpublish']);
+  const leftBtn = published
+    ? `<button type="button" class="btn-ghost unpublish-btn" data-action="unpublish-item" ${busyUnpublish ? 'disabled' : ''}>${busyUnpublish ? '撤回中…' : '撤回待审'}</button>`
+    : `<button type="button" class="btn-ghost reject-btn" data-action="reject-open"${rejectTitle ? ` title="${escapeAttr(rejectTitle)}"` : ''}>驳回退修</button>`;
+  const approveText = published
+    ? (busyApprove ? '正在更新发布…' : '更新发布')
+    : (busyApprove ? '发布中…' : '发布');
   bar.innerHTML = `
     <div class="action-left">
-      <button type="button" class="btn-ghost reject-btn" data-action="reject-open">驳回退修</button>
+      ${leftBtn}
     </div>
     <div class="action-mid">
       <div class="action-line save-line">
-        <span class="save-dot ${saveDotClass(state.saveState)}" id="saveDot" aria-hidden="true"></span>
-        <span id="saveStatus">${escapeHtml(saveStatusText(job, state.saveState))}</span>
+        <span class="save-dot ${saveDotClass(saveState)}" id="saveDot" aria-hidden="true"></span>
+        <span id="saveStatus">${escapeHtml(saveStatusText(item, saveState))}</span>
       </div>
       <div class="action-line export-line">${exportLine}</div>
     </div>
     <div class="action-right">
-      <button type="button" class="btn-primary approve-btn" data-action="approve-export" ${!canApprove || busyApprove ? 'disabled' : ''} title="${escapeAttr(approveTitle)}">${busyApprove ? '发布中…' : '发布'}</button>
+      <button type="button" class="btn-primary approve-btn" data-action="${approveAction}" ${!canApprove || busyApprove ? 'disabled' : ''} title="${escapeAttr(approveTitle)}">${approveText}</button>
     </div>`;
 }
 
 function renderPublishedJobActionBar(bar, job) {
-  const summary = job.qa?.summary || {};
-  const blocked = Number(summary.blocked) || 0;
-  const warned = Number(summary.warned) || 0;
-  const canApprove = job.canApprove === true;
-  const exportsList = Array.isArray(job.exports) ? job.exports : [];
-  const lastExport = job.latestExport || exportsList[exportsList.length - 1] || null;
-  const busyApprove = Boolean(state.busy['approve']);
-  const busyUnpublish = Boolean(state.busy['unpublish']);
-  const publishInfo = detailPublishInfo(job);
-  let exportLine = '';
-  if (lastExport) {
-    const relative = exportPathLabel(lastExport.packageDir, job.id, lastExport.version);
-    const fullPath = exportPathFull(lastExport.packageDir, job.id, lastExport.version);
-    exportLine = `<span class="export-path" title="${escapeAttr(fullPath)}">最近导出 <strong class="tabular">v${escapeAttr(lastExport.version)}</strong> · <code>${escapeHtml(relative)}</code></span>`;
-  } else if (blocked > 0) {
-    exportLine = `<span class="action-hint is-danger">存在 ${blocked} 项红灯拦截，需先修复后再更新发布</span>`;
-  } else if (warned > 0) {
-    exportLine = `<span class="action-hint is-warn">存在 ${warned} 项待确认提醒，处理后即可更新发布</span>`;
-  } else if (publishInfo.kind === 'base') {
-    exportLine = '<span class="action-hint is-ok">Flora 线上基准 · 可继续编辑后更新发布为新版本</span>';
-  } else {
-    exportLine = '<span class="action-hint is-ok">已发布 · 可继续编辑后更新发布</span>';
-  }
-  const approveTitle = !canApprove
-    ? blocked > 0
-      ? '存在红灯拦截项，请先修复后再更新发布'
-      : warned > 0
-        ? '存在待确认提醒，请先处理后再更新发布'
-        : '机器预审尚未通过，暂不可更新发布'
-    : '导出新版本并保持已发布状态';
-  bar.innerHTML = `
-    <div class="action-left">
-      <button type="button" class="btn-ghost unpublish-btn" data-action="unpublish-item" ${busyUnpublish ? 'disabled' : ''}>${busyUnpublish ? '撤回中…' : '撤回待审'}</button>
-    </div>
-    <div class="action-mid">
-      <div class="action-line save-line">
-        <span class="save-dot ${saveDotClass(state.saveState)}" id="saveDot" aria-hidden="true"></span>
-        <span id="saveStatus">${escapeHtml(saveStatusText(job, state.saveState))}</span>
-      </div>
-      <div class="action-line export-line">${exportLine}</div>
-    </div>
-    <div class="action-right">
-      <button type="button" class="btn-primary approve-btn" data-action="approve-export" ${!canApprove || busyApprove ? 'disabled' : ''} title="${escapeAttr(approveTitle)}">${busyApprove ? '正在更新发布…' : '更新发布'}</button>
-    </div>`;
+  renderStandardActionBar(bar, {
+    item: job,
+    summary: job.qa?.summary,
+    exportPathId: job.id,
+    saveState: state.saveState,
+    approveAction: 'approve-export',
+    approveBusyKey: 'approve',
+    published: true,
+    fixVerb: '修复',
+    approveReadyTitle: '导出新版本并保持已发布状态',
+  });
 }
 
 function renderSpeciesActionBar(bar) {
@@ -2545,93 +2505,37 @@ function renderSpeciesActionBar(bar) {
     renderPublishedSpeciesActionBar(bar, sp);
     return;
   }
-  const summary = sp.qaReport?.summary || {};
-  const blocked = Number(summary.blocked) || 0;
-  const warned = Number(summary.warned) || 0;
-  const canApprove = sp.canApprove === true;
-  const exportsList = Array.isArray(sp.exports) ? sp.exports : [];
-  const lastExport = sp.latestExport || exportsList[exportsList.length - 1] || null;
-  const busyApprove = Boolean(state.busy['species-approve']);
-  const busyOpenExport = Boolean(state.busy['species-open-export']);
-  let statusLine = '';
-  if (lastExport) {
-    const relative = exportPathLabel(lastExport.packageDir, `species/${sp.id}`, lastExport.version);
-    statusLine = `<span class="export-path" title="${escapeAttr(exportPathFull(lastExport.packageDir, `species/${sp.id}`, lastExport.version))}">最近导出 <strong class="tabular">v${escapeAttr(lastExport.version)}</strong> · <code>${escapeHtml(relative)}</code></span>
-      <button type="button" class="inline-link finder-link" data-action="species-open-export" ${busyOpenExport ? 'disabled' : ''}>${busyOpenExport ? '打开中…' : '在 Finder 打开'}</button>`;
-  } else if (blocked > 0) {
-    statusLine = `<span class="action-hint is-danger">存在 ${blocked} 项红灯拦截，需先修正后再发布</span>`;
-  } else if (warned > 0) {
-    statusLine = `<span class="action-hint is-warn">存在 ${warned} 项待确认提醒，处理后即可发布</span>`;
-  } else if (canApprove) {
-    statusLine = '<span class="action-hint is-ok">单花预审通过，可发布并导出单花标准包</span>';
-  } else {
-    statusLine = '<span class="action-hint">等待单花机器预审结果…</span>';
-  }
-  const approveTitle = !canApprove
-    ? blocked > 0
-      ? '存在红灯拦截项，请先修正后再发布'
-      : '机器预审尚未通过，暂不可发布'
-    : '通过终审并发布单花标准包';
-  bar.innerHTML = `
-    <div class="action-left">
-      <button type="button" class="btn-ghost reject-btn" data-action="reject-open" title="驳回到待退修状态">驳回退修</button>
-    </div>
-    <div class="action-mid">
-      <div class="action-line save-line">
-        <span class="save-dot ${saveDotClass(state.speciesSaveState)}" id="saveDot" aria-hidden="true"></span>
-        <span id="saveStatus">${escapeHtml(saveStatusText(sp, state.speciesSaveState))}</span>
-      </div>
-      <div class="action-line export-line">${statusLine}</div>
-    </div>
-    <div class="action-right">
-      <button type="button" class="btn-primary approve-btn" data-action="species-approve" ${!canApprove || busyApprove ? 'disabled' : ''} title="${escapeAttr(approveTitle)}">${busyApprove ? '发布中…' : '发布'}</button>
-    </div>`;
+  renderStandardActionBar(bar, {
+    item: sp,
+    summary: sp.qaReport?.summary,
+    exportPathId: `species/${sp.id}`,
+    saveState: state.speciesSaveState,
+    approveAction: 'species-approve',
+    approveBusyKey: 'species-approve',
+    openExportAction: 'species-open-export',
+    openExportBusyKey: 'species-open-export',
+    published: false,
+    fixVerb: '修正',
+    readyText: '单花预审通过，可发布并导出单花标准包',
+    waitingText: '等待单花机器预审结果…',
+    approveReadyTitle: '通过终审并发布单花标准包',
+    rejectTitle: '驳回到待退修状态',
+    includeWarnInTitle: false,
+  });
 }
 
 function renderPublishedSpeciesActionBar(bar, sp) {
-  const summary = sp.qaReport?.summary || {};
-  const blocked = Number(summary.blocked) || 0;
-  const warned = Number(summary.warned) || 0;
-  const canApprove = sp.canApprove === true;
-  const exportsList = Array.isArray(sp.exports) ? sp.exports : [];
-  const lastExport = sp.latestExport || exportsList[exportsList.length - 1] || null;
-  const busyApprove = Boolean(state.busy['species-approve']);
-  const busyUnpublish = Boolean(state.busy['unpublish']);
-  const publishInfo = detailPublishInfo(sp);
-  let statusLine = '';
-  if (lastExport) {
-    const relative = exportPathLabel(lastExport.packageDir, `species/${sp.id}`, lastExport.version);
-    statusLine = `<span class="export-path" title="${escapeAttr(exportPathFull(lastExport.packageDir, `species/${sp.id}`, lastExport.version))}">最近导出 <strong class="tabular">v${escapeAttr(lastExport.version)}</strong> · <code>${escapeHtml(relative)}</code></span>`;
-  } else if (blocked > 0) {
-    statusLine = `<span class="action-hint is-danger">存在 ${blocked} 项红灯拦截，需先修正后再更新发布</span>`;
-  } else if (warned > 0) {
-    statusLine = `<span class="action-hint is-warn">存在 ${warned} 项待确认提醒，处理后即可更新发布</span>`;
-  } else if (publishInfo.kind === 'base') {
-    statusLine = '<span class="action-hint is-ok">Flora 线上基准 · 可继续编辑后更新发布为新版本</span>';
-  } else {
-    statusLine = '<span class="action-hint is-ok">已发布 · 可继续编辑后更新发布</span>';
-  }
-  const approveTitle = !canApprove
-    ? blocked > 0
-      ? '存在红灯拦截项，请先修正后再更新发布'
-      : warned > 0
-        ? '存在待确认提醒，请先处理后再更新发布'
-        : '机器预审尚未通过，暂不可更新发布'
-    : '导出新版本并保持已发布状态';
-  bar.innerHTML = `
-    <div class="action-left">
-      <button type="button" class="btn-ghost unpublish-btn" data-action="unpublish-item" ${busyUnpublish ? 'disabled' : ''}>${busyUnpublish ? '撤回中…' : '撤回待审'}</button>
-    </div>
-    <div class="action-mid">
-      <div class="action-line save-line">
-        <span class="save-dot ${saveDotClass(state.speciesSaveState)}" id="saveDot" aria-hidden="true"></span>
-        <span id="saveStatus">${escapeHtml(saveStatusText(sp, state.speciesSaveState))}</span>
-      </div>
-      <div class="action-line export-line">${statusLine}</div>
-    </div>
-    <div class="action-right">
-      <button type="button" class="btn-primary approve-btn" data-action="species-approve" ${!canApprove || busyApprove ? 'disabled' : ''} title="${escapeAttr(approveTitle)}">${busyApprove ? '正在更新发布…' : '更新发布'}</button>
-    </div>`;
+  renderStandardActionBar(bar, {
+    item: sp,
+    summary: sp.qaReport?.summary,
+    exportPathId: `species/${sp.id}`,
+    saveState: state.speciesSaveState,
+    approveAction: 'species-approve',
+    approveBusyKey: 'species-approve',
+    published: true,
+    fixVerb: '修正',
+    approveReadyTitle: '导出新版本并保持已发布状态',
+  });
 }
 
 function renderReviewHead() {
@@ -3735,18 +3639,56 @@ function setPreviewTab(tab) {
 
 /* ───────────────────────── 花束本地编辑与自动保存 ─────────── */
 
+function mapBouquetCoreFields(bouquet) {
+  return {
+    name: bouquet.name ?? '',
+    shortName: bouquet.shortName ?? '',
+    form: bouquet.form,
+    dailyLight: bouquet.dailyLight === true,
+    petSafe: bouquet.petSafe === true,
+    defaultGreeting: bouquet.defaultGreeting ?? '',
+    aiReason: bouquet.aiReason ?? '',
+  };
+}
+
+function mapIngredientsPayload(ingredients) {
+  return (ingredients || []).map((ingredient) => ({
+    id: ingredient.id,
+    role: ingredient.role,
+    speciesId: ingredient.speciesId ?? null,
+    name: ingredient.name ?? '',
+    latin: ingredient.latin ?? '',
+    isNewSpecies: ingredient.isNewSpecies === true,
+    imagePath: ingredient.imagePath ?? '',
+    ...(ingredient.petSafe !== undefined ? { petSafe: ingredient.petSafe } : {}),
+    ...(ingredient.petLabel !== undefined ? { petLabel: ingredient.petLabel } : {}),
+  }));
+}
+
+function mapNewSpeciesPayload(newSpecies, { trimCareSteps = false } = {}) {
+  return (newSpecies || []).map((sp) => ({
+    id: sp.id,
+    name: sp.name ?? '',
+    latin: sp.latin ?? '',
+    meaningShort: sp.meaningShort ?? '',
+    petLabel: sp.petLabel ?? '',
+    petSafe: sp.petSafe === true,
+    careSteps: Array.isArray(sp.careSteps)
+      ? trimCareSteps
+        ? sp.careSteps.filter((step) => typeof step === 'string' && step.trim()).map((step) => step.trim())
+        : [...sp.careSteps]
+      : [],
+    reviewStatus: sp.reviewStatus === 'pending' ? 'pending' : 'confirmed',
+    needsReview: sp.reviewStatus === 'pending' || sp.needsReview === true,
+  }));
+}
+
 function captureDraft(job) {
   const bouquet = job.bouquet || {};
   return {
     userPrompt: job.userPrompt ?? '',
     bouquet: {
-      name: bouquet.name ?? '',
-      shortName: bouquet.shortName ?? '',
-      form: bouquet.form,
-      dailyLight: bouquet.dailyLight === true,
-      petSafe: bouquet.petSafe === true,
-      defaultGreeting: bouquet.defaultGreeting ?? '',
-      aiReason: bouquet.aiReason ?? '',
+      ...mapBouquetCoreFields(bouquet),
       materialType: bouquet.materialType ?? job.materialType ?? null,
       plushiePlacement: bouquet.plushiePlacement ?? null,
       wrappingPalette: bouquet.wrappingPalette ?? null,
@@ -3754,28 +3696,8 @@ function captureDraft(job) {
       shelfTier: bouquet.shelfTier ?? null,
     },
     card: { greeting: job.card?.greeting ?? bouquet.defaultGreeting ?? '' },
-    ingredients: (job.ingredients || []).map((ingredient) => ({
-      id: ingredient.id,
-      role: ingredient.role,
-      speciesId: ingredient.speciesId ?? null,
-      name: ingredient.name ?? '',
-      latin: ingredient.latin ?? '',
-      isNewSpecies: ingredient.isNewSpecies === true,
-      imagePath: ingredient.imagePath ?? '',
-      ...(ingredient.petSafe !== undefined ? { petSafe: ingredient.petSafe } : {}),
-      ...(ingredient.petLabel !== undefined ? { petLabel: ingredient.petLabel } : {}),
-    })),
-    newSpecies: (job.newSpecies || []).map((sp) => ({
-      id: sp.id,
-      name: sp.name ?? '',
-      latin: sp.latin ?? '',
-      meaningShort: sp.meaningShort ?? '',
-      petLabel: sp.petLabel ?? '',
-      petSafe: sp.petSafe === true,
-      careSteps: Array.isArray(sp.careSteps) ? [...sp.careSteps] : [],
-      reviewStatus: sp.reviewStatus === 'pending' ? 'pending' : 'confirmed',
-      needsReview: sp.reviewStatus === 'pending' || sp.needsReview === true,
-    })),
+    ingredients: mapIngredientsPayload(job.ingredients),
+    newSpecies: mapNewSpeciesPayload(job.newSpecies),
   };
 }
 
@@ -3845,40 +3767,12 @@ function buildPatchPayload(job) {
     userPrompt: job.userPrompt ?? '',
     authorCaption: job.authorCaption ?? '',
     bouquet: {
-      name: bouquet.name ?? '',
-      shortName: bouquet.shortName ?? '',
-      form: bouquet.form,
-      dailyLight: bouquet.dailyLight === true,
-      petSafe: bouquet.petSafe === true,
-      defaultGreeting: bouquet.defaultGreeting ?? '',
-      aiReason: bouquet.aiReason ?? '',
+      ...mapBouquetCoreFields(bouquet),
       ...curationPatch,
     },
     card: { greeting: job.card?.greeting ?? bouquet.defaultGreeting ?? '' },
-    ingredients: (job.ingredients || []).map((ingredient) => ({
-      id: ingredient.id,
-      role: ingredient.role,
-      speciesId: ingredient.speciesId ?? null,
-      name: ingredient.name ?? '',
-      latin: ingredient.latin ?? '',
-      isNewSpecies: ingredient.isNewSpecies === true,
-      imagePath: ingredient.imagePath ?? '',
-      ...(ingredient.petSafe !== undefined ? { petSafe: ingredient.petSafe } : {}),
-      ...(ingredient.petLabel !== undefined ? { petLabel: ingredient.petLabel } : {}),
-    })),
-    newSpecies: (job.newSpecies || []).map((sp) => ({
-      id: sp.id,
-      name: sp.name ?? '',
-      latin: sp.latin ?? '',
-      meaningShort: sp.meaningShort ?? '',
-      petLabel: sp.petLabel ?? '',
-      petSafe: sp.petSafe === true,
-      careSteps: Array.isArray(sp.careSteps)
-        ? sp.careSteps.filter((step) => typeof step === 'string' && step.trim()).map((step) => step.trim())
-        : [],
-      reviewStatus: sp.reviewStatus === 'pending' ? 'pending' : 'confirmed',
-      needsReview: sp.reviewStatus === 'pending' || sp.needsReview === true,
-    })),
+    ingredients: mapIngredientsPayload(job.ingredients),
+    newSpecies: mapNewSpeciesPayload(job.newSpecies, { trimCareSteps: true }),
   };
 }
 
@@ -4146,30 +4040,6 @@ async function refreshClusters() {
     }
   } catch {
     // 聚类汇总刷新失败不打断当前操作
-  }
-}
-
-async function syncFilteredJobsFromApi(filters = {}) {
-  const url = buildJobsApiUrl(filters);
-  if (url === '/api/jobs') return;
-  try {
-    const response = await apiGet(url);
-    const fetched = Array.isArray(response?.jobs) ? response.jobs : [];
-    for (const serverJob of fetched) {
-      if (!serverJob?.id) continue;
-      if (revisionOf(serverJob.id) === savedRevisionOf(serverJob.id)) {
-        replaceJob(serverJob.id, serverJob);
-      }
-    }
-    if (state.mode === 'bouquet') {
-      renderLeft();
-      if (isGalleryView()) {
-        renderGalleryClusterBanner();
-        renderGalleryGrid();
-      }
-    }
-  } catch {
-    // 网络抖动时保留本地筛选态
   }
 }
 

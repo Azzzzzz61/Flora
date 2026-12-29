@@ -1,17 +1,24 @@
-import type { FloraAppOption } from '../../../app';
 import {
   COLOR_FAMILY_OPTIONS,
   INSPIRATION_RECIPIENT_OPTIONS,
   SCENE_FORM_OPTIONS,
 } from '../../../config/catalog-constants';
-import { FEATURES } from '../../../config/features';
 import { resolveMediaUrl } from '../../../config/media';
-import { getSeasonMeta } from '../../../config/seasons';
 import { isCatalogDegraded } from '../../../services/catalog-client';
 import { getSpeciesSummaries } from '../../../services/species';
 import type { BouquetFormFilter } from '../../../types/bouquet';
 import type { ColorFamilyKey, RecipientKey, ScenePickerQuery } from '../../../types/scene-picker';
 import { openFloraRoute, updateOverlayScrollTop } from '../../../utils/overlay-stack';
+import {
+  buildInitialScrollPatch,
+  handleCoverListError,
+  handleCoverListRetry,
+  notifyOverlayReady,
+  OVERLAY_BASE_PROPERTIES,
+  resolveOverlaySeasonClass,
+  syncOverlayScroll,
+  triggerOverlayClose,
+} from '../../utils/overlay-common';
 import {
   computeRelaxedSceneQuery,
   matchScenePickerBouquetsAsync,
@@ -76,26 +83,8 @@ Component({
   },
 
   properties: {
-    overlayMode: {
-      type: Boolean,
-      value: false,
-    },
-    overlayKey: {
-      type: String,
-      value: '',
-    },
-    seasonClass: {
-      type: String,
-      value: '',
-    },
-    initialScrollTop: {
-      type: Number,
-      value: 0,
-    },
-    refreshTick: {
-      type: Number,
-      value: 0,
-    },
+    ...OVERLAY_BASE_PROPERTIES,
+    seasonClass: { type: String, value: '' },
   },
 
   data: {
@@ -134,20 +123,10 @@ Component({
   lifetimes: {
     attached() {
       this.syncSeason();
-      const restoreTop = Math.max(0, Number(this.properties.initialScrollTop) || 0);
-      this.data._scrollTop = restoreTop;
-      const initPatch: Record<string, unknown> = {
-        catalogDegraded: isCatalogDegraded(),
-      };
-      if (restoreTop > 0) {
-        initPatch.scrollTarget = restoreTop;
-        initPatch.scrollAnimated = false;
-        initPatch.scrolled = restoreTop > 8;
-      }
-      this.setData(initPatch);
-      if (this.properties.overlayMode && this.properties.overlayKey) {
-        this.triggerEvent('ready', { key: this.properties.overlayKey });
-      }
+      const { top, patch } = buildInitialScrollPatch(this.properties.initialScrollTop, 8, true);
+      this.data._scrollTop = top;
+      this.setData({ catalogDegraded: isCatalogDegraded(), ...patch });
+      notifyOverlayReady(this);
       this.loadCatalog();
     },
 
@@ -181,32 +160,18 @@ Component({
 
   methods: {
     syncSeason() {
-      if (this.properties.seasonClass) {
-        if (this.data.activeSeasonClass !== this.properties.seasonClass) {
-          this.setData({ activeSeasonClass: this.properties.seasonClass });
-        }
-        return;
-      }
-      const season = getApp<FloraAppOption>().globalData.season || FEATURES.DEFAULT_SEASON;
-      const cls = getSeasonMeta(season).className;
+      const cls = resolveOverlaySeasonClass(this.properties.seasonClass);
       if (cls !== this.data.activeSeasonClass) {
         this.setData({ activeSeasonClass: cls });
       }
     },
 
     onBack() {
-      this.triggerEvent('close', { key: this.data.overlayKey });
+      triggerOverlayClose(this);
     },
 
     onScroll(e: WechatMiniprogram.ScrollViewScroll) {
-      const top = Math.max(0, Number(e?.detail?.scrollTop) || 0);
-      this.data._scrollTop = top;
-      const scrolled = top > 8;
-      if (scrolled !== this.data.scrolled) this.setData({ scrolled });
-      if (this.data.overlayMode && this.data.overlayKey) {
-        updateOverlayScrollTop(this.data.overlayKey, top);
-        this.triggerEvent('scrolltop', { key: this.data.overlayKey, scrollTop: top });
-      }
+      this.data._scrollTop = syncOverlayScroll(this, e, 8);
     },
 
     buildQuery(
@@ -398,37 +363,11 @@ Component({
     },
 
     onRecImageError(e: WechatMiniprogram.BaseEvent) {
-      const ds = e.currentTarget.dataset as { id?: string; index?: number };
-      const idx = ds.id
-        ? this.data.recommendations.findIndex((item) => item.id === ds.id)
-        : Number(ds.index);
-      const card = this.data.recommendations[idx];
-      if (!card) return;
-      if (!card.fallbackUsed && card.fallbackCoverUrl && card.fallbackCoverUrl !== card.coverUrl) {
-        this.setData({
-          [`recommendations[${idx}]`]: { ...card, coverUrl: card.fallbackCoverUrl, fallbackUsed: true, imageError: false },
-        });
-        return;
-      }
-      this.setData({
-        [`recommendations[${idx}]`]: { ...card, imageError: true },
-      });
+      handleCoverListError(this, 'recommendations', this.data.recommendations, e.currentTarget.dataset as { id?: string; index?: number });
     },
 
     onRetryRecImage(e: WechatMiniprogram.BaseEvent) {
-      const id = (e.currentTarget.dataset as { id?: string }).id;
-      const idx = id ? this.data.recommendations.findIndex((item) => item.id === id) : -1;
-      const card = this.data.recommendations[idx];
-      if (!card) return;
-      this.setData({
-        [`recommendations[${idx}]`]: {
-          ...card,
-          coverUrl: card.primaryCoverUrl,
-          fallbackUsed: false,
-          imageError: false,
-          retryTick: (card.retryTick || 0) + 1,
-        },
-      });
+      handleCoverListRetry(this, 'recommendations', this.data.recommendations, (e.currentTarget.dataset as { id?: string }).id);
     },
 
     onSelectRecipient(e: WechatMiniprogram.BaseEvent) {

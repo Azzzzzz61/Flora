@@ -1,4 +1,4 @@
-import { FEATURES } from '../config/features';
+import { FEATURES } from '../../config/features';
 
 export async function confirmProfileAction(): Promise<boolean> {
   const local = FEATURES.USE_MOCK_DATA;

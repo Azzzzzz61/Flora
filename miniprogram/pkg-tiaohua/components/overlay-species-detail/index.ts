@@ -7,18 +7,22 @@ import {
   listSpeciesPage,
 } from '../../../services/species';
 import type { FlowerSpecies, SpeciesSummary, StemSpec } from '../../../types/species';
-import { openFloraRoute, updateOverlayScrollTop, type OverlaySeed } from '../../../utils/overlay-stack';
+import { openFloraRoute, type OverlaySeed } from '../../../utils/overlay-stack';
 import { buildCultivarSwitcherItems, type CultivarSwitcherItem } from '../../utils/cultivar-group';
+import {
+  buildInitialScrollPatch,
+  handleMediaListError,
+  handleMediaListRetry,
+  notifyOverlayReady,
+  OVERLAY_TOP_PROPERTIES,
+  splitLatin,
+  syncOverlayScroll,
+  triggerOverlayClose,
+} from '../../utils/overlay-common';
 import { getSpeciesPetDetail, petPillLabelOf, petToneOf, resolveSpeciesPet, type PetTone } from '../../utils/pet-safety';
 import { buildStoryMistStyle, type StoryMistStyle } from '../../utils/story-mist';
 
 type Entry = FlowerSpecies | StemSpec;
-
-function splitLatin(raw: string): { latinName: string; cultivarCn: string } {
-  const idx = raw.indexOf(' · ');
-  if (idx < 0) return { latinName: raw, cultivarCn: '' };
-  return { latinName: raw.slice(0, idx), cultivarCn: raw.slice(idx + 3) };
-}
 
 type DetailTab = 'story' | 'care';
 type BouquetTile = {
@@ -92,16 +96,12 @@ Component({
   },
 
   properties: {
-    overlayMode: { type: Boolean, value: false },
-    overlayKey: { type: String, value: '' },
+    ...OVERLAY_TOP_PROPERTIES,
     speciesId: { type: String, value: '' },
     mode: { type: String, value: '' },
     bouquetId: { type: String, value: '' },
     stemId: { type: String, value: '' },
     seed: { type: Object, value: {} as OverlaySeed },
-    initialScrollTop: { type: Number, value: 0 },
-    refreshTick: { type: Number, value: 0 },
-    isTop: { type: Boolean, value: true },
   },
 
   data: {
@@ -165,12 +165,7 @@ Component({
       this.data._speciesMap = new Map<string, FlowerSpecies>();
       this.data._detailCache = new Map<string, FlowerSpecies>();
       const seed = (this.properties.seed || {}) as OverlaySeed;
-      const restoreTop = Math.max(0, Number(this.properties.initialScrollTop) || 0);
-      const initPatch: Record<string, unknown> = {};
-      if (restoreTop > 0) {
-        initPatch.scrollTarget = restoreTop;
-        initPatch.scrolled = restoreTop > 8;
-      }
+      const { patch: initPatch } = buildInitialScrollPatch(this.properties.initialScrollTop, 8);
       if (seed.coverUrl || seed.name || seed.shortName || seed.meaningShort || seed.subtitle) {
         initPatch.seedCoverUrl = seed.coverUrl || '';
         initPatch.seedName = seed.name || seed.shortName || '';
@@ -178,9 +173,7 @@ Component({
         if (seed.meaningShort) initPatch.storyQuote = seed.meaningShort;
       }
       if (Object.keys(initPatch).length) this.setData(initPatch);
-      if (this.properties.overlayMode && this.properties.overlayKey) {
-        this.triggerEvent('ready', { key: this.properties.overlayKey });
-      }
+      notifyOverlayReady(this);
       this.loadSpecies({
         id: this.properties.speciesId,
         speciesId: this.properties.speciesId,
@@ -481,17 +474,11 @@ Component({
     },
 
     onBack() {
-      this.triggerEvent('close', { key: this.data.overlayKey });
+      triggerOverlayClose(this);
     },
 
     onScroll(e: WechatMiniprogram.ScrollViewScroll) {
-      const top = Math.max(0, Number(e?.detail?.scrollTop) || 0);
-      const scrolled = top > 8;
-      if (scrolled !== this.data.scrolled) this.setData({ scrolled });
-      if (this.data.overlayMode && this.data.overlayKey) {
-        updateOverlayScrollTop(this.data.overlayKey, top);
-        this.triggerEvent('scrolltop', { key: this.data.overlayKey, scrollTop: top });
-      }
+      syncOverlayScroll(this, e, 8);
     },
 
     onJumpToPetSafety() {
@@ -533,35 +520,11 @@ Component({
     },
 
     onRelatedImageError(e: WechatMiniprogram.BaseEvent) {
-      const ds = e.currentTarget.dataset as { id?: string; index?: number };
-      const idx = ds.id ? this.data.related.findIndex((r) => r.id === ds.id) : Number(ds.index);
-      const tile = this.data.related[idx];
-      if (!tile) return;
-      if (!tile.fallbackUsed && tile.fallbackImageUrl && tile.fallbackImageUrl !== tile.imageUrl) {
-        this.setData({
-          [`related[${idx}]`]: { ...tile, imageUrl: tile.fallbackImageUrl, fallbackUsed: true, imageError: false },
-        });
-        return;
-      }
-      this.setData({
-        [`related[${idx}]`]: { ...tile, imageError: true },
-      });
+      handleMediaListError(this, 'related', this.data.related, e.currentTarget.dataset as { id?: string; index?: number });
     },
 
     onRetryRelatedImage(e: WechatMiniprogram.BaseEvent) {
-      const id = (e.currentTarget.dataset as { id?: string }).id;
-      const idx = id ? this.data.related.findIndex((r) => r.id === id) : -1;
-      const tile = this.data.related[idx];
-      if (!tile) return;
-      this.setData({
-        [`related[${idx}]`]: {
-          ...tile,
-          imageUrl: tile.primaryImageUrl,
-          fallbackUsed: false,
-          imageError: false,
-          retryTick: (tile.retryTick || 0) + 1,
-        },
-      });
+      handleMediaListRetry(this, 'related', this.data.related, (e.currentTarget.dataset as { id?: string }).id);
     },
 
     onCultivarScroll(e: WechatMiniprogram.ScrollViewScroll) {

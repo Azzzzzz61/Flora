@@ -5,7 +5,16 @@ import { listSpeciesPage } from '../../../services/species';
 import type { BouquetSummary } from '../../../types/bouquet';
 import type { SpeciesSummary } from '../../../types/species';
 import { getHeaderLayout } from '../../../utils/catalog-header';
-import { openFloraRoute, updateOverlayScrollTop } from '../../../utils/overlay-stack';
+import { openFloraRoute } from '../../../utils/overlay-stack';
+import {
+  handleCoverListError,
+  handleCoverListRetry,
+  notifyOverlayReady,
+  OVERLAY_BASE_PROPERTIES,
+  splitLatin,
+  syncOverlayScroll,
+  triggerOverlayClose,
+} from '../../utils/overlay-common';
 
 const TIAOHUA_SEARCH_PLACEHOLDER = '搜花材、韩式手捧、抱抱桶、送长辈…';
 const HUAJIAN_SEARCH_PLACEHOLDER = '搜花名、花语、星座、养宠安全…';
@@ -45,42 +54,15 @@ interface SpeciesResultView extends Pick<SpeciesSummary, 'id' | 'name' | 'latin'
   readonly retryTick?: number;
 }
 
-function splitLatin(raw: string): { latinName: string; cultivarCn: string } {
-  const idx = raw.indexOf(' · ');
-  if (idx < 0) return { latinName: raw, cultivarCn: '' };
-  return { latinName: raw.slice(0, idx), cultivarCn: raw.slice(idx + 3) };
-}
-
 Component({
   options: {
     pureDataPattern: /^_/,
   },
 
   properties: {
-    overlayMode: {
-      type: Boolean,
-      value: false,
-    },
-    overlayKey: {
-      type: String,
-      value: '',
-    },
-    scope: {
-      type: String,
-      value: 'tiaohua',
-    },
-    initialKeyword: {
-      type: String,
-      value: '',
-    },
-    initialScrollTop: {
-      type: Number,
-      value: 0,
-    },
-    refreshTick: {
-      type: Number,
-      value: 0,
-    },
+    ...OVERLAY_BASE_PROPERTIES,
+    scope: { type: String, value: 'tiaohua' },
+    initialKeyword: { type: String, value: '' },
   },
 
   data: {
@@ -111,9 +93,7 @@ Component({
   lifetimes: {
     attached() {
       this.setData({ header: getHeaderLayout() });
-      if (this.properties.overlayMode && this.properties.overlayKey) {
-        this.triggerEvent('ready', { key: this.properties.overlayKey });
-      }
+      notifyOverlayReady(this);
       this.initSearch({
         scope: this.properties.scope,
         keyword: this.properties.initialKeyword,
@@ -196,17 +176,11 @@ Component({
     onBack() {
       this.clearFocusTimer();
       this.setData({ focus: false });
-      this.triggerEvent('close', { key: this.data.overlayKey });
+      triggerOverlayClose(this);
     },
 
     onScroll(e: WechatMiniprogram.ScrollViewScroll) {
-      const top = Math.max(0, Number(e?.detail?.scrollTop) || 0);
-      const scrolled = top > 8;
-      if (scrolled !== this.data.scrolled) this.setData({ scrolled });
-      if (this.data.overlayMode && this.data.overlayKey) {
-        updateOverlayScrollTop(this.data.overlayKey, top);
-        this.triggerEvent('scrolltop', { key: this.data.overlayKey, scrollTop: top });
-      }
+      syncOverlayScroll(this, e, 8);
     },
 
     onInput(e: WechatMiniprogram.Input) {
@@ -321,69 +295,21 @@ Component({
     onBouquetImageError(e: WechatMiniprogram.BaseEvent) {
       const ds = e.currentTarget.dataset as { id?: string; list?: 'suggestions' | 'bouquetResults' };
       const listKey = ds.list === 'suggestions' || this.data.empty ? 'suggestions' : 'bouquetResults';
-      const list = this.data[listKey];
-      const idx = ds.id ? list.findIndex((item) => item.id === ds.id) : -1;
-      const item = list[idx];
-      if (!item) return;
-      if (!item.fallbackUsed && item.fallbackCoverUrl && item.fallbackCoverUrl !== item.coverUrl) {
-        this.setData({
-          [`${listKey}[${idx}]`]: { ...item, coverUrl: item.fallbackCoverUrl, fallbackUsed: true, imageError: false },
-        });
-        return;
-      }
-      this.setData({
-        [`${listKey}[${idx}]`]: { ...item, imageError: true },
-      });
+      handleCoverListError(this, listKey, this.data[listKey], ds.id);
     },
 
     onRetryBouquetImage(e: WechatMiniprogram.BaseEvent) {
       const ds = e.currentTarget.dataset as { id?: string; list?: 'suggestions' | 'bouquetResults' };
       const listKey = ds.list === 'suggestions' || this.data.empty ? 'suggestions' : 'bouquetResults';
-      const list = this.data[listKey];
-      const idx = ds.id ? list.findIndex((item) => item.id === ds.id) : -1;
-      const item = list[idx];
-      if (!item) return;
-      this.setData({
-        [`${listKey}[${idx}]`]: {
-          ...item,
-          coverUrl: item.primaryCoverUrl,
-          fallbackUsed: false,
-          imageError: false,
-          retryTick: (item.retryTick || 0) + 1,
-        },
-      });
+      handleCoverListRetry(this, listKey, this.data[listKey], ds.id);
     },
 
     onSpeciesImageError(e: WechatMiniprogram.BaseEvent) {
-      const id = (e.currentTarget.dataset as { id?: string }).id;
-      const idx = id ? this.data.speciesResults.findIndex((item) => item.id === id) : -1;
-      const item = this.data.speciesResults[idx];
-      if (!item) return;
-      if (!item.fallbackUsed && item.fallbackCoverUrl && item.fallbackCoverUrl !== item.coverUrl) {
-        this.setData({
-          [`speciesResults[${idx}]`]: { ...item, coverUrl: item.fallbackCoverUrl, fallbackUsed: true, imageError: false },
-        });
-        return;
-      }
-      this.setData({
-        [`speciesResults[${idx}]`]: { ...item, imageError: true },
-      });
+      handleCoverListError(this, 'speciesResults', this.data.speciesResults, (e.currentTarget.dataset as { id?: string }).id);
     },
 
     onRetrySpeciesImage(e: WechatMiniprogram.BaseEvent) {
-      const id = (e.currentTarget.dataset as { id?: string }).id;
-      const idx = id ? this.data.speciesResults.findIndex((item) => item.id === id) : -1;
-      const item = this.data.speciesResults[idx];
-      if (!item) return;
-      this.setData({
-        [`speciesResults[${idx}]`]: {
-          ...item,
-          coverUrl: item.primaryCoverUrl,
-          fallbackUsed: false,
-          imageError: false,
-          retryTick: (item.retryTick || 0) + 1,
-        },
-      });
+      handleCoverListRetry(this, 'speciesResults', this.data.speciesResults, (e.currentTarget.dataset as { id?: string }).id);
     },
 
     onOpenBouquet(e: WechatMiniprogram.BaseEvent) {

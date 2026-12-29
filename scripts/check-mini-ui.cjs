@@ -92,6 +92,11 @@ function checkMiniUi(root, extension) {
 
   // 全部 6 类全屏画册浮层宿主容器、零拖拽条、安全区对齐、WXS 动态圆角下拉、floating-dock 解耦与薄页面壳复用约束
   const overlayHostJson = JSON.parse(read('components/overlay-host/index.json'));
+  const shellJson = JSON.parse(read('pages/tiaohua/index.json'));
+  assert.equal(shellJson.usingComponents?.['settings-sheet'], '/pkg-wode/components/settings-sheet/index',
+    'settings-sheet 必须从 pkg-wode 分包异步引入');
+  assert.equal(shellJson.componentPlaceholder?.['settings-sheet'], 'view',
+    'settings-sheet 必须声明合法异步占位');
   const overlayHostWxml = read('components/overlay-host/index.wxml');
   const overlayHostWxss = read('components/overlay-host/index.wxss');
   const overlayDragWxs = read('components/overlay-host/overlay-drag.wxs');

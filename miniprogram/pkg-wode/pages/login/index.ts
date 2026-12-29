@@ -5,7 +5,7 @@ import { BRAND_ASSETS, resolveMediaUrl } from '../../../config/media';
 import { getSeasonMeta } from '../../../config/seasons';
 import { getUserSession, loginWithWeChatOpenId, logout, uploadUserAvatar } from '../../../services/user';
 import type { UserProfile, UserSession } from '../../../types/user';
-import { confirmProfileAction } from '../../../utils/profile-action';
+import { confirmProfileAction } from '../../utils/profile-action';
 
 const agreementError = '请先勾选同意《用户协议》与《隐私政策》';
 

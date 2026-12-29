@@ -165,33 +165,6 @@ button::after {
   opacity: 0.55;
 }
 
-/* 通用 52px 芙洛拉柔粉强调按钮（红线：固定配 #0B051D 墨字，严禁白字） */
-.flora-page .flora-cta-pink {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  height: 52px;
-  border-radius: var(--radius-pill);
-  background-color: var(--accent);
-  color: var(--accent-on);
-  font-size: var(--text-base);
-  font-weight: 600;
-  transition: transform 90ms var(--ease-standard), background-color 90ms var(--ease-standard);
-}
-
-.flora-cta-pink:active {
-  transform: scale(0.985);
-  background-color: var(--accent-hover);
-}
-
-.flora-page button.flora-cta-pink[disabled] {
-  background-color: var(--accent);
-  color: var(--accent-on);
-  opacity: 0.55;
-}
-
 /* 通用 52px 描边次按钮 */
 .flora-page .flora-cta-outline {
   display: flex;
@@ -302,12 +275,6 @@ button::after {
   width: 13px;
   height: 13px;
   --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5h3l1.5-2.5h7L17 8.5h3a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5V10A1.5 1.5 0 0 1 4 8.5Z'/%3E%3Ccircle cx='12' cy='14' r='3.2'/%3E%3C/svg%3E");
-}
-
-.flora-ico-arrow-up {
-  width: 18px;
-  height: 18px;
-  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E");
 }
 
 .flora-ico-user {

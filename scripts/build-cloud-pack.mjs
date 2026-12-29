@@ -413,8 +413,16 @@ export function verifyCompiledCloudPack(targetBase, scan) {
       fs.existsSync(path.join(targetBase, 'custom-tab-bar'))) {
     throw new Error('云端包必须使用单宿主与唯一悬浮底栏');
   }
-  for (const component of ['floating-dock', 'tab-huajian', 'tab-tiaohua', 'tab-wode', 'settings-sheet', 'flora-splash', 'overlay-host']) {
+  for (const component of ['floating-dock', 'tab-huajian', 'tab-tiaohua', 'tab-wode', 'flora-splash', 'overlay-host']) {
     assertQuadruplet(targetBase, 'components/' + component + '/index', '常驻宿主组件');
+  }
+  assertQuadruplet(targetBase, 'pkg-wode/components/settings-sheet/index', '我的分包设置弹层');
+  if (fs.existsSync(path.join(targetBase, 'components/settings-sheet'))) {
+    throw new Error('settings-sheet 必须仅存在于分包 pkg-wode');
+  }
+  if (fs.existsSync(path.join(targetBase, 'utils/profile-action.js')) ||
+      !isFileInside(targetBase, path.join(targetBase, 'pkg-wode/utils/profile-action.js'))) {
+    throw new Error('profile-action.js 必须只存在于分包 pkg-wode');
   }
   for (const module of ['services/scene-picker.js', 'utils/recipe-canvas.js']) {
     if (fs.existsSync(path.join(targetBase, module)) || !isFileInside(targetBase, path.join(targetBase, 'pkg-tiaohua', module))) {

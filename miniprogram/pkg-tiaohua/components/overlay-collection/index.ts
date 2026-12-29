@@ -1,15 +1,24 @@
-import type { FloraAppOption } from '../../../app';
 import { formatStemsBrief } from '../../../components/bouquet-card/model';
 import { COLLECTION_CHANNELS, normalizeCollectionChannel } from '../../../config/catalog-constants';
 import { FEATURES, type SeasonKey } from '../../../config/features';
 import { resolveMediaUrl } from '../../../config/media';
-import { getSeasonMeta } from '../../../config/seasons';
 import { bootstrapCatalog, isCatalogDegraded } from '../../../services/catalog-client';
 import { ERROR_CODES, FloraApiError } from '../../../services/request';
 import type { BouquetSummary } from '../../../types/bouquet';
 import type { CollectionChannel, CollectionChannelKey, CollectionSubTabKey } from '../../../types/collection';
 import { openFloraRoute, updateOverlayScrollTop } from '../../../utils/overlay-stack';
 import { listCollectionBouquetPage } from '../../services/collection';
+import {
+  buildInitialScrollPatch,
+  handleCoverListError,
+  handleCoverListRetry,
+  notifyOverlayReady,
+  OVERLAY_TOP_PROPERTIES,
+  resolveCurrentSeasonKey,
+  resolveOverlaySeasonClass,
+  syncOverlayScroll,
+  triggerOverlayClose,
+} from '../../utils/overlay-common';
 
 const PAGE_SIZE = 12;
 
@@ -30,14 +39,6 @@ interface CollectionCardView {
 
 function getChannelMeta(key: CollectionChannelKey): CollectionChannel {
   return COLLECTION_CHANNELS.find((item) => item.key === key) || COLLECTION_CHANNELS[0];
-}
-
-function resolveCurrentSeason(): SeasonKey {
-  if (typeof getApp === 'function') {
-    const app = getApp<FloraAppOption>();
-    if (app?.globalData?.season) return app.globalData.season;
-  }
-  return FEATURES.DEFAULT_SEASON;
 }
 
 function mapCollectionCard(bouquet: BouquetSummary): CollectionCardView {
@@ -61,34 +62,9 @@ Component({
   },
 
   properties: {
-    overlayMode: {
-      type: Boolean,
-      value: false,
-    },
-    overlayKey: {
-      type: String,
-      value: '',
-    },
-    channel: {
-      type: String,
-      value: 'daily',
-    },
-    seasonClass: {
-      type: String,
-      value: '',
-    },
-    initialScrollTop: {
-      type: Number,
-      value: 0,
-    },
-    refreshTick: {
-      type: Number,
-      value: 0,
-    },
-    isTop: {
-      type: Boolean,
-      value: true,
-    },
+    ...OVERLAY_TOP_PROPERTIES,
+    channel: { type: String, value: 'daily' },
+    seasonClass: { type: String, value: '' },
   },
 
   data: {
@@ -123,18 +99,10 @@ Component({
       this.data._attached = true;
       this.syncSeason();
       this.initChannel(this.properties.channel);
-      const restoreTop = Math.max(0, Number(this.properties.initialScrollTop) || 0);
-      this.data._scrollTop = restoreTop;
-      if (restoreTop > 0) {
-        this.setData({
-          scrollTarget: restoreTop,
-          scrollAnimated: false,
-          scrolled: restoreTop > 8,
-        });
-      }
-      if (this.properties.overlayMode && this.properties.overlayKey) {
-        this.triggerEvent('ready', { key: this.properties.overlayKey });
-      }
+      const { top, patch } = buildInitialScrollPatch(this.properties.initialScrollTop, 8, true);
+      this.data._scrollTop = top;
+      if (Object.keys(patch).length) this.setData(patch);
+      notifyOverlayReady(this);
       this.loadFirstPage();
     },
 
@@ -184,13 +152,7 @@ Component({
 
   methods: {
     syncSeason() {
-      if (this.properties.seasonClass) {
-        if (this.data.activeSeasonClass !== this.properties.seasonClass) {
-          this.setData({ activeSeasonClass: this.properties.seasonClass });
-        }
-        return;
-      }
-      const cls = getSeasonMeta(resolveCurrentSeason()).className;
+      const cls = resolveOverlaySeasonClass(this.properties.seasonClass);
       if (cls !== this.data.activeSeasonClass) {
         this.setData({ activeSeasonClass: cls });
       }
@@ -200,7 +162,7 @@ Component({
       const channelKey = normalizeCollectionChannel(rawChannel);
       const channelMeta = getChannelMeta(channelKey);
       const defaultSubTab: CollectionSubTabKey = channelKey === 'season'
-        ? resolveCurrentSeason()
+        ? resolveCurrentSeasonKey()
         : (channelMeta.subTabs[0]?.key || 'all');
       this.setData({
         channelKey,
@@ -213,18 +175,11 @@ Component({
     },
 
     onBack() {
-      this.triggerEvent('close', { key: this.data.overlayKey });
+      triggerOverlayClose(this);
     },
 
     onScroll(e: WechatMiniprogram.ScrollViewScroll) {
-      const top = Math.max(0, Number(e?.detail?.scrollTop) || 0);
-      this.data._scrollTop = top;
-      const scrolled = top > 8;
-      if (scrolled !== this.data.scrolled) this.setData({ scrolled });
-      if (this.data.overlayMode && this.data.overlayKey) {
-        updateOverlayScrollTop(this.data.overlayKey, top);
-        this.triggerEvent('scrolltop', { key: this.data.overlayKey, scrollTop: top });
-      }
+      this.data._scrollTop = syncOverlayScroll(this, e, 8);
     },
 
     scrollToTop(animated = true) {
@@ -278,7 +233,7 @@ Component({
         const page = await listCollectionBouquetPage({
           channel: channelKey,
           subTab: activeSubTab,
-          season: channelKey === 'season' ? (activeSubTab as SeasonKey) : resolveCurrentSeason(),
+          season: channelKey === 'season' ? (activeSubTab as SeasonKey) : resolveCurrentSeasonKey(),
           offset: 0,
           limit: PAGE_SIZE,
         });
@@ -367,7 +322,7 @@ Component({
         const page = await listCollectionBouquetPage({
           channel: channelKey,
           subTab: activeSubTab,
-          season: channelKey === 'season' ? (activeSubTab as SeasonKey) : resolveCurrentSeason(),
+          season: channelKey === 'season' ? (activeSubTab as SeasonKey) : resolveCurrentSeasonKey(),
           offset,
           limit: PAGE_SIZE,
         });
@@ -449,35 +404,11 @@ Component({
     },
 
     onCardImageError(e: WechatMiniprogram.BaseEvent) {
-      const id = (e.currentTarget.dataset as { id?: string }).id;
-      const idx = id ? this.data.items.findIndex((item) => item.id === id) : -1;
-      const card = this.data.items[idx];
-      if (!card) return;
-      if (!card.fallbackUsed && card.fallbackCoverUrl && card.fallbackCoverUrl !== card.coverUrl) {
-        this.setData({
-          [`items[${idx}]`]: { ...card, coverUrl: card.fallbackCoverUrl, fallbackUsed: true, imageError: false },
-        });
-        return;
-      }
-      this.setData({
-        [`items[${idx}]`]: { ...card, imageError: true },
-      });
+      handleCoverListError(this, 'items', this.data.items, (e.currentTarget.dataset as { id?: string }).id);
     },
 
     onRetryCardImage(e: WechatMiniprogram.BaseEvent) {
-      const id = (e.currentTarget.dataset as { id?: string }).id;
-      const idx = id ? this.data.items.findIndex((item) => item.id === id) : -1;
-      const card = this.data.items[idx];
-      if (!card) return;
-      this.setData({
-        [`items[${idx}]`]: {
-          ...card,
-          coverUrl: card.primaryCoverUrl,
-          fallbackUsed: false,
-          imageError: false,
-          retryTick: (card.retryTick || 0) + 1,
-        },
-      });
+      handleCoverListRetry(this, 'items', this.data.items, (e.currentTarget.dataset as { id?: string }).id);
     },
 
     onOpenBouquet(e: WechatMiniprogram.BaseEvent) {

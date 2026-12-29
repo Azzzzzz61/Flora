@@ -1433,8 +1433,8 @@ async function testIdentitySecurityConcurrencyAndUserFlows(rel) {
   wxIdentity = { OPENID: 'openid_user_a', APPID: APP_ID, ENV: ENV_ID, SOURCE: 'wx_client' };
   userSvc.resetCloudUserStateForTest();
   const login = loadPage('pkg-wode/pages/login');
-  const sheet = loadComponent('settings-sheet');
-  for (const [view, dir] of [[sheet, 'components/settings-sheet'], [login, 'pkg-wode/pages/login'], [wodePage, 'components/tab-wode']]) {
+  const sheet = loadComponent('pkg-wode/components/settings-sheet');
+  for (const [view, dir] of [[sheet, 'pkg-wode/components/settings-sheet'], [login, 'pkg-wode/pages/login'], [wodePage, 'components/tab-wode']]) {
     assert.equal(view.data.isLocalMode, false);
     const markup = fs.readFileSync(path.join(MP_ROOT, dir, 'index.wxml'), 'utf8');
     assert.ok(markup.includes("isLocalMode ? '本机收藏' : '云端同步收藏'"));
@@ -1776,16 +1776,28 @@ async function testOverlayStage2AndPackPlaceholderGuard(rel) {
       write('sitemap.json', '{}');
       write('app.json', JSON.stringify({
         pages: ['pages/tiaohua/index'],
-        subpackages: [{ root: 'pkg-tiaohua', pages: ['pages/search/index'] }],
+        subpackages: [
+          { root: 'pkg-tiaohua', pages: ['pages/search/index'] },
+          { root: 'pkg-wode', pages: ['pages/login/index'] },
+        ],
       }));
-      writeQuad('pages/tiaohua/index', { usingComponents: { 'overlay-host': '/components/overlay-host/index' } }, 'Page({});\n');
-      for (const comp of ['floating-dock', 'tab-huajian', 'tab-tiaohua', 'tab-wode', 'settings-sheet', 'flora-splash']) {
+      writeQuad('pages/tiaohua/index', {
+        usingComponents: {
+          'overlay-host': '/components/overlay-host/index',
+          'settings-sheet': '/pkg-wode/components/settings-sheet/index',
+        },
+        componentPlaceholder: { 'settings-sheet': 'view' },
+      }, 'Page({});\n');
+      for (const comp of ['floating-dock', 'tab-huajian', 'tab-tiaohua', 'tab-wode', 'flora-splash']) {
         writeQuad(`components/${comp}/index`);
       }
       writeQuad('pkg-tiaohua/pages/search/index', {}, 'Page({});\n');
       writeQuad('pkg-tiaohua/components/overlay-search/index');
       write('pkg-tiaohua/services/scene-picker.js', 'module.exports = {};\n');
       write('pkg-tiaohua/utils/recipe-canvas.js', 'module.exports = {};\n');
+      writeQuad('pkg-wode/pages/login/index', {}, 'Page({});\n');
+      writeQuad('pkg-wode/components/settings-sheet/index');
+      write('pkg-wode/utils/profile-action.js', 'module.exports = {};\n');
 
       const hostJson = {
         component: true,

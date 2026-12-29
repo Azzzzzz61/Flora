@@ -7,7 +7,16 @@ import { getSpeciesSummaries } from '../../../services/species';
 import { isBouquetSaved, setBouquetSaved } from '../../../services/user';
 import type { BouquetItem } from '../../../types/bouquet';
 import { getNavMetrics } from '../../../utils/nav';
-import { openFloraRoute, updateOverlayScrollTop, type OverlaySeed } from '../../../utils/overlay-stack';
+import { openFloraRoute, type OverlaySeed } from '../../../utils/overlay-stack';
+import {
+  buildInitialScrollPatch,
+  handleMediaListError,
+  handleMediaListRetry,
+  notifyOverlayReady,
+  OVERLAY_TOP_PROPERTIES,
+  syncOverlayScroll,
+  triggerOverlayClose,
+} from '../../utils/overlay-common';
 import { getBouquetPetNote, PET_UNVERIFIED, type PetNote } from '../../utils/pet-safety';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -47,13 +56,9 @@ Component({
   },
 
   properties: {
-    overlayMode: { type: Boolean, value: false },
-    overlayKey: { type: String, value: '' },
+    ...OVERLAY_TOP_PROPERTIES,
     bouquetId: { type: String, value: '' },
     seed: { type: Object, value: {} as OverlaySeed },
-    initialScrollTop: { type: Number, value: 0 },
-    refreshTick: { type: Number, value: 0 },
-    isTop: { type: Boolean, value: true },
   },
 
   data: {
@@ -90,12 +95,7 @@ Component({
   lifetimes: {
     attached() {
       const seed = (this.properties.seed || {}) as OverlaySeed;
-      const restoreTop = Math.max(0, Number(this.properties.initialScrollTop) || 0);
-      const initPatch: Record<string, unknown> = {};
-      if (restoreTop > 0) {
-        initPatch.scrollTarget = restoreTop;
-        initPatch.scrolled = restoreTop > 200;
-      }
+      const { patch: initPatch } = buildInitialScrollPatch(this.properties.initialScrollTop, 200);
       if (seed.coverUrl || seed.name || seed.shortName || seed.badgeText) {
         const seedName = seed.name || seed.shortName || '';
         initPatch.seedCoverUrl = seed.coverUrl || '';
@@ -105,9 +105,7 @@ Component({
         initPatch.nameLong = seedName.length >= 15;
       }
       if (Object.keys(initPatch).length) this.setData(initPatch);
-      if (this.properties.overlayMode && this.properties.overlayKey) {
-        this.triggerEvent('ready', { key: this.properties.overlayKey });
-      }
+      notifyOverlayReady(this);
       this.loadBouquet(this.properties.bouquetId || 'marigold-sculpture');
     },
 
@@ -260,18 +258,12 @@ Component({
     },
 
     onScroll(e: WechatMiniprogram.ScrollViewScroll) {
-      const top = Math.max(0, Number(e?.detail?.scrollTop) || 0);
-      const scrolled = top > 200;
-      if (scrolled !== this.data.scrolled) this.setData({ scrolled });
-      if (this.data.overlayMode && this.data.overlayKey) {
-        updateOverlayScrollTop(this.data.overlayKey, top);
-        this.triggerEvent('scrolltop', { key: this.data.overlayKey, scrollTop: top });
-      }
+      syncOverlayScroll(this, e, 200);
     },
 
     onBack() {
       if (this.data.overlayMode) {
-        this.triggerEvent('close', { key: this.data.overlayKey });
+        triggerOverlayClose(this);
         return;
       }
       if (getCurrentPages().length > 1) {
@@ -344,35 +336,11 @@ Component({
     },
 
     onStemImageError(e: WechatMiniprogram.BaseEvent) {
-      const ds = e.currentTarget.dataset as { id?: string; index?: number };
-      const idx = ds.id ? this.data.stems.findIndex((s) => s.id === ds.id) : Number(ds.index);
-      const stem = this.data.stems[idx];
-      if (!stem) return;
-      if (!stem.fallbackUsed && stem.fallbackImageUrl && stem.fallbackImageUrl !== stem.imageUrl) {
-        this.setData({
-          [`stems[${idx}]`]: { ...stem, imageUrl: stem.fallbackImageUrl, fallbackUsed: true, imageError: false },
-        });
-        return;
-      }
-      this.setData({
-        [`stems[${idx}]`]: { ...stem, imageError: true },
-      });
+      handleMediaListError(this, 'stems', this.data.stems, e.currentTarget.dataset as { id?: string; index?: number });
     },
 
     onRetryStemImage(e: WechatMiniprogram.BaseEvent) {
-      const id = (e.currentTarget.dataset as { id?: string }).id;
-      const idx = id ? this.data.stems.findIndex((s) => s.id === id) : -1;
-      const stem = this.data.stems[idx];
-      if (!stem) return;
-      this.setData({
-        [`stems[${idx}]`]: {
-          ...stem,
-          imageUrl: stem.primaryImageUrl,
-          fallbackUsed: false,
-          imageError: false,
-          retryTick: (stem.retryTick || 0) + 1,
-        },
-      });
+      handleMediaListRetry(this, 'stems', this.data.stems, (e.currentTarget.dataset as { id?: string }).id);
     },
 
     onOpenStemSpecies(e: WechatMiniprogram.BaseEvent) {

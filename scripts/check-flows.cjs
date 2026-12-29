@@ -810,9 +810,11 @@ async function huajian() {
   const recipeTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-recipe-card/index.ts'), 'utf8');
   const recipeWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-recipe-card/index.wxss'), 'utf8');
   const recipeJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-recipe-card/index.json'), 'utf8');
+  const overlayCommonTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/utils/overlay-common.ts'), 'utf8');
   assert.ok(recipeWxml.includes('<top-nav') && recipeWxml.includes('title="花束卡"')
     && recipeWxml.includes('showBack="{{true}}"') && recipeWxml.includes('bordered="{{scrolled}}"')
-    && recipeTs.includes('onScroll') && recipeTs.includes('top > 8')
+    && recipeTs.includes('onScroll') && recipeTs.includes('syncOverlayScroll(this, e, 8)')
+    && overlayCommonTs.includes('top > scrolledThreshold')
     && !recipeWxml.includes('interceptBack') && !recipeWxml.includes('bordered="{{true}}"'),
   '花束卡顶部导航与滚动态细线同步');
   assert.ok(!recipeWxml.includes('editor-card') && !recipeWxml.includes('onFieldInput')
@@ -1604,7 +1606,7 @@ async function huajian() {
     && !wodeWxml.includes('已写备注') && !wodeWxml.includes('note-badge')
     && !wodeWxss.includes('.note-badge') && !wodeTs.includes('hasNote'),
   '我的页收藏卡片与挑花卡统一口径并移除已写备注');
-  const sheet = component('components/settings-sheet');
+  const sheet = component('pkg-wode/components/settings-sheet');
   assert.ok(sheet.properties.seasons && sheet.properties.currentSeason && sheet.properties.currentSeasonLabel);
   let sheetEvent;
   const sheetCtx = {
@@ -1618,7 +1620,7 @@ async function huajian() {
   sheetCtx.triggerEvent = () => { unchanged = true; };
   sheet.methods.seasonChange.call(sheetCtx, tap({ season: 'summer' }));
   assert.equal(unchanged, false, '重复选择当前季节不重复触发');
-  const sheetWxml = fs.readFileSync(require.resolve('../miniprogram/components/settings-sheet/index.wxml'), 'utf8');
+  const sheetWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-wode/components/settings-sheet/index.wxml'), 'utf8');
   assert.ok(sheetWxml.includes('四季流雾') && sheetWxml.includes('aria-pressed'));
 
   const me = shellPage({ tab: '2' });
