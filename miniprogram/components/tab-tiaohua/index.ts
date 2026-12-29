@@ -269,6 +269,8 @@ Component({
         if (card) {
           resolvedSeed = {
             coverUrl: card.coverUrl,
+            hdCoverUrl: card.fallbackCoverUrl,
+            detailKey: card.detailKey,
             name: card.name,
             shortName: card.shortName,
             badgeText: card.badgeText,

@@ -18,6 +18,7 @@ export function toCard(bouquet: BouquetSummary | BouquetItem, _selection = '') {
     stemsBrief: formatStemsBrief(bouquet.stemsSummary),
     coverUrl: resolveMediaUrl(thumbKey),
     fallbackCoverUrl: resolveMediaUrl(bouquet.coverImageKey),
+    detailKey: bouquet.detailKey || '',
     orb: bouquet.orb,
     badgeText: bouquet.badgeText,
     badgeTone: bouquet.badgeTone,

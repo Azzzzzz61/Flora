@@ -32,6 +32,7 @@ type BouquetTile = {
   imageUrl: string;
   primaryImageUrl: string;
   fallbackImageUrl: string;
+  detailKey?: string;
   fallbackUsed?: boolean;
   imageError?: boolean;
   retryTick?: number;
@@ -331,6 +332,7 @@ Component({
                   imageUrl: primaryImageUrl,
                   primaryImageUrl,
                   fallbackImageUrl: resolveMediaUrl(b.coverImageKey),
+                  detailKey: b.detailKey || '',
                 };
               });
           }
@@ -345,6 +347,7 @@ Component({
               imageUrl: primaryImageUrl,
               primaryImageUrl,
               fallbackImageUrl: resolveMediaUrl(b.coverImageKey),
+              detailKey: b.detailKey || '',
             };
           });
         }
@@ -590,7 +593,15 @@ Component({
       openFloraRoute(
         'bouquet-detail',
         { id },
-        tile ? { coverUrl: tile.imageUrl, name: tile.name, shortName: tile.shortName } : undefined,
+        tile
+          ? {
+              coverUrl: tile.imageUrl,
+              hdCoverUrl: tile.fallbackImageUrl,
+              detailKey: tile.detailKey,
+              name: tile.name,
+              shortName: tile.shortName,
+            }
+          : undefined,
       );
     },
 

@@ -38,6 +38,7 @@ interface BouquetResultView {
   readonly coverUrl: string;
   readonly primaryCoverUrl: string;
   readonly fallbackCoverUrl: string;
+  readonly detailKey?: string;
   readonly fallbackUsed?: boolean;
   readonly imageError?: boolean;
   readonly retryTick?: number;
@@ -52,6 +53,7 @@ function toResult(bouquet: BouquetSummary): BouquetResultView {
     coverUrl: primaryCoverUrl,
     primaryCoverUrl,
     fallbackCoverUrl: resolveMediaUrl(bouquet.coverImageKey),
+    detailKey: bouquet.detailKey || '',
   };
 }
 
@@ -386,7 +388,15 @@ Component({
       openFloraRoute(
         'bouquet-detail',
         { id },
-        found ? { coverUrl: found.coverUrl, name: found.name, subtitle: found.stemsSummary } : undefined,
+        found
+          ? {
+              coverUrl: found.coverUrl,
+              hdCoverUrl: found.fallbackCoverUrl,
+              detailKey: found.detailKey,
+              name: found.name,
+              subtitle: found.stemsSummary,
+            }
+          : undefined,
       );
     },
 

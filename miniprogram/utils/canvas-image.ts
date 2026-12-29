@@ -272,6 +272,13 @@ async function resolveToLocalPath(ref: CanvasImageRef, purpose: CanvasImagePurpo
   }
 }
 
+export async function prefetchCanvasImage(
+  ref: CanvasImageRef,
+  purpose: CanvasImagePurpose = 'cover',
+): Promise<string> {
+  return resolveToLocalPath(ref, purpose);
+}
+
 export async function loadCanvasImage(
   canvas: WechatMiniprogram.Canvas,
   ref: CanvasImageRef,

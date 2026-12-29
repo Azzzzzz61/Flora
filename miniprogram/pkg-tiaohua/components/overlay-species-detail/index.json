@@ -2,7 +2,6 @@
   "component": true,
   "styleIsolation": "apply-shared",
   "usingComponents": {
-    "top-nav": "/components/top-nav/index",
-    "flora-watermark": "/components/flora-watermark/index"
+    "top-nav": "/components/top-nav/index"
   }
 }

@@ -2,7 +2,7 @@ import type { FloraAppOption } from '../../app';
 import { normalizeCollectionChannel, SEASON_MONTHS } from '../../config/catalog-constants';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { getSeasonMeta, SEASON_ORDER } from '../../config/seasons';
-import { rankBouquetsForShelf, toBouquetSummary } from '../../services/bouquet';
+import { rankBouquetsForShelf, rememberBouquetSummaries, toBouquetSummary } from '../../services/bouquet';
 import { bootstrapCatalog, getBouquetsIndex, getSpeciesIndex, isCatalogDegraded } from '../../services/catalog-client';
 import { MOCK_DATA } from '../../services/mock-data';
 import { ERROR_CODES, FloraApiError } from '../../services/request';
@@ -281,6 +281,7 @@ export async function listCollectionBouquetPage(query: CollectionQuery): Promise
   if (!bouquets || !species || bouquets.version !== ptr.version || species.version !== ptr.version) {
     throw new FloraApiError(ERROR_CODES.SERVICE_UNAVAILABLE, '专题目录暂不可用，请稍后重试');
   }
+  rememberBouquetSummaries(bouquets.items);
   const key = [ptr.version, query.channel, query.subTab, query.season].join('|');
   if (!lastShelf || lastShelf.bouquets !== bouquets.items || lastShelf.species !== species.items || lastShelf.key !== key) {
     lastShelf = {

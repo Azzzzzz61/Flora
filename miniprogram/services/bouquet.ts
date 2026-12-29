@@ -25,8 +25,10 @@ import {
   bootstrapCatalog,
   clampLimit,
   decodeLocalCursor,
+  fetchCatalogObjectByKey,
   fetchVerifiedCatalogObject,
   getBouquetsIndex,
+  getCatalogCacheGeneration,
   getCatalogDetailObject,
   getCatalogManifest,
   getFirstShelfPage,
@@ -91,6 +93,59 @@ type AnyBouquet = BouquetSummary | BouquetItem;
 
 const MOCK_CATALOG_VERSION = 'mock-v1';
 const DEFAULT_PAGE_LIMIT = 12;
+const MAX_DETAIL_CACHE = 48;
+const DETAIL_KEY_REGEX = /^objects\/[0-9a-f]{64}\.json$/;
+
+let lastBouquetCacheGen = -1;
+const detailCache = new Map<string, BouquetItem>();
+const knownDetailKeyById = new Map<string, string>();
+const knownSummaryById = new Map<string, BouquetSummary>();
+
+function ensureBouquetCacheFresh(): void {
+  const gen = getCatalogCacheGeneration();
+  if (gen !== lastBouquetCacheGen) {
+    lastBouquetCacheGen = gen;
+    detailCache.clear();
+    knownDetailKeyById.clear();
+    knownSummaryById.clear();
+  }
+}
+
+export function resetBouquetCacheForTest(): void {
+  detailCache.clear();
+  knownDetailKeyById.clear();
+  knownSummaryById.clear();
+  lastBouquetCacheGen = getCatalogCacheGeneration();
+}
+
+export function rememberBouquetSummaries(items: readonly AnyBouquet[]): void {
+  if (!items.length) return;
+  ensureBouquetCacheFresh();
+  for (const item of items) {
+    if (!item?.id) continue;
+    const summary = toBouquetSummary(item);
+    knownSummaryById.set(item.id, summary);
+    if (item.detailKey && DETAIL_KEY_REGEX.test(item.detailKey)) {
+      knownDetailKeyById.set(item.id, item.detailKey);
+    }
+  }
+}
+
+function setDetailCache(id: string, item: BouquetItem): void {
+  ensureBouquetCacheFresh();
+  if (detailCache.has(id)) detailCache.delete(id);
+  detailCache.set(id, item);
+  while (detailCache.size > MAX_DETAIL_CACHE) {
+    const oldest = detailCache.keys().next().value;
+    if (oldest !== undefined) detailCache.delete(oldest);
+    else break;
+  }
+  knownSummaryById.set(id, toBouquetSummary(item));
+  if (item.detailKey && DETAIL_KEY_REGEX.test(item.detailKey)) {
+    knownDetailKeyById.set(id, item.detailKey);
+  }
+}
+
 export function toBouquetSummary(item: AnyBouquet): BouquetSummary {
   return {
     id: item.id,
@@ -130,7 +185,9 @@ export async function listBouquetPage(
   limit = DEFAULT_PAGE_LIMIT,
 ): Promise<Page<BouquetSummary>> {
   const page = await loadBouquetPage(query, cursor, limit);
-  return { ...page, items: page.items.map(normalizeBouquetRecord) };
+  const normalized = page.items.map(normalizeBouquetRecord);
+  rememberBouquetSummaries(normalized);
+  return { ...page, items: normalized };
 }
 
 async function loadBouquetPage(
@@ -274,6 +331,7 @@ export async function getBouquetSummaries(
   try {
     const idx = await getBouquetsIndex(ptr);
     if (idx && idx.version === ptr.version) {
+      rememberBouquetSummaries(idx.items);
       const byId = new Map(idx.items.map((b) => [b.id, toBouquetSummary(b)]));
       for (const id of unique) {
         const found = byId.get(id);
@@ -293,10 +351,12 @@ export async function getBouquetSummaries(
     }>('flora-catalog', 'catalog.batch', { version: ptr.version, kind: 'bouquet', ids: chunk });
     for (const entry of res.items || []) {
       if (entry.status === 'available' && entry.item) {
-        result.set(entry.id, toBouquetSummary(entry.item));
+        const summary = toBouquetSummary(entry.item);
+        result.set(entry.id, summary);
       }
     }
   }
+  rememberBouquetSummaries([...result.values()]);
   return result;
 }
 
@@ -333,21 +393,53 @@ function toBouquetDetail(item: BouquetItem): BouquetItem {
   return { ...toBouquetSummary(item), sizeSpec, vaseLife, recipeSummary, stems, plushiePlacement };
 }
 
-export async function getBouquetById(id: string): Promise<BouquetItem | null> {
+export async function getBouquetById(
+  id: string,
+  options?: { readonly detailKey?: string },
+): Promise<BouquetItem | null> {
   if (!id) return null;
   if (FEATURES.USE_MOCK_DATA) {
     const found = MOCK_DATA.bouquets.find((b) => b.id === id) || null;
     return mockDelay(found ? toBouquetDetail(found) : null);
   }
+  ensureBouquetCacheFresh();
+  // 1. 内存详情缓存命中：0ms 直出
+  if (detailCache.has(id)) {
+    const cached = detailCache.get(id)!;
+    detailCache.delete(id);
+    detailCache.set(id, cached);
+    return cached;
+  }
+  // 2. 已知 detailKey 快路径：直拉单束详情 JSON，彻底跳过 1.40 MB bouquetsIndex
+  const directKey = (options?.detailKey && DETAIL_KEY_REGEX.test(options.detailKey))
+    ? options.detailKey
+    : knownDetailKeyById.get(id);
+  if (directKey) {
+    try {
+      const direct = await fetchCatalogObjectByKey<BouquetItem>(directKey);
+      if (direct && direct.id === id) {
+        const normalized = toBouquetDetail({ ...direct, detailKey: direct.detailKey || directKey });
+        setDetailCache(id, normalized);
+        return normalized;
+      }
+    } catch {
+      // 快路径失败回退至索引/云函数兜底
+    }
+  }
+  // 3. 冷启直达无已知 detailKey 兜底：查全量索引或云函数 catalog.detail
   let knownDetailKey: string | undefined;
   try {
     const idx = await getBouquetsIndex();
+    if (idx?.items) rememberBouquetSummaries(idx.items);
     knownDetailKey = idx?.items.find((b) => b.id === id)?.detailKey;
   } catch {
     // 直接走 catalog.detail
   }
   const item = await getCatalogDetailObject<BouquetItem>('bouquet', id, knownDetailKey);
-  return item ? toBouquetDetail(item) : null;
+  if (!item) return null;
+  const normalized = toBouquetDetail({ ...item, detailKey: item.detailKey || knownDetailKey });
+  setDetailCache(id, normalized);
+  return normalized;
 }
 
 function cleanSummaryText(value?: string): string {
@@ -413,7 +505,9 @@ export async function listSimilarBouquets(bouquetId: string, limit = 4): Promise
     { version: ptr.version, bouquetId, limit: safeLimit },
     { dedupeKey: `similar:${ptr.version}:${bouquetId}:${safeLimit}` },
   );
-  return (res.items || []).map(toBouquetSummary);
+  const items = (res.items || []).map(toBouquetSummary);
+  rememberBouquetSummaries(items);
+  return items;
 }
 
 export async function listBouquetsBySpecies(speciesId: string, limit = 30): Promise<BouquetSummary[]> {
@@ -445,7 +539,9 @@ export async function listBouquetsBySpecies(speciesId: string, limit = 30): Prom
     { version: ptr.version, speciesId, limit: safeLimit },
     { dedupeKey: `bySpecies:${ptr.version}:${speciesId}:${safeLimit}` },
   );
-  return (res.items || []).map(toBouquetSummary);
+  const items = (res.items || []).map(toBouquetSummary);
+  rememberBouquetSummaries(items);
+  return items;
 }
 
 export async function countBouquetsBySpecies(speciesId: string): Promise<number> {

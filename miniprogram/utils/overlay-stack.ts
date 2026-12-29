@@ -6,6 +6,8 @@ export type OverlayParams = Readonly<Record<string, string | undefined>>;
 
 export interface OverlaySeed {
   readonly coverUrl?: string;
+  readonly hdCoverUrl?: string;
+  readonly detailKey?: string;
   readonly name?: string;
   readonly shortName?: string;
   readonly badgeText?: string;
@@ -118,7 +120,7 @@ function cleanSeed(seed?: OverlaySeed): OverlaySeed | undefined {
   if (!seed || typeof seed !== 'object') return undefined;
   const out: Record<string, string> = {};
   const keys: ReadonlyArray<keyof OverlaySeed> = [
-    'coverUrl', 'name', 'shortName', 'badgeText', 'badgeTone', 'meaningShort', 'subtitle',
+    'coverUrl', 'hdCoverUrl', 'detailKey', 'name', 'shortName', 'badgeText', 'badgeTone', 'meaningShort', 'subtitle',
   ];
   for (const k of keys) {
     const v = seed[k];

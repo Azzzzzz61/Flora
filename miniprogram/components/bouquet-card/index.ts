@@ -53,15 +53,17 @@ Component({
       const coverUrl = this.data.imgFallback && item.fallbackCoverUrl
         ? item.fallbackCoverUrl
         : (item.coverUrl || '');
+      const hdCoverUrl = item.fallbackCoverUrl || '';
+      const detailKey = item.detailKey || '';
       const name = item.name || item.shortName || '';
       const shortName = item.shortName || item.name || '';
       const badgeText = item.badgeText || '';
       const badgeTone = item.badgeTone || '';
       const subtitle = item.stemsBrief || item.stemsSummary || '';
-      if (coverUrl || name || shortName || badgeText || subtitle) {
+      if (coverUrl || hdCoverUrl || detailKey || name || shortName || badgeText || subtitle) {
         this.triggerEvent('tap', {
           id: item.id,
-          seed: { coverUrl, name, shortName, badgeText, badgeTone, subtitle },
+          seed: { coverUrl, hdCoverUrl, detailKey, name, shortName, badgeText, badgeTone, subtitle },
         });
       } else {
         this.triggerEvent('tap', { id: item.id });

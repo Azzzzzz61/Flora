@@ -342,8 +342,10 @@ function checkMiniUi(root, extension) {
       && speciesWxml.includes('title="{{navTitle}}"')
       && speciesWxml.includes('wx:if="{{related.length || relatedLoading || relatedFailed}}"')
       && !speciesWxml.includes('单花图鉴百科')
-      && !speciesWxml.includes('暂无关联花束'),
-    '单花详情须满足顶栏滚动淡入花名、剧毒单行不重复与空关联整块隐藏',
+      && !speciesWxml.includes('暂无关联花束')
+      && !speciesWxml.includes('<flora-watermark')
+      && !read('pkg-tiaohua/components/overlay-species-detail/index.json').includes('flora-watermark'),
+    '单花详情须满足顶栏滚动淡入花名、剧毒单行不重复、空关联整块隐藏且保持纯白无水印',
   );
   assert.match(topNavWxss, /\.back-circle\s*\{[^}]*rgba\(11,\s*5,\s*29,\s*0\.08\)/s,
     'top-nav 返回圈描边须可见，防纯白顶栏隐形');
@@ -446,8 +448,10 @@ function checkMiniUi(root, extension) {
     detailWxml.includes("pet && pet.tone === 'success'")
       && detailWxml.includes("pet && pet.tone !== 'success' && pet.compactText")
       && detailWxml.includes('detail-sheet {{scrolled ? \'is-scrolled\' : \'\'}}')
-      && detailWxml.includes('flora-ico-home'),
-    '花束详情须单一收敛养宠提示、滚动展平圆角并兼容冷启回首页图标',
+      && detailWxml.includes('flora-ico-home')
+      && detailWxml.includes('id="bouquetPreviewCanvas"')
+      && detailWxml.includes('lazy-load="{{true}}"'),
+    '花束详情须单一收敛养宠提示、滚动展平圆角、兼容冷启回首页、配料懒加载并挂离屏水印画布',
   );
   assert.match(detailWxss, /\.stem-thumb\s*\{[^}]*background-color:\s*var\(--bg\);/s,
     '花束详情所用花材单花缩略图须为纯白无影画布');

@@ -22,8 +22,8 @@
       <view class="hero-media">
         <view class="hero-frame hero-frame-cover" bindtap="onPreview"
           aria-role="button" aria-label="预览{{bouquet ? bouquet.name : seedName}}成品大图">
-          <image wx:if="{{seedCoverUrl && !hdCoverReady && !coverError}}" class="hero-img hero-img--seed" src="{{seedCoverUrl}}" mode="aspectFill" />
-          <image wx:if="{{coverUrl && !coverError}}" class="hero-img {{seedCoverUrl && !hdCoverReady ? 'hero-img--hd-pending' : ''}}" src="{{coverUrl}}" data-tick="{{coverRetryTick}}" bindload="onCoverImageLoad" binderror="onCoverImageError" mode="aspectFill" />
+          <image wx:if="{{seedCoverUrl && !coverError}}" class="hero-img hero-img--seed" src="{{seedCoverUrl}}" mode="aspectFill" />
+          <image wx:if="{{coverUrl && !coverError}}" class="hero-img {{seedCoverUrl ? 'hero-img--hd-overlay' : ''}} {{seedCoverUrl && !hdCoverReady ? 'hero-img--hd-pending' : ''}}" src="{{coverUrl}}" data-tick="{{coverRetryTick}}" bindload="onCoverImageLoad" binderror="onCoverImageError" mode="aspectFill" />
           <view wx:elif="{{coverError}}" class="flora-img-retry" catchtap="onRetryCoverImage" aria-role="button" aria-label="重新加载花束主图">
             <text>图片加载失败</text>
             <text class="flora-img-retry__action">轻点重试</text>
@@ -65,7 +65,7 @@
             <view wx:for="{{stems}}" wx:key="id" class="stem-card" hover-class="is-pressed" hover-start-time="10" hover-stay-time="90" aria-role="button"
               aria-label="查看{{item.name}}单花详情" data-id="{{item.id}}" bindtap="onOpenStemSpecies">
               <view class="stem-thumb">
-                <image wx:if="{{!item.imageError}}" class="stem-thumb-img" src="{{item.imageUrl}}" data-id="{{item.id}}" data-tick="{{item.retryTick || 0}}" binderror="onStemImageError" mode="aspectFit" />
+                <image wx:if="{{!item.imageError}}" class="stem-thumb-img" src="{{item.imageUrl}}" lazy-load="{{true}}" data-id="{{item.id}}" data-tick="{{item.retryTick || 0}}" binderror="onStemImageError" mode="aspectFit" />
                 <view wx:else class="flora-img-retry" data-id="{{item.id}}" catchtap="onRetryStemImage" aria-role="button" aria-label="重新加载{{item.name}}缩略图">
                   <text class="flora-img-retry__action">重试</text>
                 </view>
@@ -106,6 +106,9 @@
 
     <view wx:if="{{!bouquet && !seedName && !seedCoverUrl}}" class="detail-head" style="padding-top: {{nav.totalHeaderHeight + 16}}px;">{{message}}</view>
   </scroll-view>
+
+  <!-- 离屏 2D Canvas：用于点击大图预览时实时 1:1 压印 Flora 水印，严禁泄露无水印裸图 -->
+  <canvas id="bouquetPreviewCanvas" type="2d" class="offscreen-canvas" />
 
   <!-- 底部操作栏：收藏 + 52px 墨黑主 CTA（存在 seed 时首帧即呈现，零白闪） -->
   <view wx:if="{{bouquet || seedName || seedCoverUrl}}" class="flora-bottom-bar bottom-bar">

@@ -28,7 +28,6 @@
           <text>图片加载失败</text>
           <text class="flora-img-retry__action">轻点重试</text>
         </view>
-        <flora-watermark wx:if="{{!specimenError && (imageUrl || seedCoverUrl)}}" size="md" offsetBottom="{{10}}" offsetRight="{{12}}" />
       </view>
 
       <view wx:if="{{cultivarOptions.length >= 2}}" class="cultivar-switcher">

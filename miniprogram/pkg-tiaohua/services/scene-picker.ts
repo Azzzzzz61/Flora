@@ -15,6 +15,7 @@ import type {
   VibeKey,
 } from '../../types/scene-picker';
 import type { FlowerSpecies, SpeciesSummary } from '../../types/species';
+import { rememberBouquetSummaries } from '../../services/bouquet';
 import {
   bootstrapCatalog,
   getBouquetsIndex,
@@ -101,6 +102,7 @@ export async function matchScenePickerBouquetsAsync(
   assertPetFilterAvailable(query);
   if (indexes && indexes[0] && indexes[1]) {
     const [bIdx, sIdx, sceneCfg] = indexes;
+    rememberBouquetSummaries(bIdx.items);
     const result = matchScenePickerBouquets(query, bIdx.items, sIdx.items, { ...sceneCfg?.config, limit });
     if (!result.totalMatched) onEmpty?.(computeSingleRelaxOptions(query, { bouquets: bIdx.items, species: sIdx.items }));
     return result;
@@ -128,5 +130,6 @@ export async function matchScenePickerBouquetsAsync(
   const items = res.items.map(rec => ({
     ...rec, bouquet: normalizeBouquetRecord(rec.bouquet), formLabel: FORM_LABEL_MAP[bouquetFormOf(rec.bouquet)],
   }));
+  rememberBouquetSummaries(items.map(rec => rec.bouquet));
   return { items, totalMatched, hasMore: page.offset + res.items.length < totalMatched, ...page };
 }

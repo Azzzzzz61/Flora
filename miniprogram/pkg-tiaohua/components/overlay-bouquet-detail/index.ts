@@ -6,6 +6,7 @@ import { isCatalogDegraded } from '../../../services/catalog-client';
 import { getSpeciesSummaries } from '../../../services/species';
 import { isBouquetSaved, setBouquetSaved } from '../../../services/user';
 import type { BouquetItem } from '../../../types/bouquet';
+import type { StemSpec } from '../../../types/species';
 import { getNavMetrics } from '../../../utils/nav';
 import { openFloraRoute, type OverlaySeed } from '../../../utils/overlay-stack';
 import {
@@ -19,6 +20,11 @@ import {
   triggerOverlayClose,
 } from '../../utils/overlay-common';
 import { getBouquetPetNote, PET_UNVERIFIED, type PetNote } from '../../utils/pet-safety';
+import {
+  getCachedWatermarkedPreview,
+  prefetchBouquetHeroImage,
+  renderWatermarkedBouquetPreview,
+} from '../../utils/watermark-canvas';
 
 const ROLE_LABELS: Record<string, string> = {
   main: '主花',
@@ -51,6 +57,39 @@ function buildCraftMaterials(bouquet: BouquetItem): { role: string; content: str
   ].filter((item) => Boolean(item.content));
 }
 
+function slimBouquetForView(bouquet: BouquetItem): BouquetItem {
+  if (!bouquet.stems.length) return bouquet;
+  return {
+    ...bouquet,
+    stems: bouquet.stems.map((stem) => (
+      stem.relatedBouquetIds.length ? { ...stem, relatedBouquetIds: [] } : stem
+    )),
+  };
+}
+
+function stemsViewEqual(a: readonly StemCardView[], b: readonly StemCardView[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.id !== y.id
+      || x.name !== y.name
+      || x.caption !== y.caption
+      || x.imageUrl !== y.imageUrl
+      || x.primaryImageUrl !== y.primaryImageUrl
+      || x.fallbackImageUrl !== y.fallbackImageUrl
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const SEED_CLEAR_DELAY_MS = 220;
+const SIMILAR_DEFER_FALLBACK_MS = 1200;
+const HERO_PREFETCH_DELAY_MS = 600;
+
 Component({
   options: {
     pureDataPattern: /^_/,
@@ -66,7 +105,14 @@ Component({
     _saveVersion: 0,
     _loadSeq: 0,
     _similarSeq: 0,
+    _fullStems: [] as readonly StemSpec[],
+    _pendingSimilarBouquetId: '',
+    _pendingSimilarSeq: 0,
+    _previewBusy: false,
     _favPopTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    _seedClearTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    _similarDeferTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    _prefetchTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     bouquet: null as BouquetItem | null,
     displaySizeSpec: '',
     seedCoverUrl: '',
@@ -98,27 +144,30 @@ Component({
     attached() {
       const seed = (this.properties.seed || {}) as OverlaySeed;
       const { patch: initPatch } = buildInitialScrollPatch(this.properties.initialScrollTop, 200);
-      if (seed.coverUrl || seed.name || seed.shortName || seed.badgeText) {
+      if (seed.coverUrl || seed.hdCoverUrl || seed.name || seed.shortName || seed.badgeText) {
         const seedName = seed.name || seed.shortName || '';
-        initPatch.seedCoverUrl = seed.coverUrl || '';
+        const seedCoverUrl = seed.coverUrl || '';
+        const seedHdUrl = seed.hdCoverUrl || '';
+        initPatch.seedCoverUrl = seedCoverUrl;
         initPatch.seedName = seedName;
         initPatch.seedBadgeText = seed.badgeText || '';
         initPatch.seedBadgeTone = seed.badgeTone || 'soft';
         initPatch.nameLong = seedName.length >= 15;
+        if (seedHdUrl) {
+          initPatch.coverUrl = seedHdUrl;
+          initPatch.hdCoverReady = Boolean(seedCoverUrl && seedHdUrl === seedCoverUrl);
+        }
       }
       if (Object.keys(initPatch).length) this.setData(initPatch);
       this.syncRootState();
       notifyOverlayReady(this);
-      this.loadBouquet(this.properties.bouquetId);
+      this.loadBouquet(this.properties.bouquetId, seed.detailKey);
     },
 
     detached() {
       this.data._loadSeq += 1;
       this.data._similarSeq += 1;
-      if (this.data._favPopTimer !== undefined) {
-        clearTimeout(this.data._favPopTimer);
-        this.data._favPopTimer = undefined;
-      }
+      this.clearAsyncTimers();
     },
   },
 
@@ -150,18 +199,73 @@ Component({
       }
     },
 
-    async loadBouquet(id?: string) {
+    clearAsyncTimers() {
+      if (this.data._favPopTimer !== undefined) {
+        clearTimeout(this.data._favPopTimer);
+        this.data._favPopTimer = undefined;
+      }
+      if (this.data._seedClearTimer !== undefined) {
+        clearTimeout(this.data._seedClearTimer);
+        this.data._seedClearTimer = undefined;
+      }
+      if (this.data._similarDeferTimer !== undefined) {
+        clearTimeout(this.data._similarDeferTimer);
+        this.data._similarDeferTimer = undefined;
+      }
+      if (this.data._prefetchTimer !== undefined) {
+        clearTimeout(this.data._prefetchTimer);
+        this.data._prefetchTimer = undefined;
+      }
+      this.data._pendingSimilarBouquetId = '';
+      this.data._pendingSimilarSeq = 0;
+    },
+
+    flushDeferredSimilar(expectedLoadSeq?: number) {
+      if (this.data._similarDeferTimer !== undefined) {
+        clearTimeout(this.data._similarDeferTimer);
+        this.data._similarDeferTimer = undefined;
+      }
+      const pendingId = this.data._pendingSimilarBouquetId;
+      const pendingSeq = this.data._pendingSimilarSeq;
+      if (!pendingId) return;
+      const targetSeq = expectedLoadSeq ?? this.data._loadSeq;
+      if (targetSeq !== this.data._loadSeq || pendingSeq !== targetSeq) return;
+      this.data._pendingSimilarBouquetId = '';
+      this.data._pendingSimilarSeq = 0;
+      void this.loadSimilar(pendingId, targetSeq);
+    },
+
+    scheduleHeroPrefetch(url: string, seq: number) {
+      if (!url) return;
+      if (this.data._prefetchTimer !== undefined) {
+        clearTimeout(this.data._prefetchTimer);
+        this.data._prefetchTimer = undefined;
+      }
+      this.data._prefetchTimer = setTimeout(() => {
+        this.data._prefetchTimer = undefined;
+        if (seq !== this.data._loadSeq || this.data.coverError) return;
+        prefetchBouquetHeroImage(url).catch(() => undefined);
+      }, HERO_PREFETCH_DELAY_MS);
+    },
+
+    async loadBouquet(id?: string, detailKey?: string) {
       const seq = ++this.data._loadSeq;
+      this.clearAsyncTimers();
       try {
         const bouquetId = id || await firstShelfBouquetId();
-        // 阶段 1：优先拉取主花束立即上屏（安全证据未齐前先保守显示 PET_UNVERIFIED）
-        const bouquet = bouquetId ? await getBouquetById(bouquetId) : null;
+        const resolvedDetailKey = detailKey || ((this.properties.seed as OverlaySeed | undefined)?.detailKey || '');
+        // 阶段 1：优先走已知 detailKey 直取单束详情（跳过 1.40 MB 索引）立即上屏
+        const bouquet = bouquetId
+          ? await getBouquetById(bouquetId, resolvedDetailKey ? { detailKey: resolvedDetailKey } : undefined)
+          : null;
         if (seq !== this.data._loadSeq) return;
         if (!bouquet) {
+          this.data._fullStems = [];
           this.setData({ message: '未找到这款花束', seedCoverUrl: '', seedName: '', seedBadgeText: '' });
           return;
         }
 
+        this.data._fullStems = bouquet.stems;
         const initialStems: StemCardView[] = bouquet.materialType === 'artificial'
           ? []
           : bouquet.stems.map((stem) => {
@@ -180,14 +284,25 @@ Component({
           : buildCraftMaterials(bouquet);
 
         const hdCoverUrl = resolveMediaUrl(bouquet.coverImageKey);
-        const sameAsSeed = Boolean(this.data.seedCoverUrl && hdCoverUrl === this.data.seedCoverUrl);
+        const thumbCoverUrl = resolveMediaUrl(bouquet.thumbImageKey || bouquet.coverImageKey);
+        const alreadyLoadedSameHd = Boolean(
+          hdCoverUrl && this.data.coverUrl === hdCoverUrl && this.data.hdCoverReady,
+        );
+        // 独立分享页 / 无 seed 场景优先用 29 KB WebP 缩略图垫底，避免灰框空等高清主图
+        let nextSeedCoverUrl = this.data.seedCoverUrl;
+        if (!alreadyLoadedSameHd && !nextSeedCoverUrl && thumbCoverUrl && thumbCoverUrl !== hdCoverUrl) {
+          nextSeedCoverUrl = thumbCoverUrl;
+        }
+        const sameAsSeed = Boolean(nextSeedCoverUrl && hdCoverUrl === nextSeedCoverUrl);
+        const nextHdReady = alreadyLoadedSameHd || !nextSeedCoverUrl || sameAsSeed;
         const displaySizeSpec = formatBouquetFormSpec(bouquet.form, bouquet.wrappingStyle, bouquet.sizeSpec);
         this.setData({
-          bouquet,
+          bouquet: slimBouquetForView(bouquet),
           displaySizeSpec,
-          // 详情大图与预览强制高清 coverImageKey JPG；若与缓存 seed 不同源则静默叠层加载，零解码黑/白闪
+          seedCoverUrl: nextSeedCoverUrl,
+          // 详情大图与预览强制高清 coverImageKey JPG；若与缓存 seed 不同源则静默叠层加载，零闪灰
           coverUrl: hdCoverUrl,
-          hdCoverReady: !this.data.seedCoverUrl || sameAsSeed,
+          hdCoverReady: nextHdReady,
           coverError: false,
           nameLong: bouquet.name.length >= 15,
           pet: PET_UNVERIFIED,
@@ -200,7 +315,7 @@ Component({
 
         this.refreshSaved();
 
-        // 阶段 2：并行后补单花安全证据与相似花束推荐（各自独立就绪、互不阻塞）
+        // 阶段 2：补齐单花安全证据（未变更 stem 展示字段时跳过重复 setData）
         const stemsAndPetTask = (async () => {
           const refSpeciesIds = [
             ...bouquet.speciesIds,
@@ -217,27 +332,47 @@ Component({
           const craftMaterials = entries.length ? [] : buildCraftMaterials(bouquet);
           const rawPet = getBouquetPetNote(bouquet, speciesList);
           const pet = isCatalogDegraded() && rawPet.tone === 'success' ? PET_UNVERIFIED : rawPet;
-          this.setData({
-            pet,
-            stems: entries.map((stem) => {
-              const primaryImageUrl = resolveMediaUrl(stem.thumbImageKey || stem.imageKey);
-              return {
-                id: stem.id,
-                name: stem.name,
-                imageUrl: primaryImageUrl,
-                primaryImageUrl,
-                fallbackImageUrl: resolveMediaUrl(stem.imageKey),
-                caption: 'roleLabel' in stem
-                  ? (stem.roleLabel.trim() || ROLE_LABELS[stem.role] || speciesById.get(stem.speciesId || '')?.vibe || '')
-                  : stem.vibe,
-              };
-            }),
-            craftMaterials,
+          const nextStems: StemCardView[] = entries.map((stem) => {
+            const primaryImageUrl = resolveMediaUrl(stem.thumbImageKey || stem.imageKey);
+            return {
+              id: stem.id,
+              name: stem.name,
+              imageUrl: primaryImageUrl,
+              primaryImageUrl,
+              fallbackImageUrl: resolveMediaUrl(stem.imageKey),
+              caption: 'roleLabel' in stem
+                ? (stem.roleLabel.trim() || ROLE_LABELS[stem.role] || speciesById.get(stem.speciesId || '')?.vibe || '')
+                : stem.vibe,
+            };
           });
+          const patch: Record<string, unknown> = { pet };
+          if (!stemsViewEqual(this.data.stems, nextStems)) {
+            patch.stems = nextStems;
+          }
+          if (
+            craftMaterials.length !== this.data.craftMaterials.length
+            || craftMaterials.some((c, i) => (
+              c.role !== this.data.craftMaterials[i]?.role || c.content !== this.data.craftMaterials[i]?.content
+            ))
+          ) {
+            patch.craftMaterials = craftMaterials;
+          }
+          this.setData(patch);
         })();
 
-        const similarTask = this.loadSimilar(bouquet.id, seq);
-        await Promise.allSettled([stemsAndPetTask, similarTask]);
+        // 带宽错峰：远端 HTTPS 高清主图尚未就绪时推迟相似花束（392 KB 索引 + 4 图）至主图 load 或 1200ms 兜底
+        const shouldDeferSimilar = /^https:\/\//i.test(hdCoverUrl) && !nextHdReady;
+        if (shouldDeferSimilar) {
+          this.data._pendingSimilarBouquetId = bouquet.id;
+          this.data._pendingSimilarSeq = seq;
+          this.data._similarDeferTimer = setTimeout(() => {
+            this.flushDeferredSimilar(seq);
+          }, SIMILAR_DEFER_FALLBACK_MS);
+          await Promise.allSettled([stemsAndPetTask]);
+        } else {
+          const similarTask = this.loadSimilar(bouquet.id, seq);
+          await Promise.allSettled([stemsAndPetTask, similarTask]);
+        }
       } catch {
         if (seq === this.data._loadSeq) {
           this.setData({ message: '花束加载失败，请返回重试', seedCoverUrl: '', seedName: '', seedBadgeText: '' });
@@ -328,19 +463,73 @@ Component({
     },
 
     onPreview() {
-      const url = this.data.coverUrl || this.data.seedCoverUrl;
-      if (!url || this.data.coverError) return;
-      wx.previewImage({ urls: [url], current: url });
+      return this.onTapHeroImage();
+    },
+
+    async onTapHeroImage() {
+      const sourceUrl = this.data.coverUrl;
+      if (!sourceUrl || this.data.coverError || this.data._previewBusy) return;
+      const cachedPath = getCachedWatermarkedPreview(sourceUrl);
+      if (cachedPath) {
+        wx.previewImage({ urls: [cachedPath], current: cachedPath });
+        return;
+      }
+      this.data._previewBusy = true;
+      const seq = this.data._loadSeq;
+      let loadingShown = false;
+      try {
+        if (typeof wx.showLoading === 'function') {
+          wx.showLoading({ title: '加载高清图…', mask: true });
+          loadingShown = true;
+        }
+        const watermarkedPath = await renderWatermarkedBouquetPreview(
+          this,
+          '#bouquetPreviewCanvas',
+          sourceUrl,
+        );
+        if (loadingShown && typeof wx.hideLoading === 'function') {
+          wx.hideLoading();
+          loadingShown = false;
+        }
+        if (seq !== this.data._loadSeq) return;
+        wx.previewImage({ urls: [watermarkedPath], current: watermarkedPath });
+      } catch {
+        if (loadingShown && typeof wx.hideLoading === 'function') {
+          wx.hideLoading();
+          loadingShown = false;
+        }
+        // 严守版权红线：任何合成异常绝不回退无水印裸图 URL
+        wx.showToast({ title: '大图准备失败，请轻点重试', icon: 'none' });
+      } finally {
+        this.data._previewBusy = false;
+      }
     },
 
     onCoverImageLoad() {
-      if (!this.data.hdCoverReady || this.data.seedCoverUrl) {
-        this.setData({ hdCoverReady: true, seedCoverUrl: '' });
+      const seq = this.data._loadSeq;
+      if (!this.data.hdCoverReady) {
+        this.setData({ hdCoverReady: true });
+      }
+      if (this.data.seedCoverUrl) {
+        if (this.data._seedClearTimer !== undefined) {
+          clearTimeout(this.data._seedClearTimer);
+        }
+        this.data._seedClearTimer = setTimeout(() => {
+          this.data._seedClearTimer = undefined;
+          if (seq === this.data._loadSeq && this.data.seedCoverUrl) {
+            this.setData({ seedCoverUrl: '' });
+          }
+        }, SEED_CLEAR_DELAY_MS);
+      }
+      this.flushDeferredSimilar(seq);
+      if (this.data.coverUrl) {
+        this.scheduleHeroPrefetch(this.data.coverUrl, seq);
       }
     },
 
     onCoverImageError() {
       this.setData({ coverError: true });
+      this.flushDeferredSimilar(this.data._loadSeq);
     },
 
     onRetryCoverImage() {
@@ -369,7 +558,8 @@ Component({
         }
         return;
       }
-      const stem = bouquet?.stems.find((item) => item.id === targetId);
+      const fullStems = this.data._fullStems.length ? this.data._fullStems : (bouquet?.stems || []);
+      const stem = fullStems.find((item) => item.id === targetId);
       if (!bouquet || !stem) return;
       openFloraRoute(
         'species-detail',
@@ -412,10 +602,13 @@ Component({
         if (card) {
           seed = {
             coverUrl: card.coverUrl,
+            hdCoverUrl: card.fallbackCoverUrl,
+            detailKey: card.detailKey,
             name: card.name,
             shortName: card.shortName,
             badgeText: card.badgeText,
             badgeTone: card.badgeTone,
+            subtitle: card.stemsBrief,
           };
         }
       }

@@ -13,7 +13,7 @@ import type {
   WeChatPhoneLoginInput,
 } from '../types/user';
 import { readStorageStrict, removeStorage, STORAGE_KEYS, writeStorage } from '../utils/storage';
-import { isCatalogDegraded } from './catalog-client';
+import { clearCatalogFileCache, hasCatalogFileCache, isCatalogDegraded } from './catalog-client';
 import { MOCK_DATA } from './mock-data';
 import { callFlora, ERROR_CODES, FloraApiError, mockDelay } from './request';
 
@@ -714,9 +714,11 @@ export async function updateSavedBouquetRecipe(
 export async function clearLocalCache(): Promise<boolean> {
   const keys = wx.getStorageInfoSync().keys.filter(key => key.startsWith('flora_cat_')
     || key === STORAGE_KEYS.SEARCH_HISTORY || key === STORAGE_KEYS.LIKED_POST_IDS);
-  if (!keys.length) return false;
+  const hadFileCache = await hasCatalogFileCache().catch(() => false);
+  if (!keys.length && !hadFileCache) return false;
   for (const key of keys) removeStorage(key);
   const remaining = new Set(wx.getStorageInfoSync().keys);
   if (keys.some(key => remaining.has(key))) throw new Error('缓存清理失败');
+  await clearCatalogFileCache().catch(() => undefined);
   return true;
 }

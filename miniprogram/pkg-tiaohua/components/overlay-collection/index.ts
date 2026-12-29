@@ -32,6 +32,7 @@ interface CollectionCardView {
   readonly coverUrl: string;
   readonly primaryCoverUrl: string;
   readonly fallbackCoverUrl: string;
+  readonly detailKey?: string;
   readonly fallbackUsed?: boolean;
   readonly imageError?: boolean;
   readonly retryTick?: number;
@@ -53,6 +54,7 @@ function mapCollectionCard(bouquet: BouquetSummary): CollectionCardView {
     coverUrl: primaryCoverUrl,
     primaryCoverUrl,
     fallbackCoverUrl: resolveMediaUrl(bouquet.coverImageKey),
+    detailKey: bouquet.detailKey || '',
   };
 }
 
@@ -440,10 +442,13 @@ Component({
         card
           ? {
               coverUrl: card.coverUrl,
+              hdCoverUrl: card.fallbackCoverUrl,
+              detailKey: card.detailKey,
               name: card.name,
               shortName: card.shortName,
               badgeText: card.badgeText,
               badgeTone: card.badgeTone,
+              subtitle: card.stemsBrief,
             }
           : undefined,
       );

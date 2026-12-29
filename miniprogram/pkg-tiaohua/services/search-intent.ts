@@ -1,6 +1,6 @@
 import { FORM_DIRECTORY_META, FORM_LABEL_MAP } from '../../config/catalog-constants';
 import { FEATURES } from '../../config/features';
-import { listBouquetPage, rankBouquetsForShelf, toBouquetSummary } from '../../services/bouquet';
+import { listBouquetPage, rankBouquetsForShelf, rememberBouquetSummaries, toBouquetSummary } from '../../services/bouquet';
 import { bootstrapCatalog, getBouquetsIndex, getSpeciesIndex, isCatalogDegraded } from '../../services/catalog-client';
 import { MOCK_DATA } from '../../services/mock-data';
 import { splitPetQuery } from '../../services/shelf-core';
@@ -144,6 +144,7 @@ async function loadSummaries(): Promise<SceneSummaries | null> {
   const ptr = await bootstrapCatalog();
   if (ptr.empty || !ptr.version) return { bouquets: [], species: [] };
   const [b, s] = await Promise.all([getBouquetsIndex(ptr), getSpeciesIndex(ptr)]);
+  if (b?.items) rememberBouquetSummaries(b.items);
   return b && s && b.version === s.version ? { bouquets: b.items, species: s.items } : null;
 }
 

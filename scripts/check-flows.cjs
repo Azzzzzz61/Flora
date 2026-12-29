@@ -917,14 +917,18 @@ async function huajian() {
   '花束卡为 1:1 正方形完整展示 aspectFit，且已彻底移除爆炸图、包装行与旧偏好标签');
   assert.ok(recipeWxml.includes('<flora-watermark')
     && bouquetDetailWxml.includes('<flora-watermark')
-    && speciesDetailWxml.includes('<flora-watermark')
+    && bouquetDetailWxml.includes('id="bouquetPreviewCanvas"')
+    && bouquetDetailTs.includes('renderWatermarkedBouquetPreview')
+    && bouquetDetailTs.includes('大图准备失败，请轻点重试')
+    && !speciesDetailWxml.includes('<flora-watermark')
+    && !fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.json'), 'utf8').includes('flora-watermark')
     && fs.readFileSync(require.resolve('../miniprogram/components/bouquet-card/index.wxml'), 'utf8').includes('<flora-watermark')
     && ['huajian', 'wode'].every(tab =>
       !/flora-watermark|<bouquet-card/.test(fs.readFileSync(require.resolve('../miniprogram/pages/' + tab + '/index.wxml'), 'utf8')))
     && fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/utils/recipe-canvas.ts'), 'utf8').includes('ctx.globalAlpha = 0.28;')
     && fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/utils/recipe-canvas.ts'), 'utf8').includes('brandIconMonoUrl')
     && fs.readFileSync(require.resolve('../miniprogram/components/flora-watermark/index.wxss'), 'utf8').includes('opacity: 0.28'),
-  '花束详情/单花详情/双列卡片/花束卡及 Canvas 均接入 28% 单色右下角暗印，花鉴三列小格保持纯净');
+  '花束详情/双列卡片/花束卡及离屏 Canvas 均接入 28% 单色右下角暗印，单花详情与花鉴三列保持纯白无印');
   const recipeCanvasTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/utils/recipe-canvas.ts'), 'utf8');
   const recipeRenderTs = recipeCanvasTs.slice(recipeCanvasTs.indexOf('export async function renderRecipeCardToTempFile'));
   assert.ok(recipeCanvasTs.includes('function fitImage')
@@ -2044,11 +2048,43 @@ async function browse() {
   const coldRecipe = page('recipe-card');
   await coldRecipe.onLoad({});
   assert.equal(coldRecipe.data.recipe.bouquetId, first);
-  bouquetDetail.onPreview();
-  assert.deepEqual(previewCall, {
-    urls: [bouquetDetail.data.coverUrl],
-    current: bouquetDetail.data.coverUrl,
+  const wmMod = load('pkg-tiaohua/utils/watermark-canvas');
+  wmMod.clearWatermarkedPreviewCache();
+  const wmCanvasStub = {
+    width: 0,
+    height: 0,
+    getContext: () => ({ fillStyle: '', globalAlpha: 1, fillRect() {}, save() {}, restore() {}, drawImage() {} }),
+    createImage: () => ({ width: 1200, height: 1200, set src(_u) { setImmediate(() => this.onload?.()); } }),
+  };
+  bouquetDetail.createSelectorQuery = () => ({
+    select() { return this; },
+    fields(_options, callback) { callback({ node: wmCanvasStub }); return this; },
+    exec() { return this; },
   });
+  previewCall = null;
+  await bouquetDetail.onPreview();
+  assert.deepEqual(previewCall, {
+    urls: ['memory.png'],
+    current: 'memory.png',
+  }, '花束详情点击大图必须经离屏 Canvas 压印 Flora 水印后打开 previewImage，严禁传裸图 URL');
+  assert.notEqual(previewCall.urls[0], bouquetDetail.data.coverUrl, '预览地址不得为无水印裸图');
+  wmMod.clearWatermarkedPreviewCache();
+  previewCall = null;
+  let wmFailToast = '';
+  const origToast = wx.showToast;
+  wx.showToast = opts => { wmFailToast = opts.title || ''; };
+  bouquetDetail.createSelectorQuery = () => ({
+    select() { return this; },
+    fields(_options, callback) { callback({ node: null }); return this; },
+    exec() { return this; },
+  });
+  try {
+    await bouquetDetail.onPreview();
+    assert.equal(previewCall, null, '离屏水印合成异常时严禁回退裸图 URL 调用 previewImage');
+    assert.equal(wmFailToast, '大图准备失败，请轻点重试');
+  } finally {
+    wx.showToast = origToast;
+  }
   const species = page('species-detail');
   await species.onLoad({ id: 'rose' });
   species.onSeeAll();
@@ -2361,6 +2397,7 @@ async function scenePicker() {
     assert.deepEqual(entry.params, { id: pickId }, '跳 bouquet-detail 仅传 id');
     assert.deepEqual(entry.seed, {
       coverUrl: pickCard.coverUrl,
+      hdCoverUrl: pickCard.fallbackCoverUrl,
       name: pickCard.name,
       shortName: pickCard.shortName,
       badgeText: pickCard.badgeText,
@@ -3995,18 +4032,199 @@ async function splash() {
 async function localCacheCleanup() {
   const kept = ['flora_session_v1', 'flora_saved_bouquets_v1', 'flora_season_v1', 'flora_splash_state_v1', 'flora_category'];
   const cleared = ['flora_cat_ptr_env_s4', 'flora_cat_obj_env_s4_ver_hash', 'flora_cat_old', 'flora_search_history_v1', STORAGE_KEYS.LIKED_POST_IDS];
-  for (const key of [...kept, ...cleared]) store.set(key, { key });
-  assert.equal(await account.clearLocalCache(), true);
-  assert.deepEqual([...store], kept.map(key => [key, { key }]));
-  assert.equal(await account.clearLocalCache(), false);
-  const remove = wx.removeStorageSync;
+  const virtualCatFiles = new Map([
+    ['wxfile://usr/flora_cat_cache/bouquets_' + 'a'.repeat(64) + '.json', '{}'],
+    ['wxfile://usr/flora_cat_cache/species_' + 'b'.repeat(64) + '.json', '{}'],
+  ]);
+  const origEnv = wx.env;
+  const origFs = wx.getFileSystemManager;
+  wx.env = { USER_DATA_PATH: 'wxfile://usr' };
+  wx.getFileSystemManager = () => ({
+    readdir({ dirPath, success }) {
+      const prefix = dirPath.replace(/\/+$/, '') + '/';
+      const files = [...virtualCatFiles.keys()]
+        .filter(p => p.startsWith(prefix))
+        .map(p => p.slice(prefix.length));
+      success?.({ files });
+    },
+    readFile({ filePath, success, fail }) {
+      if (virtualCatFiles.has(filePath)) success?.({ data: virtualCatFiles.get(filePath) });
+      else fail?.({ errMsg: 'ENOENT' });
+    },
+    writeFile({ filePath, data, success }) {
+      virtualCatFiles.set(filePath, String(data));
+      success?.();
+    },
+    unlink({ filePath, success }) {
+      virtualCatFiles.delete(filePath);
+      success?.();
+    },
+    mkdir({ success }) { success?.(); },
+  });
   try {
-    store.set(cleared[0], '');
-    wx.removeStorageSync = () => {};
-    await assert.rejects(account.clearLocalCache(), /缓存清理失败/);
+    for (const key of [...kept, ...cleared]) store.set(key, { key });
+    assert.equal(await account.clearLocalCache(), true);
+    assert.deepEqual([...store], kept.map(key => [key, { key }]));
+    assert.equal(virtualCatFiles.size, 0, 'clearLocalCache 必须联动清理 flora_cat_cache 索引缓存文件');
+    assert.equal(await account.clearLocalCache(), false);
+
+    // 仅存在目录文件缓存时同样返回 true 并清干净，且 4 项核心键毫发无损
+    virtualCatFiles.set('wxfile://usr/flora_cat_cache/similar_' + 'c'.repeat(64) + '.json', '{}');
+    assert.equal(await account.clearLocalCache(), true);
+    assert.equal(virtualCatFiles.size, 0);
+    assert.deepEqual([...store], kept.map(key => [key, { key }]));
+
+    const remove = wx.removeStorageSync;
+    try {
+      store.set(cleared[0], '');
+      wx.removeStorageSync = () => {};
+      await assert.rejects(account.clearLocalCache(), /缓存清理失败/);
+    } finally {
+      wx.removeStorageSync = remove;
+      store.clear();
+    }
   } finally {
-    wx.removeStorageSync = remove;
-    store.clear();
+    if (origEnv === undefined) delete wx.env;
+    else wx.env = origEnv;
+    if (origFs === undefined) delete wx.getFileSystemManager;
+    else wx.getFileSystemManager = origFs;
+  }
+}
+
+async function speedAndWatermarkEngine() {
+  const crypto = require('node:crypto');
+  const { sha256Text } = load('utils/sha256');
+  const wmMod = load('pkg-tiaohua/utils/watermark-canvas');
+
+  // 1) sha256Text 预分配 Uint8Array 标准向量、emoji 代理对与 512KB 大文本字节级一致
+  const vectors = [
+    ['', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'],
+    ['abc', 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'],
+    ['芙洛拉 Flora 🌸💐🌷', crypto.createHash('sha256').update('芙洛拉 Flora 🌸💐🌷', 'utf8').digest('hex')],
+  ];
+  for (const [input, expected] of vectors) {
+    assert.equal(sha256Text(input), expected, 'sha256Text 标准向量必须 100% 字节一致');
+  }
+  const bigChunk = '芙洛拉Flora花束索引{"id":"bq-001","emoji":"🌷🌸"}'.repeat(10000);
+  assert.equal(
+    sha256Text(bigChunk),
+    crypto.createHash('sha256').update(bigChunk, 'utf8').digest('hex'),
+    'sha256Text 大文本输出必须与 Node crypto.createHash 完全一致',
+  );
+
+  // 2) 花束详情页第 0ms seed 透传 + 防 160ms 闪灰延迟卸载 + bouquet.stems 剔除 relatedBouquetIds 瘦身
+  const hdUrl = '/assets/mock/tiaohua/bouquet-tulip-moss-box.jpg';
+  const seedUrl = '/assets/mock/tiaohua/bouquet-marigold-sculpture.jpg';
+  const detail = mountComponent('pkg-tiaohua/components/overlay-bouquet-detail', {
+    overlayMode: true,
+    overlayKey: 'bq-speed-test',
+    bouquetId: 'tulip-moss-box',
+    seed: {
+      coverUrl: seedUrl,
+      hdCoverUrl: hdUrl,
+      name: '白郁金香苔藓花盒',
+      shortName: '白郁金香苔藓盒',
+    },
+  });
+  detail.attach();
+  assert.equal(detail.data.seedCoverUrl, seedUrl, '第 0ms 即刻展示缩略图 seed');
+  assert.equal(detail.data.coverUrl, hdUrl, '第 0ms 并行启动高清 coverUrl');
+  assert.equal(detail.data.hdCoverReady, false);
+  detail.onCoverImageLoad();
+  assert.equal(detail.data.hdCoverReady, true, '高清图 load 后立刻进入淡入');
+  assert.equal(detail.data.seedCoverUrl, seedUrl, '淡入未完成前不得立即清空底层 seed 防闪灰');
+  await new Promise(resolve => setTimeout(resolve, 260));
+  assert.equal(detail.data.seedCoverUrl, '', '220ms 淡入完毕后再安全卸载底层 seed');
+  await tick();
+  assert.ok(detail.data.bouquet, '详情加载完成');
+  assert.ok(
+    detail.data.bouquet.stems.every(s => Array.isArray(s.relatedBouquetIds) && s.relatedBouquetIds.length === 0),
+    'setData({ bouquet }) 必须剔除 stems[].relatedBouquetIds 瘦身传输',
+  );
+
+  // 3) 离屏 2D Canvas 水印 1:1 比例绘制 + JPG 导出 + LRU 缓存命中 + 失败绝不返裸图
+  wmMod.clearWatermarkedPreviewCache();
+  const drawCalls = [];
+  let exportCount = 0;
+  let lastExportOpts = null;
+  const origCanvasToTemp = wx.canvasToTempFilePath;
+  const fakeCtx = {
+    fillStyle: '',
+    globalAlpha: 1,
+    fillRect() {},
+    save() {},
+    restore() {},
+    drawImage(img, x, y, w, h) {
+      drawCalls.push({ src: img.src, x, y, w, h, alpha: this.globalAlpha });
+    },
+  };
+  const fakeCanvasNode = {
+    width: 0,
+    height: 0,
+    getContext: () => fakeCtx,
+    createImage() {
+      let _src = '';
+      const img = {
+        width: 1200,
+        height: 1200,
+        onload: null,
+        onerror: null,
+        set src(v) {
+          _src = v;
+          if (v.includes('wordmark-en')) { img.width = 368; img.height = 150; }
+          else if (v.includes('icon-mono')) { img.width = 128; img.height = 128; }
+          setImmediate(() => img.onload?.());
+        },
+        get src() { return _src; },
+      };
+      return img;
+    },
+  };
+  const scope = {
+    createSelectorQuery() {
+      return {
+        select() { return this; },
+        fields(_opts, cb) { cb({ node: fakeCanvasNode }); return this; },
+        exec() { return this; },
+      };
+    },
+  };
+  wx.canvasToTempFilePath = (opts) => {
+    exportCount += 1;
+    lastExportOpts = opts;
+    opts.success?.({ tempFilePath: 'wxfile://tmp/wm_out_' + exportCount + '.jpg' });
+  };
+  try {
+    const out1 = await wmMod.renderWatermarkedBouquetPreview(scope, '#bouquetPreviewCanvas', hdUrl);
+    assert.equal(out1, 'wxfile://tmp/wm_out_1.jpg');
+    assert.equal(fakeCanvasNode.width, 1200);
+    assert.equal(fakeCanvasNode.height, 1200);
+    assert.equal(lastExportOpts.fileType, 'jpg');
+    assert.equal(lastExportOpts.quality, 0.92);
+    const wmDraws = drawCalls.filter(c => c.alpha === 0.28);
+    assert.equal(wmDraws.length, 2, '水印层必须同时绘制 flora-icon-mono 与 flora-wordmark-en 且 alpha=0.28');
+    const iconDraw = wmDraws.find(c => c.src.includes('flora-icon-mono.png'));
+    const wordDraw = wmDraws.find(c => c.src.includes('flora-wordmark-en.png'));
+    assert.ok(iconDraw && iconDraw.w === 58 && iconDraw.h === 58, '1200px 宽图标须精确为 58x58');
+    assert.ok(wordDraw && wordDraw.w === 110 && wordDraw.h === 45, '1200px 宽英文字标须精确为 110x45');
+
+    // LRU 命中：二次调用零重绘、0ms 返回同路径
+    const out2 = await wmMod.renderWatermarkedBouquetPreview(scope, '#bouquetPreviewCanvas', hdUrl);
+    assert.equal(out2, out1);
+    assert.equal(exportCount, 1, 'LRU 命中必须免重绘');
+
+    // 任意异常必须抛错，严禁返裸图
+    wmMod.clearWatermarkedPreviewCache();
+    wx.canvasToTempFilePath = (opts) => opts.fail?.(new Error('export failed'));
+    await assert.rejects(
+      wmMod.renderWatermarkedBouquetPreview(scope, '#bouquetPreviewCanvas', hdUrl),
+      /export failed|导出失败/,
+      '导出失败必须抛错，绝不返回无水印原图 URL',
+    );
+  } finally {
+    wx.canvasToTempFilePath = origCanvasToTemp;
+    wmMod.clearWatermarkedPreviewCache();
+    detail.detach();
   }
 }
 
@@ -5151,7 +5369,7 @@ async function privacyRefuseUx() {
 
 (async () => {
   console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
-  for (const test of [localCacheCleanup, tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, privacyRefuseUx, milestone2Polish, overlayTransitionsStage2]) {
+  for (const test of [localCacheCleanup, speedAndWatermarkEngine, tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, privacyRefuseUx, milestone2Polish, overlayTransitionsStage2]) {
     await test();
     console.log('✓ [Mock] ' + test.name);
   }

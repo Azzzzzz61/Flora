@@ -211,8 +211,10 @@ function photoBox(
     const gap = wmIcon && wmEn ? 4 : 0;
     const rightEdge = x + w - 10;
     const bottomEdge = y + h - 8;
-    if (wmEn) fitImage(ctx, wmEn, rightEdge - enW, bottomEdge - enH, enW, enH);
-    if (wmIcon) fitImage(ctx, wmIcon, rightEdge - enW - gap - icoW, bottomEdge - icoH, icoW, icoH);
+    const groupH = Math.max(icoH, enH);
+    const centerY = bottomEdge - groupH / 2;
+    if (wmEn) fitImage(ctx, wmEn, rightEdge - enW, centerY - enH / 2 + 1, enW, enH);
+    if (wmIcon) fitImage(ctx, wmIcon, rightEdge - enW - gap - icoW, centerY - icoH / 2, icoW, icoH);
     ctx.restore();
   }
   ctx.restore();

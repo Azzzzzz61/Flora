@@ -49,6 +49,7 @@ interface RecommendationCardView {
   readonly coverUrl: string;
   readonly primaryCoverUrl: string;
   readonly fallbackCoverUrl: string;
+  readonly detailKey?: string;
   readonly fallbackUsed?: boolean;
   readonly imageError?: boolean;
   readonly retryTick?: number;
@@ -235,6 +236,7 @@ Component({
           coverUrl: primaryCoverUrl,
           primaryCoverUrl,
           fallbackCoverUrl: resolveMediaUrl(b.coverImageKey),
+          detailKey: b.detailKey || '',
           matchReason: rec.matchReason,
           petTone: pet.tone,
           petPillLabel: pet.pillLabel,
@@ -492,6 +494,8 @@ Component({
         rec
           ? {
               coverUrl: rec.coverUrl,
+              hdCoverUrl: rec.fallbackCoverUrl,
+              detailKey: rec.detailKey,
               name: rec.name,
               shortName: rec.shortName,
               badgeText: rec.badgeText,

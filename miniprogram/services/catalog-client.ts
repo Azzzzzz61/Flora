@@ -23,6 +23,9 @@ const SHA256_REGEX = /^[0-9a-f]{64}$/;
 const OBJECT_JSON_KEY_REGEX = /^objects\/([0-9a-f]{64})\.json$/;
 const MAX_MEM_OBJECTS = 24;
 const MAX_STORED_VERSIONS = 2;
+const STORAGE_CACHE_MAX_BYTES = 256 * 1024;
+const FILE_CACHE_MAX_BYTES = 4 * 1024 * 1024;
+const FILE_CACHE_DIR_NAME = 'flora_cat_cache';
 
 export interface CatalogBootstrapPointer {
   readonly empty: boolean;
@@ -113,17 +116,170 @@ interface StoredPointerEntry {
 let activePointer: CatalogBootstrapPointer | null = null;
 let degradedState = false;
 let degradedReason = '';
+let catalogCacheGeneration = 0;
 let inflightBootstrap: Promise<CatalogBootstrapPointer> | null = null;
 const inflightObjects = new Map<string, Promise<unknown>>();
 const memObjectCache = new Map<string, unknown>();
+
+export function getCatalogCacheGeneration(): number {
+  return catalogCacheGeneration;
+}
 
 export function resetCatalogClientForTest(): void {
   activePointer = null;
   degradedState = false;
   degradedReason = '';
+  catalogCacheGeneration += 1;
   inflightBootstrap = null;
   inflightObjects.clear();
   memObjectCache.clear();
+}
+
+interface CatalogFileCacheEnv {
+  readonly fs: WechatMiniprogram.FileSystemManager;
+  readonly dir: string;
+}
+
+function getCatalogFileCacheEnv(): CatalogFileCacheEnv | null {
+  if (typeof wx === 'undefined' || typeof wx.getFileSystemManager !== 'function') return null;
+  const userDataPath = typeof wx.env?.USER_DATA_PATH === 'string' ? wx.env.USER_DATA_PATH.trim() : '';
+  if (!userDataPath) return null;
+  try {
+    const fs = wx.getFileSystemManager();
+    if (
+      !fs ||
+      typeof fs.readFile !== 'function' ||
+      typeof fs.writeFile !== 'function' ||
+      typeof fs.readdir !== 'function' ||
+      typeof fs.unlink !== 'function'
+    ) {
+      return null;
+    }
+    return { fs, dir: `${userDataPath.replace(/\/+$/, '')}/${FILE_CACHE_DIR_NAME}` };
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeCachePrefix(slot?: string): string {
+  const clean = typeof slot === 'string' ? slot.replace(/[^a-z0-9_-]/gi, '') : '';
+  return clean || 'obj';
+}
+
+function fileCachePath(dir: string, slot: string, sha256: string): string {
+  return `${dir}/${sanitizeCachePrefix(slot)}_${sha256}.json`;
+}
+
+function readCatalogFileCache(slot: string, sha256: string): Promise<string> {
+  const env = getCatalogFileCacheEnv();
+  if (!env) return Promise.resolve('');
+  const filePath = fileCachePath(env.dir, slot, sha256);
+  return new Promise<string>((resolve) => {
+    env.fs.readFile({
+      filePath,
+      encoding: 'utf8',
+      success: (res) => resolve(typeof res.data === 'string' ? res.data : ''),
+      fail: () => resolve(''),
+    });
+  });
+}
+
+function unlinkCatalogFileQuietly(fs: WechatMiniprogram.FileSystemManager, filePath: string): Promise<void> {
+  return new Promise<void>((resolve) => {
+    fs.unlink({
+      filePath,
+      success: () => resolve(),
+      fail: () => resolve(),
+    });
+  });
+}
+
+function ensureCatalogFileCacheDir(env: CatalogFileCacheEnv): Promise<void> {
+  if (typeof env.fs.mkdir !== 'function') return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    env.fs.mkdir({
+      dirPath: env.dir,
+      recursive: true,
+      success: () => resolve(),
+      fail: () => resolve(),
+    });
+  });
+}
+
+function pruneOldCatalogFiles(env: CatalogFileCacheEnv, prefix: string, keepName: string): Promise<void> {
+  if (prefix === 'obj') return Promise.resolve();
+  const matchPrefix = `${prefix}_`;
+  return new Promise<void>((resolve) => {
+    env.fs.readdir({
+      dirPath: env.dir,
+      success: (res) => {
+        const files = Array.isArray(res.files) ? res.files : [];
+        const stale = files.filter(
+          (name) => name.startsWith(matchPrefix) && name.endsWith('.json') && name !== keepName,
+        );
+        if (!stale.length) {
+          resolve();
+          return;
+        }
+        Promise.all(stale.map((name) => unlinkCatalogFileQuietly(env.fs, `${env.dir}/${name}`))).then(
+          () => resolve(),
+          () => resolve(),
+        );
+      },
+      fail: () => resolve(),
+    });
+  });
+}
+
+async function writeCatalogFileCache(slot: string, sha256: string, rawText: string): Promise<void> {
+  const env = getCatalogFileCacheEnv();
+  if (!env) return;
+  const prefix = sanitizeCachePrefix(slot);
+  const fileName = `${prefix}_${sha256}.json`;
+  const filePath = `${env.dir}/${fileName}`;
+  await ensureCatalogFileCacheDir(env);
+  const written = await new Promise<boolean>((resolve) => {
+    env.fs.writeFile({
+      filePath,
+      data: rawText,
+      encoding: 'utf8',
+      success: () => resolve(true),
+      fail: () => resolve(false),
+    });
+  });
+  if (written) {
+    await pruneOldCatalogFiles(env, prefix, fileName);
+  }
+}
+
+export async function hasCatalogFileCache(): Promise<boolean> {
+  const env = getCatalogFileCacheEnv();
+  if (!env) return false;
+  return new Promise<boolean>((resolve) => {
+    env.fs.readdir({
+      dirPath: env.dir,
+      success: (res) => {
+        const files = Array.isArray(res.files) ? res.files : [];
+        resolve(files.some((name) => name.endsWith('.json')));
+      },
+      fail: () => resolve(false),
+    });
+  });
+}
+
+export async function clearCatalogFileCache(): Promise<void> {
+  const env = getCatalogFileCacheEnv();
+  if (!env) return;
+  const files = await new Promise<string[]>((resolve) => {
+    env.fs.readdir({
+      dirPath: env.dir,
+      success: (res) => resolve(Array.isArray(res.files) ? res.files : []),
+      fail: () => resolve([]),
+    });
+  });
+  const targets = files.filter((name) => name.endsWith('.json'));
+  if (!targets.length) return;
+  await Promise.all(targets.map((name) => unlinkCatalogFileQuietly(env.fs, `${env.dir}/${name}`)));
 }
 
 export function isCatalogDegraded(): boolean {
@@ -326,6 +482,7 @@ export async function bootstrapCatalog(opts: { readonly force?: boolean } = {}):
       }
       if (cached?.version && remote.version && cached.version !== remote.version) {
         memObjectCache.clear();
+        catalogCacheGeneration += 1;
       }
       activePointer = remote;
       degradedState = false;
@@ -374,6 +531,7 @@ export async function fetchVerifiedCatalogObject<T>(
   version: string,
   objectKey: string,
   expectedSha256?: string,
+  cacheSlot?: string,
 ): Promise<T> {
   const match = OBJECT_JSON_KEY_REGEX.exec(objectKey);
   if (!match) {
@@ -396,16 +554,39 @@ export async function fetchVerifiedCatalogObject<T>(
     return inflightObjects.get(memKey) as Promise<T>;
   }
 
+  const slot = sanitizeCachePrefix(cacheSlot);
   const loader = (async (): Promise<T> => {
     const storageKey = objectStorageKey(version, objectKey);
     const cachedRaw = readStorage<string>(storageKey, '');
     if (typeof cachedRaw === 'string' && cachedRaw.length > 0) {
-      if (sha256Text(cachedRaw) === targetSha) {
-        const parsed = JSON.parse(cachedRaw) as T;
-        setMemCache(memKey, parsed);
-        return parsed;
+      try {
+        if (sha256Text(cachedRaw) === targetSha) {
+          const parsed = JSON.parse(cachedRaw) as T;
+          setMemCache(memKey, parsed);
+          return parsed;
+        }
+      } catch {
+        // 损坏缓存静默移除并回源
       }
       removeStorage(storageKey);
+    }
+
+    // 大索引（256 KB ~ 4 MB）异步本地文件系统缓存：零主线程阻塞，读出后仍严格验哈希
+    const cachedFileRaw = await readCatalogFileCache(slot, targetSha);
+    if (cachedFileRaw.length > 0) {
+      try {
+        if (sha256Text(cachedFileRaw) === targetSha) {
+          const parsed = JSON.parse(cachedFileRaw) as T;
+          setMemCache(memKey, parsed);
+          return parsed;
+        }
+      } catch {
+        // 损坏文件静默清理并回源
+      }
+      const env = getCatalogFileCacheEnv();
+      if (env) {
+        void unlinkCatalogFileQuietly(env.fs, fileCachePath(env.dir, slot, targetSha));
+      }
     }
 
     const url = resolveCatalogObjectUrl(objectKey);
@@ -417,9 +598,10 @@ export async function fetchVerifiedCatalogObject<T>(
     }
     const parsed = JSON.parse(rawText) as T;
     setMemCache(memKey, parsed);
-    // 仅持久化体积合理的分片与索引，避免挤爆小程序 10MB storage
-    if (rawText.length <= 256 * 1024) {
+    if (rawText.length <= STORAGE_CACHE_MAX_BYTES) {
       writeStorage(storageKey, rawText);
+    } else if (rawText.length <= FILE_CACHE_MAX_BYTES) {
+      void writeCatalogFileCache(slot, targetSha, rawText);
     }
     return parsed;
   })();
@@ -434,11 +616,28 @@ export async function fetchVerifiedCatalogObject<T>(
   }
 }
 
+/**
+ * 已知不可变内容寻址对象键（objects/<sha256>.json）时直接拉取并验哈希，
+ * 复用统一内存/本地缓存与公开清单源站白名单校验，无需强制先拉 manifest 与全量索引。
+ */
+export async function fetchCatalogObjectByKey<T>(objectKey: string): Promise<T> {
+  if (!OBJECT_JSON_KEY_REGEX.test(objectKey)) {
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '目录对象路径不合法');
+  }
+  const safeUrl = resolveCatalogObjectUrl(objectKey);
+  if (!safeUrl) {
+    throw new FloraApiError(ERROR_CODES.BAD_REQUEST, '静态目录地址无效');
+  }
+  const version = activePointer?.version || loadCachedPointer()?.pointer.version || 'direct';
+  return fetchVerifiedCatalogObject<T>(version, objectKey);
+}
+
 export function invalidateCatalogVersion(staleVersion?: string): void {
   if (!staleVersion || activePointer?.version === staleVersion) {
     activePointer = null;
   }
   memObjectCache.clear();
+  catalogCacheGeneration += 1;
   removeStorage(pointerStorageKey());
 }
 
@@ -480,6 +679,7 @@ export async function getBouquetsIndex(pointer?: CatalogBootstrapPointer): Promi
     loaded.pointer.version,
     loaded.manifest.indexes.bouquetsKey,
     loaded.manifest.indexes.bouquetsSha256,
+    'bouquets',
   );
   const raw = idx.items || [];
   let items = formViews.get(raw);
@@ -500,6 +700,7 @@ export async function getSpeciesIndex(pointer?: CatalogBootstrapPointer): Promis
     loaded.pointer.version,
     loaded.manifest.indexes.speciesKey,
     loaded.manifest.indexes.speciesSha256,
+    'species',
   );
   return { version: loaded.pointer.version, items: idx.items || [] };
 }
@@ -514,6 +715,7 @@ export async function getSimilarIndex(pointer?: CatalogBootstrapPointer): Promis
     loaded.pointer.version,
     loaded.manifest.indexes.similarKey,
     loaded.manifest.indexes.similarSha256,
+    'similar',
   );
   return { version: loaded.pointer.version, map: map || {} };
 }
