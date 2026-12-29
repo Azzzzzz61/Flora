@@ -295,6 +295,58 @@ function checkMiniUi(root, extension) {
     /font-size:\s*\d+\.\d+px/,
     '专题页所有字号必须使用整数像素，严禁小数像素导致文字发糊',
   );
+
+  // 花鉴纯白无影植物志 + 单行极轻筛选 + 单花详情去灰盒与剧毒去重 + 全仓组件零 WXSS 标签选择器守卫
+  const huajianWxml = read('components/tab-huajian/index.wxml');
+  const huajianWxss = read('components/tab-huajian/index.wxss');
+  const topNavWxss = read('components/top-nav/index.wxss');
+  assert.ok(
+    huajianWxml.includes('搜花名、花语、颜色、养宠…')
+      && huajianWxml.includes('quick-filter-wrap')
+      && huajianWxml.includes('quick-color-dot')
+      && huajianWxml.includes('class="sample-img"')
+      && !huajianWxml.includes('wall-count'),
+    '花鉴列表须移除顶部统计行，使用纯白标本类选择器与极轻找花胶囊横滑条',
+  );
+  assert.match(huajianWxss, /\.sample\s*\{[^}]*background-color:\s*var\(--bg\);/s,
+    '花鉴单花标本必须采用纯白画布 #FFFFFF（严禁回退灰底方盒）');
+  assert.match(huajianWxss, /\.wall\s*\{[^}]*padding:\s*0 16px;/s,
+    '花鉴三列网格左右留白须与顶栏 16px 对齐');
+  assert.doesNotMatch(huajianWxss, /\.quick-filter-scroll\s*\{[^}]*mask-image/s,
+    '花鉴轻筛横滑 scroll-view 禁止直接使用 mask-image');
+  assert.match(huajianWxss, /\.quick-filter-wrap::after\s*\{[^}]*pointer-events:\s*none;/s,
+    '花鉴轻筛右缘柔化须由外层非滚动容器 ::after 渲染');
+  assert.match(speciesWxss, /\.specimen-box\s*\{[^}]*width:\s*100%;[^}]*background-color:\s*var\(--bg\);/s,
+    '单花详情标本展台必须为全宽纯白无界画廊舞台');
+  assert.ok(
+    speciesWxml.includes("petPillLabel && petTone !== 'danger'")
+      && speciesWxml.includes('title="{{navTitle}}"')
+      && speciesWxml.includes('wx:if="{{related.length || relatedLoading || relatedFailed}}"')
+      && !speciesWxml.includes('单花图鉴百科')
+      && !speciesWxml.includes('暂无关联花束'),
+    '单花详情须满足顶栏滚动淡入花名、剧毒单行不重复与空关联整块隐藏',
+  );
+  assert.match(topNavWxss, /\.back-circle\s*\{[^}]*rgba\(11,\s*5,\s*29,\s*0\.08\)/s,
+    'top-nav 返回圈描边须可见，防纯白顶栏隐形');
+
+  // 全仓自定义组件 WXSS 零标签选择器守卫（防回归微信小程序黄色 WXSS 警告）
+  const tagSelectorRe = /(?:^|[\s,>+~])(view|text|image|button|input|textarea|scroll-view|navigator|canvas|video|icon|label|form|picker|switch|slider)\b/;
+  for (const rel of fs.readdirSync(root, { recursive: true })) {
+    if (!rel.endsWith('.wxss')) continue;
+    const jsonFile = path.join(root, rel.replace(/\.wxss$/, '.json'));
+    if (!fs.existsSync(jsonFile)) continue;
+    let isComponent = false;
+    try { isComponent = JSON.parse(fs.readFileSync(jsonFile, 'utf8')).component === true; } catch { isComponent = false; }
+    if (!isComponent) continue;
+    const wxssContent = read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const block of wxssContent.split('}')) {
+      const idx = block.indexOf('{');
+      if (idx < 0) continue;
+      const selector = block.slice(0, idx).trim();
+      if (!selector || selector.startsWith('@')) continue;
+      assert.doesNotMatch(selector, tagSelectorRe, `${rel} 组件 WXSS 禁止使用标签选择器: ${selector}`);
+    }
+  }
 }
 
 module.exports = { checkMiniUi };

@@ -15,6 +15,14 @@ interface LayerView extends OverlayEntry {
 
 const VALID_ENTER_ANIMS = new Set(['overlayInPlaceEnter', 'overlayAiryEnter']);
 
+function schedulePostUpdate(fn: () => void): void {
+  if (typeof wx !== 'undefined' && typeof wx.nextTick === 'function') {
+    wx.nextTick(fn);
+  } else {
+    Promise.resolve().then(fn);
+  }
+}
+
 Component({
   options: { pureDataPattern: /^_/ },
   properties: {
@@ -27,6 +35,9 @@ Component({
     _leaveT: {} as Record<string, ReturnType<typeof setTimeout>>,
     _topKey: '',
     _lastActiveKeys: '',
+    _detached: false,
+    _pendingReady: [] as string[],
+    _readyFlushScheduled: false,
     navTotalHeight: 88,
     visibleWindow: [] as LayerView[],
     readyMap: {} as Record<string, boolean>,
@@ -38,11 +49,14 @@ Component({
 
   lifetimes: {
     attached() {
-      this.syncLayout();
+      this.data._detached = false;
       this.applySnapshot(getOverlayStackSnapshot());
       this.data._unsub = subscribeOverlayStack((s) => this.applySnapshot(s));
     },
     detached() {
+      this.data._detached = true;
+      this.data._pendingReady = [];
+      this.data._readyFlushScheduled = false;
       this.data._unsub?.();
       this.data._unsub = null;
       for (const t of [...Object.values(this.data._enterT), ...Object.values(this.data._leaveT)]) clearTimeout(t);
@@ -90,12 +104,21 @@ Component({
         }
       }
 
-      // 清理已卸载层的 ready 标记，避免对象无限增长
+      // 清理已卸载层的 ready 标记，并合入待提交的就绪队列
       let nextReadyMap: Record<string, boolean> | null = null;
       for (const k of Object.keys(this.data.readyMap)) {
         if (!present.has(k)) {
           if (!nextReadyMap) nextReadyMap = { ...this.data.readyMap };
           delete nextReadyMap[k];
+        }
+      }
+      if (this.data._pendingReady.length) {
+        const queued = this.data._pendingReady.splice(0);
+        for (const k of queued) {
+          if (present.has(k) && !(nextReadyMap || this.data.readyMap)[k]) {
+            if (!nextReadyMap) nextReadyMap = { ...this.data.readyMap };
+            nextReadyMap[k] = true;
+          }
         }
       }
 
@@ -106,12 +129,14 @@ Component({
       this.data._lastActiveKeys = activeKeysSig;
       this.data._topKey = topActiveKey;
 
+      const navTotalHeight = getNavMetrics().totalHeaderHeight;
       const patch: Record<string, unknown> = {
         visibleWindow: win,
         hasActive: s.activeCount > 0,
         topMotion: topActiveMotion,
         topAtScrollTop: topActive ? topActive.scrollTop <= 2 : true,
       };
+      if (navTotalHeight !== this.data.navTotalHeight) patch.navTotalHeight = navTotalHeight;
       if (nextReadyMap) patch.readyMap = nextReadyMap;
       if (shouldSyncDrag) patch.dragSyncTick = this.data.dragSyncTick + 1;
       this.setData(patch);
@@ -132,10 +157,31 @@ Component({
 
     onOverlayClose(e: WechatMiniprogram.CustomEvent<{ key?: string }>) { this.dismissOverlay(e?.detail?.key, 'default'); },
 
+    // 子浮层在 attached() 期间同步派发 ready 时，推迟至当前更新周期结束后的 nextTick 批量落盘，杜绝 recursive update 警告
     onOverlayReady(e: WechatMiniprogram.CustomEvent<{ key?: string }>) {
       const key = e?.detail?.key;
-      if (!key || this.data.readyMap[key]) return;
-      this.setData({ readyMap: { ...this.data.readyMap, [key]: true } });
+      if (!key || this.data.readyMap[key] || this.data._pendingReady.includes(key)) return;
+      this.data._pendingReady.push(key);
+      if (this.data._readyFlushScheduled) return;
+      this.data._readyFlushScheduled = true;
+      schedulePostUpdate(() => {
+        this.data._readyFlushScheduled = false;
+        if (this.data._detached) {
+          this.data._pendingReady = [];
+          return;
+        }
+        const queued = this.data._pendingReady.splice(0);
+        if (!queued.length) return;
+        const present = new Set(this.data.visibleWindow.map((item) => item.key));
+        let nextReadyMap: Record<string, boolean> | null = null;
+        for (const k of queued) {
+          if (present.has(k) && !this.data.readyMap[k]) {
+            if (!nextReadyMap) nextReadyMap = { ...this.data.readyMap };
+            nextReadyMap[k] = true;
+          }
+        }
+        if (nextReadyMap) this.setData({ readyMap: nextReadyMap });
+      });
     },
 
     onOverlayScrollTop(e: WechatMiniprogram.CustomEvent<{ key?: string; scrollTop?: number }>) {

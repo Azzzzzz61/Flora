@@ -2,33 +2,186 @@
 
 .gallery {
   position: relative;
-  padding-top: 12px;
+  padding-top: 6px;
 }
 
-/* 与挑花形态分类条复用 catalog-header.wxss 的流雾横滑样式；
-   胶囊视觉高 32px，上下伪元素扩展后触控热区达到 44px。 */
+/* 精调花鉴 7 项时令横滑间距，确保 390px 标准屏「四季常有」完整收口不半字硬切 */
+.catalog-page .huajian-season-row .form-tabs-inner {
+  gap: 2px;
+  padding: 4px 16px 8px 16px;
+}
 
-.wall-count {
-  min-height: 28px;
-  padding: 0 14px 10px;
+.catalog-page .huajian-season-row .form-tab {
+  padding: 0 7px;
+}
+
+.catalog-page .huajian-season-row .form-tab.active {
+  padding: 0 11px;
+}
+
+/* 1 行极轻找花胶囊横滑条：外层非滚动包裹容器 ::after 负责右缘柔化，严禁在 scroll-view 上挂 mask-image */
+.quick-filter-bar {
+  height: 36px;
+  margin-bottom: 12px;
   display: flex;
   align-items: center;
-  font-size: var(--text-sm);
+}
+
+.quick-filter-wrap {
+  position: relative;
+  width: 100%;
+  height: 36px;
+  overflow: hidden;
+}
+
+.quick-filter-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 24px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.94));
+  pointer-events: none;
+  z-index: 2;
+}
+
+.quick-filter-scroll {
+  width: 100%;
+  height: 36px;
+  white-space: nowrap;
+}
+
+.quick-filter-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 28px 0 16px;
+}
+
+.quick-pill {
+  position: relative;
+  flex: none;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(11, 5, 29, 0.08);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition: background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+
+/* 透明扩展伪元素确保触控热区 >= 44px */
+.quick-pill::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  right: -2px;
+  bottom: -8px;
+  left: -2px;
+}
+
+.quick-pill.active {
+  background-color: var(--flora-cta-bg);
+  border-color: var(--flora-cta-bg);
+  color: var(--flora-cta-fg);
+  font-weight: 600;
+}
+
+.quick-pill.is-disabled {
+  background-color: var(--flora-disabled-bg);
+  border-color: transparent;
+  color: var(--flora-disabled-fg);
+}
+
+.quick-pill:active,
+.quick-pill.is-pressed {
+  transform: scale(0.97);
+}
+
+.quick-pill-text {
+  line-height: 1;
+}
+
+.quick-divider {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background-color: var(--border);
+}
+
+/* 10px 纯 CSS 实色圆点（零本地图片） */
+.quick-color-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.quick-color-dot--cream {
+  box-shadow: inset 0 0 0 1px rgba(11, 5, 29, 0.14);
+}
+
+.quick-pill.active .quick-color-dot {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.86);
+}
+
+/* 仅激活轻筛或色系时呈现的极简微提示与一键重置 */
+.active-filter-bar {
+  padding: 0 16px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.active-filter-count {
+  font-size: var(--text-xs);
   line-height: 18px;
   color: var(--fg-2);
 }
 
-.wall-count-skel {
-  width: 96px;
-  height: 14px;
-  border-radius: var(--radius-pill);
+.active-filter-clear {
+  position: relative;
+  font-size: var(--text-xs);
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--fg);
 }
 
+.active-filter-clear::before {
+  content: "";
+  position: absolute;
+  top: -13px;
+  right: -12px;
+  bottom: -13px;
+  left: -12px;
+}
+
+.active-filter-clear.is-pressed {
+  opacity: 0.7;
+}
+
+/* 纯白无影植物志 3 列画册网格：16px 左右边距对齐顶栏，列距 12px、行距 20px */
 .wall {
-  padding: 0 14px;
+  padding: 0 16px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px 9px;
+  gap: 20px 12px;
 }
 
 .tile {
@@ -43,19 +196,27 @@
   opacity: 0.86;
 }
 
+/* 纯白无框标本画布 + 8% 空气内缩，彻底撤除灰底方盒 */
 .sample {
   position: relative;
   padding-top: 100%;
   overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: var(--surface-warm);
+  background-color: var(--bg);
 }
 
-.sample image {
+.sample-skel {
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-warm);
+}
+
+.sample-img {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  top: 8%;
+  right: 8%;
+  bottom: 8%;
+  left: 8%;
+  width: 84%;
+  height: 84%;
   mix-blend-mode: multiply;
 }
 
@@ -68,7 +229,7 @@
 
 .tile-name {
   display: block;
-  margin-top: 5px;
+  margin-top: 6px;
   font-size: var(--text-md);
   font-weight: 700;
   line-height: 1.3;
@@ -94,13 +255,25 @@
   text-overflow: ellipsis;
 }
 
+.wall-footer {
+  grid-column: 1 / -1;
+  padding: 16px 0 6px;
+  text-align: center;
+}
+
+.wall-footer__text {
+  font-size: var(--text-xs);
+  line-height: 18px;
+  color: var(--meta);
+}
+
 @media (max-width: 359px) {
-  .catalog-page .form-tab { padding: 0 8px; font-size: var(--text-md); }
-  .wall { padding: 0 8px; column-gap: 5px; }
+  .catalog-page .huajian-season-row .form-tab { padding: 0 6px; font-size: var(--text-md); }
+  .wall { padding: 0 12px; gap: 18px 8px; }
   .tile-meaning { font-size: var(--text-2xs); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .header-mist-veil, .form-tab, .tile { transition: none; }
-  .tile:active, .tile.is-pressed { transform: none; }
+  .header-mist-veil, .form-tab, .quick-pill, .tile { transition: none; }
+  .quick-pill:active, .quick-pill.is-pressed, .tile:active, .tile.is-pressed { transform: none; }
 }

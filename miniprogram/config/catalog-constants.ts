@@ -1,7 +1,7 @@
 import type { BouquetForm, BouquetFormFilter, BouquetSubFilter, RecipePrefTag } from '../types/bouquet';
 import type { CollectionChannel, CollectionChannelKey } from '../types/collection';
 import type { ColorFamilyKey, RecipientKey, ScenePickerOption, VibeKey } from '../types/scene-picker';
-import type { SpeciesFilterKey, SpeciesSeasonFilter } from '../types/species';
+import type { SpeciesFilterKey, SpeciesQuickFilterKey, SpeciesSeasonFilter } from '../types/species';
 import type { SeasonKey } from './features';
 
 /**
@@ -132,6 +132,33 @@ export const HUAJIAN_SEASON_TABS: readonly HuajianSeasonTab[] = [
   { key: 'autumn', label: '秋韵' },
   { key: 'winter', label: '冬枝' },
   { key: 'evergreen', label: '四季常有' },
+];
+
+export interface HuajianQuickFilterOption {
+  readonly key: SpeciesQuickFilterKey;
+  readonly label: string;
+}
+
+export const HUAJIAN_QUICK_FILTERS: readonly HuajianQuickFilterOption[] = [
+  { key: 'petSafe', label: '猫狗友好' },
+  { key: 'easyCare', label: '省心好养' },
+  { key: 'longLasting', label: '耐放' },
+  { key: 'mildScent', label: '淡雅低香' },
+];
+
+export interface HuajianColorOption {
+  readonly key: ColorFamilyKey;
+  readonly label: string;
+  readonly color: string;
+}
+
+export const HUAJIAN_COLOR_OPTIONS: readonly HuajianColorOption[] = [
+  { key: 'pink', label: '柔粉', color: '#F2A7BD' },
+  { key: 'cream', label: '奶白香槟', color: '#EFE6D5' },
+  { key: 'peach', label: '蜜桃暖阳', color: '#F4B07A' },
+  { key: 'crimson', label: '炽烈红', color: '#9B283A' },
+  { key: 'cool', label: '蓝紫清冷', color: '#94A8D8' },
+  { key: 'green', label: '莫兰迪绿', color: '#7CA982' },
 ];
 
 export const HUAJIAN_HOT_SPECIES_IDS: readonly string[] = [

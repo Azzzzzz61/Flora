@@ -221,11 +221,19 @@ export function matchScenePickerBouquets(query, catalog, speciesList, options = 
     typeof options === 'number' ? { limit: options } : options);
 }
 
+const HOT_BOUQUET_MIN_COUNT = 20;
+const HOT_FALLBACK_LIMIT = 16;
+
+function speciesBouquetCountOf(sp) {
+  if (typeof sp?.bouquetCount === 'number' && Number.isFinite(sp.bouquetCount)) return sp.bouquetCount;
+  if (Array.isArray(sp?.relatedBouquetIds)) return sp.relatedBouquetIds.length;
+  return 0;
+}
+
 export function isEvergreenSpecies(sp) {
   if (!sp || typeof sp !== 'object') return false;
   return (Array.isArray(sp.peakMonths) && sp.peakMonths.length >= 10)
-    || /四季|全年供应|常青/.test(String(sp.season || ''))
-    || (sp.longLasting === true && sp.category === 'cut-flower');
+    || /四季|全年供应|常青/.test(String(sp.season || ''));
 }
 
 export function matchesSeasonMonths(sp, season) {
@@ -238,9 +246,12 @@ export function filterSpeciesBySeason(species, filter) {
   const list = Array.isArray(species) ? species : [];
   if (!filter || filter === 'all') return [...list];
   if (filter === 'hot') {
-    return list
-      .filter((sp) => HUAJIAN_HOT_SPECIES_IDS.includes(sp.id))
-      .sort((a, b) => HUAJIAN_HOT_SPECIES_IDS.indexOf(a.id) - HUAJIAN_HOT_SPECIES_IDS.indexOf(b.id));
+    const indexed = list.map((sp, idx) => ({ sp, idx, count: speciesBouquetCountOf(sp) }));
+    const high = indexed.filter((entry) => entry.count >= HOT_BOUQUET_MIN_COUNT);
+    const pool = high.length > 0 ? high : indexed.filter((entry) => entry.count >= 1);
+    pool.sort((a, b) => b.count - a.count || a.idx - b.idx);
+    const picked = high.length > 0 ? pool : pool.slice(0, HOT_FALLBACK_LIMIT);
+    return picked.map((entry) => entry.sp);
   }
   if (filter === 'evergreen') return list.filter(isEvergreenSpecies);
   return list.filter((sp) => matchesSeasonMonths(sp, filter));

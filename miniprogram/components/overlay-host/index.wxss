@@ -184,18 +184,17 @@
   gap: 14px;
 }
 .seed-specimen-box {
-  width: 272px;
-  height: 244px;
+  width: 100%;
+  height: 268px;
   margin: 0 auto;
-  border-radius: var(--radius-lg);
-  background-color: var(--surface-warm);
+  background-color: var(--bg);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .seed-specimen-img {
-  width: 228px;
-  height: 228px;
+  width: 244px;
+  height: 244px;
   mix-blend-mode: multiply;
 }
 .seed-recipe-body {

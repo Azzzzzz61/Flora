@@ -17,7 +17,7 @@ import {
 } from '../../utils/overlay-common';
 
 const TIAOHUA_SEARCH_PLACEHOLDER = '搜花材、韩式手捧、抱抱桶、送长辈…';
-const HUAJIAN_SEARCH_PLACEHOLDER = '搜花名、花语、星座、养宠安全…';
+const HUAJIAN_SEARCH_PLACEHOLDER = '搜花名、花语、颜色、养宠…';
 
 interface BouquetResultView {
   readonly id: string;

@@ -14,6 +14,10 @@ Component({
       type: String,
       value: '',
     },
+    titleHidden: {
+      type: Boolean,
+      value: false,
+    },
     showBack: {
       type: Boolean,
       value: false,

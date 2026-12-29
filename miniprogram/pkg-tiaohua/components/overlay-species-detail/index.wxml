@@ -1,6 +1,7 @@
 <view class="flora-page species-shell {{overlayMode ? 'overlay-mode' : 'page-mode'}} {{!isTop ? 'is-under' : ''}}">
   <top-nav
-    title="{{foliage ? '绿枝图鉴百科' : '单花图鉴百科'}}"
+    title="{{navTitle}}"
+    titleHidden="{{!showNavTitle}}"
     showBack="{{true}}"
     bordered="{{scrolled}}"
     overlayMode="{{overlayMode}}"
@@ -73,10 +74,10 @@
 
       <view wx:if="{{species}}" class="pill-strip tabular">
         <text class="flora-badge flora-badge--neutral">{{seasonLabel}}</text>
-        <view wx:if="{{petPillLabel}}" class="pet-pill pet-pill--{{petTone}}" hover-class="is-pressed"
+        <view wx:if="{{petPillLabel && petTone !== 'danger'}}" class="pet-pill pet-pill--{{petTone}}" hover-class="is-pressed"
           hover-start-time="20" hover-stay-time="120" bindtap="onJumpToPetSafety"
           aria-role="button" aria-label="{{petLabel}}，点击查看下方安全说明">
-          <view class="pet-pill-ico {{petTone === 'danger' ? 'pet-pill-ico--alert' : 'pet-pill-ico--paw'}}" aria-hidden="true"></view>
+          <view class="pet-pill-ico pet-pill-ico--paw" aria-hidden="true"></view>
           <text>{{petPillLabel}}</text>
         </view>
       </view>
@@ -139,7 +140,7 @@
             <view wx:if="{{archive.giftFor.length}}" class="archive-row gift-row">
               <text class="archive-label">适合送谁</text>
               <view class="gift-tags">
-                <text wx:for="{{archive.giftFor}}" wx:key="*this" class="flora-tag flora-tag-iris">{{item}}</text>
+                <text wx:for="{{archive.giftFor}}" wx:key="*this" class="flora-tag archive-gift-tag">{{item}}</text>
               </view>
             </view>
             <view wx:if="{{archive.zodiac}}" class="archive-row">
@@ -153,7 +154,7 @@
           </view>
         </view>
 
-        <view class="editorial-section related-section">
+        <view wx:if="{{related.length || relatedLoading || relatedFailed}}" class="editorial-section related-section">
           <view class="related-head">
             <text class="section-title">相关花束</text>
             <button wx:if="{{related.length}}" class="more tabular" bindtap="onSeeAll">{{expanded ? '收起' : '看全部 ' + related.length + ' 款 ›'}}</button>
@@ -179,7 +180,6 @@
             <button class="flora-list-footer__retry" bindtap="onRetryRelated" aria-label="重新加载相关花束">关联花束加载失败，轻点重试</button>
           </view>
           <text wx:elif="{{relatedLoading}}" class="care-text">正在查找相关花束…</text>
-          <text wx:else class="care-text tabular">暂无关联花束</text>
         </view>
       </view>
 
@@ -195,7 +195,7 @@
             <text class="section-note">绿色为应季月份，描边为本月。各地产季略有不同。</text>
           </view>
           <view wx:if="{{buyingTips.length}}" class="editorial-section">
-            <text class="section-title">挑花避坑 · 怎么挑新鲜</text>
+            <text class="section-title">挑花避坑</text>
             <view class="tip-list">
               <view wx:for="{{buyingTips}}" wx:key="*this" class="tip-row">
                 <view class="tip-dot" aria-hidden="true"></view>
@@ -224,7 +224,7 @@
         </view>
 
         <view wx:if="{{rescueTips.length}}" class="editorial-section">
-          <text class="section-title">蔫了怎么救 · 急救招</text>
+          <text class="section-title">蔫了怎么救</text>
           <view class="rescue-box">
             <text class="care-text tabular" wx:for="{{rescueTips}}" wx:key="*this">{{item}}</text>
           </view>

@@ -1,25 +1,36 @@
 import {
+  HUAJIAN_COLOR_OPTIONS,
   HUAJIAN_HOT_SPECIES_IDS,
+  HUAJIAN_QUICK_FILTERS,
   HUAJIAN_SEASON_TABS,
   SEASON_MONTHS,
   SPECIES_FILTER_OPTIONS,
+  type HuajianColorOption,
+  type HuajianQuickFilterOption,
   type HuajianSeasonTab,
   type SpeciesFilterOption,
 } from '../config/catalog-constants';
 import { FEATURES, type SeasonKey } from '../config/features';
 import { getSeasonMeta } from '../config/seasons';
 import type { Page } from '../types/bouquet';
+import type { ColorFamilyKey } from '../types/scene-picker';
 import type {
   FlowerSpecies,
   HuajianCollection,
   SpeciesCategoryFilter,
   SpeciesFilterKey,
   SpeciesListQuery,
+  SpeciesQuickFilterKey,
   SpeciesSeasonFilter,
   SpeciesSummary,
   StemSpec,
 } from '../types/species';
 import { canonicalJson, sha256Text } from '../utils/sha256';
+import {
+  isMildScentSpecies,
+  matchesSpeciesQuickFilter,
+  resolveSpeciesColorFamily,
+} from '../utils/species-color';
 import {
   bootstrapCatalog,
   clampLimit,
@@ -35,7 +46,19 @@ import { getBouquetById } from './bouquet';
 import { MOCK_DATA } from './mock-data';
 import { callFlora, ERROR_CODES, FloraApiError, mockDelay } from './request';
 
-export { HUAJIAN_HOT_SPECIES_IDS, HUAJIAN_SEASON_TABS, type HuajianSeasonTab, type SpeciesFilterOption };
+export {
+  HUAJIAN_COLOR_OPTIONS,
+  HUAJIAN_HOT_SPECIES_IDS,
+  HUAJIAN_QUICK_FILTERS,
+  HUAJIAN_SEASON_TABS,
+  isMildScentSpecies,
+  matchesSpeciesQuickFilter,
+  resolveSpeciesColorFamily,
+  type HuajianColorOption,
+  type HuajianQuickFilterOption,
+  type HuajianSeasonTab,
+  type SpeciesFilterOption,
+};
 
 export function getSpeciesFilterOptions(): readonly SpeciesFilterOption[] {
   return SPECIES_FILTER_OPTIONS;
@@ -45,6 +68,16 @@ type AnySpecies = SpeciesSummary | FlowerSpecies;
 const MOCK_SPECIES_VERSION = 'mock-v1';
 const DEFAULT_SPECIES_LIMIT = 24;
 const GENUS_PATTERN = /^[A-Za-z][A-Za-z-]*$/;
+const HOT_BOUQUET_MIN_COUNT = 20;
+const HOT_FALLBACK_LIMIT = 16;
+const QUICK_FILTER_SET = new Set<SpeciesQuickFilterKey>(['petSafe', 'easyCare', 'longLasting', 'mildScent']);
+const COLOR_FAMILY_SET = new Set<ColorFamilyKey>(['pink', 'cream', 'peach', 'crimson', 'cool', 'green']);
+
+function speciesBouquetCountOf(sp: { readonly bouquetCount?: number; readonly relatedBouquetIds?: readonly string[] }): number {
+  if (typeof sp.bouquetCount === 'number' && Number.isFinite(sp.bouquetCount)) return sp.bouquetCount;
+  if (Array.isArray(sp.relatedBouquetIds)) return sp.relatedBouquetIds.length;
+  return 0;
+}
 
 export function extractSpeciesGenus(latin?: string | null): string {
   if (typeof latin !== 'string') return '';
@@ -77,41 +110,53 @@ export function toSpeciesSummary(sp: AnySpecies): SpeciesSummary {
     petLabel: sp.petLabel,
     tags: sp.tags,
     genus: sp.genus || extractSpeciesGenus(sp.latin),
-    bouquetCount: sp.bouquetCount,
+    bouquetCount: typeof sp.bouquetCount === 'number'
+      ? sp.bouquetCount
+      : ('relatedBouquetIds' in sp && Array.isArray(sp.relatedBouquetIds) ? sp.relatedBouquetIds.length : undefined),
     detailKey: sp.detailKey,
   };
 }
 
-export function isEvergreenSpecies(sp: Pick<SpeciesSummary, 'peakMonths' | 'season' | 'longLasting' | 'category'>): boolean {
-  return sp.peakMonths.length >= 10
-    || /四季|全年供应|常青/.test(sp.season)
-    || (sp.longLasting === true && sp.category === 'cut-flower');
+export function isEvergreenSpecies(sp: Pick<SpeciesSummary, 'peakMonths' | 'season'> & { readonly longLasting?: boolean; readonly category?: string }): boolean {
+  return sp.peakMonths.length >= 10 || /四季|全年供应|常青/.test(sp.season);
 }
 
 export function matchesSeasonMonths(sp: Pick<SpeciesSummary, 'peakMonths'>, season: SeasonKey): boolean {
   return sp.peakMonths.some((month) => SEASON_MONTHS[season].includes(month));
 }
 
-export function filterSpeciesBySeason<T extends Pick<SpeciesSummary, 'id' | 'peakMonths' | 'season' | 'longLasting' | 'category'>>(
+export function filterSpeciesBySeason<T extends Pick<SpeciesSummary, 'id' | 'peakMonths' | 'season'> & {
+  readonly bouquetCount?: number;
+  readonly relatedBouquetIds?: readonly string[];
+  readonly longLasting?: boolean;
+  readonly category?: string;
+}>(
   species: readonly T[],
   filter: SpeciesSeasonFilter,
 ): T[] {
   if (filter === 'all') return [...species];
   if (filter === 'hot') {
-    return species
-      .filter((sp) => HUAJIAN_HOT_SPECIES_IDS.includes(sp.id))
-      .sort((a, b) => HUAJIAN_HOT_SPECIES_IDS.indexOf(a.id) - HUAJIAN_HOT_SPECIES_IDS.indexOf(b.id));
+    const indexed = species.map((sp, idx) => ({ sp, idx, count: speciesBouquetCountOf(sp) }));
+    const high = indexed.filter((entry) => entry.count >= HOT_BOUQUET_MIN_COUNT);
+    const pool = high.length > 0 ? high : indexed.filter((entry) => entry.count >= 1);
+    pool.sort((a, b) => b.count - a.count || a.idx - b.idx);
+    const picked = high.length > 0 ? pool : pool.slice(0, HOT_FALLBACK_LIMIT);
+    return picked.map((entry) => entry.sp);
   }
   if (filter === 'evergreen') return species.filter(isEvergreenSpecies);
   return species.filter((sp) => matchesSeasonMonths(sp, filter));
 }
 
 function normalizeSpeciesQuery(query: SpeciesListQuery = {}) {
+  const quickFilter = query.quickFilter && QUICK_FILTER_SET.has(query.quickFilter) ? query.quickFilter : '';
+  const colorFamily = query.colorFamily && COLOR_FAMILY_SET.has(query.colorFamily) ? query.colorFamily : '';
   return {
     category: query.category && query.category !== 'all' ? query.category : 'all',
     filter: query.filter && query.filter !== 'all' ? query.filter : 'all',
     season: query.season || FEATURES.DEFAULT_SEASON,
     seasonTab: query.seasonTab || '',
+    quickFilter,
+    colorFamily,
     keyword: typeof query.keyword === 'string' ? query.keyword.normalize('NFC').trim().slice(0, 40) : '',
   } as const;
 }
@@ -126,6 +171,12 @@ function querySpeciesLocal<T extends AnySpecies>(
   }
   if (norm.seasonTab && norm.seasonTab !== 'all') {
     list = filterSpeciesBySeason(list, norm.seasonTab as SpeciesSeasonFilter);
+  }
+  if (norm.quickFilter) {
+    list = list.filter((sp) => matchesSpeciesQuickFilter(sp, norm.quickFilter as SpeciesQuickFilterKey));
+  }
+  if (norm.colorFamily) {
+    list = list.filter((sp) => resolveSpeciesColorFamily(sp) === norm.colorFamily);
   }
   if (norm.filter !== 'all') {
     const spotlight = getSeasonMeta(norm.season).spotlightSpeciesIds;
@@ -194,7 +245,7 @@ export async function listSpeciesPage(
     return mockDelay(localPage(MOCK_SPECIES_VERSION, queryDigest, offset, items, filtered.length));
   }
 
-  if (isCatalogDegraded() && norm.filter === 'petSafe') {
+  if (isCatalogDegraded() && (norm.filter === 'petSafe' || norm.quickFilter === 'petSafe')) {
     throw new FloraApiError(ERROR_CODES.SERVICE_UNAVAILABLE, '目录待更新，暂时停用养宠安全筛选');
   }
 
@@ -203,13 +254,21 @@ export async function listSpeciesPage(
     return { version: '', items: [], total: 0, nextCursor: null };
   }
   const version = ptr.version;
+  // 零云端重发兼容：若罕见回退至线上既有 catalog.page，仅发送既有 5 个白名单查询键
+  const remoteQuery = {
+    category: norm.category,
+    filter: norm.filter !== 'all' ? norm.filter : (norm.quickFilter === 'petSafe' || norm.quickFilter === 'longLasting' ? norm.quickFilter : 'all'),
+    season: norm.season,
+    seasonTab: norm.seasonTab,
+    keyword: norm.keyword,
+  };
 
   if (cursor && !cursor.startsWith('loc:')) {
     try {
       return await callFlora<Page<SpeciesSummary>>('flora-catalog', 'catalog.page', {
         version,
         kind: 'species',
-        query: norm,
+        query: remoteQuery,
         cursor,
         limit: safeLimit,
       });
@@ -238,7 +297,7 @@ export async function listSpeciesPage(
     return await callFlora<Page<SpeciesSummary>>(
       'flora-catalog',
       'catalog.page',
-      { version, kind: 'species', query: norm, limit: safeLimit },
+      { version, kind: 'species', query: remoteQuery, limit: safeLimit },
       { dedupeKey: `spage:${version}:${queryDigest}:${safeLimit}` },
     );
   } catch (error) {

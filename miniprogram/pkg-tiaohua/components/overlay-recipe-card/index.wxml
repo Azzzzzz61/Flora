@@ -110,7 +110,7 @@
   />
 
   <view wx:if="{{undoName}}" class="undo-toast" role="status">
-    <text>已取消收藏「{{undoName}}」·</text><button bindtap="onUndo" aria-label="撤销取消收藏">撤销</button>
+    <text>已取消收藏「{{undoName}}」·</text><button class="undo-btn" bindtap="onUndo" aria-label="撤销取消收藏">撤销</button>
   </view>
   <view wx:if="{{recipe || (!ready && !loadError && (seedName || seedCoverUrl))}}" class="flora-bottom-bar bottom-bar">
     <button wx:if="{{retryAction}}" class="retry" bindtap="onRetry">花束卡生成失败，点此重试</button>

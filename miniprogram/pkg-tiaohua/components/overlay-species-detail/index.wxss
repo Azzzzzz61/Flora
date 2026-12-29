@@ -30,31 +30,31 @@
   gap: 14px;
 }
 
-/* 居中画廊标本展台：272×244，内图 228×228，multiply 融入纯中性图底 */
+/* 全宽居中纯白无界画廊标本舞台：高 268px，去灰盒，让白花与画布自然呼吸 */
 .specimen-box {
   position: relative;
   overflow: hidden;
-  width: 272px;
-  height: 244px;
+  width: 100%;
+  height: 268px;
   margin: 0 auto;
-  border-radius: var(--radius-lg);
-  background-color: var(--surface-warm);
+  background-color: var(--bg);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .specimen-img {
-  width: 228px;
-  height: 228px;
+  width: 244px;
+  height: 244px;
   mix-blend-mode: multiply;
   transition: opacity 160ms var(--ease-standard);
 }
 
 .specimen-img--hd-pending {
   position: absolute;
-  top: 8px;
-  left: 22px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   opacity: 0;
 }
 
@@ -272,14 +272,14 @@
   gap: 24px;
 }
 
-/* 画廊暖纸诗笺：极浅暖纸白底 + 三色 1:1:1 均衡动态花雾 + 微沾花色细框 */
+/* 画廊暖纸诗笺：极浅暖纸白底 + 三色 1:1:1 均衡动态花雾 + 统一 16px 圆角 */
 .story-blush {
   position: relative;
   overflow: hidden;
   isolation: isolate;
   background-color: #FAF8F6;
   border: 1px solid var(--border-soft);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   padding: 20px 20px 22px;
 }
 
@@ -448,7 +448,7 @@
 }
 
 .archive-label {
-  width: 96px;
+  width: 76px;
   flex-shrink: 0;
   font-size: var(--text-sm);
   line-height: 20px;
@@ -478,9 +478,16 @@
 }
 
 .gift-tags .flora-tag {
-  padding: 4px 10px;
+  padding: 4px 11px;
   font-size: var(--text-xs);
   line-height: 16px;
+}
+
+.archive-gift-tag {
+  border-radius: var(--radius-pill);
+  background-color: #F6F4F0;
+  color: var(--fg);
+  font-weight: 500;
 }
 
 .care-list {
@@ -540,7 +547,7 @@
   flex-shrink: 0;
 }
 
-/* 养护与安全：养宠安全明细行（无硬边框，跳转时柔和聚焦闪亮） */
+/* 养护与安全：养宠安全明细行（无硬边框与侧边粗竖条，warn 暖杏底区分下方灰色急救招） */
 .pet-safety-row {
   margin-top: 6px;
   padding: 12px 14px;
@@ -550,6 +557,14 @@
   flex-direction: column;
   gap: 5px;
   transition: background-color var(--motion-base) var(--ease-standard), box-shadow var(--motion-base) var(--ease-standard);
+}
+
+.pet-safety-row--success {
+  background-color: #F3FAF6;
+}
+
+.pet-safety-row--warn {
+  background-color: #FFF8EC;
 }
 
 .pet-safety-row--danger {
@@ -677,7 +692,7 @@
   position: relative;
   width: 128px;
   height: 128px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--surface-warm);
 }

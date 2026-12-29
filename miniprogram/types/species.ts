@@ -1,4 +1,5 @@
 import type { SeasonKey } from '../config/features';
+import type { ColorFamilyKey } from './scene-picker';
 
 /**
  * 领域模型 1：全花材单花标本百科 & 花束单材卡
@@ -30,6 +31,13 @@ export type SpeciesSeasonFilter =
   | 'autumn'
   | 'winter'
   | 'evergreen';
+
+/** 花鉴首页单行极轻实用筛选胶囊（100% 仅依赖 speciesIndex 22 键） */
+export type SpeciesQuickFilterKey =
+  | 'petSafe'
+  | 'easyCare'
+  | 'longLasting'
+  | 'mildScent';
 
 export interface HuajianCollection {
   readonly id: string;
@@ -118,6 +126,8 @@ export interface SpeciesListQuery {
   readonly filter?: SpeciesFilterKey;
   readonly season?: SeasonKey;
   readonly seasonTab?: SpeciesSeasonFilter | '';
+  readonly quickFilter?: SpeciesQuickFilterKey | '';
+  readonly colorFamily?: ColorFamilyKey | '';
   readonly keyword?: string;
 }
 

@@ -5,8 +5,14 @@ import { resolveMediaUrl } from '../../config/media';
 import { getSeasonMeta } from '../../config/seasons';
 import { isCatalogDegraded } from '../../services/catalog-client';
 import { ERROR_CODES, FloraApiError } from '../../services/request';
-import { HUAJIAN_SEASON_TABS, listSpeciesPage } from '../../services/species';
-import type { SpeciesSeasonFilter, SpeciesSummary } from '../../types/species';
+import {
+  HUAJIAN_COLOR_OPTIONS,
+  HUAJIAN_QUICK_FILTERS,
+  HUAJIAN_SEASON_TABS,
+  listSpeciesPage,
+} from '../../services/species';
+import type { ColorFamilyKey } from '../../types/scene-picker';
+import type { SpeciesQuickFilterKey, SpeciesSeasonFilter, SpeciesSummary } from '../../types/species';
 import { getHeaderLayout } from '../../utils/catalog-header';
 import { openFloraRoute } from '../../utils/overlay-stack';
 
@@ -23,6 +29,12 @@ interface TileView {
   readonly fallbackUsed?: boolean;
   readonly imageError?: boolean;
   readonly retryTick?: number;
+}
+
+interface RefreshOverride {
+  readonly category?: SpeciesSeasonFilter;
+  readonly quickFilter?: SpeciesQuickFilterKey | '';
+  readonly colorFamily?: ColorFamilyKey | '';
 }
 
 function toTile(sp: SpeciesSummary): TileView {
@@ -64,7 +76,11 @@ Component({
     loadingMore: false,
     totalCount: 0,
     seasonTabs: HUAJIAN_SEASON_TABS.map((item) => ({ ...item })),
+    quickFilters: HUAJIAN_QUICK_FILTERS.map((item) => ({ ...item })),
+    colorOptions: HUAJIAN_COLOR_OPTIONS.map((item) => ({ ...item })),
     category: 'all' as SpeciesSeasonFilter,
+    quickFilter: '' as SpeciesQuickFilterKey | '',
+    colorFamily: '' as ColorFamilyKey | '',
     activeTabLabel: tabLabelOf('all'),
     scrollIntoTabId: '',
     tiles: [] as TileView[],
@@ -98,10 +114,17 @@ Component({
       return changed;
     },
 
-    queryFingerprint(category?: SpeciesSeasonFilter, season?: SeasonKey): string {
+    queryFingerprint(
+      category?: SpeciesSeasonFilter,
+      season?: SeasonKey,
+      quickFilter?: SpeciesQuickFilterKey | '',
+      colorFamily?: ColorFamilyKey | '',
+    ): string {
       const cat = category ?? this.data.category;
       const sea = season ?? this.data._currentSeason;
-      return `${sea}|${cat}`;
+      const qf = quickFilter ?? this.data.quickFilter;
+      const cf = colorFamily ?? this.data.colorFamily;
+      return `${sea}|${cat}|${qf}|${cf}`;
     },
 
     async activate() {
@@ -111,18 +134,25 @@ Component({
       await this.restoreEntries(turn);
     },
 
-    async refresh(overrideCategory?: SpeciesSeasonFilter) {
-      const category = overrideCategory ?? this.data.category;
+    async refresh(override?: SpeciesSeasonFilter | RefreshOverride) {
+      const opts: RefreshOverride = typeof override === 'string' ? { category: override } : (override || {});
+      const category = opts.category ?? this.data.category;
+      const quickFilter = opts.quickFilter !== undefined ? opts.quickFilter : this.data.quickFilter;
+      const colorFamily = opts.colorFamily !== undefined ? opts.colorFamily : this.data.colorFamily;
       const season = getApp<FloraAppOption>().globalData.season || FEATURES.DEFAULT_SEASON;
       this.data._currentSeason = season;
-      const queryKey = this.queryFingerprint(category, season);
+      const queryKey = this.queryFingerprint(category, season, quickFilter, colorFamily);
       const revision = ++this.data._revision;
       this.data._nextCursor = null;
       this.data._cursorQueryKey = '';
       this.data._loadingMore = false;
       this.setData({ loading: true, failed: false, loadMoreFailed: false, loadingMore: false });
       try {
-        const page = await listSpeciesPage({ season, seasonTab: category }, null, PAGE_LIMIT);
+        const page = await listSpeciesPage(
+          { season, seasonTab: category, quickFilter, colorFamily },
+          null,
+          PAGE_LIMIT,
+        );
         if (this.data._revision !== revision) return;
         this.data._loaded = true;
         this.data._catalogVersion = page.version;
@@ -160,7 +190,12 @@ Component({
       this.setData({ loadingMore: true, loadMoreFailed: false });
       try {
         const page = await listSpeciesPage(
-          { season: this.data._currentSeason, seasonTab: this.data.category },
+          {
+            season: this.data._currentSeason,
+            seasonTab: this.data.category,
+            quickFilter: this.data.quickFilter,
+            colorFamily: this.data.colorFamily,
+          },
           this.data._nextCursor,
           PAGE_LIMIT,
         );
@@ -252,7 +287,7 @@ Component({
         scrollIntoTabId: `season-tab-${category}`,
       });
       this.resetScroll();
-      this.refresh(category);
+      this.refresh({ category });
     },
 
     onCategory(e: WechatMiniprogram.BaseEvent) {
@@ -262,12 +297,49 @@ Component({
       this.applySeasonFilter(tab.key);
     },
 
+    onQuickFilter(e: WechatMiniprogram.BaseEvent) {
+      const key = (e.currentTarget.dataset as { key?: string }).key as SpeciesQuickFilterKey | undefined;
+      if (!key || !HUAJIAN_QUICK_FILTERS.some((item) => item.key === key)) return;
+      if (key === 'petSafe' && (this.data.catalogDegraded || isCatalogDegraded())) {
+        wx.showToast({ title: '目录待更新，暂时停用养宠安全筛选', icon: 'none' });
+        return;
+      }
+      const next: SpeciesQuickFilterKey | '' = this.data.quickFilter === key ? '' : key;
+      this.setData({ quickFilter: next });
+      this.resetScroll();
+      this.refresh({ quickFilter: next });
+    },
+
+    onColorFamily(e: WechatMiniprogram.BaseEvent) {
+      const key = (e.currentTarget.dataset as { key?: string }).key as ColorFamilyKey | undefined;
+      if (!key || !HUAJIAN_COLOR_OPTIONS.some((item) => item.key === key)) return;
+      const next: ColorFamilyKey | '' = this.data.colorFamily === key ? '' : key;
+      this.setData({ colorFamily: next });
+      this.resetScroll();
+      this.refresh({ colorFamily: next });
+    },
+
+    onClearQuickFilters() {
+      if (!this.data.quickFilter && !this.data.colorFamily) return;
+      this.setData({ quickFilter: '', colorFamily: '' });
+      this.resetScroll();
+      this.refresh({ quickFilter: '', colorFamily: '' });
+    },
+
     onReset() {
       if (this.data.failed) {
         this.refresh();
         return;
       }
-      this.applySeasonFilter('all');
+      this.setData({
+        category: 'all',
+        quickFilter: '',
+        colorFamily: '',
+        activeTabLabel: tabLabelOf('all'),
+        scrollIntoTabId: 'season-tab-all',
+      });
+      this.resetScroll();
+      this.refresh({ category: 'all', quickFilter: '', colorFamily: '' });
     },
 
     onOpenSearch() {

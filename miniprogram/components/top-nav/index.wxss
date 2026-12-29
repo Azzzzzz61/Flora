@@ -57,7 +57,7 @@
   height: 34px;
   border-radius: 50%;
   background: var(--flora-surface-glass);
-  border: 1px solid var(--flora-border-glass);
+  border: 1px solid rgba(11, 5, 29, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -80,6 +80,15 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 220ms var(--ease-standard), transform 220ms var(--ease-standard);
+}
+
+.top-nav-title.is-hidden {
+  opacity: 0;
+  transform: translateY(2px);
+  pointer-events: none;
 }
 
 .top-nav-center {
@@ -92,7 +101,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .top-nav-shell.pinned {
+  .top-nav-shell.pinned,
+  .top-nav-title {
     transition: none;
   }
 }

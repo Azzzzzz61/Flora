@@ -66,6 +66,7 @@ const CULTIVAR_TRACK_PADDING_LEFT = 2;
 const CULTIVAR_TRACK_PADDING_RIGHT = 22;
 const CULTIVAR_HORIZONTAL_INSET = 32;
 const CULTIVAR_FADE_THRESHOLD = 4;
+const NAV_TITLE_REVEAL_SCROLL_TOP = 270;
 
 function getCultivarViewportWidth(): number {
   let windowWidth = 375;
@@ -119,6 +120,8 @@ Component({
     hdImageReady: false,
     activeTab: 'story' as DetailTab,
     scrolled: false,
+    showNavTitle: false,
+    navTitle: '',
     scrollTarget: 0,
     scrollIntoViewId: '',
     scrollAnimated: false,
@@ -165,10 +168,13 @@ Component({
       this.data._speciesMap = new Map<string, FlowerSpecies>();
       this.data._detailCache = new Map<string, FlowerSpecies>();
       const seed = (this.properties.seed || {}) as OverlaySeed;
-      const { patch: initPatch } = buildInitialScrollPatch(this.properties.initialScrollTop, 8);
+      const { top, patch: initPatch } = buildInitialScrollPatch(this.properties.initialScrollTop, 8);
+      if (top > NAV_TITLE_REVEAL_SCROLL_TOP) initPatch.showNavTitle = true;
       if (seed.coverUrl || seed.name || seed.shortName || seed.meaningShort || seed.subtitle) {
+        const seedName = seed.name || seed.shortName || '';
         initPatch.seedCoverUrl = seed.coverUrl || '';
-        initPatch.seedName = seed.name || seed.shortName || '';
+        initPatch.seedName = seedName;
+        initPatch.navTitle = seedName;
         initPatch.seedMeaningShort = seed.meaningShort || seed.subtitle || '';
         if (seed.meaningShort) initPatch.storyQuote = seed.meaningShort;
       }
@@ -421,6 +427,7 @@ Component({
       const sameAsSeed = isInitialForSeed && hdImageUrl === this.data.seedCoverUrl;
       this.setData({
         species: entry,
+        navTitle: entry.name || '',
         expanded: false,
         foliage,
         specimenError: false,
@@ -478,7 +485,9 @@ Component({
     },
 
     onScroll(e: WechatMiniprogram.ScrollViewScroll) {
-      syncOverlayScroll(this, e, 8);
+      const top = syncOverlayScroll(this, e, 8);
+      const showNavTitle = top > NAV_TITLE_REVEAL_SCROLL_TOP;
+      if (showNavTitle !== this.data.showNavTitle) this.setData({ showNavTitle });
     },
 
     onJumpToPetSafety() {

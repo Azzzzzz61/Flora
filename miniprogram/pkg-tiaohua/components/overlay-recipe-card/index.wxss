@@ -281,7 +281,7 @@
   width: 100%;
   white-space: nowrap;
 }
-.history-pill, .remove-link, .undo-toast button, .retry {
+.history-pill, .remove-link, .undo-btn, .retry {
   margin: 0;
   padding: 0 10px;
   min-height: 44px;
@@ -290,7 +290,7 @@
   background: transparent;
   color: var(--fg);
 }
-.recipe-page button::after { border: 0; }
+.history-pill::after, .remove-link::after, .undo-btn::after, .retry::after, .switch-retry-btn::after { border: 0; }
 .history-scroll .history-pill {
   width: auto;
   display: inline-block;
@@ -334,7 +334,7 @@
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
 }
-.undo-toast button { color: var(--accent); min-width: 44px; }
+.undo-btn { color: var(--accent); min-width: 44px; }
 .bottom-bar .flora-cta-outline { flex: none; padding-inline: 18px; }
 .bottom-bar .retry {
   position: absolute;
@@ -344,5 +344,6 @@
   background: var(--flora-warning-bg);
 }
 @media (prefers-reduced-motion: reduce) {
-  .bottom-bar button:active { transform: none; transition: none; }
+  .bottom-bar .flora-cta-outline:active,
+  .bottom-bar .flora-cta-primary:active { transform: none; transition: none; }
 }

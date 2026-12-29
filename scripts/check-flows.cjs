@@ -677,7 +677,7 @@ async function huajian() {
   assert.ok(!homeWxml.includes('king-bar') && !homeWxml.includes('activeKing') && !homeWxss.includes('.king-bar'),
     '挑花首页已彻底移除紫下划线与原地 activeKing 切换态');
 
-  // 2) 花鉴：顶部 7 项「时令花历」横滑分类 + 纯净三列图鉴墙
+  // 2) 花鉴：顶部 7 项「时令花历」横滑分类 + 1 行极轻找花胶囊 + 纯白无影植物志三列画册
   const wall = tabView('huajian');
   await wall.activate();
   const seasonApi = load('services/species');
@@ -685,45 +685,82 @@ async function huajian() {
     ['all', 'hot', 'spring', 'summer', 'autumn', 'winter', 'evergreen']);
   assert.deepEqual(seasonApi.HUAJIAN_SEASON_TABS.map(t => t.label),
     ['全部', '热门', '春花', '夏花', '秋韵', '冬枝', '四季常有']);
+  assert.deepEqual(seasonApi.HUAJIAN_QUICK_FILTERS.map(t => t.key),
+    ['petSafe', 'easyCare', 'longLasting', 'mildScent']);
+  assert.deepEqual(seasonApi.HUAJIAN_COLOR_OPTIONS.map(t => t.key),
+    ['pink', 'cream', 'peach', 'crimson', 'cool', 'green']);
   assert.deepEqual(wall.data.seasonTabs.map(t => t.key), seasonApi.HUAJIAN_SEASON_TABS.map(t => t.key));
+  assert.deepEqual(wall.data.quickFilters.map(t => t.key), seasonApi.HUAJIAN_QUICK_FILTERS.map(t => t.key));
+  assert.deepEqual(wall.data.colorOptions.map(t => t.key), seasonApi.HUAJIAN_COLOR_OPTIONS.map(t => t.key));
   assert.equal(wall.data.tiles.length, 24, '花鉴首屏分页 24 种');
   assert.equal(wall.data.totalCount, 63);
   await drainPagination(wall);
   assert.equal(wall.data.tiles.length, 63);
   assert.ok(!('collections' in wall.data) && !('filters' in wall.data)
     && !('categories' in wall.data) && !('petSafeOnly' in wall.data),
-  '花鉴首页不再挂载专题、快捷筛选、旧分类与猫狗开关');
+  '花鉴首页不再挂载专题、旧快捷筛选、旧分类与猫狗开关');
   const wallWxml = fs.readFileSync(require.resolve('../miniprogram/components/tab-huajian/index.wxml'), 'utf8');
   assert.ok(!wallWxml.includes('精选专题') && !wallWxml.includes('全部花材'));
   assert.ok(!wallWxml.includes('仅看猫狗友好') && !wallWxml.includes('pet-toggle') && !wallWxml.includes('pet-dot')
-    && !wallWxml.includes('summary-count') && !wallWxml.includes('filter-row'),
-  '花鉴已移除旧分类/统计行/仅看猫狗开关/绿点');
+    && !wallWxml.includes('summary-count') && !wallWxml.includes('filter-row') && !wallWxml.includes('wall-count'),
+  '花鉴已移除旧分类/顶部工程统计行/仅看猫狗开关/绿点');
+  assert.ok(wallWxml.includes('搜花名、花语、颜色、养宠…') && !wallWxml.includes('星座'),
+    '花鉴搜索占位文案对齐线上 22 键且使用规范中文省略号');
   assert.ok(wallWxml.includes('scroll-x') && wallWxml.includes('scroll-into-view')
     && wallWxml.includes('aria-role="tab"') && wallWxml.includes('aria-selected'),
   '时令花历支持横滑、scroll-into-view 定位与 tab 语义');
+  assert.ok(wallWxml.includes('quick-filter-wrap') && wallWxml.includes('quick-filter-scroll')
+    && wallWxml.includes('quick-color-dot') && wallWxml.includes('onQuickFilter') && wallWxml.includes('onColorFamily')
+    && wallWxml.includes('class="sample-img"') && wallWxml.includes('wall-footer'),
+  '花鉴接入 1 行极轻找花胶囊 + 6 色圆点 + 类选择器 sample-img + 柔和页脚');
   assert.ok(wallWxml.includes('meaningShort') && !wallWxml.includes('petSafe ?')
     && !wallWxml.includes('class="dot"') && !wallWxml.includes('item.petSafe') && !wallWxml.includes('共 '),
   '花材卡片只展示花图（无绿点）、花名与短花语');
   const wallWxss = fs.readFileSync(require.resolve('../miniprogram/components/tab-huajian/index.wxss'), 'utf8');
-  assert.ok(!wallWxss.includes('pet-dot') && !wallWxss.includes('.dot') && !wallWxss.includes('pet-toggle'),
-    '花鉴样式已移除绿点与仅看猫狗开关');
+  assert.ok(!wallWxss.includes('pet-dot') && !wallWxss.includes('.dot') && !wallWxss.includes('pet-toggle')
+    && !wallWxss.includes('.sample image'),
+  '花鉴样式已移除绿点、旧开关与标签选择器 .sample image');
+  assert.match(wallWxss, /\.sample\s*\{[^}]*background-color:\s*var\(--bg\);/s,
+    '花鉴单花标本采用纯白无影画布 #FFFFFF（彻底撤除灰底方盒）');
+  assert.match(wallWxss, /\.wall\s*\{[^}]*padding:\s*0 16px;[^}]*gap:\s*20px 12px;/s,
+    '花鉴网格严格对齐 16px 左右边距与 20px/12px 间距');
+  assert.doesNotMatch(wallWxss, /\.quick-filter-scroll\s*\{[^}]*mask-image/s,
+    '花鉴轻筛横滑 scroll-view 禁止挂 mask-image');
+  assert.match(wallWxss, /\.quick-filter-wrap::after\s*\{[^}]*pointer-events:\s*none;/s,
+    '花鉴轻筛右缘柔化由外层非滚动容器 ::after 独立渲染');
   const speciesDetailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.wxml'), 'utf8');
   assert.ok(speciesDetailWxml.includes('flora-badge--neutral') && !speciesDetailWxml.includes('flora-badge--lime')
+    && speciesDetailWxml.includes("petPillLabel && petTone !== 'danger'")
     && speciesDetailWxml.includes('pet-pill--{{petTone}}') && speciesDetailWxml.includes('petPillLabel')
     && speciesDetailWxml.includes('pet-inline-tip--danger') && speciesDetailWxml.includes('id="pet-safety-anchor"')
     && speciesDetailWxml.includes('onJumpToPetSafety') && !speciesDetailWxml.includes('class="pet-note')
     && speciesDetailWxml.includes('careSteps'),
-  '单花详情页采用同排中性供应标 + 紧凑养宠胶囊 + 剧毒细提醒 + 下方安全说明锚点，且移除顶部大号 pet-note 框');
+  '单花详情页剧毒单花顶部二合一去重（仅单条高辨识红条，不与胶囊重复），非剧毒保留中性供应标+养宠胶囊，含锚跳安全说明');
+  assert.ok(speciesDetailWxml.includes('title="{{navTitle}}"') && speciesDetailWxml.includes('titleHidden="{{!showNavTitle}}"')
+    && !speciesDetailWxml.includes('单花图鉴百科'),
+  '单花详情顶栏去工具化，滚动超过花名后再柔和淡入当前花名');
   assert.ok(!speciesDetailWxml.includes('chip-row') && !speciesDetailWxml.includes('wiki-chip')
     && !speciesDetailWxml.includes('bindtap="onSelect"') && speciesDetailWxml.includes('specimen-box'),
   '花材详情页已移除顶部花名快速切换条');
-  assert.ok(!speciesDetailWxml.includes('适配花器') && !speciesDetailWxml.includes('同色系平替'),
-    '花材详情页买养百科已移除适配花器与同色系平替两张冗余卡片');
+  assert.ok(!speciesDetailWxml.includes('适配花器') && !speciesDetailWxml.includes('同色系平替')
+    && !speciesDetailWxml.includes('flora-tag-iris') && speciesDetailWxml.includes('archive-gift-tag')
+    && !speciesDetailWxml.includes('暂无关联花束')
+    && speciesDetailWxml.includes('wx:if="{{related.length || relatedLoading || relatedFailed}}"'),
+  '花材详情页花之档案改为暖纸轻胶囊，无关联花束时整块隐藏');
   assert.ok(speciesDetailWxml.includes('相关花束') && speciesDetailWxml.includes('mode="aspectFill"')
     && speciesDetailWxml.includes('related-thumb'),
   '花材详情页相关花束区块标题正确且封面使用 aspectFill 铺满');
   const speciesDetailTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.ts'), 'utf8');
   const speciesDetailWxss = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.wxss'), 'utf8');
+  const topNavWxss = fs.readFileSync(require.resolve('../miniprogram/components/top-nav/index.wxss'), 'utf8');
+  assert.match(speciesDetailWxss, /\.specimen-box\s*\{[^}]*width:\s*100%;[^}]*background-color:\s*var\(--bg\);/s,
+    '单花详情标本展台撤除 272×244 灰方盒回归全宽纯白画廊舞台');
+  assert.match(speciesDetailWxss, /\.pet-safety-row--warn\s*\{[^}]*background-color:\s*#FFF8EC;/s,
+    '买养百科 warn 态养宠安全卡使用极浅暖杏底与下方灰色急救招区分');
+  assert.doesNotMatch(speciesDetailWxss, /\.pet-safety-row[^{]*\{[^}]*border-left/s,
+    '养宠安全卡严禁使用侧边粗竖条');
+  assert.match(topNavWxss, /\.back-circle\s*\{[^}]*rgba\(11,\s*5,\s*29,\s*0\.08\)/s,
+    'top-nav 返回圈描边防纯白顶栏隐形');
   const bouquetDetailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-bouquet-detail/index.wxml'), 'utf8');
   const bouquetDetailTs = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-bouquet-detail/index.ts'), 'utf8');
   const bouquetDetailJson = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-bouquet-detail/index.json'), 'utf8');
@@ -1294,18 +1331,35 @@ async function huajian() {
   for (const id of ['camellia', 'orchid', 'nandina', 'tulip', 'spiraea', 'carnation', 'olive']) {
     assert.ok(idsOf('winter').includes(id), '冬枝包含 ' + id);
   }
-  for (const id of ['rose', 'carnation', 'lisianthus', 'orchid', 'eucalyptus', 'olive']) {
+  for (const id of ['rose', 'carnation', 'lisianthus', 'eucalyptus', 'olive']) {
     assert.ok(idsOf('evergreen').includes(id), '四季常有包含 ' + id);
   }
+  assert.ok(!idsOf('evergreen').includes('orchid'), '四季常有剔除 longLasting && cut-flower 误拉的季节性蝴蝶兰');
 
-  // 「热门」固定经典热门，不随四季流雾主题切换而跳变
+  // 「热门」按真实关联花束数降序，彻底剔除 0 束孤立花 pieris，且不随四季皮肤跳变
   wall.onCategory(tap({ key: 'hot' }));
   await drainPagination(wall);
   const hotExpected = seasonApi.filterSpeciesBySeason(all, 'hot').map(sp => sp.id);
-  assert.ok(hotExpected.length >= 8 && hotExpected.length <= 10, '热门精选 8–10 种');
-  for (const id of ['rose', 'peony', 'tulip', 'eucalyptus', 'pieris', 'hydrangea', 'sunflower', 'lisianthus']) {
-    assert.ok(hotExpected.includes(id), '热门包含经典花材 ' + id);
+  assert.ok(hotExpected.length >= 12 && hotExpected.length <= 16, 'Mock 63 热门降序取 12–16 种高频真花');
+  assert.ok(!hotExpected.includes('pieris'), '热门彻底剔除 0 束孤立花 pieris 马醉木');
+  for (const id of ['orchid', 'tulip', 'rose-carola', 'rose-avalanche', 'ranunculus', 'rose']) {
+    assert.ok(hotExpected.includes(id), '热门包含高频真实关联花材 ' + id);
   }
+  // 校验线上 384 池 >= 20 束真热度分支与降序排序
+  const syntheticHot = seasonApi.filterSpeciesBySeason([
+    { id: 'low', peakMonths: [3], season: '春', bouquetCount: 5 },
+    { id: 'mid', peakMonths: [3], season: '春', bouquetCount: 20 },
+    { id: 'top', peakMonths: [3], season: '春', bouquetCount: 88 },
+  ], 'hot').map(sp => sp.id);
+  assert.deepEqual(syntheticHot, ['top', 'mid'], '高热度池仅取 bouquetCount >= 20 且按降序排列');
+  // 校验极暗黑玫瑰与炭黑兔尾草不再误落 cream
+  assert.equal(seasonApi.resolveSpeciesColorFamily({
+    orb: ['#1A1621', '#4C4354', '#334B32'], name: '厄瓜多尔黑玫瑰', vibe: '曜黑丝绒高冷焦点', category: 'cut-flower',
+  }), 'cool', '厄瓜多尔黑玫瑰 #1A1621 归入 cool 不再误落 cream');
+  assert.equal(seasonApi.resolveSpeciesColorFamily({
+    orb: ['#5C5A63', '#D4D2D8', '#2E2D33'], name: '炭黑染兔尾草', vibe: '炭黑哑绒酷感风', category: 'foliage',
+  }), 'cool', '炭黑染兔尾草 #5C5A63 归入 cool 不再误落 cream');
+
   const hotBySeason = {};
   for (const season of ['spring', 'summer', 'autumn', 'winter']) {
     app.setSeason(season);
@@ -1321,6 +1375,50 @@ async function huajian() {
   await wall.activate();
   await drainPagination(wall);
   assert.deepEqual(wall.data.tiles.map(t => t.id), hotExpected);
+
+  // 轻筛胶囊（4 实用 + 6 色系圆点）单选、再点取消、组合筛选与清空重置
+  wall.onCategory(tap({ key: 'all' }));
+  await drainPagination(wall);
+  for (const q of seasonApi.HUAJIAN_QUICK_FILTERS) {
+    wall.onQuickFilter(tap({ key: q.key }));
+    await drainPagination(wall);
+    assert.equal(wall.data.quickFilter, q.key);
+    assert.ok(wall.data.tiles.length > 0, '花鉴轻筛胶囊非空: ' + q.key);
+    assert.ok(wall.data.tiles.every(t => seasonApi.matchesSpeciesQuickFilter(all.find(s => s.id === t.id), q.key)),
+      '花鉴轻筛命中严格准确: ' + q.key);
+    // 再点同一胶囊取消选中
+    wall.onQuickFilter(tap({ key: q.key }));
+    await drainPagination(wall);
+    assert.equal(wall.data.quickFilter, '');
+    assert.equal(wall.data.totalCount, 63);
+  }
+  for (const c of seasonApi.HUAJIAN_COLOR_OPTIONS) {
+    wall.onColorFamily(tap({ key: c.key }));
+    await drainPagination(wall);
+    assert.equal(wall.data.colorFamily, c.key);
+    assert.ok(wall.data.tiles.length > 0, '花鉴 6 色系圆点非空: ' + c.key);
+    assert.ok(wall.data.tiles.every(t => seasonApi.resolveSpeciesColorFamily(all.find(s => s.id === t.id)) === c.key),
+      '花鉴色系归类命中准确: ' + c.key);
+    wall.onColorFamily(tap({ key: c.key }));
+    await drainPagination(wall);
+    assert.equal(wall.data.colorFamily, '');
+  }
+  // 组合筛选：春花 × 猫狗友好 × 柔粉 -> 清空轻筛仅清胶囊保留春花
+  wall.onCategory(tap({ key: 'spring' }));
+  await drainPagination(wall);
+  wall.onQuickFilter(tap({ key: 'petSafe' }));
+  await drainPagination(wall);
+  wall.onColorFamily(tap({ key: 'pink' }));
+  await drainPagination(wall);
+  assert.equal(wall.data.category, 'spring');
+  assert.equal(wall.data.quickFilter, 'petSafe');
+  assert.equal(wall.data.colorFamily, 'pink');
+  assert.ok(wall.data.tiles.length > 0, '组合筛选春花×猫狗友好×柔粉非空');
+  wall.onClearQuickFilters();
+  await drainPagination(wall);
+  assert.equal(wall.data.category, 'spring', '清空轻筛保留当前时令');
+  assert.equal(wall.data.quickFilter, '');
+  assert.equal(wall.data.colorFamily, '');
 
   // 切换时令分类时如已滚动则平滑回顶
   wall.onScroll({ detail: { scrollTop: 80 } });
@@ -1341,6 +1439,8 @@ async function huajian() {
   wall.onReset();
   await drainPagination(wall);
   assert.equal(wall.data.category, 'all');
+  assert.equal(wall.data.quickFilter, '');
+  assert.equal(wall.data.colorFamily, '');
   assert.equal(wall.data.tiles.length, 63);
 
   // 3) 挑花 5 个金刚区入口：首屏分页 12 条 + 触底追加 24 条、命中非空、再次点击取消、与形态组合、空态重置
@@ -2877,10 +2977,16 @@ async function wave2Polish() {
     }
   }
   assert.ok(tokensWxss.includes('--flora-fade-white: rgba(255, 255, 255, 0.96)'));
-  // P1-4 & P1-5：单花详情拉丁学名拆分 + 百合剧毒分级 danger
+  // P1-4 & P1-5：单花详情拉丁学名拆分 + 百合剧毒分级 danger + 顶栏滚动淡入当前花名
   const spDetail = page('species-detail');
   await spDetail.onLoad({ id: 'lily' });
   assert.equal(spDetail.data.petTone, 'danger');
+  assert.equal(spDetail.data.navTitle, '白色香水百合');
+  assert.equal(spDetail.data.showNavTitle, false, '顶部静止时单花详情顶栏标题静默隐藏');
+  spDetail.onScroll({ detail: { scrollTop: 300 } });
+  assert.equal(spDetail.data.showNavTitle, true, '滚动超过花名后顶栏柔和淡入当前花名');
+  spDetail.onScroll({ detail: { scrollTop: 40 } });
+  assert.equal(spDetail.data.showNavTitle, false, '滚回顶部后顶栏标题重新隐藏');
   assert.ok(spDetail.data.latinName.length > 0 && spDetail.data.cultivarCn.length > 0);
   const roseDetail = page('species-detail');
   await roseDetail.onLoad({ id: 'rose' });
@@ -3807,8 +3913,8 @@ async function milestone2Polish() {
   assert.ok(read('components/tab-tiaohua/index.wxml').includes('wx:key="id"')
     && read('components/tab-tiaohua/index.wxml').includes('skel-badge')
     && read('pkg-tiaohua/components/overlay-bouquet-detail/index.wxml').includes('wx:key="id"')
-    && read('components/tab-huajian/index.wxml').includes('wall-count-skel'),
-  '卡片使用稳定 wx:key="id"，骨架补齐徽章与花鉴计数等高占位');
+    && read('components/tab-huajian/index.wxml').includes('sample-skel'),
+  '卡片使用稳定 wx:key="id"，骨架补齐徽章与花鉴纯白标本等高占位');
   const cardDef = component('components/bouquet-card');
   const cardCtx = {
     data: structuredClone(cardDef.data),
@@ -4232,6 +4338,12 @@ async function overlayTransitionsStage2() {
     assert.equal(hostComp.data.visibleWindow.length, 2);
     assert.equal(hostComp.data.visibleWindow[0].isUnder, true, '多层叠压下层浮层挂 is-under 轻暗纱');
     assert.equal(hostComp.data.visibleWindow[1].isTop, true, '栈顶浮层挂 is-top');
+
+    // onOverlayReady 必须推迟至当前更新周期外批量落盘，杜绝 [Component] recursive update detected
+    hostComp.onOverlayReady({ detail: { key: card2.key } });
+    assert.equal(Boolean(hostComp.data.readyMap[card2.key]), false, 'onOverlayReady 同步阶段不嵌套 setData');
+    await tick();
+    assert.equal(hostComp.data.readyMap[card2.key], true, 'onOverlayReady 下一微任务/nextTick 准确标记就绪');
 
     // 子组件动画冒泡绝不误杀入场
     hostComp.onLayerAnimationEnd({

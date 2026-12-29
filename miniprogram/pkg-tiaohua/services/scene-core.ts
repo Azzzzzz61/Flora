@@ -38,10 +38,10 @@ export function createSceneCore(
   // 仅在色标缺失、中性或处于相邻色系边界时采用文案线索，避免包装纸主色干扰。
   function colorHint(bouquet: AnyBouquet): ColorFamilyKey {
     const text = (bouquet.shortName || '') + (bouquet.toneLabel || '');
-    const word = text.match(/酒红|暗红|深红|粉红|玫红|蜜桃|香槟|[红粉蓝紫绿橙橘黄桃白奶]/)?.[0] || '';
+    const word = text.match(/黑红|酒红|暗红|深红|粉红|玫红|蜜桃|香槟|墨黑|炭黑|黑紫|曜黑|[红粉蓝紫绿橙橘黄桃白奶黑]/)?.[0] || '';
     if (/粉|玫红/.test(word)) return 'pink';
     if (/红/.test(word)) return 'crimson';
-    if (/蓝|紫/.test(word)) return 'cool';
+    if (/黑|蓝|紫/.test(word)) return 'cool';
     if (/绿/.test(word)) return 'green';
     if (/橙|橘|黄|桃/.test(word)) return 'peach';
     return 'cream';
