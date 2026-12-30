@@ -2233,7 +2233,7 @@ async function search() {
   const { searchByIntent } = load('pkg-tiaohua/services/search-intent');
   const ids = items => items.map(item => item.id).sort();
   const safe = items => ids(items.filter(item => item.petSafe === true));
-  assert.deepEqual(s.data.hotQueries, ['韩式手捧', '抱抱桶', '精致花盒', '瓶插桌花', '蝴蝶兰', '郁金香', '芍药', '猫狗友好']);
+  assert.deepEqual(s.data.hotQueries, ['手捧花束', '抱抱桶', '花盒', '瓶插', '蝴蝶兰', '郁金香', '芍药', '猫狗友好']);
   for (const keyword of ['猫狗友好', '猫狗', '猫狗安全', '养宠友好', '宠物友好']) {
     const { bouquets, species } = searchByIntent(keyword, MOCK_DATA);
     assert.deepEqual(ids(bouquets), safe(MOCK_DATA.bouquets));
@@ -2300,8 +2300,8 @@ async function search() {
   s.onScroll({ detail: { scrollTop: 0 } });
   assert.equal(s.data.scrolled, false);
   const query = keyword => { s.onInput(field('keyword', keyword)); return s.runSearch(); };
-  // 校验新 8 形态词、小红书热词及旧词别名全部精准命中
-  assert.ok(s.data.hotQueries.includes('韩式手捧') && s.data.hotQueries.includes('抱抱桶') && s.data.hotQueries.includes('精致花盒'), '热搜词升级为小红书高频形态词');
+  // 校验新 5 形态高频热搜词、小红书热词及旧词别名全部精准命中
+  assert.ok(s.data.hotQueries.includes('手捧花束') && s.data.hotQueries.includes('抱抱桶') && s.data.hotQueries.includes('花盒') && s.data.hotQueries.includes('瓶插'), '热搜词同步为新 5 物理形态日常词');
   for (const hot of s.data.hotQueries) {
     await query(hot);
     assert.ok(s.data.bouquetResults.length, hot);
@@ -4839,8 +4839,14 @@ async function overlayTransitionsStage2() {
       seed: s6.seed,
     }).attach();
     assert.equal(syncedRecipe.data.seedSizeSpec, bqComp2.data.displaySizeSpec, '花束卡第 0 帧 seedSizeSpec 与详情一致');
+    assert.equal(syncedRecipe.data.seedCompactSizeSpec, '礼盒花盒 · 约 30×30cm', '花束卡第 0 帧长尺寸精简保留 cm 单位');
     await syncedRecipe.initRecipe({ bouquetId: 'tulip-moss-box' });
     assert.equal(syncedRecipe.data.displaySizeSpec, bqComp2.data.displaySizeSpec, '花束卡完整态 displaySizeSpec 与首帧 seed 零跳字一致');
+    assert.equal(syncedRecipe.data.compactSizeSpec, '礼盒花盒 · 约 30×30cm', '花束卡顶栏长尺寸精简省略冗余器型词并完整保留 cm');
+    const tulipCard = await catalog.getRecipeCardByBouquetId('tulip-moss-box');
+    const tulipCanvas = fakeCanvas();
+    await renderRecipeCardToTempFile(tulipCanvas.canvas, tulipCard);
+    assert.ok(tulipCanvas.lines.includes('礼盒花盒 · 约 30×30cm'), '离屏 1:1 导出长图长尺寸同步精简并完整保留 cm');
     const marigoldDetail = page('bouquet-detail');
     await marigoldDetail.onLoad({ id: 'marigold-sculpture' });
     assert.equal(marigoldDetail.data.displaySizeSpec, '瓶插桌花 · 约 30×44cm', '旧 sizeSpec 前缀「桌面花艺」自动去重为「瓶插桌花」');

@@ -54,7 +54,6 @@
             <view
               wx:for="{{subTabs}}"
               wx:key="key"
-              id="col-sub-{{item.key}}"
               class="filter-chip {{activeSubTab === item.key ? 'active' : ''}}"
               hover-class="is-pressed"
               hover-start-time="20"
@@ -63,7 +62,10 @@
               bindtap="onSelectSubTab"
               aria-role="button"
               aria-pressed="{{activeSubTab === item.key}}"
-            >{{item.label}}</view>
+            >
+              <view class="filter-scroll-anchor" id="col-sub-{{item.key}}" aria-hidden="true"></view>
+              <text class="filter-chip-text">{{item.label}}</text>
+            </view>
           </view>
         </scroll-view>
       </view>

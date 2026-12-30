@@ -30,7 +30,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 10px 18px calc(22px + env(safe-area-inset-bottom));
+  padding: 10px 16px calc(22px + env(safe-area-inset-bottom));
   background: var(--surface);
   border-radius: var(--flora-radius-xl) var(--flora-radius-xl) 0 0;
   box-shadow: var(--flora-shadow-sheet);
@@ -56,11 +56,8 @@
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface-warm);
-  border: 1px solid var(--border-soft);
+  gap: 8px;
+  padding: 2px 0;
 }
 .season-head {
   display: flex;
@@ -76,8 +73,7 @@
   gap: 4px;
   padding: 3px;
   border-radius: var(--radius-pill);
-  background: var(--surface);
-  border: 1px solid var(--border-soft);
+  background: var(--surface-warm);
 }
 .season-pill {
   min-width: 44px;
@@ -89,12 +85,13 @@
   font-size: var(--text-md);
   font-weight: 500;
   color: var(--fg-2);
-  transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
+  transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 .season-pill.active {
-  background: var(--flora-cta-bg);
-  color: var(--flora-cta-fg);
-  font-weight: 700;
+  background: var(--surface);
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: var(--flora-shadow-card);
 }
 .sheet-header .close-hit {
   margin: 0;

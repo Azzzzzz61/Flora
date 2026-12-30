@@ -47,8 +47,14 @@ function checkMiniUi(root, extension) {
   assert.match(read('components/tab-tiaohua/index.wxml'), /<view class="catalog-page\b/);
   assert.match(tabWxss, /\.catalog-page \.form-tab\s*\{/);
   assert.doesNotMatch(tabWxss, /^\s*\.form-tab\b/m, '挑花形态标签样式须限定在 .catalog-page 内');
+  assert.match(headerWxss, /\.scene-inline-pill\s*\{[^}]*background-color:\s*var\(--flora-accent-iris-soft\);[^}]*color:\s*var\(--fg\);/s,
+    '挑花首页「灵感挑花」入口须采用方案 E1 柔雾淡鸢尾轻胶囊（#F2EEFF + #0B051D 墨字）');
+  assert.match(headerWxss, /\.scene-spark\s*\{[^}]*color:\s*var\(--flora-accent-iris\);/s,
+    '挑花首页「灵感挑花」星芒须采用品牌鸢尾紫 var(--flora-accent-iris)');
+  assert.doesNotMatch(headerWxss, /\.scene-inline-pill\s*\{[^}]*--flora-cta-bg/s,
+    '挑花首页「灵感挑花」入口禁止退回纯黑实底胶囊');
   const canvas = read('pkg-tiaohua/utils/recipe-canvas.' + extension);
-  for (const token of ['recipe.name', 'displaySizeSpec', 'recipe.recipeSummary.main', 'recipe.recipeSummary.secondary',
+  for (const token of ['recipe.name', 'displaySizeSpec', 'compactSizeSpec', 'recipe.recipeSummary.main', 'recipe.recipeSummary.secondary',
     'recipe.recipeSummary.foliage', 'recipe.vaseLife', 'pet.short', 'recipeExportCanvas']) {
     assert.ok(recipe.includes(token), '花束卡缺少 ' + token);
   }
@@ -225,12 +231,63 @@ function checkMiniUi(root, extension) {
   );
   assert.match(
     pickerWxss,
+    /\.filter-scroll-wrap\s*\{[^}]*height:\s*44px;/s,
+    '灵感挑花横滑包裹容器须保持 44px 无裁切高度',
+  );
+  assert.match(
+    pickerWxss,
+    /\.filter-scroll-wrap::before\s*\{[^}]*pointer-events:\s*none/s,
+    '灵感挑花横滑左缘渐隐须由外层非滚动包裹容器的 ::before 独立渲染，根治左缘腰斩',
+  );
+  assert.match(
+    pickerWxss,
     /\.filter-scroll-wrap::after\s*\{[^}]*pointer-events:\s*none/s,
     '灵感挑花横滑右缘渐隐须由外层非滚动包裹容器的 ::after 独立渲染',
   );
+  assert.match(
+    pickerWxss,
+    /\.filter-chip\s*\{[^}]*border:\s*none;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*color:\s*var\(--meta\);/s,
+    '灵感挑花前 3 排筛选须对齐方案 A 无框透明底纯字',
+  );
+  assert.match(
+    pickerWxss,
+    /\.filter-chip::before\s*\{[^}]*inset:\s*-9px -9px;/s,
+    '灵感挑花筛选项须通过 ::before 扩展至 >= 44x44px 热区',
+  );
+  assert.match(
+    pickerWxss,
+    /\.filter-chip\.active::after\s*\{[^}]*width:\s*12px;[^}]*height:\s*1\.5px;[^}]*background-color:\s*var\(--fg\);/s,
+    '灵感挑花筛选激活项须绘制 12px x 1.5px 圆角短底线',
+  );
+  assert.match(
+    pickerWxss,
+    /\.color-dot\s*\{[^}]*width:\s*8px;[^}]*height:\s*8px;/s,
+    '灵感挑花花色圆点须对齐花鉴 8px 实色圆点',
+  );
+  assert.match(
+    pickerWxss,
+    /\.pref-chip\.is-on\s*\{[^}]*background-color:\s*var\(--flora-accent-iris-soft\);[^}]*color:\s*var\(--fg\);/s,
+    '灵感挑花轻偏好激活态须使用柔雾淡鸢尾轻胶囊，严禁退回纯黑块',
+  );
+  assert.match(
+    pickerWxss,
+    /\.pref-pet-dot\s*\{[^}]*width:\s*5px;[^}]*height:\s*5px;/s,
+    '灵感挑花猫狗友好激活态须配 5px 语义绿点',
+  );
+  assert.match(
+    pickerWxss,
+    /\.status-action::before\s*\{[^}]*inset:\s*-14px -10px;/s,
+    '灵感挑花换序与重置操作钮须确保 >= 44x44px 有效触控热区',
+  );
+  assert.doesNotMatch(
+    pickerWxss,
+    /\.(?:filter-chip|pref-chip)[^{]*\{[^}]*--flora-cta-bg/s,
+    '灵感挑花筛选与轻偏好禁止退回纯黑实心药丸',
+  );
   assert.ok(
-    pickerWxml.includes('class="filter-scroll-wrap"'),
-    '灵感挑花横滑区须保留外层非滚动包裹容器 filter-scroll-wrap',
+    pickerWxml.includes('点下方任意条件，可单独取消并立即看花')
+      && pickerWxml.includes('class="filter-scroll-wrap"'),
+    '灵感挑花须保留外层包裹容器并精简空态副标题防孤字掉行',
   );
   assert.doesNotMatch(
     recipeWxss,
@@ -355,8 +412,38 @@ function checkMiniUi(root, extension) {
   );
   assert.match(
     collectionWxss,
+    /\.subtab-row\s*\{[^}]*height:\s*44px;/s,
+    '专题页轻筛行高度须为 44px 防热区裁切',
+  );
+  assert.match(
+    collectionWxss,
+    /\.filter-scroll-wrap\s*\{[^}]*height:\s*44px;/s,
+    '专题页横滑包裹容器高度须为 44px',
+  );
+  assert.match(
+    collectionWxss,
+    /\.filter-scroll-wrap::before\s*\{[^}]*pointer-events:\s*none/s,
+    '专题页横滑左缘渐隐须由外层非滚动包裹容器的 ::before 独立渲染',
+  );
+  assert.match(
+    collectionWxss,
     /\.filter-scroll-wrap::after\s*\{[^}]*pointer-events:\s*none/s,
     '专题页横滑右缘渐隐须由外层非滚动包裹容器的 ::after 独立渲染',
+  );
+  assert.match(
+    collectionWxss,
+    /\.filter-chip\s*\{[^}]*border:\s*none;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*color:\s*var\(--meta\);/s,
+    '5 大专题页轻筛条须同步方案 A 无框纯字',
+  );
+  assert.match(
+    collectionWxss,
+    /\.filter-chip\.active::after\s*\{[^}]*width:\s*12px;[^}]*height:\s*1\.5px;[^}]*background-color:\s*var\(--fg\);/s,
+    '5 大专题页轻筛激活项须绘制 12px x 1.5px 圆角短底线',
+  );
+  assert.doesNotMatch(
+    collectionWxss,
+    /\.filter-chip[^{]*\{[^}]*(?:--flora-cta-bg|--surface-warm)/s,
+    '5 大专题页轻筛禁止退回旧黑药丸或灰药丸',
   );
   assert.doesNotMatch(
     collectionWxss,
@@ -515,6 +602,8 @@ function checkMiniUi(root, extension) {
   );
   assert.match(searchWxss, /\.search-box\.search-box--inplace\s*\{[^}]*height:\s*32px;/s,
     '全局搜索紧凑顶栏必须使用双类覆写锁定 32px，与首页搜索条 1:1 同高');
+  assert.match(searchWxss, /\.go-btn\.go-btn--inplace\s*\{[^}]*background-color:\s*var\(--flora-accent-iris-soft\);[^}]*color:\s*var\(--fg\);/s,
+    '全局搜索顶栏搜索钮须与方案 E1 同源采用柔雾淡鸢尾轻胶囊');
   assert.match(searchWxss, /\.res-thumb\.res-thumb--species\s*\{[^}]*background-color:\s*var\(--bg\);/s,
     '全局搜索单花缩略图须回归纯白无影画布');
   assert.ok(
@@ -554,10 +643,14 @@ function checkMiniUi(root, extension) {
   );
   assert.match(recipeWxss, /\.recipe-ticket\s*\{[^}]*border:\s*none;[^}]*box-shadow:\s*none;/s,
     '花束卡预览须为彻底无界纯白画报，与导出画布 1:1 视觉同构');
+  assert.match(recipeWxss, /\.pic-tag\s*\{[^}]*background:\s*rgba\(11,\s*5,\s*29,\s*0\.56\);/s,
+    '花束卡左下「成品参考」胶囊须柔化为半透明深色磨砂 rgba(11, 5, 29, 0.56)');
   assert.ok(
     canvas.includes("500 14px sans-serif")
+      && canvas.includes("rgba(11, 5, 29, 0.56)")
+      && canvas.includes("compactRecipeSizeSpec")
       && canvas.includes("fitOneLine(ctx, '灵感参考配方 · 可按当日鲜切微调'"),
-    '花束卡离屏导图须升级花材名中粗快读并锁定页脚单行防裁底',
+    '花束卡离屏导图须同步半透磨砂「成品参考」、精简长尺寸保 cm、中粗快读并锁定页脚单行防裁底',
   );
   assert.ok(
     topNavWxml.includes("isRootPage ? '回到挑花首页' : '返回上一页'")
@@ -650,6 +743,12 @@ function checkMiniUi(root, extension) {
       && settingsSrc.includes('已开启个性化'),
     'settings-sheet 须完整接入「个性化花礼排序」合规开关行与轻提示',
   );
+  assert.match(settingsWxss, /\.sheet\s*\{[^}]*padding:\s*10px 16px\b/s,
+    '账号与设置浮层左右内边距须统一为 16px');
+  assert.match(settingsWxss, /\.season-pills\s*\{[^}]*padding:\s*3px;[^}]*background:\s*var\(--surface-warm\);/s,
+    '四季流雾分段器槽位须统一为柔灰槽 #F6F6F8 + 3px 内边距');
+  assert.match(settingsWxss, /\.season-pill\.active\s*\{[^}]*background:\s*var\(--surface\);[^}]*color:\s*var\(--fg\);[^}]*font-weight:\s*600;[^}]*box-shadow:\s*var\(--flora-shadow-card\);/s,
+    '四季流雾分段器选中态须统一为纯白浮雕块 + 轻投影 + 600 墨字');
   assert.ok(
     legalSrc.includes('本机浏览偏好排序与防重记录仅保存在你的设备本地，不上传服务器；你可在「账号与设置」中随时关闭「个性化花礼排序」，或通过「清除本地缓存」一键重置。'),
     '隐私政策「存储、保留与清理」段须包含个性化花礼排序本地说明句',
@@ -674,6 +773,16 @@ function checkMiniUi(root, extension) {
       && wodeWxml.includes('bindtap="onOpenFeedback"'),
     '账号与设置及「我的」底部均须接入写信给 Flora 入口',
   );
+  assert.match(
+    feedbackWxss,
+    /\.feedback-page \.submit-bar \.flora-cta-primary\.submit-btn\[disabled\]\s*\{[^}]*background-color:\s*var\(--flora-disabled-bg\);[^}]*color:\s*var\(--flora-disabled-fg\);[^}]*opacity:\s*1;/s,
+    '意见反馈页禁用态主按钮须以更高非标签权重压过 app.wxss 并重置 opacity: 1',
+  );
+  assert.match(
+    profileEditWxss,
+    /\.profile-page \.edit-stage \.actions \.flora-cta-primary\.action-main\[disabled\]\s*\{[^}]*background-color:\s*var\(--flora-disabled-bg\);[^}]*color:\s*var\(--flora-disabled-fg\);[^}]*opacity:\s*1;/s,
+    '编辑资料页禁用态主按钮须限定 .edit-stage 以更高非标签权重压过 app.wxss 并重置 opacity: 1',
+  );
   assert.doesNotMatch(feedbackBundle, /getPhoneNumber|getSystemInfoSync|AI\s*客服|AI\s*推荐|大模型|人工智能|留言墙|售后退款/, '反馈页与服务禁止出现违规 API 或禁词');
 
   // 全仓自定义组件及目标页面 WXSS 零标签选择器守卫（防回归微信小程序黄色 WXSS 警告）
@@ -682,6 +791,7 @@ function checkMiniUi(root, extension) {
     'pkg-wode/pages/login/index.wxss',
     'pkg-wode/pages/legal/index.wxss',
     'pkg-wode/pages/feedback/index.wxss',
+    'pkg-wode/pages/profile-edit/index.wxss',
   ]);
   for (const rel of fs.readdirSync(root, { recursive: true })) {
     if (!rel.endsWith('.wxss')) continue;

@@ -180,10 +180,11 @@
   width: 100%;
 }
 
-.submit-bar .submit-btn.is-idle,
-.submit-bar .submit-btn[disabled] {
+.feedback-page .submit-bar .flora-cta-primary.submit-btn.is-idle,
+.feedback-page .submit-bar .flora-cta-primary.submit-btn[disabled] {
   background-color: var(--flora-disabled-bg);
   color: var(--flora-disabled-fg);
+  opacity: 1;
   box-shadow: none;
 }
 

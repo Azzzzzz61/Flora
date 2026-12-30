@@ -20,7 +20,7 @@ import type { BouquetItem, BouquetRecipeCard } from '../../../types/bouquet';
 import type { SavedBouquetRecord } from '../../../types/user';
 import type { OverlaySeed } from '../../../utils/overlay-stack';
 import { emitBouquetRecSignal } from '../../utils/rec-signal';
-import { queryRecipeExportCanvas, renderRecipeCardToTempFile } from '../../utils/recipe-canvas';
+import { compactRecipeSizeSpec, queryRecipeExportCanvas, renderRecipeCardToTempFile } from '../../utils/recipe-canvas';
 import {
   buildInitialScrollPatch,
   firstShelfBouquetId,
@@ -137,9 +137,11 @@ Component({
     },
     recipe: null as BouquetRecipeCard | null,
     displaySizeSpec: '',
+    compactSizeSpec: '',
     seedCoverUrl: '',
     seedName: '',
     seedSizeSpec: '',
+    seedCompactSizeSpec: '',
     hdCoverReady: false,
     coverUrl: '',
     coverError: false,
@@ -170,6 +172,7 @@ Component({
         initPatch.seedCoverUrl = seed.coverUrl || '';
         initPatch.seedName = seed.name || seed.shortName || '';
         initPatch.seedSizeSpec = seed.subtitle || '';
+        initPatch.seedCompactSizeSpec = compactRecipeSizeSpec(seed.subtitle || '');
       }
       if (Object.keys(initPatch).length) this.setData(initPatch);
       notifyOverlayReady(this);
@@ -357,9 +360,11 @@ Component({
       const displaySizeSpec = recipe
         ? (recipe.form ? formatBouquetFormSpec(recipe) : recipe.sizeSpec)
         : '';
+      const compactSizeSpec = compactRecipeSizeSpec(displaySizeSpec);
       this.setData({
         recipe,
         displaySizeSpec,
+        compactSizeSpec,
         retryAction: '',
         switchFailedId: '',
         coverError: false,

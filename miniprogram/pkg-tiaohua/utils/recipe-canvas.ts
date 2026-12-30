@@ -29,6 +29,7 @@ export const RECIPE_CANVAS_SPEC = {
     warningFg: CANVAS_COLORS.warningFg,
     errorBg: CANVAS_COLORS.errorBg,
     errorFg: CANVAS_COLORS.errorFg,
+    picTagBg: 'rgba(11, 5, 29, 0.56)',
   },
   brandAssets: BRAND_ASSETS,
 } as const;
@@ -87,6 +88,16 @@ export function resolveRecipeSizeSpec(recipe: BouquetRecipeCard): string {
   return recipe.form
     ? formatBouquetFormSpec(recipe)
     : recipe.sizeSpec;
+}
+
+export function compactRecipeSizeSpec(raw: string): string {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  const parts = text.split(/\s*[·•｜|]\s*/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length >= 3 && /(?:cm|厘米|\d)/i.test(parts[parts.length - 1])) {
+    return `${parts[0]} · ${parts[parts.length - 1]}`;
+  }
+  return text;
 }
 
 export function formatRecipePlainText(recipe: BouquetRecipeCard): string {
@@ -183,6 +194,20 @@ function fitOneLine(ctx: Context, text: string, width: number, font: string): st
   return chars.join('') + '…';
 }
 
+function fitSizeSpecOneLine(ctx: Context, text: string, width: number, font: string): string {
+  ctx.font = font;
+  if (ctx.measureText(text).width <= width) return text;
+  const parts = text.split(' · ');
+  if (parts.length >= 2) {
+    const tail = ' · ' + parts[parts.length - 1];
+    const tailW = ctx.measureText(tail).width;
+    if (tailW < width - 20) {
+      return fitOneLine(ctx, parts[0], width - tailW, font) + tail;
+    }
+  }
+  return fitOneLine(ctx, text, width, font);
+}
+
 function photoBox(
   ctx: Context,
   image: Photo,
@@ -197,7 +222,7 @@ function photoBox(
   box(ctx, x, y, w, h, 12, colors.surfaceSubtle);
   ctx.clip();
   fitImage(ctx, image, x, y, w, h);
-  box(ctx, x + 8, y + h - 28, 60, 20, 10, colors.inkPrimary);
+  box(ctx, x + 8, y + h - 28, 60, 20, 10, colors.picTagBg);
   ctx.font = '11px sans-serif';
   ctx.fillStyle = colors.canvas;
   ctx.fillText('成品参考', x + 16, y + h - 25);
@@ -273,10 +298,10 @@ export async function renderRecipeCardToTempFile(
   const brandW = 26 + Math.ceil(ctx.measureText('芙洛拉 · 花束卡').width);
   paragraph('芙洛拉 · 花束卡', left + 26, 17, brandW - 24, brandFont, 18);
   const sizeW = inner - brandW - 12;
-  const sizeSpecText = resolveRecipeSizeSpec(recipe);
+  const sizeSpecText = compactRecipeSizeSpec(resolveRecipeSizeSpec(recipe));
   ctx.font = '12px sans-serif';
   const sizeFont = ctx.measureText(sizeSpecText).width <= sizeW ? '12px sans-serif' : '11px sans-serif';
-  paragraph(fitOneLine(ctx, sizeSpecText, sizeW, sizeFont), right, 17, sizeW + 1, sizeFont, 16, colors.inkSecondary, 'right');
+  paragraph(fitSizeSpecOneLine(ctx, sizeSpecText, sizeW, sizeFont), right, 17, sizeW + 1, sizeFont, 16, colors.inkSecondary, 'right');
 
   const headerRuleY = 17 + 18 + 12;
   paint.push(() => box(ctx, left, headerRuleY, inner, 1, 0, colors.borderHairline));

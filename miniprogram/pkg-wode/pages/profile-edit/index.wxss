@@ -441,10 +441,11 @@
   min-width: 0;
 }
 
-.actions .action-main.is-idle,
-.actions .action-main[disabled] {
+.profile-page .edit-stage .actions .flora-cta-primary.action-main.is-idle,
+.profile-page .edit-stage .actions .flora-cta-primary.action-main[disabled] {
   background-color: var(--flora-disabled-bg);
   color: var(--flora-disabled-fg);
+  opacity: 1;
   box-shadow: none;
 }
 

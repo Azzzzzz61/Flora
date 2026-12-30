@@ -119,13 +119,16 @@
 .pic-tag {
   position: absolute;
   left: 8px;
-  bottom: 6px;
+  bottom: 8px;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background: var(--fg);
+  background: rgba(11, 5, 29, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: var(--surface);
   font-size: var(--text-2xs);
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 16px;
 }
 
 .ticket-content {
