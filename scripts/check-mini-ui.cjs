@@ -364,18 +364,23 @@ function checkMiniUi(root, extension) {
     '专题页所有字号必须使用整数像素，严禁小数像素导致文字发糊',
   );
 
-  // 花鉴纯白无影植物志 + 单行极轻筛选 + 单花详情去灰盒与剧毒去重 + 全仓组件零 WXSS 标签选择器守卫
+  // 花鉴纯白无影植物志 + 无框纯字轻筛行（方案 A）+ 单花详情去灰盒与剧毒去重 + 全仓组件零 WXSS 标签选择器守卫
   const huajianWxml = read('components/tab-huajian/index.wxml');
   const huajianWxss = read('components/tab-huajian/index.wxss');
   const topNavWxss = read('components/top-nav/index.wxss');
   assert.ok(
     huajianWxml.includes('搜花名、花语、颜色、养宠…')
       && huajianWxml.includes('quick-filter-wrap')
+      && huajianWxml.includes('quick-chip')
+      && !huajianWxml.includes('quick-pill')
       && huajianWxml.includes('quick-color-dot')
+      && huajianWxml.includes('aria-pressed="{{quickFilter === item.key}}"')
+      && huajianWxml.includes('aria-pressed="{{colorFamily === item.key}}"')
       && huajianWxml.includes('class="sample-img"')
       && !huajianWxml.includes('wall-count'),
-    '花鉴列表须移除顶部统计行，使用纯白标本类选择器与极轻找花胶囊横滑条',
+    '花鉴列表须移除顶部统计行与旧药丸，使用纯白标本类选择器与无框纯字轻筛横滑条',
   );
+  assert.ok(!huajianWxss.includes('24rpx'), '花鉴首页样式禁止残留 24rpx，须统一使用 px');
   assert.match(huajianWxss, /\.sample\s*\{[^}]*background-color:\s*var\(--bg\);/s,
     '花鉴单花标本必须采用纯白画布 #FFFFFF（严禁回退灰底方盒）');
   assert.match(huajianWxss, /\.wall\s*\{[^}]*padding:\s*0 16px;/s,
@@ -384,6 +389,39 @@ function checkMiniUi(root, extension) {
     '花鉴轻筛横滑 scroll-view 禁止直接使用 mask-image');
   assert.match(huajianWxss, /\.quick-filter-wrap::after\s*\{[^}]*pointer-events:\s*none;/s,
     '花鉴轻筛右缘柔化须由外层非滚动容器 ::after 渲染');
+  assert.match(
+    huajianWxss,
+    /\.catalog-page \.quick-filter-bar\s*\{[^}]*height:\s*44px;[^}]*background:\s*transparent;/s,
+    '花鉴轻筛栏须限定在 .catalog-page 下，保持 44px 无裁切高度与透明自然融合',
+  );
+  assert.match(
+    huajianWxss,
+    /\.catalog-page \.quick-chip\s*\{[^}]*background:\s*transparent;[^}]*border:\s*none;[^}]*border-radius:\s*0;[^}]*font-size:\s*var\(--text-sm\);[^}]*color:\s*var\(--meta\);/s,
+    '花鉴轻筛项须为无框透明底纯字（方案 A），彻底移除药丸底框与边框',
+  );
+  assert.match(
+    huajianWxss,
+    /\.catalog-page \.quick-chip::before\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*-(?:[89]|1\d)px -(?:1\d|2\d)px;/s,
+    '花鉴轻筛项须通过 ::before 隐形扩展至 >= 44x44px 触控热区',
+  );
+  assert.match(
+    huajianWxss,
+    /\.catalog-page \.quick-chip\.active\s*\{[^}]*color:\s*var\(--fg\);[^}]*font-weight:\s*600;[^}]*background:\s*transparent;/s,
+    '花鉴轻筛激活项须保持无框透明底与深紫墨黑文字，严禁退回实心黑药丸',
+  );
+  assert.match(
+    huajianWxss,
+    /\.catalog-page \.quick-chip\.active::after\s*\{[^}]*width:\s*12px;[^}]*height:\s*1\.5px;[^}]*background-color:\s*var\(--fg\);/s,
+    '花鉴轻筛激活项须通过 ::after 绘制 12px x 1.5px 圆角短底线',
+  );
+  assert.doesNotMatch(huajianWxss, /\.quick-pill\b/, '花鉴轻筛禁止残留旧 .quick-pill 药丸类名');
+  assert.doesNotMatch(huajianWxss, /(?:^|\n)\s*\.quick-(?:filter|chip|divider)\b/,
+    '花鉴轻筛样式须严格限定在 .catalog-page 作用域下');
+  assert.doesNotMatch(
+    huajianWxss,
+    /\.quick-chip[^{]*\{[^}]*(?:--flora-cta-bg|--flora-disabled-bg|--surface-warm|#000\b|#000000\b)/si,
+    '花鉴轻筛禁止退回实心黑药丸、重灰底胶囊或纯黑 #000',
+  );
   assert.match(speciesWxss, /\.specimen-box\s*\{[^}]*width:\s*100%;[^}]*background-color:\s*var\(--bg\);/s,
     '单花详情标本展台必须为全宽纯白无界画廊舞台');
   assert.ok(

@@ -754,16 +754,17 @@ async function huajian() {
     && wallWxml.includes('aria-role="tab"') && wallWxml.includes('aria-selected'),
   '时令花历支持横滑、scroll-into-view 定位与 tab 语义');
   assert.ok(wallWxml.includes('quick-filter-wrap') && wallWxml.includes('quick-filter-scroll')
+    && wallWxml.includes('quick-chip') && !wallWxml.includes('quick-pill')
     && wallWxml.includes('quick-color-dot') && wallWxml.includes('onQuickFilter') && wallWxml.includes('onColorFamily')
     && wallWxml.includes('class="sample-img"') && wallWxml.includes('wall-footer'),
-  '花鉴接入 1 行极轻找花胶囊 + 6 色圆点 + 类选择器 sample-img + 柔和页脚');
+  '花鉴接入 1 行无框纯字轻筛（方案 A）+ 6 色圆点 + 类选择器 sample-img + 柔和页脚');
   assert.ok(wallWxml.includes('meaningShort') && !wallWxml.includes('petSafe ?')
     && !wallWxml.includes('class="dot"') && !wallWxml.includes('item.petSafe') && !wallWxml.includes('共 '),
   '花材卡片只展示花图（无绿点）、花名与短花语');
   const wallWxss = fs.readFileSync(require.resolve('../miniprogram/components/tab-huajian/index.wxss'), 'utf8');
   assert.ok(!wallWxss.includes('pet-dot') && !wallWxss.includes('.dot') && !wallWxss.includes('pet-toggle')
-    && !wallWxss.includes('.sample image'),
-  '花鉴样式已移除绿点、旧开关与标签选择器 .sample image');
+    && !wallWxss.includes('.sample image') && !wallWxss.includes('.quick-pill'),
+  '花鉴样式已移除绿点、旧开关、旧药丸与标签选择器 .sample image');
   assert.match(wallWxss, /\.sample\s*\{[^}]*background-color:\s*var\(--bg\);/s,
     '花鉴单花标本采用纯白无影画布 #FFFFFF（彻底撤除灰底方盒）');
   assert.match(wallWxss, /\.wall\s*\{[^}]*padding:\s*0 16px;[^}]*gap:\s*20px 12px;/s,
@@ -772,6 +773,8 @@ async function huajian() {
     '花鉴轻筛横滑 scroll-view 禁止挂 mask-image');
   assert.match(wallWxss, /\.quick-filter-wrap::after\s*\{[^}]*pointer-events:\s*none;/s,
     '花鉴轻筛右缘柔化由外层非滚动容器 ::after 独立渲染');
+  assert.match(wallWxss, /\.catalog-page \.quick-chip\.active::after\s*\{[^}]*width:\s*12px;[^}]*height:\s*1\.5px;/s,
+    '花鉴轻筛激活态采用 12px x 1.5px 极细圆角短底线');
   const speciesDetailWxml = fs.readFileSync(require.resolve('../miniprogram/pkg-tiaohua/components/overlay-species-detail/index.wxml'), 'utf8');
   assert.ok(speciesDetailWxml.includes('flora-badge--neutral') && !speciesDetailWxml.includes('flora-badge--lime')
     && speciesDetailWxml.includes("petPillLabel && petTone !== 'danger'")

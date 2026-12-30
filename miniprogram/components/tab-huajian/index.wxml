@@ -35,7 +35,7 @@
     scroll-top="{{scrollTarget}}" scroll-with-animation="{{animated}}" bindscroll="onScroll" bindscrolltolower="onReachBottom">
     <view wx:if="{{renderList}}" style="padding-top: {{headerHeight}}px;">
       <view class="gallery dock-safe-pad">
-        <!-- 1 行极轻找花胶囊横滑条（外层非滚动容器 ::after 渲染白色右缘柔化，严禁在 scroll-view 上挂 mask-image） -->
+        <!-- 1 行无框纯字轻筛横滑条（外层非滚动容器 ::after 渲染白色右缘柔化，严禁在 scroll-view 上挂 mask-image） -->
         <view class="quick-filter-bar">
           <view class="quick-filter-wrap">
             <scroll-view class="quick-filter-scroll" scroll-x="{{true}}" enable-flex="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
@@ -43,7 +43,7 @@
                 <view
                   wx:for="{{quickFilters}}"
                   wx:key="key"
-                  class="quick-pill {{quickFilter === item.key ? 'active' : ''}} {{item.key === 'petSafe' && catalogDegraded ? 'is-disabled' : ''}}"
+                  class="quick-chip {{quickFilter === item.key ? 'active' : ''}} {{item.key === 'petSafe' && catalogDegraded ? 'is-disabled' : ''}}"
                   hover-class="is-pressed"
                   hover-start-time="15"
                   hover-stay-time="90"
@@ -54,13 +54,13 @@
                   aria-disabled="{{item.key === 'petSafe' && catalogDegraded}}"
                   aria-label="{{item.label}}"
                 >
-                  <text class="quick-pill-text">{{item.label}}</text>
+                  <text class="quick-chip-text">{{item.label}}</text>
                 </view>
                 <view class="quick-divider" aria-hidden="true"></view>
                 <view
                   wx:for="{{colorOptions}}"
                   wx:key="key"
-                  class="quick-pill quick-pill--color {{colorFamily === item.key ? 'active' : ''}}"
+                  class="quick-chip quick-chip--color {{colorFamily === item.key ? 'active' : ''}}"
                   hover-class="is-pressed"
                   hover-start-time="15"
                   hover-stay-time="90"
@@ -75,7 +75,7 @@
                     style="background-color: {{item.color}};"
                     aria-hidden="true"
                   ></view>
-                  <text class="quick-pill-text">{{item.label}}</text>
+                  <text class="quick-chip-text">{{item.label}}</text>
                 </view>
               </view>
             </scroll-view>
