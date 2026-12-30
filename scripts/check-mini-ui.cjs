@@ -253,19 +253,52 @@ function checkMiniUi(root, extension) {
   assert.ok(
     tiaohuaWxml.includes("activeForm === 'all'")
       && tiaohuaWxml.includes('sub-form-bar')
-      && tiaohuaWxml.includes('sub-form-pill')
+      && tiaohuaWxml.includes('sub-form-chip')
+      && !tiaohuaWxml.includes('sub-form-pill')
       && tiaohuaWxml.includes('onSelectSubForm')
+      && tiaohuaWxml.includes('aria-role="button"')
       && tiaohuaWxml.includes('aria-pressed="{{activeSubForm === item.id}}"'),
-    '挑花首页须接入一级推荐态显隐 5 专题条与防空桶二级轻筛胶囊行',
+    '挑花首页须接入一级推荐态显隐 5 专题条与防空桶二级无框纯字轻筛行',
   );
+  assert.ok(!tiaohuaWxss.includes('24rpx'), '挑花首页样式禁止残留 24rpx，须统一使用 px');
   assert.match(tiaohuaWxss, /\.catalog-page \.form-tabs-inner\s*\{[^}]*padding:\s*4px 14px 8px 14px;/s,
     '挑花顶栏 6 枚容器须采用 14px 左右内边距保证一屏零截半字');
   assert.match(tiaohuaWxss, /\.catalog-page \.form-tab\s*\{[^}]*padding:\s*0 9px;/s,
     '挑花顶栏未激活胶囊须为 0 9px 紧凑内边距');
   assert.match(tiaohuaWxss, /\.catalog-page \.form-tab\.active\s*\{[^}]*padding:\s*0 11px;/s,
     '挑花顶栏激活胶囊须为 0 11px 内边距');
-  assert.match(tiaohuaWxss, /\.sub-form-pill\s*\{[^}]*height:\s*28px;/s,
-    '二级轻筛胶囊视觉高度须为 28px 并通过 ::before 撑够 44px 触控热区');
+  assert.match(
+    tiaohuaWxss,
+    /\.catalog-page \.sub-form-bar\s*\{[^}]*padding:\s*4px 16px 8px;[^}]*background:\s*transparent;[^}]*gap:\s*20px;/s,
+    '挑花二级轻筛行须限定在 .catalog-page 下，保持透明自然融合、4px 16px 8px 留白与 20px 横向呼吸间距',
+  );
+  assert.match(
+    tiaohuaWxss,
+    /\.catalog-page \.sub-form-chip\s*\{[^}]*background:\s*transparent;[^}]*border:\s*none;[^}]*border-radius:\s*0;[^}]*color:\s*var\(--meta\);/s,
+    '挑花二级轻筛项须为无框透明底纯字，彻底移除胶囊底框与边框',
+  );
+  assert.match(
+    tiaohuaWxss,
+    /\.catalog-page \.sub-form-chip::before\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*-(?:[89]|1\d)px -(?:1\d|2\d)px;/s,
+    '挑花二级轻筛项须通过 ::before 隐形扩展至 >= 44x44px 触控热区',
+  );
+  assert.match(
+    tiaohuaWxss,
+    /\.catalog-page \.sub-form-chip\.active\s*\{[^}]*color:\s*var\(--fg\);[^}]*font-weight:\s*600;[^}]*background:\s*transparent;/s,
+    '挑花二级轻筛激活项须保持无框透明底与深紫墨黑文字，严禁退回黑底药丸',
+  );
+  assert.match(
+    tiaohuaWxss,
+    /\.catalog-page \.sub-form-chip\.active::after\s*\{[^}]*width:\s*12px;[^}]*height:\s*1\.5px;[^}]*background-color:\s*var\(--fg\);/s,
+    '挑花二级轻筛激活项须通过 ::after 绘制 12px x 1.5px 圆角短底线',
+  );
+  assert.doesNotMatch(tiaohuaWxss, /\.sub-form-pill\b/, '挑花二级轻筛禁止残留旧 .sub-form-pill 类名');
+  assert.doesNotMatch(tiaohuaWxss, /(?:^|\n)\s*\.sub-form-/, '挑花二级轻筛样式必须严格限定在 .catalog-page 作用域下');
+  assert.doesNotMatch(
+    tiaohuaWxss,
+    /\.sub-form-chip[^{]*\{[^}]*(?:--flora-cta-bg|--surface-warm|#000\b|#000000\b)/si,
+    '挑花二级轻筛禁止退回重黑药丸、灰底胶囊或纯黑 #000',
+  );
   assert.ok(!tiaohuaWxss.includes('.king-bar'), '挑花首页样式禁止残留 .king-bar 紫下划线');
   assert.doesNotMatch(
     tiaohuaWxss,

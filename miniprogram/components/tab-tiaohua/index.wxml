@@ -44,7 +44,7 @@
           </view>
         </view>
         <view wx:elif="{{subFormTabs.length > 0}}" class="sub-form-bar" aria-role="group" aria-label="形态细分筛选">
-          <view wx:for="{{subFormTabs}}" wx:key="id" class="sub-form-pill {{activeSubForm === item.id ? 'active' : ''}}" data-sub="{{item.id}}" bindtap="onSelectSubForm" aria-role="button" aria-pressed="{{activeSubForm === item.id}}" aria-label="{{item.fullLabel}}">{{item.label}}</view>
+          <view wx:for="{{subFormTabs}}" wx:key="id" class="sub-form-chip {{activeSubForm === item.id ? 'active' : ''}}" data-sub="{{item.id}}" bindtap="onSelectSubForm" aria-role="button" aria-pressed="{{activeSubForm === item.id}}" aria-label="{{item.fullLabel}}">{{item.label}}</view>
         </view>
         <view wx:if="{{loadFailed}}" class="flora-empty">
           <text class="flora-empty__title">花束加载失败</text>
