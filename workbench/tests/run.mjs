@@ -6468,6 +6468,42 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       await feVm.setJobSizeTier(liveBqRow.id, '');
       checkEqual(vmState.jobsSummary.rows[0].sizeTierOverride, null, '点击「自动」须一键清除覆写回退自动推荐');
 
+      // 回归护栏：summaryRowToJobStub（冷加载与详情缓存双路径）必须完整透传 autoSizeTier 与 sizeTierOverride
+      const rawOverriddenRow = {
+        ...JSON.parse(JSON.stringify(liveBqRow)),
+        id: 'stub-size-tier-override-check',
+        primaryForm: 'bouquet',
+        subForm: 'handheld',
+        sizeTier: 'handheld',
+        autoSizeTier: 'standard',
+        sizeTierOverride: 'handheld',
+        displayFormLabel: '花束 · 小束',
+      };
+      vmState.jobDetails.delete(rawOverriddenRow.id);
+      const coldStub = feVm.summaryRowToJobStub(rawOverriddenRow);
+      checkEqual(coldStub.autoSizeTier, 'standard', '冷加载 summaryRowToJobStub 须保留 autoSizeTier');
+      checkEqual(coldStub.sizeTierOverride, 'handheld', '冷加载 summaryRowToJobStub 须保留 sizeTierOverride');
+      checkEqual(coldStub.bouquet.sizeTierOverride, 'handheld', '冷加载 stub.bouquet 须保留 sizeTierOverride');
+      const coldCard = feVm.renderBouquetGalleryCard(coldStub);
+      check(
+        coldCard.includes('手动·小束')
+          && coldCard.includes('is-manual-tier')
+          && coldCard.includes('is-overridden')
+          && coldCard.includes('is-active is-manual')
+          && coldCard.includes('自动推荐：中束'),
+        '冷加载画廊卡片须亮出手动覆写徽标「手动·小束」并高亮「小」而非「自动」',
+      );
+      vmState.jobDetails.set(rawOverriddenRow.id, {
+        ...coldStub,
+        sizeTierOverride: null,
+        bouquet: { ...coldStub.bouquet, sizeTierOverride: null },
+      });
+      const cachedStub = feVm.summaryRowToJobStub(rawOverriddenRow);
+      checkEqual(cachedStub.autoSizeTier, 'standard', '缓存命中 summaryRowToJobStub 须同步 autoSizeTier');
+      checkEqual(cachedStub.sizeTierOverride, 'handheld', '缓存命中 summaryRowToJobStub 须同步最新 sizeTierOverride');
+      checkEqual(cachedStub.bouquet.sizeTierOverride, 'handheld', '缓存命中 stub.bouquet 须同步最新 sizeTierOverride');
+      vmState.jobDetails.delete(rawOverriddenRow.id);
+
       // 3-e) Studio 前端「用户来信」Tab、未读红点与收件箱标记回归
       const indexHtmlSrc = fs.readFileSync(path.join(ROOT, 'workbench/web/index.html'), 'utf8');
       const stylesCssSrc = fs.readFileSync(path.join(ROOT, 'workbench/web/styles.css'), 'utf8');
