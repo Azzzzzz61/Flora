@@ -342,22 +342,28 @@ function resolveRequireTarget(builtMp, fromJsFile, specifier) {
 function collectRelativeRequires(jsFile) {
   const text = fs.readFileSync(jsFile, 'utf8');
   const sf = ts.createSourceFile(jsFile, text, ts.ScriptTarget.ES2020, false, ts.ScriptKind.JS);
-  const specs = [];
+  const sync = [];
+  const asyncSpecs = [];
   function visit(node) {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === 'require' &&
-      node.arguments.length >= 1 &&
-      ts.isStringLiteralLike(node.arguments[0])
-    ) {
+    if (ts.isCallExpression(node) && node.arguments.length >= 1 && ts.isStringLiteralLike(node.arguments[0])) {
       const spec = node.arguments[0].text;
-      if (spec.startsWith('.')) specs.push(spec);
+      if (spec.startsWith('.')) {
+        if (ts.isIdentifier(node.expression) && node.expression.text === 'require') {
+          sync.push(spec);
+        } else if (
+          ts.isPropertyAccessExpression(node.expression) &&
+          ts.isIdentifier(node.expression.expression) &&
+          node.expression.expression.text === 'require' &&
+          node.expression.name.text === 'async'
+        ) {
+          asyncSpecs.push(spec);
+        }
+      }
     }
     ts.forEachChild(node, visit);
   }
   visit(sf);
-  return specs;
+  return { sync, async: asyncSpecs };
 }
 
 export function verifyCompiledCloudPack(targetBase, scan) {
@@ -424,7 +430,7 @@ export function verifyCompiledCloudPack(targetBase, scan) {
       !isFileInside(targetBase, path.join(targetBase, 'pkg-wode/utils/profile-action.js'))) {
     throw new Error('profile-action.js 必须只存在于分包 pkg-wode');
   }
-  for (const module of ['services/scene-picker.js', 'utils/recipe-canvas.js']) {
+  for (const module of ['services/scene-picker.js', 'services/rec-engine.js', 'utils/recipe-canvas.js']) {
     if (fs.existsSync(path.join(targetBase, module)) || !isFileInside(targetBase, path.join(targetBase, 'pkg-tiaohua', module))) {
       throw new Error('挑花专用模块必须只存在于分包 ' + module);
     }
@@ -496,11 +502,18 @@ export function verifyCompiledCloudPack(targetBase, scan) {
     } catch (err) {
       throw new Error(`Cloud 裁剪包 JS 语法校验失败 (${rel}): ${err.stderr?.toString() || err.message}`);
     }
-    for (const spec of collectRelativeRequires(jsFile)) {
+    const reqs = collectRelativeRequires(jsFile);
+    for (const spec of reqs.sync) {
       const dependency = resolveRequireTarget(targetBase, jsFile, spec);
       if (dependency) checkDependency(jsFile, dependency);
       else {
         throw new Error(`Cloud 裁剪包相对 require 目标缺失 (${rel} -> ${spec})`);
+      }
+    }
+    for (const spec of reqs.async) {
+      const dependency = resolveRequireTarget(targetBase, jsFile, spec);
+      if (!dependency) {
+        throw new Error(`Cloud 裁剪包相对 require.async 目标缺失 (${rel} -> ${spec})`);
       }
     }
   }

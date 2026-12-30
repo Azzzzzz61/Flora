@@ -15,6 +15,7 @@ import type {
 import { readStorageStrict, removeStorage, STORAGE_KEYS, writeStorage } from '../utils/storage';
 import { clearCatalogFileCache, hasCatalogFileCache, isCatalogDegraded } from './catalog-client';
 import { MOCK_DATA } from './mock-data';
+import { clearRecMemoryState, REC_IMPRESSIONS_KEY, REC_PROFILE_KEY } from './rec-bridge';
 import { callFlora, ERROR_CODES, FloraApiError, mockDelay } from './request';
 
 export function getCityOptions(): readonly string[] {
@@ -713,8 +714,10 @@ export async function updateSavedBouquetRecipe(
 
 export async function clearLocalCache(): Promise<boolean> {
   const keys = wx.getStorageInfoSync().keys.filter(key => key.startsWith('flora_cat_')
-    || key === STORAGE_KEYS.SEARCH_HISTORY || key === STORAGE_KEYS.LIKED_POST_IDS);
+    || key === STORAGE_KEYS.SEARCH_HISTORY || key === STORAGE_KEYS.LIKED_POST_IDS
+    || key === REC_PROFILE_KEY || key === REC_IMPRESSIONS_KEY);
   const hadFileCache = await hasCatalogFileCache().catch(() => false);
+  clearRecMemoryState();
   if (!keys.length && !hadFileCache) return false;
   for (const key of keys) removeStorage(key);
   const remaining = new Set(wx.getStorageInfoSync().keys);

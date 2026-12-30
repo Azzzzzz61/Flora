@@ -114,6 +114,10 @@ export interface BouquetSummary {
   readonly wrappingPalette?: string;
   readonly wrappingStyle?: string;
   readonly shelfTier?: 'primary' | 'variant';
+  readonly shopBucket?: string;
+  readonly editorialBoost?: 0 | 1 | 2;
+  readonly editorialStartDate?: string;
+  readonly editorialEndDate?: string;
   readonly detailKey?: string;
 }
 

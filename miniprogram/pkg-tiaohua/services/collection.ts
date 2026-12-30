@@ -1,16 +1,34 @@
 import type { FloraAppOption } from '../../app';
-import { normalizeCollectionChannel, SEASON_MONTHS } from '../../config/catalog-constants';
+import { normalizeCollectionChannel } from '../../config/catalog-constants';
 import { FEATURES, type SeasonKey } from '../../config/features';
-import { getSeasonMeta, SEASON_ORDER } from '../../config/seasons';
+import { SEASON_ORDER } from '../../config/seasons';
 import { rankBouquetsForShelf, rememberBouquetSummaries, toBouquetSummary } from '../../services/bouquet';
-import { bootstrapCatalog, getBouquetsIndex, getSpeciesIndex, isCatalogDegraded } from '../../services/catalog-client';
+import {
+  bootstrapCatalog,
+  getBouquetsIndex,
+  getSimilarIndex,
+  getSpeciesIndex,
+  isCatalogDegraded,
+} from '../../services/catalog-client';
 import { MOCK_DATA } from '../../services/mock-data';
+import { isPersonalizationEnabled } from '../../services/rec-bridge';
 import { ERROR_CODES, FloraApiError } from '../../services/request';
 import { bouquetFormOf, normalizeBouquetRecord } from '../../types/bouquet';
 import type { BouquetForm, BouquetItem, BouquetSummary } from '../../types/bouquet';
 import type { CollectionChannelKey, CollectionPage, CollectionQuery, CollectionSubTabKey } from '../../types/collection';
 import type { FlowerSpecies, SpeciesSummary } from '../../types/species';
+import { classifySeasonSpecies } from './rec-calendar';
+import { rankBouquetSlice } from './rec-engine';
 import { resolveBouquetColorFamily } from './scene-picker';
+
+export interface CollectionRecOptions {
+  readonly enabled: boolean;
+  readonly sessionId: number;
+  readonly now?: Date;
+  readonly personalized?: boolean;
+  readonly similarMap?: Readonly<Record<string, readonly string[]>>;
+  readonly catalogVersion?: string;
+}
 
 type Bouquet = BouquetSummary | BouquetItem;
 type Species = SpeciesSummary | FlowerSpecies;
@@ -97,25 +115,7 @@ function leadWith(list: readonly Bouquet[], preferred: (b: Bouquet) => boolean):
 }
 
 function seasonalBouquets(pool: readonly Bouquet[], species: SpeciesMap, season: SeasonKey): Bouquet[] {
-  const spotlight = getSeasonMeta(season).spotlightSpeciesIds;
-  const months = SEASON_MONTHS[season];
-  const peakIds = new Set<string>();
-  const adjacentIds = new Set<string>();
-  for (const { id, peakMonths } of species.values()) {
-    if (!peakMonths?.length || peakMonths.length >= 12) continue;
-    const hits = months.filter(month => peakMonths.includes(month)).length;
-    if (!hits) continue;
-    const short = peakMonths.length <= 6;
-    const featured = spotlight.some(base => id === base || id.startsWith(base + '-'));
-    // 短花期按覆盖月份最多的季节归类，允许并列。长花期品种须整季在峰值且至少有三个月淡季。
-    if ((short && SEASON_ORDER.every(key =>
-      SEASON_MONTHS[key].filter(month => peakMonths.includes(month)).length <= hits))
-      || (featured && peakMonths.length <= 9 && hits === months.length)) {
-      peakIds.add(id);
-    } else if (short || featured) {
-      adjacentIds.add(id);
-    }
-  }
+  const { peakIds, adjacentIds } = classifySeasonSpecies(species, season);
   const primary = pool.filter(b => b.mainSpeciesIds?.some(id => peakIds.has(id)));
   const ranked = leadWith(primary, b => b.mainSpeciesIds?.length === 1);
   // 小目录不足一屏才补选有当季峰月的主花，候选集与请求分页大小无关。
@@ -185,44 +185,47 @@ function matchesCool(b: Bouquet, species: SpeciesMap, tab: CollectionSubTabKey):
   }
 }
 
-function rankCollection(bouquets: readonly Bouquet[], speciesList: readonly Species[], query: CollectionQuery) {
+const SINGLE_FORM_SUBTABS = new Set<CollectionSubTabKey>([
+  'mini-bouquet', 'korean-bouquet', 'french-bouquet', 'table-vase',
+]);
+
+function filterCollectionPool(bouquets: readonly Bouquet[], speciesList: readonly Species[], query: CollectionQuery): Bouquet[] {
   const pool = bouquets.filter(b => b.materialType !== 'artificial').map(b => withMainSpecies(normalizeBouquetRecord(b)));
   const tab = query.subTab ?? 'all';
   const species: SpeciesMap = new Map(speciesList.map(s => [s.id, s]));
-  let list: Bouquet[];
   switch (normalizeCollectionChannel(query.channel)) {
-    case 'daily':
-      list = pool.filter(b => b.dailyLight === true && (tab === 'all'
+    case 'daily': {
+      const list = pool.filter(b => b.dailyLight === true && (tab === 'all'
         || (tab === 'long' && b.subFilters.includes('long'))
         || dailyGroup(b) === tab));
-      if (tab === 'all') list = leadWith(list, b => b.form === 'mini-bouquet');
-      break;
+      return tab === 'all' ? leadWith(list, b => b.form === 'mini-bouquet') : list;
+    }
     case 'festival':
-      list = leadWith(pool.filter(b => matchesFestival(b, species, tab)), b => festivalFocus(b, tab));
-      break;
+      return leadWith(pool.filter(b => matchesFestival(b, species, tab)), b => festivalFocus(b, tab));
     case 'season': {
       const season = SEASON_ORDER.find(key => key === tab) ?? query.season ?? FEATURES.DEFAULT_SEASON;
-      list = seasonalBouquets(pool, species, season);
-      break;
+      return seasonalBouquets(pool, species, season);
     }
-    case 'cool':
-      list = pool.filter(b => matchesCool(b, species, tab));
+    case 'cool': {
+      let list = pool.filter(b => matchesCool(b, species, tab));
       if (tab === 'all') {
         list = leadWith(list, b => /黑纸|黑纱|暗红|酒红|冰蓝|宝蓝|雾蓝|曜黑/.test(b.shortName));
         list = leadWith(list, b => b.wrappingPalette === 'dark-black');
       }
-      break;
-    case 'pet':
-      list = pool.filter(b => isPetFriendly(b) && (tab === 'all' || tab === PET_GROUP[b.form]));
-      if (tab === 'all') list = leadWith(list, b => PET_GROUP[b.form] === 'bouquet-group');
-      break;
+      return list;
+    }
+    case 'pet': {
+      const list = pool.filter(b => isPetFriendly(b) && (tab === 'all' || tab === PET_GROUP[b.form]));
+      return tab === 'all' ? leadWith(list, b => PET_GROUP[b.form] === 'bouquet-group') : list;
+    }
   }
-  return rankBouquetsForShelf(list, { strictClusterCap: true });
 }
 
-function collectionPage(
-  ranked: readonly Bouquet[], query: CollectionQuery, catalog: readonly Bouquet[] = [],
-): CollectionPage {
+function rankCollection(bouquets: readonly Bouquet[], speciesList: readonly Species[], query: CollectionQuery) {
+  return rankBouquetsForShelf(filterCollectionPool(bouquets, speciesList, query), { strictClusterCap: true });
+}
+
+function buildCollectionSubTabs(query: CollectionQuery, catalog: readonly Bouquet[] = []): CollectionPage['subTabs'] {
   let subTabs = COLLECTION_SUB_TABS[query.channel];
   if (query.channel === 'pet' || query.channel === 'daily') {
     const available = new Set<CollectionSubTabKey>(['all']);
@@ -236,6 +239,13 @@ function collectionPage(
     }
     subTabs = subTabs.filter(tab => available.has(tab.key));
   }
+  return subTabs;
+}
+
+function collectionPage(
+  ranked: readonly Bouquet[], query: CollectionQuery, catalog: readonly Bouquet[] = [],
+): CollectionPage {
+  const subTabs = buildCollectionSubTabs(query, catalog);
   const offset = Number.isFinite(query.offset) ? Math.max(0, Math.floor(query.offset ?? 0)) : 0;
   const limit = Number.isFinite(query.limit) ? Math.max(1, Math.floor(query.limit ?? PAGE_SIZE)) : PAGE_SIZE;
   const items = ranked.slice(offset, offset + limit).map(toBouquetSummary);
@@ -246,8 +256,39 @@ export function queryCollectionBouquets(
   bouquets: readonly Bouquet[],
   speciesList: readonly Species[],
   query: CollectionQuery,
+  recOptions?: CollectionRecOptions,
 ): CollectionPage {
-  return collectionPage(rankCollection(bouquets, speciesList, query), query, bouquets);
+  if (!recOptions?.enabled) {
+    return collectionPage(rankCollection(bouquets, speciesList, query), query, bouquets);
+  }
+  const channel = normalizeCollectionChannel(query.channel);
+  const tab = query.subTab ?? 'all';
+  const pool = filterCollectionPool(bouquets, speciesList, query);
+  const offset = Number.isFinite(query.offset) ? Math.max(0, Math.floor(query.offset ?? 0)) : 0;
+  const limit = Number.isFinite(query.limit) ? Math.max(1, Math.floor(query.limit ?? PAGE_SIZE)) : PAGE_SIZE;
+  const scopeKey = `col:${channel}:${tab}:${query.season || ''}`;
+  const ranked = rankBouquetSlice({
+    scopeKey,
+    sessionId: recOptions.sessionId,
+    catalogVersion: recOptions.catalogVersion || 'col-v1',
+    bouquets: pool,
+    species: speciesList,
+    similarMap: recOptions.similarMap,
+    offset,
+    limit,
+    skipFormDiversity: SINGLE_FORM_SUBTABS.has(tab),
+    personalized: recOptions.personalized ?? isPersonalizationEnabled(),
+    now: recOptions.now,
+  });
+  const items = ranked.items.map(toBouquetSummary);
+  return {
+    subTabs: buildCollectionSubTabs(query, bouquets),
+    items,
+    totalMatched: ranked.total,
+    hasMore: offset + items.length < ranked.total,
+    offset,
+    limit,
+  };
 }
 
 function assertPetAvailable(query: CollectionQuery): void {
@@ -264,24 +305,38 @@ let lastShelf: {
   ranked: readonly Bouquet[];
 } | undefined;
 
-export async function listCollectionBouquetPage(query: CollectionQuery): Promise<CollectionPage> {
+export async function listCollectionBouquetPage(
+  query: CollectionQuery,
+  recOptions?: CollectionRecOptions,
+): Promise<CollectionPage> {
   if (query.channel === 'season' && !query.season && typeof getApp === 'function') {
     query = { ...query, season: getApp<FloraAppOption>().globalData.season };
   }
   assertPetAvailable(query);
   if (FEATURES.USE_MOCK_DATA) {
-    return queryCollectionBouquets(MOCK_DATA.bouquets, MOCK_DATA.species, query);
+    return queryCollectionBouquets(MOCK_DATA.bouquets, MOCK_DATA.species, query, recOptions);
   }
 
   const ptr = await bootstrapCatalog();
   assertPetAvailable(query);
   if (ptr.empty || !ptr.version) return collectionPage([], query);
-  const [bouquets, species] = await Promise.all([getBouquetsIndex(ptr), getSpeciesIndex(ptr)]);
+  const [bouquets, species, similar] = await Promise.all([
+    getBouquetsIndex(ptr),
+    getSpeciesIndex(ptr),
+    recOptions?.enabled ? getSimilarIndex(ptr).catch(() => null) : Promise.resolve(null),
+  ]);
   assertPetAvailable(query);
   if (!bouquets || !species || bouquets.version !== ptr.version || species.version !== ptr.version) {
     throw new FloraApiError(ERROR_CODES.SERVICE_UNAVAILABLE, '专题目录暂不可用，请稍后重试');
   }
   rememberBouquetSummaries(bouquets.items);
+  if (recOptions?.enabled) {
+    return queryCollectionBouquets(bouquets.items, species.items, query, {
+      ...recOptions,
+      similarMap: recOptions.similarMap ?? similar?.map,
+      catalogVersion: ptr.version,
+    });
+  }
   const key = [ptr.version, query.channel, query.subTab, query.season].join('|');
   if (!lastShelf || lastShelf.bouquets !== bouquets.items || lastShelf.species !== species.items || lastShelf.key !== key) {
     lastShelf = {

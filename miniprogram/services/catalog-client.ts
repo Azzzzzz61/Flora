@@ -669,6 +669,8 @@ export async function getFirstShelfPage(): Promise<{
 // 在对象哈希校验之后投影旧索引，不改动原始快照，续页仍复用同一数组。
 const formViews = new WeakMap<readonly BouquetSummary[], readonly BouquetSummary[]>();
 
+export const hasBouquetsIndexInMemory = (p = activePointer) => !!(p?.version && p.manifestKey && memObjectCache.has(`${p.version}:${(memObjectCache.get(`${p.version}:${p.manifestKey}`) as CatalogManifest)?.indexes?.bouquetsKey}`));
+
 export async function getBouquetsIndex(pointer?: CatalogBootstrapPointer): Promise<{
   readonly version: string;
   readonly items: readonly BouquetSummary[];

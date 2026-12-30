@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
-import { createRequire } from 'node:module';
+import Module, { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -53,6 +53,17 @@ require.extensions['.ts'] = (mod, filename) => {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   });
   mod._compile(outputText, filename);
+};
+const REQUIRE_ASYNC_SHIM = "if(typeof require==='function'&&!require.async){require.async=(s)=>Promise.resolve().then(()=>{try{return require(s);}catch(e){if(s.endsWith('.js'))return require(s.slice(0,-3));throw e;}});}\n";
+const origModuleCompile = Module.prototype._compile;
+Module.prototype._compile = function compileWithRequireAsync(content, filename) {
+  if (typeof filename === 'string' && filename.startsWith(MP_ROOT)) {
+    const patched = content.startsWith('"use strict";')
+      ? '"use strict";\n' + REQUIRE_ASYNC_SHIM + content.slice('"use strict";'.length)
+      : REQUIRE_ASYNC_SHIM + content;
+    return origModuleCompile.call(this, patched, filename);
+  }
+  return origModuleCompile.call(this, content, filename);
 };
 
 const ENV_ID = 'flora-cloud-test';
@@ -1194,6 +1205,25 @@ async function test24And1298PaginationAndParity() {
   );
   tamperObjectKey = '';
 
+  // 1,286 束推荐流全翻验证（0 重复、0 漏束、0 仿真，切换 sessionId 首屏焕新）
+  const rec1286Seen = new Set();
+  let recCur = null;
+  let recFirstS1 = [];
+  for (let guard = 0; guard < 60; guard += 1) {
+    const rp = await bouquetSvc.listRecommendedBouquetPage({}, recCur, 30, { sessionId: 801, preferFastFirstPage: false });
+    if (guard === 0) recFirstS1 = rp.items.slice(0, 12).map((b) => b.id);
+    for (const item of rp.items) {
+      assert.notEqual(item.materialType, 'artificial', '1,286 推荐流严禁混入仿真花');
+      assert.equal(rec1286Seen.has(item.id), false, `1,286 推荐流发现重复花束: ${item.id}`);
+      rec1286Seen.add(item.id);
+    }
+    if (!rp.nextCursor) break;
+    recCur = rp.nextCursor;
+  }
+  assert.equal(rec1286Seen.size, 1286, '1,286 束推荐流全翻必须 0 漏束');
+  const recFirstS2 = (await bouquetSvc.listRecommendedBouquetPage({}, null, 12, { sessionId: 802, preferFastFirstPage: false })).items.map((b) => b.id);
+  assert.notDeepEqual(recFirstS2, recFirstS1, '1,286 束推荐流切换 sessionId 首屏必须焕新');
+
   // 切回 24 束版本供后续用户与页面用例使用
   return publishRelease({
     bouquets: MOCK_BOUQUETS,
@@ -1888,6 +1918,7 @@ async function testOverlayStage2AndPackPlaceholderGuard(rel) {
       writeQuad('pkg-tiaohua/pages/search/index', {}, 'Page({});\n');
       writeQuad('pkg-tiaohua/components/overlay-search/index');
       write('pkg-tiaohua/services/scene-picker.js', 'module.exports = {};\n');
+      write('pkg-tiaohua/services/rec-engine.js', 'module.exports = {};\n');
       write('pkg-tiaohua/utils/recipe-canvas.js', 'module.exports = {};\n');
       writeQuad('pkg-wode/pages/login/index', {}, 'Page({});\n');
       writeQuad('pkg-wode/components/settings-sheet/index');
@@ -1900,7 +1931,7 @@ async function testOverlayStage2AndPackPlaceholderGuard(rel) {
       };
       const hostJs = badJsRequire
         ? 'const bad = require("../../pkg-tiaohua/services/scene-picker"); Component({ bad });\n'
-        : 'Component({});\n';
+        : 'require.async("../../pkg-tiaohua/services/rec-engine.js"); Component({});\n';
       writeQuad('components/overlay-host/index', hostJson, hostJs);
 
       const jsFiles = [];
@@ -2092,6 +2123,105 @@ async function testSpeedDetailKeyFileCacheAndWatermark(rel) {
   }
 }
 
+async function testCloudRecEngineAndCollections(rel) {
+  const recBridge = load('services/rec-bridge');
+  const colSvc = load('pkg-tiaohua/services/collection');
+
+  try {
+    catalogClient.resetCatalogClientForTest();
+    bouquetSvc.resetBouquetCacheForTest();
+    store.clear();
+    userFs.clear();
+    metrics.staticUrlHits.clear();
+    metrics.catalogFnCalls.length = 0;
+    recBridge.setPersonalizationEnabled(true);
+    recBridge.clearRecMemoryState();
+
+    // 1) 冷启首屏红线：listRecommendedBouquetPage 首屏走 firstKey，0 拉 bouquetsIndex 与 manifest
+    const fastP1 = await bouquetSvc.listRecommendedBouquetPage({}, null, 12, { sessionId: 501 });
+    assert.equal(fastP1.items.length, 12);
+    const bouquetsIndexUrl = `${MANIFEST_ORIGIN}/${rel.manifest.indexes.bouquetsKey}`;
+    const manifestUrl = `${MANIFEST_ORIGIN}/objects/${rel.version}.json`;
+    assert.equal(metrics.staticUrlHits.get(bouquetsIndexUrl) || 0, 0, '推荐流冷启首屏严禁拉取 bouquetsIndex');
+    assert.equal(metrics.staticUrlHits.get(manifestUrl) || 0, 0, '推荐流冷启首屏严禁拉取 manifest');
+    assert.equal(catalogClient.hasBouquetsIndexInMemory(), false);
+
+    // 2) 空闲预热 prefetchRecAssets() + 第 2 页 pinnedPrefixIds 无缝衔接零重复
+    await bouquetSvc.prefetchRecAssets();
+    assert.equal(catalogClient.hasBouquetsIndexInMemory(), true, 'prefetchRecAssets 后 bouquetsIndex 必须进内存');
+    const p1Ids = fastP1.items.map((b) => b.id);
+    const handoffP2 = await bouquetSvc.listRecommendedBouquetPage({}, fastP1.nextCursor, 12, {
+      sessionId: 501,
+      pinnedPrefixIds: p1Ids,
+    });
+    assert.equal(handoffP2.items.length, 12);
+    assert.ok(handoffP2.items.every((b) => !p1Ids.includes(b.id)), '第 2 页 pinnedPrefixIds 衔接必须零重复');
+
+    // 3) 1,286 束全量推荐锁序翻页：0 重复、0 漏束、0 仿真花；切换 sessionId 首屏焕新
+    const seen = new Set();
+    let cursor = null;
+    let totalSeen = 0;
+    let firstPageS2 = [];
+    for (let guard = 0; guard < 60; guard += 1) {
+      const page = await bouquetSvc.listRecommendedBouquetPage({}, cursor, 30, {
+        sessionId: 502,
+        preferFastFirstPage: false,
+      });
+      if (guard === 0) firstPageS2 = page.items.slice(0, 12).map((b) => b.id);
+      for (const item of page.items) {
+        assert.notEqual(item.materialType, 'artificial', '推荐流严禁混入仿真花');
+        assert.equal(seen.has(item.id), false, `全量翻页发现重复花束: ${item.id}`);
+        seen.add(item.id);
+      }
+      totalSeen += page.items.length;
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    assert.equal(totalSeen, rel.manifest.counts.bouquets, `Cloud ${rel.manifest.counts.bouquets} 束全翻必须 0 漏束，实际 ${totalSeen}`);
+
+    const firstPageS3 = (await bouquetSvc.listRecommendedBouquetPage({}, null, 12, {
+      sessionId: 503,
+      preferFastFirstPage: false,
+    })).items.map((b) => b.id);
+    assert.notDeepEqual(firstPageS3, firstPageS2, '切换 sessionId 后首屏必须焕新');
+
+    // 4) 5 大专题接入统一引擎：pet 100% 安全、daily 与 festival 0 交集、全集零漏分
+    const fetchAllChannel = async (channel, sessionId) => {
+      const out = [];
+      let offset = 0;
+      while (true) {
+        const res = await colSvc.listCollectionBouquetPage({ channel, offset, limit: 60 }, { enabled: true, sessionId });
+        out.push(...res.items);
+        if (!res.hasMore) {
+          assert.equal(out.length, res.totalMatched, `专题 ${channel} 翻页总数必须一致`);
+          break;
+        }
+        offset += res.items.length;
+      }
+      assert.equal(new Set(out.map((b) => b.id)).size, out.length, `专题 ${channel} 翻页必须 0 重复`);
+      return out;
+    };
+    const petAll = await fetchAllChannel('pet', 601);
+    assert.ok(petAll.length > 0 && petAll.every((b) => b.materialType === 'fresh' && b.petSafe === true), 'Cloud pet 专题必须 100% fresh && petSafe');
+    const dailyAll = await fetchAllChannel('daily', 601);
+    const festAll = await fetchAllChannel('festival', 601);
+    const dailyIds = new Set(dailyAll.map((b) => b.id));
+    assert.ok(festAll.every((b) => !dailyIds.has(b.id)), 'Cloud daily 与 festival 必须严格 0 交集');
+
+    // 5) 关闭个性化开关 + clearLocalCache 保留开关并清除画像/曝光
+    recBridge.setPersonalizationEnabled(false);
+    store.set(recBridge.REC_PROFILE_KEY, { v: 1 });
+    store.set(recBridge.REC_IMPRESSIONS_KEY, { 'bq-1': { c: 1, t: Date.now() } });
+    assert.equal(await userSvc.clearLocalCache(), true);
+    assert.equal(store.has(recBridge.REC_PROFILE_KEY), false);
+    assert.equal(store.has(recBridge.REC_IMPRESSIONS_KEY), false);
+    assert.equal(store.get(recBridge.REC_ENABLED_KEY), false);
+  } finally {
+    recBridge.setPersonalizationEnabled(true);
+    recBridge.clearRecMemoryState();
+  }
+}
+
 async function main() {
   try {
     checkMiniUi(MP_ROOT, extension);
@@ -2106,6 +2236,9 @@ async function main() {
 
     await testSpeedDetailKeyFileCacheAndWatermark(rel24);
     console.log('✓ [Cloud] speedDetailKeyFileCacheAndWatermark');
+
+    await testCloudRecEngineAndCollections(rel24);
+    console.log('✓ [Cloud] cloudRecEngineAndCollections');
 
     const { capRel, cloudAvatarKey } = await testIdentitySecurityConcurrencyAndUserFlows(rel24);
     console.log('✓ [Cloud] identityConcurrency199Plus2AndUserFlows');

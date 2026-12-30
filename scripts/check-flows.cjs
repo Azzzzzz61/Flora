@@ -2,9 +2,23 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
+const Module = require('node:module');
 const nodePath = require('node:path');
 const ts = require('typescript');
 const { checkMiniUi } = require('./check-mini-ui.cjs');
+
+const MP_SRC_ROOT = nodePath.resolve(__dirname, '../miniprogram');
+const REQUIRE_ASYNC_SHIM = "if(typeof require==='function'&&!require.async){require.async=(s)=>Promise.resolve().then(()=>{try{return require(s);}catch(e){if(s.endsWith('.js'))return require(s.slice(0,-3));throw e;}});}\n";
+const origModuleCompile = Module.prototype._compile;
+Module.prototype._compile = function compileWithRequireAsync(content, filename) {
+  if (typeof filename === 'string' && filename.startsWith(MP_SRC_ROOT)) {
+    const patched = content.startsWith('"use strict";')
+      ? '"use strict";\n' + REQUIRE_ASYNC_SHIM + content.slice('"use strict";'.length)
+      : REQUIRE_ASYNC_SHIM + content;
+    return origModuleCompile.call(this, patched, filename);
+  }
+  return origModuleCompile.call(this, content, filename);
+};
 
 require.extensions['.ts'] = (module, filename) => {
   const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
@@ -5367,9 +5381,196 @@ async function privacyRefuseUx() {
   }
 }
 
+async function recEngineCoreAndCollections() {
+  const recBridge = load('services/rec-bridge');
+  const recCal = load('pkg-tiaohua/services/rec-calendar');
+  const recProf = load('pkg-tiaohua/services/rec-profile');
+  const recEng = load('pkg-tiaohua/services/rec-engine');
+  const colSvc = load('pkg-tiaohua/services/collection');
+  const { MOCK_DATA } = load('services/mock-data');
+
+  const cleanup = () => {
+    store.clear();
+    recBridge.setPersonalizationEnabled(true);
+    recBridge.clearRecMemoryState();
+    recEng.resetRecEngineForTest();
+  };
+
+  try {
+    cleanup();
+
+    // 1) 缓冲事件在 require.async 就绪后自动冲刷 & 异步加载单飞缓存
+    recBridge.recordRecSignal({
+      type: 'detail_deep',
+      bouquetId: MOCK_DATA.bouquets[0].id,
+      colorFamily: 'pink',
+      form: MOCK_DATA.bouquets[0].form,
+      speciesIds: MOCK_DATA.bouquets[0].speciesIds,
+    });
+    recBridge.recordRecImpressions([MOCK_DATA.bouquets[1].id, MOCK_DATA.bouquets[2].id]);
+    const [e1, e2] = await Promise.all([recBridge.loadRecEngine(), recBridge.loadRecEngine()]);
+    assert.ok(e1 && e1 === e2, 'require.async 加载分包引擎必须单飞缓存');
+    const persistedProfile = store.get(recBridge.REC_PROFILE_KEY);
+    const persistedImps = store.get(recBridge.REC_IMPRESSIONS_KEY);
+    assert.ok(persistedProfile && JSON.stringify(persistedProfile).length < 8192, '画像必须落盘且 < 8 KB');
+    assert.ok(persistedImps && persistedImps[MOCK_DATA.bouquets[1].id], '早期曝光必须自动冲刷落盘');
+
+    // 2) 10 大送花节日日历回放：情人节、母亲节、圣诞节与平时
+    assert.deepEqual(recCal.getMothersDayDate(2027), [5, 9], '2027 母亲节应为 5 月第 2 个周日 5/9');
+    const valFests = recCal.getActiveFestivals(new Date(2027, 1, 10));
+    assert.ok(valFests.some(f => f.key === 'valentines'), '2027-02-10 应命中情人节预热窗');
+    const momFests = recCal.getActiveFestivals(new Date(2027, 4, 8));
+    assert.ok(momFests.some(f => f.key === 'mothers-day'), '2027-05-08 应命中母亲节预热窗');
+    const xmasFests = recCal.getActiveFestivals(new Date(2026, 11, 22));
+    assert.ok(xmasFests.some(f => f.key === 'christmas'), '2026-12-22 应命中圣诞节预热窗');
+    const plainFests = recCal.getActiveFestivals(new Date(2026, 9, 15));
+    assert.equal(plainFests.length, 0, '平时 2026-10-15 不应误触节庆');
+    const spMap = new Map(MOCK_DATA.species.map(s => [s.id, s]));
+    const strictXmas = { ...MOCK_DATA.bouquets[0], wrappingStyle: 'christmas-knit', shortName: '圣诞松枝冬青束' };
+    const mildXmas = { ...MOCK_DATA.bouquets[0], wrappingStyle: 'korean-matte', wrappingPalette: 'crimson-red', shortName: '酒红丝绒束', mainSpeciesIds: [], speciesIds: [] };
+    assert.equal(recCal.scoreBouquetFestival(strictXmas, spMap, 'green', 'christmas'), 1.0, '严格圣诞冬青/包装应得 1.0');
+    assert.equal(recCal.scoreBouquetFestival(mildXmas, spMap, 'crimson', 'christmas'), 0.55, '延伸酒红圣诞应得 0.55 防刷屏');
+
+    // 3) 人工主推排期窗口与首屏强推上限 3 席
+    assert.equal(recCal.getActiveEditorialBoost({ editorialBoost: 2, editorialStartDate: '2026-10-01', editorialEndDate: '2026-10-31' }, '2026-10-15'), 2);
+    assert.equal(recCal.getActiveEditorialBoost({ editorialBoost: 2, editorialStartDate: '2026-10-20', editorialEndDate: '2026-10-31' }, '2026-10-15'), 0);
+    assert.equal(recCal.getActiveEditorialBoost({ editorialBoost: 2, editorialStartDate: '2026-09-01', editorialEndDate: '2026-10-10' }, '2026-10-15'), 0);
+
+    cleanup();
+    const plantPool = MOCK_DATA.bouquets.filter(b => b.materialType !== 'artificial');
+    const withEditorial = plantPool.map((b, i) => (
+      i < 6
+        ? { ...b, editorialBoost: 2, editorialStartDate: '2026-10-01', editorialEndDate: '2026-10-31' }
+        : i === 6
+          ? { ...b, editorialBoost: 2, editorialStartDate: '2026-09-01', editorialEndDate: '2026-09-30' }
+          : b
+    ));
+    const edTop12 = recEng.rankBouquetSlice({
+      scopeKey: 'test-ed-cap', sessionId: 1, catalogVersion: 'v-ed',
+      bouquets: withEditorial, species: MOCK_DATA.species,
+      offset: 0, limit: 12, personalized: false, now: new Date(2026, 9, 15),
+    }).items;
+    const activeEd2Count = edTop12.filter(b => recCal.getActiveEditorialBoost(b, '2026-10-15') === 2).length;
+    assert.ok(activeEd2Count <= 3, `首屏 12 张中人工强推(+2)不得超过 3 席，实际 ${activeEd2Count}`);
+
+    // 4) 行为信号金字塔：bounce 0 影响、recipe_save/favorite 退让自身并拉升 similarIndex 邻居、曝光疲劳下次刷新降权
+    cleanup();
+    const now = new Date(2026, 9, 15, 12, 0, 0);
+    recProf.recordProfileSignal({ type: 'bounce', bouquetId: plantPool[0].id, colorFamily: 'pink', form: plantPool[0].form, ts: now.getTime() });
+    recProf.recordProfileSignal({ type: 'detail_dwell', dwellMs: 1800, bouquetId: plantPool[0].id, colorFamily: 'pink', ts: now.getTime() });
+    assert.equal(recProf.hasProfileSignals(recProf.loadRecProfile(now.getTime()), now.getTime()), false, '<2.5s 跳出必须 0 影响');
+
+    const seedBq = plantPool[plantPool.length - 1];
+    const nb1 = plantPool[plantPool.length - 2];
+    const nb2 = plantPool[plantPool.length - 3];
+    const simMap = { [seedBq.id]: [nb1.id, nb2.id] };
+
+    const beforeOrder = recEng.rankBouquetSlice({
+      scopeKey: 'test-sim', sessionId: 10, catalogVersion: 'v-sim',
+      bouquets: plantPool, species: MOCK_DATA.species, similarMap: simMap,
+      offset: 0, limit: plantPool.length, personalized: true, now,
+    }).items.map(b => b.id);
+    const nb1RankBefore = beforeOrder.indexOf(nb1.id);
+
+    recProf.recordProfileSignal({
+      type: 'recipe_save', bouquetId: seedBq.id, form: seedBq.form,
+      speciesIds: seedBq.mainSpeciesIds || seedBq.speciesIds, wrappingStyle: seedBq.wrappingStyle,
+      ts: now.getTime(),
+    });
+    recEng.clearSessionCache();
+    const afterOrder = recEng.rankBouquetSlice({
+      scopeKey: 'test-sim', sessionId: 10, catalogVersion: 'v-sim',
+      bouquets: plantPool, species: MOCK_DATA.species, similarMap: simMap,
+      offset: 0, limit: plantPool.length, personalized: true, now,
+    }).items.map(b => b.id);
+    const nb1RankAfter = afterOrder.indexOf(nb1.id);
+    assert.ok(nb1RankAfter < nb1RankBefore || nb1RankAfter <= 5, `导出配方卡后 similarIndex 邻居应跃升 (${nb1RankBefore} -> ${nb1RankAfter})`);
+    assert.ok(recProf.getConvertedPenalty(recProf.loadRecProfile(now.getTime()), seedBq.id, now.getTime()) < 0, '已导出原花束应获礼貌退让降权');
+
+    // unfavorite 温和撤回不产生负分惩罚
+    recProf.recordProfileSignal({ type: 'unfavorite', bouquetId: seedBq.id, form: seedBq.form, ts: now.getTime() + 1000 });
+    assert.equal(recProf.getConvertedPenalty(recProf.loadRecProfile(now.getTime() + 1000), seedBq.id, now.getTime() + 1000), 0);
+    for (const entry of Object.values(recProf.loadRecProfile(now.getTime() + 1000).form)) {
+      assert.ok(entry.s >= 0 && entry.l >= 0, 'unfavorite 不得压负惩罚同类');
+    }
+
+    // 曝光未点在下次刷新降权，24h 半衰期自动回血
+    cleanup();
+    const basePage1 = recEng.rankBouquetSlice({
+      scopeKey: 'test-imp', sessionId: 20, catalogVersion: 'v-imp',
+      bouquets: plantPool, species: MOCK_DATA.species,
+      offset: 0, limit: plantPool.length, personalized: true, now,
+    }).items.map(b => b.id);
+    const firstExposed = basePage1[0];
+    recProf.recordProfileImpressions([firstExposed, firstExposed, firstExposed], now.getTime());
+    assert.ok(recProf.getImpressionFatiguePenalty(recProf.loadRecImpressions(), firstExposed, now.getTime()) < -0.5);
+    assert.equal(recProf.getImpressionFatiguePenalty(recProf.loadRecImpressions(), firstExposed, now.getTime() + 10 * 24 * 3600 * 1000), 0, '曝光疲劳应自动回血绝不永久拉黑');
+    recEng.clearSessionCache();
+    const afterImp = recEng.rankBouquetSlice({
+      scopeKey: 'test-imp', sessionId: 20, catalogVersion: 'v-imp',
+      bouquets: plantPool, species: MOCK_DATA.species,
+      offset: 0, limit: plantPool.length, personalized: true, now,
+    }).items.map(b => b.id);
+    assert.ok(afterImp.indexOf(firstExposed) > 0, '多次曝光未点后下次刷新应降权让位');
+
+    // 5) 关闭个性化开关切纯时令模式（不受画像影响）+ clearLocalCache 清理画像与曝光但保留显式关闭的开关
+    cleanup();
+    recBridge.setPersonalizationEnabled(false);
+    assert.equal(recBridge.isPersonalizationEnabled(), false);
+    assert.equal(store.get(recBridge.REC_ENABLED_KEY), false);
+    const nonPersClean = recEng.rankBouquetSlice({
+      scopeKey: 'test-off', sessionId: 30, catalogVersion: 'v-off',
+      bouquets: plantPool, species: MOCK_DATA.species, similarMap: simMap,
+      offset: 0, limit: 12, personalized: false, now,
+    }).items.map(b => b.id);
+    // 强写画像与曝光，确认 personalized=false 时完全零影响
+    recProf.recordProfileSignal({ type: 'recipe_save', bouquetId: seedBq.id, colorFamily: 'crimson', form: seedBq.form, ts: now.getTime() });
+    recProf.recordProfileImpressions([nonPersClean[0], nonPersClean[1]], now.getTime());
+    recEng.clearSessionCache();
+    const nonPersWithProfile = recEng.rankBouquetSlice({
+      scopeKey: 'test-off', sessionId: 30, catalogVersion: 'v-off',
+      bouquets: plantPool, species: MOCK_DATA.species, similarMap: simMap,
+      offset: 0, limit: 12, personalized: false, now,
+    }).items.map(b => b.id);
+    assert.deepEqual(nonPersWithProfile, nonPersClean, '关闭个性化开关后排序必须 100% 不受画像与曝光影响');
+
+    assert.ok(store.has(recBridge.REC_PROFILE_KEY) && store.has(recBridge.REC_IMPRESSIONS_KEY));
+    assert.equal(await account.clearLocalCache(), true);
+    assert.equal(store.has(recBridge.REC_PROFILE_KEY), false, 'clearLocalCache 必须清除画像');
+    assert.equal(store.has(recBridge.REC_IMPRESSIONS_KEY), false, 'clearLocalCache 必须清除曝光记录');
+    assert.equal(store.get(recBridge.REC_ENABLED_KEY), false, 'clearLocalCache 必须保留显式关闭的个性化开关');
+    assert.equal(recBridge.isPersonalizationEnabled(), false);
+
+    // 6) listRecommendedBouquetPage 锁序全翻 + pinnedPrefixIds 第 2 页无缝衔接 + 5 大专题统一引擎
+    cleanup();
+    const p1 = await catalog.listRecommendedBouquetPage({}, null, 12, { sessionId: 101, now });
+    const p2 = await catalog.listRecommendedBouquetPage({}, p1.nextCursor, 12, { sessionId: 101, now });
+    const allMockRec = [...p1.items, ...p2.items];
+    assert.equal(new Set(allMockRec.map(b => b.id)).size, allMockRec.length, 'Mock 推荐流连续翻页 0 重复');
+    assert.equal(allMockRec.length, plantPool.length, 'Mock 推荐流全翻 0 漏束');
+
+    const pinned = plantPool.slice(0, 12).map(b => b.id);
+    const handoffP2 = recEng.rankBouquetSlice({
+      scopeKey: 'test-pin', sessionId: 102, catalogVersion: 'v-pin',
+      bouquets: plantPool, species: MOCK_DATA.species,
+      offset: 12, limit: 12, pinnedPrefixIds: pinned, personalized: true, now,
+    }).items.map(b => b.id);
+    assert.ok(handoffP2.every(id => !pinned.includes(id)), 'pinnedPrefixIds 续排第 2 页必须 0 重复');
+
+    const petCol = colSvc.queryCollectionBouquets(MOCK_DATA.bouquets, MOCK_DATA.species, { channel: 'pet', limit: 50 }, { enabled: true, sessionId: 1, now });
+    assert.ok(petCol.items.every(b => b.materialType === 'fresh' && b.petSafe === true), 'pet 专题接入推荐引擎后必须 100% fresh && petSafe');
+    const dailyCol = colSvc.queryCollectionBouquets(MOCK_DATA.bouquets, MOCK_DATA.species, { channel: 'daily', limit: 50 }, { enabled: true, sessionId: 1, now });
+    const festCol = colSvc.queryCollectionBouquets(MOCK_DATA.bouquets, MOCK_DATA.species, { channel: 'festival', limit: 50 }, { enabled: true, sessionId: 1, now });
+    const dailySet = new Set(dailyCol.items.map(b => b.id));
+    assert.ok(festCol.items.every(b => !dailySet.has(b.id)), 'daily 与 festival 专题接入推荐引擎后必须严格 0 交集');
+  } finally {
+    cleanup();
+  }
+}
+
 (async () => {
   console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
-  for (const test of [localCacheCleanup, speedAndWatermarkEngine, tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, privacyRefuseUx, milestone2Polish, overlayTransitionsStage2]) {
+  for (const test of [localCacheCleanup, speedAndWatermarkEngine, recEngineCoreAndCollections, tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, privacyRefuseUx, milestone2Polish, overlayTransitionsStage2]) {
     await test();
     console.log('✓ [Mock] ' + test.name);
   }

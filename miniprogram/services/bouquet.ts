@@ -35,13 +35,16 @@ import {
   getSimilarIndex,
   getSpeciesBouquetIndex,
   getSpeciesIndex,
+  hasBouquetsIndexInMemory,
   invalidateCatalogVersion,
   isCatalogDegraded,
   localPage,
   MAX_PAGE_LIMIT,
 } from './catalog-client';
 import { MOCK_DATA } from './mock-data';
+import { getRecSessionId as getSid, isPersonalizationEnabled as isRecOn, loadRecEngine, type RecBouquetPageOptions } from './rec-bridge';
 import { callFlora, ERROR_CODES, FloraApiError, mockDelay } from './request';
+export type { RecBouquetPageOptions };
 import { createShelfCore } from './shelf-core';
 
 export type { ShelfRankOptions } from './shelf-core';
@@ -54,6 +57,7 @@ const {
   { FORM_LABEL_MAP, FORM_DIRECTORY_META, SUB_FILTER_TABS, SEASON_MONTHS },
 );
 export { normalizeBouquetForm, deriveBouquetClusterKey, rankBouquetsForShelf, pickSimilarBouquets };
+export { filterBouquets, normalizeBouquetQuery };
 
 export function formatBouquetFormSpec(
   form: Parameters<typeof normalizeBouquetForm>[0], wrappingStyle?: string, sizeSpec = '',
@@ -147,31 +151,19 @@ function setDetailCache(id: string, item: BouquetItem): void {
 }
 
 export function toBouquetSummary(item: AnyBouquet): BouquetSummary {
-  return {
-    id: item.id,
-    shortName: item.shortName,
-    name: item.name,
-    stemsSummary: item.stemsSummary,
-    thumbImageKey: item.thumbImageKey || item.coverImageKey,
-    coverImageKey: item.coverImageKey,
-    form: bouquetFormOf(item),
-    materialType: item.materialType,
-    speciesIds: item.speciesIds,
-    mainSpeciesIds: item.mainSpeciesIds,
-    subFilters: item.subFilters,
-    orb: item.orb,
-    toneLabel: item.toneLabel,
-    badgeText: item.badgeText,
-    badgeTone: item.badgeTone,
-    dailyLight: item.dailyLight,
-    petSafe: item.petSafe,
-    seasonMask: item.seasonMask,
-    clusterKey: normalizeBouquetRecord(item).clusterKey,
-    wrappingPalette: item.wrappingPalette,
-    wrappingStyle: item.wrappingStyle,
-    shelfTier: item.shelfTier,
-    detailKey: item.detailKey,
+  const s = item as BouquetSummary;
+  const o: Record<string, unknown> = {
+    id: item.id, shortName: item.shortName, name: item.name, stemsSummary: item.stemsSummary,
+    thumbImageKey: item.thumbImageKey || item.coverImageKey, coverImageKey: item.coverImageKey,
+    form: bouquetFormOf(item), materialType: item.materialType, speciesIds: item.speciesIds,
+    mainSpeciesIds: item.mainSpeciesIds, subFilters: item.subFilters, orb: item.orb,
+    toneLabel: item.toneLabel, badgeText: item.badgeText, badgeTone: item.badgeTone,
+    dailyLight: item.dailyLight, petSafe: item.petSafe, seasonMask: item.seasonMask,
+    clusterKey: normalizeBouquetRecord(item).clusterKey, wrappingPalette: item.wrappingPalette,
+    wrappingStyle: item.wrappingStyle, shelfTier: item.shelfTier, detailKey: item.detailKey,
   };
+  for (const k of ['shopBucket', 'editorialBoost', 'editorialStartDate', 'editorialEndDate'] as const) if (s[k]) o[k] = s[k];
+  return o as unknown as BouquetSummary;
 }
 
 /**
@@ -306,6 +298,16 @@ async function loadBouquetPage(
     }
     throw error;
   }
+}
+
+export const prefetchRecAssets = async () => { await (await loadRecEngine())?.prefetch().catch(() => {}); };
+export async function listRecommendedBouquetPage(q: BouquetListQuery = {}, c: string | null = null, l = 12, o: RecBouquetPageOptions = {}): Promise<Page<BouquetSummary>> {
+  const s = clampLimit(l), n = normalizeBouquetQuery(q);
+  if (!FEATURES.USE_MOCK_DATA && !c && s === 12 && o.preferFastFirstPage !== false && isDefaultShelfQuery(n) && !hasBouquetsIndexInMemory()) {
+    const p = await listBouquetPage(q, null, 12);
+    return p.version ? localPage(p.version, sha256Text(canonicalJson({ kind: 'rec', query: n, sessionId: o.sessionId ?? getSid(), p: (o.personalized ?? isRecOn()) ? 1 : 0 })), 0, p.items, p.total) : p;
+  }
+  return (await loadRecEngine())?.page(q, c, s, o) ?? listBouquetPage(q, null, s);
 }
 
 /** 按 ID 批量获取花束摘要（自动去重并按 30 条分批，绝不逐条查详情） */
