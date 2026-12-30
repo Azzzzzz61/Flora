@@ -6,9 +6,10 @@ import {
 import { resolveMediaUrl } from '../../../config/media';
 import { isCatalogDegraded } from '../../../services/catalog-client';
 import { getSpeciesSummaries } from '../../../services/species';
-import type { BouquetFormFilter } from '../../../types/bouquet';
+import type { BouquetFormFilter, BouquetItem, BouquetSummary } from '../../../types/bouquet';
 import type { ColorFamilyKey, RecipientKey, ScenePickerQuery } from '../../../types/scene-picker';
 import { openFloraRoute, updateOverlayScrollTop } from '../../../utils/overlay-stack';
+import { emitBouquetRecSignal } from '../../utils/rec-signal';
 import {
   buildInitialScrollPatch,
   handleCoverListError,
@@ -95,6 +96,7 @@ Component({
     _loadingMore: false,
     _offset: 0,
     _scrollTop: 0,
+    _bouquetMap: {} as Record<string, BouquetSummary | BouquetItem>,
     activeSeasonClass: '',
     scrolled: false,
     scrollTarget: 0,
@@ -219,6 +221,7 @@ Component({
 
       return items.map((rec) => {
         const b = rec.bouquet;
+        this.data._bouquetMap[b.id] = b;
         const stems = 'stems' in b && Array.isArray(b.stems) ? b.stems : [];
         const rawPet = getBouquetPetNote(
           { petSafe: b.petSafe, speciesIds: b.speciesIds, stems, materialType: b.materialType },
@@ -267,6 +270,14 @@ Component({
       this.data._offset = 0;
 
       const hasShuffleChange = Object.prototype.hasOwnProperty.call(changes, 'shuffleSeed');
+      if (changes.colorFamily || changes.petSafeOnly === true || (changes.form && changes.form !== 'all')) {
+        emitBouquetRecSignal('scene_intent', null, {
+          colorFamily: changes.colorFamily || undefined,
+          petSafe: changes.petSafeOnly === true ? true : undefined,
+          form: changes.form && changes.form !== 'all' ? changes.form : undefined,
+        });
+      }
+      this.data._bouquetMap = {};
       const merged = {
         recipient: changes.recipient !== undefined ? changes.recipient : this.data.recipient,
         colorFamily: changes.colorFamily !== undefined ? changes.colorFamily : this.data.colorFamily,
@@ -487,6 +498,12 @@ Component({
     onOpenDetail(e: WechatMiniprogram.BaseEvent) {
       const id = (e.currentTarget.dataset as { id?: string }).id;
       if (!id) return;
+      emitBouquetRecSignal('scene_intent', this.data._bouquetMap?.[id] || null, {
+        bouquetId: id,
+        colorFamily: this.data.colorFamily || undefined,
+        petSafe: this.data.petSafeOnly ? true : undefined,
+        form: this.data.form !== 'all' ? this.data.form : undefined,
+      });
       const rec = this.data.recommendations.find((item) => item.id === id);
       openFloraRoute(
         'bouquet-detail',

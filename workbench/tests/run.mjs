@@ -5778,6 +5778,13 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         QA_HEALTH_OPTIONS: [['', '全部预审'], ['pass', '预审通过'], ['warn', '有提醒'], ['fail', '红灯拦截'], ['stale', '缓存过期']],
         SEASON_LABELS: { spring: '春', summer: '夏', autumn: '秋', winter: '冬' },
         SPECIES_SUBGROUP_LABELS: { rose: '玫瑰', main: '主花', filler: '配花', 'foliage-branch': '叶枝果材' },
+        MATERIAL_TYPE_OPTIONS: [['fresh', '鲜切花'], ['dried-preserved', '干花·永生'], ['artificial', '仿真工艺']],
+        PLUSHIE_PLACEMENT_OPTIONS: [['', '未标记'], ['none', '无玩偶'], ['embedded', '内嵌玩偶'], ['detached', '外置玩偶']],
+        WRAPPING_PALETTE_OPTIONS: [['', '未标记'], ['cream-white', '奶白米杏']],
+        WRAPPING_STYLE_OPTIONS: [['', '未标记'], ['korean-matte', '韩式雾面纸']],
+        SHELF_TIER_OPTIONS: [['', '未分级'], ['primary', '主推代表款']],
+        EDITORIAL_BOOST_OPTIONS: [[0, '常规（0）'], [1, '主推加权（+1）'], [2, '首页强推（+2）']],
+        EDITORIAL_FILTER_OPTIONS: [['', '全部主推'], ['any', '已标主推'], ['active', '生效中'], ['scheduled', '排期待生效'], ['expired', '已过期'], ['1', '+1 主推'], ['2', '+2 强推']],
         FORM_LABELS: PREVIEW_FORM_LABELS,
         LEGACY_FORM_LABELS: PREVIEW_LEGACY_FORM_LABELS,
         normalizeFormValue: previewNormalizeFormValue,
@@ -5863,6 +5870,14 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         'loadSpeciesList',
         'ensureSpeciesDetail',
         'heatmapCellClass',
+        'editorialTodayIso',
+        'jobEditorialMeta',
+        'editorialDateRangeLabel',
+        'renderEditorialBadgeHTML',
+        'renderCurationSelectOptions',
+        'renderCurationDetailsHTML',
+        'bouquetStemsSummary',
+        'renderBouquetGalleryCard',
         'loadDashboard',
         'renderOverview',
         'jumpFromDashboard',
@@ -5905,7 +5920,25 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         'buildSummaryJobsUrl 应在已发布视图透传全部统一筛选维度',
       );
       const unifiedBarHtml = feVm.renderBouquetUnifiedFilterBarHTML();
-      check(unifiedBarHtml.includes('data-bouquet-filter="shop"') && unifiedBarHtml.includes('data-bouquet-filter="topic"') && unifiedBarHtml.includes('data-bouquet-filter="petBucket"') && unifiedBarHtml.includes('单花反查'), '中栏统一筛选栏应渲染全维度下拉与单花反查芯片');
+      check(unifiedBarHtml.includes('data-bouquet-filter="shop"') && unifiedBarHtml.includes('data-bouquet-filter="topic"') && unifiedBarHtml.includes('data-bouquet-filter="petBucket"') && unifiedBarHtml.includes('data-bouquet-filter="editorialBoost"') && unifiedBarHtml.includes('单花反查'), '中栏统一筛选栏应渲染全维度下拉、主推筛选与单花反查芯片');
+      check(ovHtml.includes('ov-editorial-card') && ovHtml.includes('首页主推排期') && ovHtml.includes('排期待生效') && ovHtml.includes('已过期'), '总览看板应渲染首页主推排期摘要卡与状态跳转按钮');
+      feVm.jumpFromDashboard({ status: 'published', editorialBoost: 'active' });
+      check(feVm.buildSummaryJobsUrl({ tab: 'published' }).includes('editorialBoost=active'), '点击主推状态跳转应透传 editorialBoost=active');
+
+      // 3-a2) Studio 主推排期 UI + 金色星标角标 + 仿真花禁用守卫
+      const edStrongJob = { id: 'ed-strong', status: 'published', materialType: 'fresh', bouquet: { id: 'ed-strong', shortName: '强推花束', form: 'korean-bouquet', editorialBoost: 2 } };
+      const edSchedJob = { id: 'ed-sched', status: 'published', materialType: 'fresh', bouquet: { id: 'ed-sched', shortName: '排期花束', form: 'korean-bouquet', editorialBoost: 1, editorialStartDate: '2099-05-01', editorialEndDate: '2099-05-20' } };
+      const edExpJob = { id: 'ed-exp', status: 'published', materialType: 'fresh', bouquet: { id: 'ed-exp', shortName: '过期花束', form: 'korean-bouquet', editorialBoost: 1, editorialStartDate: '2020-01-01', editorialEndDate: '2020-01-10' } };
+      const edArtJob = { id: 'ed-art', status: 'pending', materialType: 'artificial', bouquet: { id: 'ed-art', shortName: '仿真花束', form: 'gift-box', materialType: 'artificial' } };
+      check(feVm.renderBouquetGalleryCard(edStrongJob).includes('★ 强推') && feVm.renderBouquetGalleryCard(edStrongJob).includes('is-editorial-strong'), '已发布画廊强推卡片应渲染金色 ★ 强推角标');
+      check(feVm.renderBouquetGalleryCard(edSchedJob).includes('★ 排期中') && feVm.renderBouquetGalleryCard(edSchedJob).includes('2099-05-01 ~ 2099-05-20'), '排期待生效卡片应渲染 ★ 排期中与日期悬停提示');
+      check(feVm.renderBouquetGalleryCard(edExpJob).includes('★ 已过期') && feVm.renderBouquetGalleryCard(edExpJob).includes('is-editorial-expired'), '过期主推卡片应渲染低饱和 ★ 已过期角标');
+      const strongCurationHtml = feVm.renderCurationDetailsHTML(edStrongJob);
+      check(strongCurationHtml.includes('首页主推排期（免重审）') && strongCurationHtml.includes('data-action="save-editorial"') && strongCurationHtml.includes('data-editorial-input="editorialStartDate"') && strongCurationHtml.includes('留空表示长期有效'), '单束精修内部策展排序区应渲染首页主推排期卡片与独立免重审保存按钮');
+      const artCurationHtml = feVm.renderCurationDetailsHTML(edArtJob);
+      check(artCurationHtml.includes('仿真花不可设为首页主推') && artCurationHtml.includes('data-action="save-editorial" disabled'), '仿真花单束精修页必须禁用主推保存按钮并显示明确提示');
+      const webAppSrc = fs.readFileSync(path.join(ROOT, 'workbench', 'web', 'app.js'), 'utf8');
+      check(webAppSrc.includes('/editorial') && !/AI\s*推荐|大模型|人工智能/.test(strongCurationHtml), 'Studio 主推保存应直连 PATCH /api/jobs/:id/editorial 且零 AI 禁词');
       feVm.renderQueueCurationBar();
       checkEqual(domMap.get('#queueCurationBar').hidden, true, '左栏旧冗余筛选区应已隐藏瘦身');
 

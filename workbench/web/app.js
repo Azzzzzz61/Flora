@@ -225,6 +225,22 @@ const SHELF_TIER_OPTIONS = Object.freeze([
   ['archive', '归档备用 (archive)'],
 ]);
 
+const EDITORIAL_BOOST_OPTIONS = Object.freeze([
+  [0, '常规（0）'],
+  [1, '主推加权（+1）'],
+  [2, '首页强推（+2）'],
+]);
+
+const EDITORIAL_FILTER_OPTIONS = Object.freeze([
+  ['', '全部主推'],
+  ['any', '已标主推'],
+  ['active', '生效中'],
+  ['scheduled', '排期待生效'],
+  ['expired', '已过期'],
+  ['1', '+1 主推'],
+  ['2', '+2 强推'],
+]);
+
 const QA_PILL_BASE_SPECIES = Object.freeze({
   'schema.species': '花鉴字段完整',
   'media.specimen': '白底纯净度',
@@ -407,6 +423,7 @@ const state = {
     petSafe: '',
     petBucket: '',
     qaHealth: '',
+    editorialBoost: '',
     speciesId: '',
     speciesName: '',
     dailyLightOnly: false,
@@ -478,6 +495,18 @@ function summaryRowToJobStub(row) {
       petBucket: row.petBucket || cached.petBucket || '',
       toxicIngredients: Array.isArray(row.toxicIngredients) ? row.toxicIngredients : cached.toxicIngredients || [],
       colorFamily: row.colorFamily || cached.colorFamily || '',
+      editorialStatus: row.editorialStatus ?? cached.editorialStatus ?? 'none',
+      editorialBoost: Number(row.editorialBoost ?? cached.editorialBoost ?? 0) || 0,
+      editorialStartDate: row.editorialStartDate ?? cached.editorialStartDate ?? '',
+      editorialEndDate: row.editorialEndDate ?? cached.editorialEndDate ?? '',
+      bouquet: cached.bouquet
+        ? {
+            ...cached.bouquet,
+            editorialBoost: Number(row.editorialBoost ?? cached.bouquet.editorialBoost ?? 0) || 0,
+            editorialStartDate: row.editorialStartDate ?? cached.bouquet.editorialStartDate ?? '',
+            editorialEndDate: row.editorialEndDate ?? cached.bouquet.editorialEndDate ?? '',
+          }
+        : cached.bouquet,
       canApprove: Boolean(row.canApprove),
     };
   }
@@ -486,6 +515,10 @@ function summaryRowToJobStub(row) {
     origin: row.origin || 'workbench',
     status: row.status,
     shop: row.shop || '',
+    editorialStatus: row.editorialStatus || 'none',
+    editorialBoost: Number(row.editorialBoost) || 0,
+    editorialStartDate: row.editorialStartDate || '',
+    editorialEndDate: row.editorialEndDate || '',
     draftId: row.draftId || '',
     updatedAt: row.updatedAt || '',
     publishedAt: row.publishedAt || null,
@@ -513,6 +546,9 @@ function summaryRowToJobStub(row) {
       wrappingPalette: row.wrappingPalette ?? null,
       wrappingStyle: row.wrappingStyle ?? null,
       shelfTier: row.shelfTier ?? null,
+      editorialBoost: Number(row.editorialBoost) || 0,
+      editorialStartDate: row.editorialStartDate || '',
+      editorialEndDate: row.editorialEndDate || '',
       clusterKey: row.clusterKey || '',
       stems: [],
     },
@@ -561,6 +597,7 @@ function buildSummaryJobsUrl({ tab = state.leftTab, cursor = '', limit = SUMMARY
   const petSafe = q.petSafe || (tab === 'published' && g.filter === 'petSafe' ? 'true' : '');
   const petBucket = q.petBucket || '';
   const qaHealth = q.qaHealth || '';
+  const editorialBoost = q.editorialBoost || '';
   const speciesId = q.speciesId || '';
   const dailyLightOnly = Boolean(q.dailyLightOnly || (tab === 'published' && g.filter === 'dailyLight'));
   const clusterKey = q.clusterKey || (tab === 'published' ? g.clusterKey || '' : '');
@@ -575,6 +612,7 @@ function buildSummaryJobsUrl({ tab = state.leftTab, cursor = '', limit = SUMMARY
   if (petSafe) params.set('petSafe', petSafe);
   if (petBucket) params.set('petBucket', petBucket);
   if (qaHealth) params.set('qaHealth', qaHealth);
+  if (editorialBoost) params.set('editorialBoost', editorialBoost);
   if (speciesId) params.set('speciesId', speciesId);
   if (dailyLightOnly) params.set('dailyLight', 'true');
   if (clusterKey) params.set('clusterKey', clusterKey);
@@ -822,6 +860,7 @@ function hasPendingCurationFilter() {
       q.petSafe ||
       q.petBucket ||
       q.qaHealth ||
+      q.editorialBoost ||
       q.speciesId ||
       String(q.query || '').trim(),
   );
@@ -2253,6 +2292,58 @@ function renderCurationSelectOptions(options, currentValue) {
     .join('');
 }
 
+function editorialTodayIso() {
+  try {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function jobEditorialMeta(job) {
+  if (!job || (typeof jobMaterialType === 'function' && jobMaterialType(job) === 'artificial')) {
+    return { boost: 0, startDate: '', endDate: '', status: 'none' };
+  }
+  const b = job.bouquet || {};
+  const rawBoost = Number(b.editorialBoost ?? job.editorialBoost ?? 0);
+  const boost = rawBoost === 2 ? 2 : rawBoost === 1 ? 1 : 0;
+  if (!boost) return { boost: 0, startDate: '', endDate: '', status: 'none' };
+  const startDate = String(b.editorialStartDate ?? job.editorialStartDate ?? '').trim();
+  const endDate = String(b.editorialEndDate ?? job.editorialEndDate ?? '').trim();
+  const today = editorialTodayIso();
+  let status = 'active';
+  if (startDate && today < startDate) status = 'scheduled';
+  else if (endDate && today > endDate) status = 'expired';
+  return { boost, startDate, endDate, status };
+}
+
+function editorialDateRangeLabel(startDate, endDate) {
+  if (startDate && endDate) return `${startDate} ~ ${endDate}`;
+  if (startDate) return `${startDate} 起长期有效`;
+  if (endDate) return `即日起至 ${endDate}`;
+  return '长期有效';
+}
+
+function renderEditorialBadgeHTML(job, { pill = false } = {}) {
+  const ed = jobEditorialMeta(job);
+  if (!ed.boost || ed.status === 'none') return '';
+  const range = editorialDateRangeLabel(ed.startDate, ed.endDate);
+  let label = ed.boost === 2 ? '★ 强推' : '★ 主推';
+  let cls = ed.boost === 2 ? 'is-editorial-strong' : 'is-editorial-active';
+  let title = `${ed.boost === 2 ? '首页强推（+2）' : '主推加权（+1）'} · 生效中（${range}）`;
+  if (ed.status === 'scheduled') {
+    label = '★ 排期中';
+    cls = 'is-editorial-scheduled';
+    title = `排期待生效（${range}）`;
+  } else if (ed.status === 'expired') {
+    label = '★ 已过期';
+    cls = 'is-editorial-expired';
+    title = `排期已过期（${range}），小程序端已自动回落常规`;
+  }
+  const baseCls = pill ? 'job-pill' : 'gallery-editorial-badge';
+  return `<span class="${baseCls} ${cls}" title="${escapeAttr(title)}">${escapeHtml(label)}</span>`;
+}
+
 function renderCurationDetailsHTML(job) {
   const bouquet = job?.bouquet || {};
   const clusterKey = jobClusterKey(job);
@@ -2263,7 +2354,16 @@ function renderCurationDetailsHTML(job) {
   const paletteVal = bouquet.wrappingPalette || job.wrappingPalette || '';
   const styleVal = bouquet.wrappingStyle || job.wrappingStyle || '';
   const tierVal = bouquet.shelfTier || job.shelfTier || '';
-  const shouldOpen = state.curationDetailsOpen || plushieVal === 'detached' || isArtificial;
+  const editorial = jobEditorialMeta(job);
+  const editorialBusy = Boolean(state.busy[`editorial:${job.id}`]);
+  const editorialPill = renderEditorialBadgeHTML(job, { pill: true });
+  const boostOpts = (typeof EDITORIAL_BOOST_OPTIONS !== 'undefined'
+    ? EDITORIAL_BOOST_OPTIONS
+    : [[0, '常规（0）'], [1, '主推加权（+1）'], [2, '首页强推（+2）']]
+  )
+    .map(([v, label]) => `<option value="${v}" ${editorial.boost === v ? 'selected' : ''}>${escapeHtml(label)}</option>`)
+    .join('');
+  const shouldOpen = state.curationDetailsOpen || plushieVal === 'detached' || isArtificial || editorial.boost > 0;
   const focusScope = state.leftTab === 'published' && state.publishedView === 'grid' ? 'gallery' : 'queue';
   return `
     <details class="curation-details" id="curationDetails" ${shouldOpen ? 'open' : ''}>
@@ -2273,6 +2373,7 @@ function renderCurationDetailsHTML(job) {
           <span class="curation-summary-note">仅后台打散与材质分流用，不对小程序用户展示</span>
         </span>
         <span class="curation-summary-badges">
+          ${editorialPill}
           ${isArtificial ? '<span class="job-pill is-artificial">仿真工艺·不入花鉴</span>' : materialVal === 'dried-preserved' ? '<span class="job-pill is-dried">干花·永生</span>' : ''}
           ${plushieVal === 'detached' ? '<span class="job-pill is-danger">⚠ 外置玩偶拦截</span>' : ''}
           ${clusterSize >= 2 ? `<span class="job-pill is-cluster tabular">同主花 ×${clusterSize}</span>` : ''}
@@ -2326,6 +2427,33 @@ function renderCurationDetailsHTML(job) {
               ${renderCurationSelectOptions(SHELF_TIER_OPTIONS, tierVal)}
             </select>
           </label>
+        </div>
+        <div class="editorial-schedule-card" id="editorialSchedulePanel" data-job-id="${escapeAttr(job.id)}">
+          <div class="editorial-schedule-head">
+            <div class="editorial-schedule-title-wrap">
+              <span class="editorial-schedule-title">首页主推排期（免重审）</span>
+              ${editorialPill}
+            </div>
+            <button type="button" class="btn-editorial-save" data-action="save-editorial" ${isArtificial || editorialBusy ? 'disabled' : ''}>${editorialBusy ? '保存中…' : '保存主推（免重审）'}</button>
+          </div>
+          ${isArtificial ? '<p class="editorial-schedule-warn">仿真花不可设为首页主推</p>' : ''}
+          <div class="editorial-schedule-grid">
+            <label class="mini-field">
+              <span class="field-label">主推权重 <em>editorialBoost</em></span>
+              <select class="field-input field-select" data-editorial-input="editorialBoost" ${isArtificial ? 'disabled' : ''}>
+                ${boostOpts}
+              </select>
+            </label>
+            <label class="mini-field">
+              <span class="field-label">生效开始日</span>
+              <input type="date" class="field-input" data-editorial-input="editorialStartDate" value="${escapeAttr(editorial.boost > 0 ? editorial.startDate : '')}" ${isArtificial || editorial.boost === 0 ? 'disabled' : ''}>
+            </label>
+            <label class="mini-field">
+              <span class="field-label">生效截止日</span>
+              <input type="date" class="field-input" data-editorial-input="editorialEndDate" value="${escapeAttr(editorial.boost > 0 ? editorial.endDate : '')}" ${isArtificial || editorial.boost === 0 ? 'disabled' : ''}>
+            </label>
+          </div>
+          <p class="editorial-schedule-hint">留空表示长期有效，过期后小程序端自动回落常规</p>
         </div>
       </div>
     </details>`;
@@ -3004,6 +3132,7 @@ function jumpFromDashboard(filterQuery = {}) {
     petSafe: query.petSafe === true || query.petSafe === 'true' ? 'true' : query.petSafe === false || query.petSafe === 'false' ? 'false' : '',
     petBucket: String(query.petBucket || ''),
     qaHealth: String(query.qaHealth || ''),
+    editorialBoost: String(query.editorialBoost || ''),
     speciesId: String(query.speciesId || ''),
     speciesName: String(query.speciesName || (query.speciesId ? speciesNameById(query.speciesId) : '')),
     dailyLightOnly: Boolean(query.dailyLight === true || query.dailyLight === 'true'),
@@ -3071,6 +3200,13 @@ function renderOverview() {
     return;
   }
   const rr = data.releaseReadiness || {};
+  const es = data.editorialSummary || {};
+  const edTotal = Number(es.totalTagged) || 0;
+  const edActive = Number(es.activeCount) || 0;
+  const edScheduled = Number(es.scheduledCount) || 0;
+  const edExpired = Number(es.expiredCount) || 0;
+  const edBoost1 = Number(es.boost1Count) || 0;
+  const edBoost2 = Number(es.boost2Count) || 0;
   const heatmapMode = dash.heatmapMode === 'pet' ? 'pet' : 'all';
   const matrix = heatmapMode === 'pet' ? data.gapMatrix?.petSafeOnly : data.gapMatrix?.allNonArtificial;
   const allTotal = Number(data.gapMatrix?.allNonArtificial?.total) || 0;
@@ -3254,6 +3390,23 @@ function renderOverview() {
         </button>
       </section>
 
+      <section class="ov-editorial-card" aria-label="首页主推排期摘要">
+        <div class="ov-editorial-main">
+          <span class="ov-editorial-star" aria-hidden="true">★</span>
+          <div>
+            <div class="ov-editorial-title">首页主推排期 <span class="ov-editorial-total tabular">${edTotal} 束已标</span></div>
+            <p class="ov-editorial-sub">点击任一状态直接跳入花束库对应主推筛选视图（免重审即时生效）</p>
+          </div>
+        </div>
+        <div class="ov-editorial-pills tabular">
+          <button type="button" class="ov-editorial-pill is-active" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'published', editorialBoost: 'active' })}">生效中 <strong>${edActive}</strong></button>
+          <button type="button" class="ov-editorial-pill is-scheduled" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'published', editorialBoost: 'scheduled' })}">排期待生效 <strong>${edScheduled}</strong></button>
+          <button type="button" class="ov-editorial-pill is-expired" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'published', editorialBoost: 'expired' })}">已过期 <strong>${edExpired}</strong></button>
+          <button type="button" class="ov-editorial-pill is-tier" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'published', editorialBoost: '2' })}">+2 强推 <strong>${edBoost2}</strong></button>
+          <button type="button" class="ov-editorial-pill is-tier" data-action="dashboard-jump" data-jump="${jumpAttr({ status: 'published', editorialBoost: '1' })}">+1 主推 <strong>${edBoost1}</strong></button>
+        </div>
+      </section>
+
       <section class="ov-card ov-heatmap-card" aria-label="8 格形态 × 6 大主花色系缺口热力表">
         <div class="ov-card-head">
           <div>
@@ -3370,6 +3523,13 @@ function renderBouquetUnifiedFilterBarHTML() {
     return `<option value="${escapeAttr(val)}" ${q.qaHealth === val ? 'selected' : ''}>${escapeHtml(text)}</option>`;
   }).join('');
 
+  const editorialOptsList = typeof EDITORIAL_FILTER_OPTIONS !== 'undefined'
+    ? EDITORIAL_FILTER_OPTIONS
+    : [['', '全部主推'], ['any', '已标主推'], ['active', '生效中'], ['scheduled', '排期待生效'], ['expired', '已过期'], ['1', '+1 主推'], ['2', '+2 强推']];
+  const editorialOptions = editorialOptsList
+    .map(([val, label]) => `<option value="${escapeAttr(val)}" ${q.editorialBoost === val ? 'selected' : ''}>${escapeHtml(label)}</option>`)
+    .join('');
+
   const totalInQueue = Number(facets.totalInQueue ?? (isPending ? counts.pending : counts.published) ?? state.jobsSummary.total ?? 0);
   const formMap = facets.forms || {};
   const formPills = [
@@ -3398,6 +3558,7 @@ function renderBouquetUnifiedFilterBarHTML() {
         <select class="unified-select" data-bouquet-filter="colorFamily" aria-label="按色系筛选">${colorOptions}</select>
         <select class="unified-select" data-bouquet-filter="petBucket" aria-label="按养宠安全分桶筛选">${petOptions}</select>
         <select class="unified-select" data-bouquet-filter="qaHealth" aria-label="按预审状态筛选">${qaOptions}</select>
+        <select class="unified-select" data-bouquet-filter="editorialBoost" aria-label="按首页主推筛选">${editorialOptions}</select>
         ${hasFilter ? '<button type="button" class="unified-reset-btn" data-action="reset-queue-curation">清空筛选</button>' : ''}
       </div>
       <div class="gallery-filters unified-pills-row" id="galleryFilters" role="tablist" aria-label="花束形态与策展筛选">
@@ -3537,6 +3698,7 @@ function renderBouquetGalleryCard(job) {
         }
         <span class="gallery-badge">${escapeHtml(galleryBadgeLabel(job))}</span>
         ${clusterBadge}
+        ${renderEditorialBadgeHTML(job)}
       </span>
       <span class="gallery-body">
         <span class="gallery-name">${escapeHtml(name)}</span>
@@ -3724,6 +3886,11 @@ function renderPendingActiveFilterChipsHTML() {
   if (q.qaHealth && typeof QA_HEALTH_OPTIONS !== 'undefined') {
     const label = QA_HEALTH_OPTIONS.find(([v]) => v === q.qaHealth)?.[1] || q.qaHealth;
     chips.push(`预审：${label}`);
+  }
+  if (q.editorialBoost) {
+    const list = typeof EDITORIAL_FILTER_OPTIONS !== 'undefined' ? EDITORIAL_FILTER_OPTIONS : [];
+    const label = list.find(([v]) => v === q.editorialBoost)?.[1] || q.editorialBoost;
+    chips.push(`主推：${label}`);
   }
   if (q.status) {
     const label = QUEUE_STATUS_FILTERS.find(([v]) => v === q.status)?.[1] || q.status;
@@ -5040,6 +5207,7 @@ function resetQueueCuration() {
     petSafe: '',
     petBucket: '',
     qaHealth: '',
+    editorialBoost: '',
     speciesId: '',
     speciesName: '',
     dailyLightOnly: false,
@@ -5055,12 +5223,70 @@ function resetQueueCuration() {
 }
 
 function setQueueFilter(key, value) {
-  if (!['shop', 'form', 'status', 'materialType', 'topic', 'colorFamily', 'petSafe', 'petBucket', 'qaHealth', 'speciesId'].includes(key)) {
+  if (!['shop', 'form', 'status', 'materialType', 'topic', 'colorFamily', 'petSafe', 'petBucket', 'qaHealth', 'editorialBoost', 'speciesId'].includes(key)) {
     return Promise.resolve();
   }
   state.queueCuration[key] = String(value || '');
   if (key === 'speciesId' && !value) state.queueCuration.speciesName = '';
   return syncQueueJobsFromApi({ preserveSearchFocus: true });
+}
+
+async function saveActiveJobEditorial() {
+  const job = activeJob();
+  if (!job) return;
+  if (jobMaterialType(job) === 'artificial') {
+    toast('仿真花不可设为首页主推', 'error');
+    return;
+  }
+  const panel = $('#editorialSchedulePanel');
+  if (!panel) return;
+  const boostEl = panel.querySelector('[data-editorial-input="editorialBoost"]');
+  const startEl = panel.querySelector('[data-editorial-input="editorialStartDate"]');
+  const endEl = panel.querySelector('[data-editorial-input="editorialEndDate"]');
+  const boost = Number(boostEl?.value || 0);
+  const startDate = boost > 0 ? String(startEl?.value || '').trim() : '';
+  const endDate = boost > 0 ? String(endEl?.value || '').trim() : '';
+  if (boost > 0 && startDate && endDate && startDate > endDate) {
+    toast('生效开始日不能晚于生效截止日', 'error');
+    return;
+  }
+  const busyKey = `editorial:${job.id}`;
+  if (state.busy[busyKey]) return;
+  state.busy[busyKey] = true;
+  renderEditor();
+  try {
+    const payload = {
+      editorialBoost: boost,
+      ...(boost > 0 && startDate ? { editorialStartDate: startDate } : {}),
+      ...(boost > 0 && endDate ? { editorialEndDate: endDate } : {}),
+    };
+    const response = await apiFetch(`/api/jobs/${encodeURIComponent(job.id)}/editorial`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const updated = replaceJob(job.id, response) || response;
+    const edMeta = jobEditorialMeta(updated);
+    if (Array.isArray(state.jobsSummary?.rows)) {
+      const row = state.jobsSummary.rows.find((r) => r && r.id === job.id);
+      if (row) {
+        row.editorialBoost = edMeta.boost;
+        row.editorialStartDate = edMeta.startDate;
+        row.editorialEndDate = edMeta.endDate;
+        row.editorialStatus = edMeta.status;
+        if (updated.updatedAt) row.updatedAt = updated.updatedAt;
+      }
+    }
+    toast(boost > 0 ? '已保存首页主推排期（免重审）' : '已恢复常规排序（免重审）', 'success');
+    loadDashboard({ force: true }).catch(() => {});
+  } catch (error) {
+    toast(error?.message || '保存主推失败，请重试', 'error');
+  } finally {
+    delete state.busy[busyKey];
+    renderEditor();
+    renderLeft();
+    if (isGalleryView()) renderGalleryGrid();
+  }
 }
 
 function toggleSelectJobForBatch(jobId, checked, expectedUpdatedAt) {
@@ -7331,6 +7557,9 @@ function handleAction(action, el) {
     case 'reset-queue-curation':
       resetQueueCuration();
       break;
+    case 'save-editorial':
+      saveActiveJobEditorial();
+      break;
     case 'load-more-jobs':
       loadJobsSummary({ append: true, autoSelectFirst: false, tab: state.leftTab })
         .then(() => {
@@ -7549,6 +7778,17 @@ function onDocumentChange(event) {
   if (!(el instanceof HTMLElement)) return;
   if (el.matches('[data-batch-check]')) {
     toggleSelectJobForBatch(el.dataset.batchCheck, Boolean(el.checked), el.dataset.revision);
+    return;
+  }
+  if (el.matches('[data-editorial-input="editorialBoost"]')) {
+    const panel = el.closest('#editorialSchedulePanel');
+    if (panel) {
+      const disabled = Number(el.value || 0) === 0;
+      panel.querySelectorAll('[data-editorial-input="editorialStartDate"], [data-editorial-input="editorialEndDate"]').forEach((input) => {
+        input.disabled = disabled;
+        if (disabled) input.value = '';
+      });
+    }
     return;
   }
   if (el.matches('[data-bouquet-filter]') || el.matches('[data-queue-filter]')) {
@@ -7847,6 +8087,7 @@ function applyLoadedData(status, summaryResponse, speciesResponse, clustersRespo
     petSafe: '',
     petBucket: '',
     qaHealth: '',
+    editorialBoost: '',
     speciesId: '',
     speciesName: '',
     dailyLightOnly: false,

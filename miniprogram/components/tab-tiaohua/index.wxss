@@ -15,6 +15,35 @@
   padding: 0 13px;
 }
 
+.catalog-scroll-body { position: relative; }
+.flora-refresher-slot { width: 100%; height: 52px; }
+.flora-refresher {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+.flora-refresher.is-visible { opacity: 1; }
+.refresher-ring {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(11, 5, 29, 0.16);
+  border-top-color: var(--fg);
+  box-sizing: border-box;
+}
+.refresher-ring.is-spinning { animation: floraRefresherSpin 680ms linear infinite; }
+.refresher-text { font-size: var(--text-xs); font-weight: 500; line-height: 16px; color: var(--fg-2); }
+@keyframes floraRefresherSpin { to { transform: rotate(360deg); } }
+
 .catalog-main { position: relative; z-index: 5; }
 .catalog-header.is-splash-concealed,
 .catalog-main.is-splash-concealed {
@@ -56,7 +85,8 @@
 .skel-badge { width: 62px; height: 22px; border-radius: var(--radius-pill); }
 
 @media (prefers-reduced-motion: reduce) {
-  .header-mist-veil, .scene-inline-pill, .form-tab, .king-item { transition: none; }
+  .header-mist-veil, .scene-inline-pill, .form-tab, .king-item, .flora-refresher { transition: none; }
+  .refresher-ring.is-spinning { animation: none; }
   .scene-inline-pill:active, .king-item:active { transform: none; }
   .catalog-header.is-splash-concealed, .catalog-main.is-splash-concealed { transform: none; }
   .catalog-header.is-splash-revealing, .catalog-main.is-splash-revealing { transform: none; transition: opacity 220ms var(--ease-standard); }

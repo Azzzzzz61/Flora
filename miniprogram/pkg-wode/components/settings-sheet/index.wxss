@@ -129,10 +129,38 @@
   line-height: 1.4;
 }
 .sheet-row + .sheet-row { border-top: 1px solid var(--border); }
-.row-main { display: flex; flex-direction: column; gap: 2px; }
+.row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.row-title { color: var(--fg); font-size: var(--text-md); font-weight: 600; }
 .row-sub, .row-value { color: var(--fg-2); font-size: var(--text-xs); }
 .row-sub { font-weight: 400; }
 .row-value { flex-shrink: 0; }
+.sheet-row--toggle { gap: 14px; }
+.flora-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: var(--flora-border-control);
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.flora-switch.is-on {
+  background: var(--flora-cta-bg);
+}
+.flora-switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(11, 5, 29, 0.16);
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+.flora-switch.is-on .flora-switch__thumb {
+  transform: translateX(18px);
+}
 .sheet .logout, .sheet .flora-cta-primary {
   flex-shrink: 0;
   width: 100%;
@@ -154,7 +182,7 @@
 .logout:active { box-shadow: inset 0 0 0 1px var(--danger); }
 
 @media (prefers-reduced-motion: reduce) {
-  .settings-layer, .sheet, .scrim { transition: none; }
+  .settings-layer, .sheet, .scrim, .flora-switch, .flora-switch__thumb { transition: none; }
   .sheet, .flora-cta-primary:active { transform: none; }
   .season-pill { transition: none; }
 }

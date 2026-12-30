@@ -5,8 +5,9 @@ import { FEATURES, type SeasonKey } from '../../config/features';
 import { TIAOHUA_KING_ICONS, resolveMediaUrl, type TiaohuaKingKey } from '../../config/media';
 import { getSeasonMeta } from '../../config/seasons';
 import { toCard, type BouquetCard } from '../../components/bouquet-card/model';
-import { getFormTabs, listBouquetPage } from '../../services/bouquet';
+import { getFormTabs, listRecommendedBouquetPage, prefetchRecAssets } from '../../services/bouquet';
 import { isCatalogDegraded } from '../../services/catalog-client';
+import { getRecSessionId, isPersonalizationEnabled, nextRecSessionId, recordRecImpressions } from '../../services/rec-bridge';
 import { ERROR_CODES, FloraApiError } from '../../services/request';
 import type { BouquetFormFilter } from '../../types/bouquet';
 import { getHeaderLayout } from '../../utils/catalog-header';
@@ -37,6 +38,13 @@ Component({
     _nextCursor: null as string | null,
     _cursorQueryKey: '',
     _loadingMore: false,
+    _sessionId: getRecSessionId(),
+    _pinnedPrefixIds: [] as string[],
+    _exposedIds: [] as string[],
+    _clickedIds: {} as Record<string, 1>,
+    _lastRecEnabled: isPersonalizationEnabled(),
+    _prefetchTimer: null as ReturnType<typeof setTimeout> | null,
+    _prefetched: false,
     ...getHeaderLayout(),
     seasonClass: '',
     loadFailed: false,
@@ -45,6 +53,8 @@ Component({
     catalogDegraded: false,
     hasMore: false,
     loadingMore: false,
+    isRefreshing: false,
+    isPulling: false,
     totalCount: 0,
     formTabs: getFormTabs(),
     kingTabs: KING_TAB_VIEWS,
@@ -62,6 +72,47 @@ Component({
   },
   methods: {
     ...scrollMethods,
+    clearPrefetchTimer() {
+      if (this.data._prefetchTimer !== null) {
+        clearTimeout(this.data._prefetchTimer);
+        this.data._prefetchTimer = null;
+      }
+    },
+    schedulePrefetch() {
+      if (this.data._prefetched || this.data._prefetchTimer !== null) return;
+      this.data._prefetchTimer = setTimeout(() => {
+        this.data._prefetchTimer = null;
+        this.data._prefetched = true;
+        void prefetchRecAssets();
+      }, 800);
+    },
+    trackExposed(cards: readonly BouquetCard[]) {
+      const seen = new Set(this.data._exposedIds);
+      for (const card of cards) {
+        if (card.id && !seen.has(card.id)) {
+          seen.add(card.id);
+          this.data._exposedIds.push(card.id);
+        }
+      }
+    },
+    flushImpressions() {
+      const exposed = this.data._exposedIds;
+      if (!exposed.length) return;
+      const clicked = this.data._clickedIds;
+      const unclicked = exposed.filter((id) => !clicked[id]);
+      this.data._exposedIds = [];
+      this.data._clickedIds = {};
+      if (unclicked.length) recordRecImpressions(unclicked);
+    },
+    deactivate() {
+      this.flushImpressions();
+      this.clearPrefetchTimer();
+      scrollMethods.deactivate.call(this);
+    },
+    onScroll(e: WechatMiniprogram.CustomEvent<{ scrollTop: number }>) {
+      if (e.detail.scrollTop < 0) return;
+      scrollMethods.onScroll.call(this, e);
+    },
     entries() { return this.data.bouquets; },
     headerBottom() { return this.data.headerHeight; },
     discardEntries() {
@@ -81,11 +132,31 @@ Component({
       return changed;
     },
 
+    async syncPersonalization() {
+      const enabled = isPersonalizationEnabled();
+      if (enabled === this.data._lastRecEnabled) return false;
+      this.data._lastRecEnabled = enabled;
+      this.data._sessionId = nextRecSessionId();
+      this.data._pinnedPrefixIds = [];
+      if (this.data.catalogReady) {
+        this.resetScroll(false);
+        await this.loadFirstPage(true);
+      }
+      return true;
+    },
+
     async activate(speciesId?: string) {
       this.resumeScroll();
       const turn = this.data._turn;
       const changed = this.syncSeason();
-      if (speciesId && speciesId !== this.data.speciesId) {
+      const recChanged = this.data._lastRecEnabled !== isPersonalizationEnabled();
+      if (recChanged) {
+        this.data._lastRecEnabled = isPersonalizationEnabled();
+        this.data._sessionId = nextRecSessionId();
+        this.data._pinnedPrefixIds = [];
+        this.resetScroll(false);
+        await this.loadFirstPage(true);
+      } else if (speciesId && speciesId !== this.data.speciesId) {
         this.setData({ speciesId });
         this.resetScroll(false);
         await this.loadFirstPage();
@@ -113,12 +184,14 @@ Component({
       return `${this.data._currentSeason}|${this.data.activeForm}|${this.data.speciesId}`;
     },
 
-    async loadFirstPage() {
+    async loadFirstPage(forceFullRank?: boolean | WechatMiniprogram.BaseEvent) {
+      const full = forceFullRank === true;
       const seq = ++this.data._requestSeq;
       const queryKey = this.queryFingerprint();
       this.data._nextCursor = null;
       this.data._cursorQueryKey = '';
       this.data._loadingMore = false;
+      if (full) this.data._pinnedPrefixIds = [];
       const isInitial = !this.data.catalogReady;
       this.setData({
         loadFailed: false,
@@ -128,11 +201,21 @@ Component({
       });
 
       try {
-        const page = await listBouquetPage(this.currentQuery(), null, PAGE_LIMIT);
+        const page = await listRecommendedBouquetPage(this.currentQuery(), null, PAGE_LIMIT, {
+          sessionId: this.data._sessionId,
+          preferFastFirstPage: !full,
+        });
         if (seq !== this.data._requestSeq) return;
         this.data._catalogVersion = page.version;
         this.data._nextCursor = page.nextCursor;
         this.data._cursorQueryKey = queryKey;
+        this.data._pinnedPrefixIds = !full && this.data.activeForm === 'all' && !this.data.speciesId
+          ? page.items.map((item) => item.id)
+          : [];
+        const cards = page.items.map((item) => toCard(item));
+        this.data._exposedIds = [];
+        this.data._clickedIds = {};
+        this.trackExposed(cards);
         this.setData({
           catalogReady: true,
           loadFailed: false,
@@ -140,7 +223,9 @@ Component({
           catalogDegraded: isCatalogDegraded(),
           totalCount: page.total,
           hasMore: Boolean(page.nextCursor),
-          bouquets: page.items.map((item) => toCard(item)),
+          bouquets: cards,
+        }, () => {
+          this.schedulePrefetch();
         });
       } catch {
         if (seq !== this.data._requestSeq) return;
@@ -165,7 +250,11 @@ Component({
       this.setData({ loadingMore: true, loadMoreFailed: false });
 
       try {
-        const page = await listBouquetPage(this.currentQuery(), this.data._nextCursor, PAGE_LIMIT);
+        const page = await listRecommendedBouquetPage(this.currentQuery(), this.data._nextCursor, PAGE_LIMIT, {
+          sessionId: this.data._sessionId,
+          preferFastFirstPage: false,
+          pinnedPrefixIds: this.data._pinnedPrefixIds.length ? this.data._pinnedPrefixIds : undefined,
+        });
         if (seq !== this.data._requestSeq) return;
         if (expectedVersion && page.version && page.version !== expectedVersion) {
           // 严禁跨版本拼接：清空并从第一页重拉
@@ -177,6 +266,7 @@ Component({
         const newCards = page.items
           .filter((item) => !existingIds.has(item.id))
           .map((item) => toCard(item));
+        this.trackExposed(newCards);
 
         this.data._nextCursor = page.nextCursor;
         this.data._cursorQueryKey = queryKey;
@@ -216,6 +306,31 @@ Component({
           return;
         }
         this.setData({ loadingMore: false, loadMoreFailed: true });
+      }
+    },
+
+    onPulling(e: WechatMiniprogram.CustomEvent<{ dy?: number }>) {
+      const dy = Number(e?.detail?.dy || 0);
+      if (dy >= 24 && !this.data.isPulling) this.setData({ isPulling: true });
+      else if (dy < 16 && this.data.isPulling && !this.data.isRefreshing) this.setData({ isPulling: false });
+    },
+
+    async onPullRefresh() {
+      if (this.data.isRefreshing) return;
+      this.setData({ isRefreshing: true, isPulling: true });
+      this.flushImpressions();
+      this.data._sessionId = nextRecSessionId();
+      this.data._pinnedPrefixIds = [];
+      try {
+        await this.loadFirstPage(true);
+      } finally {
+        this.setData({ isRefreshing: false, isPulling: false });
+      }
+    },
+
+    onPullRefreshRestore() {
+      if (this.data.isRefreshing || this.data.isPulling) {
+        this.setData({ isRefreshing: false, isPulling: false });
       }
     },
 
@@ -263,6 +378,7 @@ Component({
     onOpenBouquet(e: WechatMiniprogram.CustomEvent<{ id: string; seed?: OverlaySeed }>) {
       const { id, seed } = e.detail;
       if (!id) return;
+      this.data._clickedIds[id] = 1;
       let resolvedSeed = seed;
       if (!resolvedSeed) {
         const card = this.data.bouquets.find((b) => b.id === id);

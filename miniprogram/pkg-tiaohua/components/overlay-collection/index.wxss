@@ -17,6 +17,53 @@
   height: 100vh;
 }
 
+/* 顶栏右侧极轻「换一批」微图标（与左侧返回圈视觉对称，由 top-nav 右侧安全区自动避让微信胶囊） */
+.nav-refresh-hit {
+  width: 44px;
+  height: 44px;
+  margin-right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard);
+}
+
+.nav-refresh-hit:active,
+.nav-refresh-hit.is-pressed {
+  transform: scale(0.94);
+  opacity: 0.78;
+}
+
+.nav-refresh-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--flora-surface-glass);
+  border: 1px solid rgba(11, 5, 29, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-refresh-ico {
+  width: 17px;
+  height: 17px;
+  background-color: var(--fg);
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 0 0-14.2-4.8L4 8'/%3E%3Cpath d='M4 4v4h4'/%3E%3Cpath d='M4 13a8 8 0 0 0 14.2 4.8L20 16'/%3E%3Cpath d='M20 20v-4h-4'/%3E%3C/svg%3E");
+  -webkit-mask: var(--ico) center / contain no-repeat;
+  mask: var(--ico) center / contain no-repeat;
+}
+
+.nav-refresh-ico.is-spinning {
+  animation: navRefreshSpin 460ms var(--ease-standard);
+}
+
+@keyframes navRefreshSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
 /* 高定极简专题顶区（严守全整数 px，清爽不占屏，首屏直出 4 张 1:1 大图） */
 .collection-deck {
   position: relative;
@@ -330,15 +377,19 @@
 
 @media (prefers-reduced-motion: reduce) {
   .collection-deck,
+  .nav-refresh-hit,
   .filter-chip,
   .col-card,
   .collection-page .empty-cta {
     transition: none;
   }
+  .nav-refresh-ico.is-spinning,
   .col-grid--a,
   .col-grid--b {
     animation: none;
   }
+  .nav-refresh-hit:active,
+  .nav-refresh-hit.is-pressed,
   .filter-chip:active,
   .filter-chip.is-pressed,
   .col-card:active,

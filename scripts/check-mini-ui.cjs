@@ -525,6 +525,49 @@ function checkMiniUi(root, extension) {
     '双协议页须合并 .legal-body、对齐 16px 左右边距并采用 52px 柔灰无边框胶囊按钮',
   );
 
+  // 推荐交互接线、合规开关、隐私政策补句、挑花下拉刷新与专题顶栏极轻换一批守卫
+  const settingsWxss = read('pkg-wode/components/settings-sheet/index.wxss');
+  const settingsSrc = read('pkg-wode/components/settings-sheet/index.' + extension);
+  const aiBanned = /AI\s*推荐|大模型|人工智能/;
+  assert.doesNotMatch(tiaohuaWxml + collectionWxml + settingsWxml + legalSrc, aiBanned, '全站文案与模板禁止出现 AI 禁词');
+  for (const token of [
+    'refresher-enabled="{{true}}"',
+    'refresher-default-style="none"',
+    'refresher-triggered="{{isRefreshing}}"',
+    'refresher-threshold="{{52}}"',
+    'bindrefresherrefresh="onPullRefresh"',
+    'bindrefresherrestore="onPullRefreshRestore"',
+    'slot="refresher"',
+    '松手换一批新花',
+    '正在换新花…',
+  ]) {
+    assert.ok(tiaohuaWxml.includes(token), 'tab-tiaohua 缺少下拉刷新标记 ' + token);
+  }
+  assert.ok(
+    collectionWxml.includes('slot="right"')
+      && collectionWxml.includes('bindtap="onShuffleBatch"')
+      && collectionWxml.includes('aria-label="换一批"')
+      && !collectionWxml.includes('refresher-enabled'),
+    'overlay-collection 须使用 top-nav 右侧换一批微图标且严禁在 collection-scroll 启用 refresher-enabled',
+  );
+  assert.match(collectionWxss, /\.nav-refresh-hit\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;/s,
+    '专题页换一批微图标触控热区须 >= 44x44px');
+  assert.ok(
+    settingsWxml.includes('个性化花礼排序')
+      && settingsWxml.includes('按本机浏览偏好与时令优化顺序，关闭后仅按时令打散')
+      && settingsWxml.includes('bindtap="onTogglePersonalization"')
+      && settingsWxml.includes('aria-role="switch"')
+      && settingsWxml.includes('flora-switch')
+      && settingsWxss.includes('.flora-switch')
+      && settingsSrc.includes('已关闭个性化')
+      && settingsSrc.includes('已开启个性化'),
+    'settings-sheet 须完整接入「个性化花礼排序」合规开关行与轻提示',
+  );
+  assert.ok(
+    legalSrc.includes('本机浏览偏好排序与防重记录仅保存在你的设备本地，不上传服务器；你可在「账号与设置」中随时关闭「个性化花礼排序」，或通过「清除本地缓存」一键重置。'),
+    '隐私政策「存储、保留与清理」段须包含个性化花礼排序本地说明句',
+  );
+
   // 全仓自定义组件及目标页面 WXSS 零标签选择器守卫（防回归微信小程序黄色 WXSS 警告）
   const tagSelectorRe = /(?:^|[\s,>+~])(view|text|image|button|input|textarea|scroll-view|navigator|canvas|video|icon|label|form|picker|switch|slider)\b/;
   const checkedPageWxss = new Set([

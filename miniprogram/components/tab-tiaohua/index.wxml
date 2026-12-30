@@ -25,8 +25,16 @@
     </view>
   </view>
   <scroll-view class="tab-scroll" style="height: 100vh;" scroll-y="{{!locked}}" enhanced="{{true}}" show-scrollbar="{{false}}"
-    scroll-top="{{scrollTarget}}" scroll-with-animation="{{animated}}" bindscroll="onScroll" bindscrolltolower="onReachBottom">
-    <view wx:if="{{renderList}}" style="padding-top: {{headerHeight}}px;">
+    refresher-enabled="{{true}}" refresher-default-style="none" refresher-triggered="{{isRefreshing}}" refresher-threshold="{{52}}"
+    scroll-top="{{scrollTarget}}" scroll-with-animation="{{animated}}"
+    bindscroll="onScroll" bindscrolltolower="onReachBottom" bindrefresherpulling="onPulling"
+    bindrefresherrefresh="onPullRefresh" bindrefresherrestore="onPullRefreshRestore" bindrefresherabort="onPullRefreshRestore">
+    <view slot="refresher" class="flora-refresher-slot" aria-hidden="true"></view>
+    <view wx:if="{{renderList}}" class="catalog-scroll-body" style="padding-top: {{headerHeight}}px;">
+      <view class="flora-refresher {{isPulling || isRefreshing ? 'is-visible' : ''}}" style="top: {{headerHeight - 46}}px;" aria-live="polite">
+        <view class="refresher-ring {{isRefreshing ? 'is-spinning' : ''}}" aria-hidden="true"></view>
+        <text class="refresher-text">{{isRefreshing ? '正在换新花…' : '松手换一批新花'}}</text>
+      </view>
       <view class="catalog-main {{splashPhase === 'enter' || splashPhase === 'exiting' ? 'is-splash-concealed' : ''}} {{splashPhase === 'reveal' || splashPhase === 'handoff' ? 'is-splash-revealing' : ''}}">
         <button wx:if="{{speciesId}}" class="flora-cta-outline" bindtap="onClearSpecies">已按花材筛选 · 清除</button>
         <view class="king-zone" aria-role="group" aria-label="挑花主题精选">

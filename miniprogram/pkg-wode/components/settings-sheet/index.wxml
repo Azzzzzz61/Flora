@@ -39,6 +39,21 @@
         <view class="row-main"><text>个人资料状态</text><text class="row-sub">{{isLocalMode ? '本机' : '云端'}}花艺名片已设置</text></view>
         <text class="row-value">已设置</text>
       </view>
+      <view
+        class="sheet-row sheet-row--toggle"
+        bindtap="onTogglePersonalization"
+        aria-role="switch"
+        aria-checked="{{personalizationEnabled}}"
+        aria-label="个性化花礼排序"
+      >
+        <view class="row-main">
+          <text class="row-title">个性化花礼排序</text>
+          <text class="row-sub">按本机浏览偏好与时令优化顺序，关闭后仅按时令打散</text>
+        </view>
+        <view class="flora-switch {{personalizationEnabled ? 'is-on' : ''}}" aria-hidden="true">
+          <view class="flora-switch__thumb"></view>
+        </view>
+      </view>
       <button class="sheet-row" bindtap="legal" aria-label="查看用户协议与隐私政策">
         <text>《用户协议》与《隐私政策》</text><text class="row-value">查看 ›</text>
       </button>

@@ -3,6 +3,7 @@ import { COLLECTION_CHANNELS, normalizeCollectionChannel } from '../../../config
 import { FEATURES, type SeasonKey } from '../../../config/features';
 import { resolveMediaUrl } from '../../../config/media';
 import { bootstrapCatalog, isCatalogDegraded } from '../../../services/catalog-client';
+import { nextRecSessionId, recordRecImpressions } from '../../../services/rec-bridge';
 import { ERROR_CODES, FloraApiError } from '../../../services/request';
 import type { BouquetSummary } from '../../../types/bouquet';
 import type { CollectionChannel, CollectionChannelKey, CollectionSubTabKey } from '../../../types/collection';
@@ -76,6 +77,10 @@ Component({
     _loadingMore: false,
     _offset: 0,
     _scrollTop: 0,
+    _sessionId: 0,
+    _exposedIds: [] as string[],
+    _clickedIds: {} as Record<string, 1>,
+    _spinTimer: null as ReturnType<typeof setTimeout> | null,
     channelKey: 'daily' as CollectionChannelKey,
     channelMeta: COLLECTION_CHANNELS[0] as CollectionChannel,
     subTabs: COLLECTION_SUB_TABS.daily,
@@ -85,6 +90,7 @@ Component({
     scrolled: false,
     scrollTarget: 0,
     scrollAnimated: false,
+    refreshingSpin: false,
     ready: false,
     loadFailed: false,
     degradedBlocked: false,
@@ -100,6 +106,9 @@ Component({
   lifetimes: {
     attached() {
       this.data._attached = true;
+      this.data._sessionId = nextRecSessionId();
+      this.data._exposedIds = [];
+      this.data._clickedIds = {};
       this.syncSeason();
       this.initChannel(this.properties.channel);
       const { top, patch } = buildInitialScrollPatch(this.properties.initialScrollTop, 8, true);
@@ -110,6 +119,11 @@ Component({
     },
 
     detached() {
+      this.flushImpressions();
+      if (this.data._spinTimer !== null) {
+        clearTimeout(this.data._spinTimer);
+        this.data._spinTimer = null;
+      }
       this.data._disposed = true;
       this.data._requestSeq += 1;
       this.data._loadingMore = false;
@@ -134,6 +148,8 @@ Component({
       if (!this.data._attached) return;
       const normalized = normalizeCollectionChannel(nextChannel);
       if (normalized !== this.data.channelKey) {
+        this.flushImpressions();
+        this.data._sessionId = nextRecSessionId();
         this.initChannel(normalized);
         this.scrollToTop(false);
         this.loadFirstPage();
@@ -179,8 +195,48 @@ Component({
       });
     },
 
+    trackExposed(items: readonly CollectionCardView[]) {
+      const seen = new Set(this.data._exposedIds);
+      for (const item of items) {
+        if (item.id && !seen.has(item.id)) {
+          seen.add(item.id);
+          this.data._exposedIds.push(item.id);
+        }
+      }
+    },
+
+    flushImpressions() {
+      const exposed = this.data._exposedIds;
+      if (!exposed.length) return;
+      const clicked = this.data._clickedIds;
+      const unclicked = exposed.filter((id) => !clicked[id]);
+      this.data._exposedIds = [];
+      this.data._clickedIds = {};
+      if (unclicked.length) recordRecImpressions(unclicked);
+    },
+
     onBack() {
+      this.flushImpressions();
       triggerOverlayClose(this);
+    },
+
+    async onShuffleBatch() {
+      if (this.data.degradedBlocked) return;
+      try {
+        wx.vibrateShort({ type: 'light' });
+      } catch {
+        // 忽略不支持轻触感反馈的环境
+      }
+      if (this.data._spinTimer !== null) clearTimeout(this.data._spinTimer);
+      this.setData({ refreshingSpin: true });
+      this.data._spinTimer = setTimeout(() => {
+        this.data._spinTimer = null;
+        if (!this.data._disposed) this.setData({ refreshingSpin: false });
+      }, 480);
+      this.flushImpressions();
+      this.data._sessionId = nextRecSessionId();
+      this.scrollToTop(true);
+      await this.loadFirstPage();
     },
 
     onScroll(e: WechatMiniprogram.ScrollViewScroll) {
@@ -240,13 +296,14 @@ Component({
       });
 
       try {
+        if (!this.data._sessionId) this.data._sessionId = nextRecSessionId();
         const page = await listCollectionBouquetPage({
           channel: channelKey,
           subTab: activeSubTab,
           season: channelKey === 'season' ? (activeSubTab as SeasonKey) : resolveCurrentSeasonKey(),
           offset: 0,
           limit: PAGE_SIZE,
-        });
+        }, { enabled: true, sessionId: this.data._sessionId });
         if (this.data._disposed || seq !== this.data._requestSeq) return;
         const degraded = isCatalogDegraded();
         if (channelKey === 'pet' && degraded) {
@@ -277,6 +334,9 @@ Component({
           return this.loadFirstPage();
         }
         const items = page.items.map(mapCollectionCard);
+        this.data._exposedIds = [];
+        this.data._clickedIds = {};
+        this.trackExposed(items);
         this.syncShareCover(items[0]?.fallbackCoverUrl);
         this.data._offset = page.offset + page.items.length;
         this.setData({
@@ -344,7 +404,7 @@ Component({
           season: channelKey === 'season' ? (activeSubTab as SeasonKey) : resolveCurrentSeasonKey(),
           offset,
           limit: PAGE_SIZE,
-        });
+        }, { enabled: true, sessionId: this.data._sessionId || nextRecSessionId() });
         if (this.data._disposed || seq !== this.data._requestSeq) return;
         const degraded = isCatalogDegraded();
         if (channelKey === 'pet' && degraded) {
@@ -363,6 +423,7 @@ Component({
         }
         const seen = new Set(this.data.items.map((item) => item.id));
         const appended = page.items.filter((item) => !seen.has(item.id)).map(mapCollectionCard);
+        this.trackExposed(appended);
         this.data._offset = page.offset + page.items.length;
         this.data._loadingMore = false;
         this.setData({
@@ -412,6 +473,7 @@ Component({
       const key = (e.currentTarget.dataset as { key?: CollectionSubTabKey }).key;
       if (!key || key === this.data.activeSubTab) return;
       if (!this.data.subTabs.some((tab) => tab.key === key)) return;
+      this.flushImpressions();
       this.setData({ activeSubTab: key, activeSubTabScrollId: `col-sub-${key}` });
       this.scrollToTop(true);
       return this.loadFirstPage();
@@ -419,6 +481,7 @@ Component({
 
     onResetSubTab() {
       if (this.data.channelKey === 'season' || this.data.activeSubTab === 'all') return;
+      this.flushImpressions();
       this.setData({ activeSubTab: 'all', activeSubTabScrollId: 'col-sub-all' });
       this.scrollToTop(true);
       return this.loadFirstPage();
@@ -435,6 +498,7 @@ Component({
     onOpenBouquet(e: WechatMiniprogram.BaseEvent) {
       const id = (e.currentTarget.dataset as { id?: string }).id;
       if (!id) return;
+      this.data._clickedIds[id] = 1;
       const card = this.data.items.find((item) => item.id === id);
       openFloraRoute(
         'bouquet-detail',

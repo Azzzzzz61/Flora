@@ -7,6 +7,7 @@ import type { BouquetSummary } from '../../../types/bouquet';
 import type { SpeciesSummary } from '../../../types/species';
 import { getHeaderLayout } from '../../../utils/catalog-header';
 import { openFloraRoute } from '../../../utils/overlay-stack';
+import { emitBouquetRecSignal } from '../../utils/rec-signal';
 import {
   handleCoverListError,
   handleCoverListRetry,
@@ -82,6 +83,7 @@ Component({
   data: {
     _version: 0,
     _nextBatch: undefined as BouquetBatch['next'],
+    _bouquetMap: {} as Record<string, BouquetSummary>,
     _loadingMore: false,
     _initialized: false,
     _focusTimer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -220,6 +222,7 @@ Component({
     resetResults(keyword: string, loading = false) {
       this.data._version += 1;
       this.data._nextBatch = undefined;
+      this.data._bouquetMap = {};
       this.data._loadingMore = false;
       this.setData({
         keyword,
@@ -315,6 +318,8 @@ Component({
           : [];
         if (version !== this.data._version) return;
         this.data._nextBatch = bouquetPage.next;
+        for (const item of bouquets) this.data._bouquetMap[item.id] = item;
+        for (const item of recommended) this.data._bouquetMap[item.id] = item;
         this.setData({
           loading: false,
           searched: true,
@@ -348,7 +353,10 @@ Component({
         this.data._nextBatch = batch.next;
         const offset = this.data.bouquetResults.length;
         const patch: Record<string, BouquetResultView> = {};
-        batch.items.forEach((b, i) => { patch['bouquetResults[' + (offset + i) + ']'] = toResult(b); });
+        batch.items.forEach((b, i) => {
+          this.data._bouquetMap[b.id] = b;
+          patch['bouquetResults[' + (offset + i) + ']'] = toResult(b);
+        });
         this.setData({ ...patch, hasMoreBouquets: Boolean(batch.next), loadingMore: false });
       } catch {
         if (_version === this.data._version) {
@@ -383,6 +391,7 @@ Component({
     onOpenBouquet(e: WechatMiniprogram.BaseEvent) {
       const id = (e.currentTarget.dataset as { id?: string }).id;
       if (!id) return;
+      emitBouquetRecSignal('search_intent', this.data._bouquetMap?.[id] || null, { bouquetId: id });
       const found = this.data.bouquetResults.find((item) => item.id === id)
         || this.data.suggestions.find((item) => item.id === id);
       openFloraRoute(

@@ -6,9 +6,10 @@ import { isCatalogDegraded } from '../../../services/catalog-client';
 import { getSpeciesSummaries } from '../../../services/species';
 import { isBouquetSaved, setBouquetSaved } from '../../../services/user';
 import type { BouquetItem } from '../../../types/bouquet';
-import type { StemSpec } from '../../../types/species';
+import type { FlowerSpecies, SpeciesSummary, StemSpec } from '../../../types/species';
 import { getNavMetrics } from '../../../utils/nav';
 import { openFloraRoute, type OverlaySeed } from '../../../utils/overlay-stack';
+import { emitBouquetRecSignal } from '../../utils/rec-signal';
 import {
   buildInitialScrollPatch,
   firstShelfBouquetId,
@@ -109,6 +110,10 @@ Component({
     _pendingSimilarBouquetId: '',
     _pendingSimilarSeq: 0,
     _previewBusy: false,
+    _openedAt: 0,
+    _deepInteracted: false,
+    _dwellReported: false,
+    _speciesMap: null as ReadonlyMap<string, SpeciesSummary | FlowerSpecies> | null,
     _favPopTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     _seedClearTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     _similarDeferTimer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -142,6 +147,10 @@ Component({
 
   lifetimes: {
     attached() {
+      this.data._openedAt = Date.now();
+      this.data._deepInteracted = false;
+      this.data._dwellReported = false;
+      this.data._speciesMap = null;
       const seed = (this.properties.seed || {}) as OverlaySeed;
       const { patch: initPatch } = buildInitialScrollPatch(this.properties.initialScrollTop, 200);
       if (seed.coverUrl || seed.hdCoverUrl || seed.name || seed.shortName || seed.badgeText) {
@@ -165,6 +174,7 @@ Component({
     },
 
     detached() {
+      this.reportDwellOnce();
       this.data._loadSeq += 1;
       this.data._similarSeq += 1;
       this.clearAsyncTimers();
@@ -197,6 +207,17 @@ Component({
       if (isRootPage !== this.data.isRootPage) {
         this.setData({ isRootPage });
       }
+    },
+
+    reportDwellOnce() {
+      if (this.data._dwellReported) return;
+      const bouquet = this.data.bouquet;
+      if (!bouquet) return;
+      this.data._dwellReported = true;
+      const dwellMs = Math.max(0, Date.now() - (this.data._openedAt || Date.now()));
+      const deep = this.data._deepInteracted;
+      const type = dwellMs < 2500 && !deep ? 'bounce' : (dwellMs >= 8000 || deep ? 'detail_deep' : 'detail_click');
+      emitBouquetRecSignal(type, bouquet, { dwellMs, speciesMap: this.data._speciesMap || undefined });
     },
 
     clearAsyncTimers() {
@@ -251,6 +272,10 @@ Component({
     async loadBouquet(id?: string, detailKey?: string) {
       const seq = ++this.data._loadSeq;
       this.clearAsyncTimers();
+      this.data._openedAt = Date.now();
+      this.data._deepInteracted = false;
+      this.data._dwellReported = false;
+      this.data._speciesMap = null;
       try {
         const bouquetId = id || await firstShelfBouquetId();
         const resolvedDetailKey = detailKey || ((this.properties.seed as OverlaySeed | undefined)?.detailKey || '');
@@ -323,6 +348,7 @@ Component({
           ];
           const speciesById = await getSpeciesSummaries(refSpeciesIds).catch(() => new Map());
           if (seq !== this.data._loadSeq) return;
+          this.data._speciesMap = speciesById;
           const speciesList = [...speciesById.values()];
           const entries = bouquet.materialType === 'artificial'
             ? []
@@ -409,6 +435,7 @@ Component({
     },
 
     onBack() {
+      this.reportDwellOnce();
       if (this.data.overlayMode) {
         triggerOverlayClose(this);
         return;
@@ -452,6 +479,9 @@ Component({
       try {
         const { saved } = await setBouquetSaved(bouquet.id, targetSaved);
         this.setData({ isSaved: saved });
+        emitBouquetRecSignal(saved ? 'favorite' : 'unfavorite', bouquet, {
+          speciesMap: this.data._speciesMap || undefined,
+        });
         wx.showToast({ title: saved ? '已收入「我的 · 收藏」' : '已取消收藏', icon: 'none' });
       } catch {
         // 失败回滚 UI 状态
@@ -469,6 +499,7 @@ Component({
     async onTapHeroImage() {
       const sourceUrl = this.data.coverUrl;
       if (!sourceUrl || this.data.coverError || this.data._previewBusy) return;
+      this.data._deepInteracted = true;
       const cachedPath = getCachedWatermarkedPreview(sourceUrl);
       if (cachedPath) {
         wx.previewImage({ urls: [cachedPath], current: cachedPath });
@@ -547,6 +578,7 @@ Component({
     onOpenStemSpecies(e: WechatMiniprogram.BaseEvent) {
       const bouquet = this.data.bouquet;
       if (bouquet?.materialType === 'artificial') return;
+      this.data._deepInteracted = true;
       const targetId = String((e.currentTarget.dataset as { id?: string }).id || '');
       const stemView = this.data.stems.find((s) => s.id === targetId);
       const seed: OverlaySeed | undefined = stemView

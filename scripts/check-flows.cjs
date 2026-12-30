@@ -1609,7 +1609,7 @@ async function huajian() {
         season: ch.key === 'season' ? secondSub.key : app.globalData.season,
         offset: 0,
         limit: 12,
-      });
+      }, { enabled: true, sessionId: col.data._sessionId });
       assert.deepEqual(col.data.items.map(i => i.id), expectedSub.items.map(i => i.id), ch.key + ':' + secondSub.key);
     }
     if (ch.key !== 'season') {
@@ -1700,9 +1700,16 @@ async function huajian() {
   );
   home.onSelectForm(tap({ form: 'mini-bouquet' }));
   await drainPagination(home);
+  const expectedMini = await catalog.listRecommendedBouquetPage(
+    { form: 'mini-bouquet', season: home.data._currentSeason },
+    null,
+    12,
+    { sessionId: home.data._sessionId },
+  );
+  assert.deepEqual(home.data.bouquets.map(b => b.id), expectedMini.items.map(b => b.id));
   assert.deepEqual(
-    home.data.bouquets.map(b => b.id),
-    catalog.rankBouquetsForShelf(bouquets.filter(b => b.form === 'mini-bouquet'), { strictClusterCap: false }).map(b => b.id),
+    new Set(home.data.bouquets.map(b => b.id)),
+    new Set(bouquets.filter(b => b.form === 'mini-bouquet').map(b => b.id)),
   );
   home.onResetFilters();
   await drainPagination(home);
@@ -1859,14 +1866,14 @@ async function huajian() {
   assert.equal(summerCol.data.activeSubTab, 'summer', '全局夏季时当季花信默认自动选中夏花');
   assert.deepEqual(
     summerCol.data.items.map(b => b.id),
-    collectionService.queryCollectionBouquets(bouquets, all, { channel: 'season', subTab: 'summer', season: 'summer', offset: 0, limit: 12 }).items.map(b => b.id),
+    collectionService.queryCollectionBouquets(bouquets, all, { channel: 'season', subTab: 'summer', season: 'summer', offset: 0, limit: 12 }, { enabled: true, sessionId: summerCol.data._sessionId }).items.map(b => b.id),
   );
   for (const sKey of ['autumn', 'winter', 'spring']) {
     await summerCol.onSelectSubTab(tap({ key: sKey }));
     assert.equal(summerCol.data.activeSubTab, sKey);
     assert.deepEqual(
       summerCol.data.items.map(b => b.id),
-      collectionService.queryCollectionBouquets(bouquets, all, { channel: 'season', subTab: sKey, season: sKey, offset: 0, limit: 12 }).items.map(b => b.id),
+      collectionService.queryCollectionBouquets(bouquets, all, { channel: 'season', subTab: sKey, season: sKey, offset: 0, limit: 12 }, { enabled: true, sessionId: summerCol.data._sessionId }).items.map(b => b.id),
     );
   }
   summerCol.detach();
@@ -1961,8 +1968,17 @@ async function browse() {
     if (id === 'mini-bouquet') verifyReset();
     await drainPagination(home);
     assert.equal(home.data.scrollIntoTabId, 'form-tab-' + id);
-    assert.deepEqual(home.data.bouquets.map(item => item.id),
-      catalog.rankBouquetsForShelf(allBouquets.filter(item => item.form === id), { strictClusterCap: false }).map(item => item.id));
+    const expectedForm = await catalog.listRecommendedBouquetPage(
+      { form: id, season: home.data._currentSeason },
+      null,
+      30,
+      { sessionId: home.data._sessionId },
+    );
+    assert.deepEqual(home.data.bouquets.map(item => item.id), expectedForm.items.map(item => item.id));
+    assert.deepEqual(
+      new Set(home.data.bouquets.map(item => item.id)),
+      new Set(allBouquets.filter(item => item.form === id).map(item => item.id)),
+    );
   }
   assert.equal(home.data.activeForm, 'creative-bouquet');
   home.onScroll({ detail: { scrollTop: 80 } });
@@ -4360,7 +4376,7 @@ async function milestone2Polish() {
 
   // 2) 换季游标绑定与失败原位重试（挑花 + 花鉴）
   const prevSeason = app.globalData.season;
-  const origListBq = catalog.listBouquetPage;
+  const origListBq = catalog.listRecommendedBouquetPage;
   const speciesSvc = load('services/species');
   const origListSp = speciesSvc.listSpeciesPage;
   try {
@@ -4373,11 +4389,11 @@ async function milestone2Polish() {
     assert.equal(bqTab.data.bouquets.length, 12, '游标指纹失配时自动重建首页分页');
     assert.equal(bqTab.data.loadMoreFailed, false);
     // 模拟翻页网络失败 -> 展示原位重试 -> 重试成功
-    catalog.listBouquetPage = async () => { throw new Error('network down'); };
+    catalog.listRecommendedBouquetPage = async () => { throw new Error('network down'); };
     await bqTab.onReachBottom();
     assert.equal(bqTab.data.loadMoreFailed, true, '翻页失败必须置 loadMoreFailed=true 供原位重试');
     assert.equal(bqTab.data.bouquets.length, 12, '翻页失败不丢已有花束');
-    catalog.listBouquetPage = origListBq;
+    catalog.listRecommendedBouquetPage = origListBq;
     await bqTab.onRetryLoadMore();
     assert.equal(bqTab.data.loadMoreFailed, false);
     assert.equal(bqTab.data.bouquets.length, 24, '原位重试成功接续加载第二页');
@@ -4394,7 +4410,7 @@ async function milestone2Polish() {
     assert.equal(spTab.data.loadMoreFailed, false);
     assert.equal(spTab.data.tiles.length, 48, '花鉴原位重试成功接续加载');
   } finally {
-    catalog.listBouquetPage = origListBq;
+    catalog.listRecommendedBouquetPage = origListBq;
     speciesSvc.listSpeciesPage = origListSp;
     app.globalData.season = prevSeason;
   }
@@ -5568,9 +5584,100 @@ async function recEngineCoreAndCollections() {
   }
 }
 
+async function recUiWiringRegression() {
+  const recBridge = load('services/rec-bridge');
+  const recEng = load('pkg-tiaohua/services/rec-engine');
+  const recProf = load('pkg-tiaohua/services/rec-profile');
+  const cleanup = () => {
+    recBridge.clearRecMemoryState();
+    recEng.resetRecEngineForTest();
+    store.delete(recBridge.REC_PROFILE_KEY);
+    store.delete(recBridge.REC_IMPRESSIONS_KEY);
+    store.delete(recBridge.REC_ENABLED_KEY);
+  };
+  cleanup();
+  try {
+    // 1) tab-tiaohua 下拉刷新：刷入未点曝光、递增 sessionId、重排第 1 页并恢复 isRefreshing；负值 scrollTop 忽略
+    const tab = tabView('tiaohua');
+    await tab.activate();
+    await tick();
+    assert.ok(tab.data.catalogReady && tab.data.bouquets.length > 0, 'tab-tiaohua 应通过推荐流完成首屏加载');
+    const firstId = tab.data.bouquets[0].id;
+    const secondId = tab.data.bouquets[1]?.id;
+    // 模拟点击第 1 束（进入已点集合，不应计入曝光疲劳）
+    tab.onOpenBouquet({ detail: { id: firstId } });
+    // 负值回弹抖动不得改变顶栏滚动态
+    tab.onScroll({ detail: { scrollTop: -36 } });
+    assert.equal(tab.data.scrollStep, 0, 'scrollTop < 0 负值抖动须被忽略');
+    const sidBefore = tab.data._sessionId;
+    await tab.onPullRefresh();
+    await tick();
+    assert.equal(tab.data.isRefreshing, false, 'onPullRefresh 结束后应恢复 isRefreshing=false');
+    assert.ok(tab.data._sessionId > sidBefore, 'onPullRefresh 应递增 sessionId');
+    const impAfterPull = recProf.loadRecImpressions();
+    assert.ok(!impAfterPull[firstId], '已点击卡片不应记入曝光未点疲劳');
+    if (secondId) assert.ok(impAfterPull[secondId]?.c >= 1, '曝光未点卡片应在下拉刷新时刷入 recordRecImpressions');
+
+    // 单次下滑翻页严格 0 重复
+    const seen = new Set(tab.data.bouquets.map((b) => b.id));
+    await tab.onReachBottom();
+    await tick();
+    assert.equal(new Set(tab.data.bouquets.map((b) => b.id)).size, tab.data.bouquets.length, 'tab-tiaohua 触底翻页 0 重复');
+    assert.ok(tab.data.bouquets.length >= seen.size);
+
+    // 2) settings-sheet 开关切换联动 tab-tiaohua 重排
+    const sheet = mountComponent('pkg-wode/components/settings-sheet', { visible: true }).attach();
+    assert.equal(sheet.data.personalizationEnabled, true);
+    const sidBeforeToggle = tab.data._sessionId;
+    sheet.onTogglePersonalization();
+    assert.equal(sheet.data.personalizationEnabled, false);
+    assert.equal(recBridge.isPersonalizationEnabled(), false);
+    assert.ok(sheet.events.some(([ev, d]) => ev === 'personalizationchange' && d?.enabled === false));
+    // 模拟从「我的」切回「挑花」tab
+    await tab.activate();
+    await tick();
+    assert.ok(tab.data._sessionId > sidBeforeToggle, '关闭个性化回到挑花页后应自动递增 sessionId 并刷新');
+    sheet.onTogglePersonalization();
+    assert.equal(recBridge.isPersonalizationEnabled(), true);
+    tab.deactivate();
+
+    // 3) overlay-collection 顶栏右侧「换一批」微图标：刷入曝光、递增 sessionId、并同步 syncShareCover
+    const col = mountComponent('pkg-tiaohua/components/overlay-collection', {
+      channel: 'daily',
+      overlayMode: false,
+    }).attach();
+    await tick();
+    assert.ok(col.data.ready && col.data.items.length > 0, 'overlay-collection 应接入推荐流加载首屏');
+    const colSidBefore = col.data._sessionId;
+    const shareEventsBefore = col.events.filter(([ev]) => ev === 'sharecover').length;
+    await col.onShuffleBatch();
+    await tick();
+    assert.ok(col.data._sessionId > colSidBefore, 'overlay-collection 点击换一批应递增 sessionId');
+    const shareEventsAfter = col.events.filter(([ev]) => ev === 'sharecover');
+    assert.ok(shareEventsAfter.length > shareEventsBefore, 'overlay-collection 换一批后应同步触发 sharecover');
+    assert.equal(shareEventsAfter[shareEventsAfter.length - 1][1]?.imageUrl, col.data.items[0]?.fallbackCoverUrl);
+    col.detach();
+
+    // 4) overlay-bouquet-detail 收藏与停留时长信号回传（不重复上报）
+    cleanup();
+    const { MOCK_DATA } = load('services/mock-data');
+    const detail = mountComponent('pkg-tiaohua/components/overlay-bouquet-detail', {
+      bouquetId: MOCK_DATA.bouquets[0].id,
+      overlayMode: true,
+    }).attach();
+    await tick();
+    detail.data._openedAt = Date.now() - 9000;
+    detail.detach();
+    await load('services/rec-bridge').loadRecEngine();
+    assert.equal(recProf.hasProfileSignals(recProf.loadRecProfile(), Date.now()), true, '详情停留 >= 8s 退出后应写入画像');
+  } finally {
+    cleanup();
+  }
+}
+
 (async () => {
   console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
-  for (const test of [localCacheCleanup, speedAndWatermarkEngine, recEngineCoreAndCollections, tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, privacyRefuseUx, milestone2Polish, overlayTransitionsStage2]) {
+  for (const test of [localCacheCleanup, speedAndWatermarkEngine, recEngineCoreAndCollections, recUiWiringRegression, tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, privacyRefuseUx, milestone2Polish, overlayTransitionsStage2]) {
     await test();
     console.log('✓ [Mock] ' + test.name);
   }

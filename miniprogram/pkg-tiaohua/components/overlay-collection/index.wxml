@@ -6,7 +6,23 @@
     overlayMode="{{overlayMode}}"
     inlineLayout="{{true}}"
     bind:back="onBack"
-  />
+  >
+    <view
+      wx:if="{{!degradedBlocked}}"
+      slot="right"
+      class="nav-refresh-hit"
+      hover-class="is-pressed"
+      hover-start-time="20"
+      hover-stay-time="100"
+      bindtap="onShuffleBatch"
+      aria-role="button"
+      aria-label="换一批"
+    >
+      <view class="nav-refresh-circle">
+        <view class="nav-refresh-ico {{refreshingSpin ? 'is-spinning' : ''}}" aria-hidden="true"></view>
+      </view>
+    </view>
+  </top-nav>
 
   <!-- 高定极简专题顶区（1 行安心背书或策展导语 + 1 排横滑轻筛条） -->
   <view class="collection-deck {{scrolled ? 'is-scrolled' : ''}}">

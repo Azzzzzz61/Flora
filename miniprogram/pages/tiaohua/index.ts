@@ -19,6 +19,7 @@ interface TabView {
   resetScroll(animated?: boolean): void;
   releaseNodes(): void;
   onResize(): void;
+  syncPersonalization?(): Promise<boolean> | void;
 }
 
 interface ProfileView extends TabView {
@@ -182,6 +183,7 @@ Page({
   onOpenLogin() { this.onCloseSettings(); this.profileView()?.onOpenLogin(); },
   onOpenLegal() { this.onCloseSettings(); this.profileView()?.onOpenLegal(); },
   onClearCache() { this.profileView()?.onClearCache(); },
+  onPersonalizationChange() { this.view(1)?.syncPersonalization?.(); },
   onLogout() {
     if (!this.data.settingsOpen || !this.data.isLoggedIn) return;
     this.onCloseSettings();

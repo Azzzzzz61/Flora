@@ -877,13 +877,17 @@ async function test24And1298PaginationAndParity() {
   await home.onReachBottom();
   assert.equal(home.data.bouquets.length, 24);
   const expected24 = queryAndRankBouquets(rel24.bouquetSummaries, {}, rel24.speciesSummaries).map((b) => b.id);
-  assert.deepEqual(home.data.bouquets.map((b) => b.id), expected24, '24 束分页拼接与共享算法 100% 逐 ID 对齐');
+  assert.deepEqual(home.data.bouquets.slice(0, 12).map((b) => b.id), expected24.slice(0, 12), '首屏 12 束直出 firstKey 与共享算法对齐');
+  assert.deepEqual(new Set(home.data.bouquets.map((b) => b.id)), new Set(expected24), '24 束推荐续排拼接 0 重复、0 漏束');
+  const detP2 = await bouquetSvc.listBouquetPage({}, p1a.nextCursor, 12);
+  assert.deepEqual([...p1a.items, ...detP2.items].map((b) => b.id), expected24, '确定性 listBouquetPage 24 束分页拼接与共享算法 100% 逐 ID 对齐');
 
   appInstance.globalData.season = 'summer';
   await home.activate();
   assert.equal(home.data.bouquets.length, 12);
   await home.onReachBottom();
   assert.equal(home.data.bouquets.length, 24, '换季不沿用旧分页游标');
+  home.deactivate();
   appInstance.globalData.season = 'spring';
 
   // 相似花束、单花计数、同属轻索引、场景快选（无 aiReason）全部零全库详情读取

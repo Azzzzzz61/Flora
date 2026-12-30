@@ -24,6 +24,7 @@
   <settings-sheet visible="{{settingsOpen}}" is-logged-in="{{isLoggedIn}}" masked-phone="{{maskedPhone}}"
     seasons="{{seasons}}" current-season="{{currentSeason}}" current-season-label="{{currentSeasonLabel}}"
     bind:close="onCloseSettings" bind:login="onOpenLogin" bind:legal="onOpenLegal"
-    bind:clearcache="onClearCache" bind:logout="onLogout" bind:seasonchange="onSwitchSeason" />
+    bind:clearcache="onClearCache" bind:logout="onLogout" bind:seasonchange="onSwitchSeason"
+    bind:personalizationchange="onPersonalizationChange" />
   <flora-splash visible="{{splashVisible}}" mode="{{splashMode}}" season="{{splashSeason}}" replay-key="{{splashKey}}" bind:phasechange="onSplashPhaseChange" bind:finish="onSplashFinish" />
 </view>

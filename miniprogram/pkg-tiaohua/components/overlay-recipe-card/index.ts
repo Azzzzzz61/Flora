@@ -16,9 +16,10 @@ import {
   restoreSavedBouquet,
   type RemovedSavedBouquet,
 } from '../../../services/user';
-import type { BouquetRecipeCard } from '../../../types/bouquet';
+import type { BouquetItem, BouquetRecipeCard } from '../../../types/bouquet';
 import type { SavedBouquetRecord } from '../../../types/user';
 import type { OverlaySeed } from '../../../utils/overlay-stack';
+import { emitBouquetRecSignal } from '../../utils/rec-signal';
 import { queryRecipeExportCanvas, renderRecipeCardToTempFile } from '../../utils/recipe-canvas';
 import {
   buildInitialScrollPatch,
@@ -57,13 +58,13 @@ function isPrivacyDenied(error: unknown): boolean {
   return errno === 104 || /privacy/i.test(errorMessage(error));
 }
 
-async function shareImage(path: string) {
+async function shareImage(path: string): Promise<boolean> {
   if (typeof wx.showShareImageMenu === 'function') {
     try {
       await new Promise<void>((resolve, reject) => wx.showShareImageMenu({ path, success: () => resolve(), fail: reject }));
-      return;
+      return true;
     } catch (error) {
-      if (/cancel/i.test(errorMessage(error))) return;
+      if (/cancel/i.test(errorMessage(error))) return false;
     }
   }
   await new Promise<void>((resolve, reject) => wx.showModal({
@@ -80,15 +81,16 @@ async function shareImage(path: string) {
     success: () => resolve(),
     fail: reject,
   }));
+  return true;
 }
 
-async function saveImage(filePath: string) {
+async function saveImage(filePath: string): Promise<boolean> {
   try {
     await wx.saveImageToPhotosAlbum({ filePath });
   } catch (error) {
     if (isPrivacyDenied(error)) {
       wx.showToast({ title: '需同意隐私指引后才能保存图片', icon: 'none' });
-      return;
+      return false;
     }
     if (!/auth(?:orize)?[\s.:_-]*(?:deny|denied)|authorize/i.test(errorMessage(error))) throw error;
     const choice = await wx.showModal({
@@ -96,12 +98,13 @@ async function saveImage(filePath: string) {
       content: '在设置中开启相册权限，即可保存这张花束卡。',
       confirmText: '去设置',
     });
-    if (!choice.confirm) return;
+    if (!choice.confirm) return false;
     const settings = await wx.openSetting({});
-    if (!settings.authSetting['scope.writePhotosAlbum']) return;
+    if (!settings.authSetting['scope.writePhotosAlbum']) return false;
     await wx.saveImageToPhotosAlbum({ filePath });
   }
   wx.showToast({ title: '花束卡已保存', icon: 'success' });
+  return true;
 }
 
 Component({
@@ -120,6 +123,7 @@ Component({
     _requestedId: '',
     _historyItems: [] as HistoryItem[],
     _cardCache: null as Map<string, BouquetRecipeCard> | null,
+    _bouquetById: {} as Record<string, BouquetItem>,
     _petNotes: {} as Record<string, PetNote>,
     _undoEntry: null as UndoEntry | null,
     _undoTimer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -158,6 +162,7 @@ Component({
   lifetimes: {
     attached() {
       this.data._cardCache = new Map<string, BouquetRecipeCard>();
+      this.data._bouquetById = {};
       this.data._petNotes = {};
       const seed = (this.properties.seed || {}) as OverlaySeed;
       const { patch: initPatch } = buildInitialScrollPatch(this.properties.initialScrollTop, 8);
@@ -205,6 +210,7 @@ Component({
   methods: {
     ensureCache() {
       if (!this.data._cardCache) this.data._cardCache = new Map<string, BouquetRecipeCard>();
+      if (!this.data._bouquetById) this.data._bouquetById = {};
       if (!this.data._petNotes) this.data._petNotes = {};
     },
 
@@ -327,6 +333,7 @@ Component({
       try {
         const bouquet = loadedBouquet || (await getBouquetById(bouquetId));
         if (!bouquet) return;
+        this.data._bouquetById[bouquet.id] = bouquet;
         const refSpeciesIds = [
           ...bouquet.speciesIds,
           ...bouquet.stems.map((s) => s.speciesId || '').filter(Boolean),
@@ -497,8 +504,13 @@ Component({
         const canvas = await queryRecipeExportCanvas(this);
         const { tempFilePath } = await renderRecipeCardToTempFile(canvas, card, { pet: this.data.pet });
         if (this.data._closed) return;
-        if (action === 'save') await saveImage(tempFilePath);
-        else await shareImage(tempFilePath);
+        const done = action === 'save' ? await saveImage(tempFilePath) : await shareImage(tempFilePath);
+        if (done) {
+          emitBouquetRecSignal(
+            action === 'save' ? 'recipe_save' : 'share',
+            this.data._bouquetById?.[card.bouquetId] || card,
+          );
+        }
       } catch (error) {
         if (!this.data._closed && !/cancel/i.test(errorMessage(error))) this.setData({ retryAction: action });
       } finally {
