@@ -1904,7 +1904,7 @@ async function huajian() {
   assert.equal(store.get(STORAGE_KEYS.SEASON), 'summer');
   assert.equal(me.data.currentSeason, 'summer');
   assert.equal(me.data.seasonClass, 'season-summer');
-  assert.equal(me.data.currentSeasonLabel, '夏 · 晴空柠阳');
+  assert.equal(me.data.currentSeasonLabel, '夏 · 晴海暖阳');
   assert.equal(me.view(2).data.seasonClass, 'season-summer');
   await home.activate();
   assert.equal(home.data.seasonClass, 'season-summer');
@@ -3810,10 +3810,11 @@ async function splash() {
   const { SEASON_CONFIG } = load('config/seasons');
   const expectedSeasonPalettes = {
     spring: { mistA: '#F7C5DA', mistB: '#E0EDC8' },
-    summer: { mistA: '#9BD8F4', mistB: '#FBEFA8' },
+    summer: { mistA: '#9BC2FA', mistB: '#FDE096' },
     autumn: { mistA: '#F5C882', mistB: '#EA9E9E' },
     winter: { mistA: '#D6C1F0', mistB: '#B9E8DF' },
   };
+  assert.equal(SEASON_CONFIG.summer.label, '夏 · 晴海暖阳');
   assert.equal(SEASON_CONFIG.autumn.label, '秋 · 银杏红枫');
   assert.deepEqual(splashUtil.SPLASH_SEASON_PALETTES, expectedSeasonPalettes);
   // 防漂移守卫：SPLASH_SEASON_PALETTES、SEASON_CONFIG 与 tokens.wxss / tokens.css / tokens.json 四季色值 100% 一致
@@ -3852,6 +3853,7 @@ async function splash() {
     winter: readCssBlock(tokensCss, /\[data-season="winter"\]\s*\{([\s\S]*?)\n\}/),
   };
   assert.equal(tokensJson.meta.version, '2.4.0');
+  assert.equal(tokensJson.seasonalWash.summer.label, '夏 · 晴海暖阳');
   assert.equal(tokensJson.seasonalWash.autumn.label, '秋 · 银杏红枫');
   for (const s of seasons) {
     assert.deepEqual(
@@ -3876,6 +3878,11 @@ async function splash() {
   assert.ok(springMist.mistAStyle.includes('radial-gradient(closest-side') && springMist.mistAStyle.includes('0.78'));
   assert.ok(springMist.mistBStyle.includes('radial-gradient(closest-side') && springMist.mistBStyle.includes('0.72'));
   assert.ok(springMist.topTintStyle.includes('linear-gradient(180deg'));
+  const summerMist = splashUtil.buildSplashMistStyles('summer');
+  assert.ok(
+    summerMist.mistAStyle.includes('155,194,250') && summerMist.mistBStyle.includes('253,224,150'),
+    '夏季开屏晨雾须同步晴海暖阳纯蓝黄 RGB (155,194,250 / 253,224,150)'
+  );
   assert.equal(splashUtil.getLocalDateKey(new Date(2026, 0, 5, 0, 15, 0)), '2026-01-05');
   assert.equal(splashUtil.getLocalDateKey(new Date(2026, 11, 31, 23, 55, 0)), '2026-12-31');
   assert.match(splashUtil.getLocalDateKey(), /^\d{4}-\d{2}-\d{2}$/);

@@ -156,18 +156,18 @@
 /* ─── 四季流雾切季覆写（铁律：仅替换四季氛围与底栏微雾变量） ──── */
 
 .season-summer {
-  --flora-wash-start: #9BD8F4;
-  --flora-wash-mid: #FBEFA8;
-  --flora-wash-start-tint: #DDF2FB;
-  --flora-wash-mid-tint: #FEFBEC;
+  --flora-wash-start: #9BC2FA;
+  --flora-wash-mid: #FDE096;
+  --flora-wash-start-tint: #DDEAFD;
+  --flora-wash-mid-tint: #FFF8E8;
   --flora-wash-end: #FFFFFF;
-  --flora-dock-pill-bg: linear-gradient(135deg, rgba(155, 216, 244, 0.34) 0%, rgba(251, 239, 168, 0.38) 100%);
-  --flora-dock-pill-border: rgba(155, 216, 244, 0.44);
-  --flora-ai-c1: #3BB7F2;
-  --flora-ai-c2: #F7D44C;
-  --flora-ai-c3: #7CD8FA;
-  --flora-ai-flare: #FFF4A3;
-  --flora-ai-glow: rgba(100, 198, 244, 0.34);
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(155, 194, 250, 0.34) 0%, rgba(253, 224, 150, 0.38) 100%);
+  --flora-dock-pill-border: rgba(155, 194, 250, 0.44);
+  --flora-ai-c1: #5B9BF8;
+  --flora-ai-c2: #F8CE5E;
+  --flora-ai-c3: #9BC2FA;
+  --flora-ai-flare: #FDE096;
+  --flora-ai-glow: rgba(155, 194, 250, 0.34);
 }
 
 .season-autumn {

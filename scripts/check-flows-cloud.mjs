@@ -1759,6 +1759,20 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
   assert.equal(nMetrics.dashCount, 0, 'Cloud 名片落款禁止虚线圆章');
   assert.ok(nStops.some(s => s.color === '#FCEBF2') && nStops.some(s => s.color === '#F8FBF3'),
     'Cloud 名片顶部流雾须使用前端同款清透色阶');
+  const summerMeta = getSeasonMeta('summer');
+  assert.equal(summerMeta.label, '夏 · 晴海暖阳');
+  assert.equal(summerMeta.washStart, '#9BC2FA');
+  assert.equal(summerMeta.washMid, '#FDE096');
+  const { canvas: sCanvas, gradientStops: sStops } = makeFakeCanvas();
+  await namecardCanvasMod.renderNamecard(
+    sCanvas,
+    { id: 'u1', nickname: '云端花友', avatarKey: cloudAvatarKey, city: '上海 · 静安', bio: '热爱鲜切花', authMode: 'openid_profile' },
+    [{ shortName: sampleBq.shortName, coverUrl: webpUrl, exportCoverUrl: jpgUrl }],
+    3,
+    summerMeta,
+  );
+  assert.ok(sStops.some(s => s.color === '#DDEAFD') && sStops.some(s => s.color === '#FFF8E8'),
+    'Cloud 夏季名片顶部流雾须使用晴海暖阳清透色阶 (#DDEAFD / #FFF8E8)');
   const autumnMeta = getSeasonMeta('autumn');
   assert.equal(autumnMeta.label, '秋 · 银杏红枫');
   assert.equal(autumnMeta.washStart, '#F5C882');

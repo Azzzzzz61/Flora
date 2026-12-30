@@ -31,14 +31,14 @@ export const SEASON_CONFIG: Readonly<Record<SeasonKey, SeasonMeta>> = {
   },
   summer: {
     key: 'summer',
-    label: '夏 · 晴空柠阳',
+    label: '夏 · 晴海暖阳',
     shortLabel: '夏',
     className: 'season-summer',
-    washStart: '#9BD8F4',
-    washMid: '#FBEFA8',
+    washStart: '#9BC2FA',
+    washMid: '#FDE096',
     washEnd: '#FFFFFF',
     spotlightSpeciesIds: ['hydrangea', 'sunflower', 'lisianthus', 'rose', 'calla', 'chamomile'],
-    flowerMood: '绣球、向日葵、洋桔梗、晴空浅柠',
+    flowerMood: '绣球、向日葵、洋桔梗、晴海暖阳',
   },
   autumn: {
     key: 'autumn',

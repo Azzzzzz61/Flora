@@ -147,13 +147,13 @@
 
 /* ─── Seasonal Atmospheric Wash Overrides (Light, v2.4) ─────────── */
 [data-season="summer"] {
-  --flora-wash-start: #9BD8F4;
-  --flora-wash-mid: #FBEFA8;
-  --flora-wash-start-tint: #DDF2FB;
-  --flora-wash-mid-tint: #FEFBEC;
+  --flora-wash-start: #9BC2FA;
+  --flora-wash-mid: #FDE096;
+  --flora-wash-start-tint: #DDEAFD;
+  --flora-wash-mid-tint: #FFF8E8;
   --flora-wash-end: #FFFFFF;
-  --flora-dock-pill-bg: linear-gradient(135deg, rgba(155, 216, 244, 0.34) 0%, rgba(251, 239, 168, 0.38) 100%);
-  --flora-dock-pill-border: rgba(155, 216, 244, 0.44);
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(155, 194, 250, 0.34) 0%, rgba(253, 224, 150, 0.38) 100%);
+  --flora-dock-pill-border: rgba(155, 194, 250, 0.44);
 }
 
 [data-season="autumn"] {
