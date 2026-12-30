@@ -40,6 +40,7 @@ import {
   normalizeFormValue as previewNormalizeFormValue,
   formDisplayLabel as previewFormDisplayLabel,
 } from '../web/preview.js';
+import { buildDashboardData } from '../server/analytics.mjs';
 import { PET_DB_DIGEST, computePetSafety, findPetRecord, reconcilePetRecord, runAutoQA, runSpeciesAutoQa } from '../server/auto-qa.mjs';
 import { buildExportBouquet, exportBouquet, validateQaForExport } from '../server/exporter.mjs';
 import { depositJobNewSpeciesToLibrary, resolvePublishedCatalog } from '../server/pipeline.mjs';
@@ -5555,14 +5556,122 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       check(dashRes.body.shopMatrix.some((s) => s.shop === 'aliceflower.sg'), 'dashboard.shopMatrix 应含回退解析出的 aliceflower.sg');
       for (const matrixKey of ['allNonArtificial', 'petSafeOnly']) {
         const m = dashRes.body.gapMatrix[matrixKey];
-        check(Boolean(m && m.byForm && m.byColor && m.cells), `gapMatrix.${matrixKey} 结构应完整`);
+        check(Boolean(m && m.byForm && m.byPrimaryForm && m.byColor && m.cells), `gapMatrix.${matrixKey} 结构应完整`);
+        checkEqual(m.forms, ['bouquet', 'hug-bucket', 'gift-box', 'hand-basket', 'table-vase'], `gapMatrix.${matrixKey} 应按 5 大一级物理容器排序`);
+        checkEqual(Object.keys(m.byForm).length, 5, `gapMatrix.${matrixKey}.byForm 应为 5 大一级物理容器`);
+        checkEqual(Object.keys(m.cells).length, 5, `gapMatrix.${matrixKey}.cells 应为 5 行`);
         const formSum = Object.values(m.byForm).reduce((a, b) => a + b, 0);
         const colorSum = Object.values(m.byColor).reduce((a, b) => a + b, 0);
         checkEqual(formSum, m.total, `gapMatrix.${matrixKey}.byForm 总和应等于 total`);
         checkEqual(colorSum, m.total, `gapMatrix.${matrixKey}.byColor 总和应等于 total`);
+        const legacy = dashRes.body.legacyFormMatrix?.[matrixKey];
+        check(Boolean(legacy && legacy.byForm && legacy.byColor && legacy.cells), `legacyFormMatrix.${matrixKey} 应保留 8×6 向后兼容`);
+        checkEqual(Object.keys(legacy.byForm).length, 8, `legacyFormMatrix.${matrixKey}.byForm 应保留 8 形态`);
+        checkEqual(Object.values(legacy.byForm).reduce((a, b) => a + b, 0), legacy.total, `legacyFormMatrix.${matrixKey}.byForm 总和应等于 total`);
       }
+      const sfb = dashRes.body.subFormBreakdown;
+      check(Boolean(sfb && sfb.byPrimary && Array.isArray(sfb.groups)), 'dashboard.subFormBreakdown 结构应完整');
+      checkEqual(sfb.minVisibleBucket, 4, 'subFormBreakdown.minVisibleBucket 应为 4');
+      checkEqual(sfb.groups.map((g) => g.primaryForm), ['bouquet', 'hug-bucket', 'gift-box', 'hand-basket', 'table-vase'], 'subFormBreakdown.groups 应按 5 大容器有序排列');
+      checkEqual(sfb.byPrimary.bouquet.items.map((x) => x.id), ['handheld', 'standard', 'grand'], 'bouquet 二级细分应为 handheld/standard/grand');
+      checkEqual(sfb.byPrimary['gift-box'].items.map((x) => x.id), ['box-regular', 'box-cake'], 'gift-box 二级细分应为 box-regular/box-cake');
+      checkEqual(sfb.byPrimary['hand-basket'].items.map((x) => x.id), ['basket-hand', 'basket-opening'], 'hand-basket 二级细分应为 basket-hand/basket-opening');
+      checkEqual(sfb.byPrimary['hug-bucket'].items.length, 0, 'hug-bucket 不设二级细分');
+      checkEqual(sfb.byPrimary['table-vase'].items.length, 0, 'table-vase 不设二级细分');
+      checkEqual(
+        sfb.groups.reduce((sum, g) => sum + g.total, 0),
+        dashRes.body.gapMatrix.allNonArtificial.total,
+        'subFormBreakdown 5 组总和应等于已发布非仿真总数',
+      );
       check(Array.isArray(dashRes.body.topGaps), 'dashboard.topGaps 应为数组');
       checkEqual(dashRes.body.topicCoverage.length, 5, 'dashboard.topicCoverage 应包含 5 大专题');
+
+      // 5b) GET /api/jobs?view=summary 两级纯物理形态字段 + primaryForm / subForm 精准筛选（同时保留 form 兼容）
+      const allSumRes = await requestJson(app.url, '/api/jobs?view=summary&limit=200');
+      checkEqual(allSumRes.status, 200, 'GET /api/jobs?view=summary 应返回 200');
+      checkEqual(Object.keys(allSumRes.body.facets.primaryForms).length, 5, 'facets.primaryForms 应含 5 大物理容器');
+      checkEqual(Object.keys(allSumRes.body.facets.subForms).length, 7, 'facets.subForms 应含 7 项二级细分');
+      checkEqual(Object.keys(allSumRes.body.counts.byPrimaryForm).length, 5, 'counts.byPrimaryForm 应含 5 大物理容器');
+      check(
+        allSumRes.body.rows.every(
+          (r) =>
+            ['bouquet', 'hug-bucket', 'gift-box', 'hand-basket', 'table-vase'].includes(r.primaryForm) &&
+            typeof r.displayFormLabel === 'string' &&
+            r.displayFormLabel.length > 0 &&
+            'subForm' in r &&
+            'sizeTier' in r,
+        ),
+        'view=summary 每行必须包含 primaryForm / subForm / sizeTier / displayFormLabel',
+      );
+      const bqPrimaryRes = await requestJson(app.url, '/api/jobs?view=summary&primaryForm=bouquet&limit=200');
+      checkEqual(bqPrimaryRes.status, 200, 'primaryForm=bouquet 筛选应返回 200');
+      check(bqPrimaryRes.body.rows.every((r) => r.primaryForm === 'bouquet' && ['handheld', 'standard', 'grand'].includes(r.sizeTier)), 'primaryForm=bouquet 仅返回花束容器且带合法 sizeTier');
+      const bqSubRes = await requestJson(app.url, '/api/jobs?view=summary&primaryForm=bouquet&subForm=handheld&limit=200');
+      checkEqual(bqSubRes.status, 200, 'primaryForm=bouquet&subForm=handheld 组合筛选应返回 200');
+      check(bqSubRes.body.rows.every((r) => r.primaryForm === 'bouquet' && r.subForm === 'handheld' && r.displayFormLabel === '花束 · 手捧'), '手捧花束二级筛选应精准匹配且 displayFormLabel 为 花束 · 手捧');
+      const legacyFormCompatRes = await requestJson(app.url, '/api/jobs?view=summary&form=korean-bouquet&limit=200');
+      checkEqual(legacyFormCompatRes.status, 200, '原有 form=korean-bouquet 筛选应继续 100% 兼容');
+      check(legacyFormCompatRes.body.rows.every((r) => r.form === 'korean-bouquet'), '原有 form=korean-bouquet 仍按底层细形态筛选');
+
+      // 5c) analytics 纯函数对亚克力盒 / 蛋糕花 / 开业花架 / 缺口级别阈值（<4 critical, <10 low, >=10 ok）的精准校验
+      const syntheticDash = buildDashboardData({
+        jobs: [
+          // 12 束标准花束 -> ok
+          ...Array.from({ length: 12 }, (_, idx) => ({
+            id: `syn-std-${idx}`,
+            status: 'published',
+            materialType: 'fresh',
+            bouquet: { id: `syn-std-${idx}`, shortName: '奶油白玫瑰束', name: '雪山白玫瑰中大号束', form: 'korean-bouquet', sizeSpec: '中大号 · 约 38×45cm', petSafe: true, orb: ['#FFF5F0', '#F5E8DE', '#89A886'] },
+          })),
+          // 1 束亚克力盒（table-vase + acrylic-case）-> 归 gift-box / box-regular
+          {
+            id: 'syn-acrylic-1',
+            status: 'published',
+            materialType: 'fresh',
+            bouquet: { id: 'syn-acrylic-1', shortName: '白芍药苔藓盒', name: '白芍药苔藓亚克力盒', form: 'table-vase', wrappingStyle: 'acrylic-case', sizeSpec: '方形亚克力花园盒 · 约 24×24cm', petSafe: false, orb: ['#FFFFFF', '#DCE8D5', '#688F62'] },
+          },
+          // 4 束蛋糕花 -> gift-box / box-cake（4 < 10 -> low）
+          ...Array.from({ length: 4 }, (_, idx) => ({
+            id: `syn-cake-${idx}`,
+            status: 'published',
+            materialType: 'fresh',
+            bouquet: { id: `syn-cake-${idx}`, shortName: '粉玫瑰蛋糕花盒', name: '粉荔枝玫瑰鲜花蛋糕礼盒', form: 'gift-box', wrappingStyle: 'hatbox-bucket', sizeSpec: '圆筒礼盒 · 约 20×22cm', petSafe: false, orb: ['#F7B9CA', '#FCE6ED', '#79AE7A'] },
+          })),
+          // 1 束开业大花架（table-vase）-> 归 hand-basket / basket-opening（1 < 4 -> critical）
+          {
+            id: 'syn-opening-1',
+            status: 'published',
+            materialType: 'fresh',
+            bouquet: { id: 'syn-opening-1', shortName: '粉蓝极光开业花架', name: '极光白纱粉掌蓝飞燕开业大花架', form: 'table-vase', wrappingStyle: 'organza-lace', sizeSpec: '大型摆件 · 约 42×60cm', petSafe: false, orb: ['#A6C8F0', '#F2B8CC', '#7BA484'] },
+          },
+          // 10 束手提花篮 -> hand-basket / basket-hand（>=10 -> ok）
+          ...Array.from({ length: 10 }, (_, idx) => ({
+            id: `syn-basket-${idx}`,
+            status: 'published',
+            materialType: 'fresh',
+            bouquet: { id: `syn-basket-${idx}`, shortName: '粉藤提篮', name: '柔粉玫瑰手提藤编花篮', form: 'hand-basket', wrappingStyle: 'rattan-basket', sizeSpec: '中大号花篮 · 约 34×32cm', petSafe: false, orb: ['#F7B9CA', '#FCE6ED', '#79AE7A'] },
+          })),
+          // 1 束常规瓶插桌花 -> table-vase
+          {
+            id: 'syn-vase-1',
+            status: 'published',
+            materialType: 'fresh',
+            bouquet: { id: 'syn-vase-1', shortName: '白兰陶瓶桌花', name: '白蝴蝶兰陶瓷瓶插桌花', form: 'table-vase', wrappingStyle: 'ceramic-vase', sizeSpec: '中号 · 约 30×36cm', petSafe: true, orb: ['#FFFFFF', '#EFE6D5', '#79AE7A'] },
+          },
+        ],
+        speciesList: [],
+      });
+      checkEqual(syntheticDash.gapMatrix.allNonArtificial.byForm, { bouquet: 12, 'hug-bucket': 0, 'gift-box': 5, 'hand-basket': 11, 'table-vase': 1 }, '合成样本 5 大一级物理容器计数应精确归位（亚克力归花盒、开业花架归花篮）');
+      const synBoxCake = syntheticDash.subFormBreakdown.byPrimary['gift-box'].items.find((x) => x.id === 'box-cake');
+      const synOpening = syntheticDash.subFormBreakdown.byPrimary['hand-basket'].items.find((x) => x.id === 'basket-opening');
+      const synBasketHand = syntheticDash.subFormBreakdown.byPrimary['hand-basket'].items.find((x) => x.id === 'basket-hand');
+      checkEqual(synBoxCake.count, 4, '合成蛋糕花应为 4 束');
+      checkEqual(synBoxCake.severity, 'low', '蛋糕花 4 束（<10）应标 low');
+      checkEqual(synOpening.count, 1, '合成开业花篮应为 1 束');
+      checkEqual(synOpening.severity, 'critical', '开业花篮 1 束（<4）应标 critical');
+      checkEqual(synBasketHand.severity, 'ok', '手提花篮 10 束（>=10）应标 ok');
+      checkEqual(syntheticDash.subFormBreakdown.byPrimary['hand-basket'].subTabsActive, false, '花篮仅 1 个子类>=4 时 subTabsActive 应为 false');
+      check(syntheticDash.topGaps.some((g) => g.id === 'subform-hand-basket-basket-opening' && g.severity === 'critical'), 'topGaps 应高亮开业花篮 critical 缺口');
 
       step('主推排期校验、免审 PATCH、筛选与过期 QA 防洗白');
       const { isValidIsoDate, resolveEditorialStatus, EDITORIAL_BOOST_VALUES } = schemaModule;

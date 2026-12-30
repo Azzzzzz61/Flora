@@ -83,8 +83,28 @@ import {
 import { buildSync } from 'esbuild';
 import { migrateFormsV2 } from '../cli/migrate-forms-v2.mjs';
 import { BOUQUET_FORMS, normalizeBouquetForm } from '../../../workbench/shared/schema.mjs';
-import { queryAndRankBouquets, FORM_LABEL_MAP } from '../../../workbench/shared/catalog-algo.mjs';
-import { buildCloudbaseReleaseBundle, computeBouquetApprovalFingerprint, deepZeroLeakScan, recomputeCanonicalQaDigest, shopBucketForJob } from '../lib/cloudbase-pack.mjs';
+import {
+  FORM_DIRECTORY_META,
+  FORM_LABEL_MAP,
+  PRIMARY_FORMS,
+  PRIMARY_FORM_FULL_LABEL,
+  PRIMARY_FORM_SHORT_LABEL,
+  PRIMARY_FORM_TABS,
+  SUB_FORM_MIN_BUCKET_COUNT,
+  SUB_FORM_TABS_BY_PRIMARY,
+  matchesPrimaryAndSubForm,
+  queryAndRankBouquets,
+  resolveBouquetSizeTier,
+  resolveBouquetTaxonomy,
+} from '../../../workbench/shared/catalog-algo.mjs';
+import {
+  buildCloudbaseReleaseBundle,
+  computeBouquetApprovalFingerprint,
+  deepZeroLeakScan,
+  explicitMaterialType,
+  recomputeCanonicalQaDigest,
+  shopBucketForJob,
+} from '../lib/cloudbase-pack.mjs';
 import { startServer as startStudioServer } from '../../../workbench/server/index.mjs';
 import { createStore } from '../../../workbench/server/store.mjs';
 import { updateJobEditorial } from '../../../workbench/server/pipeline.mjs';
@@ -2052,7 +2072,7 @@ im.save(cfg["path"], "JPEG", quality=92)
         const summary = JSON.parse(objects.get(manifest.indexes.bouquetsKey).buffer).items[0];
         assert.deepEqual(JSON.parse(objects.get(manifest.firstKey).buffer).items, [summary]);
         const detail = objects.get(summary.detailKey).buffer;
-        assert.doesNotMatch(detail.toString(), /editorial|shopBucket|shefloral_sg/);
+        assert.doesNotMatch(detail.toString(), /editorial|shopBucket|shefloral_sg|sizeTier|subForm/);
         assert.deepEqual(deepZeroLeakScan(summary, { privateTexts: ['shefloral_sg'] }), []);
         return { summary, detail, version: result.bundle.version };
       };
@@ -2800,6 +2820,251 @@ await runTest('cloudbase-media: Plan A spec (640px WebP q80 + 1200/960px progres
     assert.equal(second.cachedCount, 2);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await runTest('taxonomy v2 SSOT: 口径 B 尺寸档位、瀑布保护、亚克力/蛋糕/开业归位与精简摘要降级', async () => {
+  assert.deepEqual(PRIMARY_FORMS, ['bouquet', 'hug-bucket', 'gift-box', 'hand-basket', 'table-vase']);
+  assert.deepEqual(PRIMARY_FORM_TABS.map((t) => t.label), ['推荐', '花束', '抱抱桶', '花盒', '花篮', '瓶插']);
+  assert.equal(PRIMARY_FORM_SHORT_LABEL['table-vase'], '瓶插');
+  assert.equal(PRIMARY_FORM_FULL_LABEL['table-vase'], '瓶插桌花');
+  assert.equal(SUB_FORM_MIN_BUCKET_COUNT, 4);
+  assert.deepEqual(SUB_FORM_TABS_BY_PRIMARY.bouquet.map((t) => t.id), ['all', 'handheld', 'standard', 'grand']);
+  assert.deepEqual(SUB_FORM_TABS_BY_PRIMARY['gift-box'].map((t) => t.id), ['all', 'box-regular', 'box-cake']);
+  assert.deepEqual(SUB_FORM_TABS_BY_PRIMARY['hand-basket'].map((t) => t.id), ['all', 'basket-hand', 'basket-opening']);
+  assert.deepEqual(SUB_FORM_TABS_BY_PRIMARY['hug-bucket'], []);
+  assert.deepEqual(SUB_FORM_TABS_BY_PRIMARY['table-vase'], []);
+
+  // 搜索别名更新：去除过时毛绒花束，补齐折翼/折纸/雕塑/盲盒/蛋糕花/开业花篮/巨型花束/手捧花束且保留旧词
+  assert.ok(!FORM_DIRECTORY_META['creative-bouquet'].aliases.includes('毛绒花束'));
+  for (const term of ['折翼花束', '折纸花束', '雕塑花束', '盲盒花束', '创意花束']) {
+    assert.ok(FORM_DIRECTORY_META['creative-bouquet'].aliases.includes(term), `creative-bouquet 应含别名 ${term}`);
+  }
+  assert.ok(FORM_DIRECTORY_META['gift-box'].aliases.includes('蛋糕花'));
+  assert.ok(FORM_DIRECTORY_META['gift-box'].aliases.includes('鲜花蛋糕'));
+  assert.ok(FORM_DIRECTORY_META['hand-basket'].aliases.includes('开业花篮'));
+  assert.ok(FORM_DIRECTORY_META['hand-basket'].aliases.includes('开业花架'));
+  assert.ok(FORM_DIRECTORY_META['korean-bouquet'].aliases.includes('手捧花束'));
+  assert.ok(FORM_DIRECTORY_META['korean-bouquet'].aliases.includes('巨型花束'));
+
+  // 口径 B：瀑布保护（宽<=34 但高>=54 或前缀含瀑布，保持 standard 不入 handheld）
+  assert.equal(resolveBouquetSizeTier({ form: 'french-bouquet', shortName: '纯白长瀑手捧', sizeSpec: '瀑布手捧 · 约 28×66cm' }), 'standard');
+  assert.equal(resolveBouquetSizeTier({ form: 'french-bouquet', shortName: '弧线白马蹄莲', sizeSpec: '约24×54cm' }), 'standard');
+  assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '百合蓝星花束', sizeSpec: '中号 · 约 34×42cm' }), 'handheld');
+  assert.equal(resolveBouquetSizeTier({ form: 'mini-bouquet', shortName: '燕麦甜粉迷你束', sizeSpec: '小巧迷你 · 约 22×28cm' }), 'handheld');
+
+  // 口径 B：12 束真巨型标题校准 + 干扰词排除（大丽/大结/巨结/大折纸/大蝴蝶结不得误判为 grand）
+  assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '繁花粉芍药巨束', name: '莎拉粉芍药盛大圆球纯白褶皱巨型花束', sizeSpec: '中大号 · 约 42×50cm' }), 'grand');
+  assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '百朵粉玫盛大束', name: '戴安娜浅粉玫瑰超大型纯白波浪手捧花束', sizeSpec: '中大号 · 约 42×50cm' }), 'grand');
+  assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '粉大丽大折纸束', name: '奶油大丽花配白色大蝴蝶结大结花束', sizeSpec: '中大号 · 约 42×50cm' }), 'standard');
+  assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '女王芍药粉束', sizeSpec: '中大号 · 约 44×50cm' }), 'grand');
+  assert.equal(resolveBouquetSizeTier({ form: 'gift-box', shortName: '粉玫瑰礼盒', sizeSpec: '大号 · 约 46×30cm' }), null);
+
+  // 8 束亚克力盒归花盒、4 束蛋糕花精准命中且不误伤韩式蛋糕束与郁金香花箱
+  const acrylicBox = resolveBouquetTaxonomy({ form: 'table-vase', wrappingStyle: 'acrylic-case', shortName: '粉白郁金香花箱', name: '粉白郁金香透明亚克力花箱', sizeSpec: '方形亚克力花园盒 · 约 28×28cm' });
+  assert.equal(acrylicBox.primaryForm, 'gift-box');
+  assert.equal(acrylicBox.subForm, 'box-regular');
+  assert.equal(acrylicBox.displayFormLabel, '花盒 · 礼盒');
+
+  const cakeBox = resolveBouquetTaxonomy({ form: 'gift-box', wrappingStyle: 'hatbox-bucket', shortName: '粉绣球雏菊蛋糕盒', name: '浅粉绣球洋甘菊草莓千日红鲜花蛋糕礼', badgeText: '鲜花蛋糕', sizeSpec: '6寸蛋糕礼 · 约 20×24cm' });
+  assert.equal(cakeBox.primaryForm, 'gift-box');
+  assert.equal(cakeBox.subForm, 'box-cake');
+  assert.equal(cakeBox.displayFormLabel, '花盒 · 蛋糕花');
+
+  const cakeKorean = resolveBouquetTaxonomy({ form: 'korean-bouquet', wrappingStyle: 'korean-matte', shortName: '草莓蛋糕红玫束', name: '卡罗拉红玫瑰白绣球红千日红甜品花束', badgeText: '创意蛋糕束', sizeSpec: '中号 · 约 36×46cm' });
+  assert.equal(cakeKorean.primaryForm, 'bouquet');
+  assert.equal(cakeKorean.subForm, 'standard');
+
+  // 1 束开业大花架归花篮/开业花篮，常规提篮归手提花篮
+  const openingStand = resolveBouquetTaxonomy({ form: 'table-vase', wrappingStyle: 'organza-lace', shortName: '粉蓝极光开业花架', name: '极光白纱粉掌蓝飞燕开业大花架', sizeSpec: '大型摆件 · 约 42×60cm' });
+  assert.equal(openingStand.primaryForm, 'hand-basket');
+  assert.equal(openingStand.subForm, 'basket-opening');
+  assert.equal(openingStand.displayFormLabel, '花篮 · 开业花篮');
+
+  const normalBasket = resolveBouquetTaxonomy({ form: 'hand-basket', wrappingStyle: 'rattan-basket', shortName: '秋色暖咖开业花篮', name: '暖咖缎带复古秋色玫瑰花篮', sizeSpec: '中大号花篮 · 约 34×32cm' });
+  assert.equal(normalBasket.primaryForm, 'hand-basket');
+  assert.equal(normalBasket.subForm, 'basket-hand');
+  assert.equal(normalBasket.displayFormLabel, '花篮 · 手提花篮');
+
+  // 无 sizeSpec 精简摘要输入优雅兼容（含已有 sizeTier / subForm 采信）
+  const compactGrand = resolveBouquetTaxonomy({ form: 'korean-bouquet', sizeTier: 'grand', shortName: '柔粉玫瑰束' });
+  assert.equal(compactGrand.primaryForm, 'bouquet');
+  assert.equal(compactGrand.sizeTier, 'grand');
+  assert.equal(compactGrand.subForm, 'grand');
+  const compactOpening = resolveBouquetTaxonomy({ form: 'table-vase', subForm: 'basket-opening', shortName: '极光摆件' });
+  assert.equal(compactOpening.primaryForm, 'hand-basket');
+  assert.equal(compactOpening.subForm, 'basket-opening');
+  assert.equal(matchesPrimaryAndSubForm(compactOpening, 'hand-basket', 'basket-opening'), true);
+  assert.equal(matchesPrimaryAndSubForm(compactOpening, 'table-vase', 'all'), false);
+
+  // explicitMaterialType 兼容顶层 materialType=undefined 且 bouquet.materialType=dried-preserved
+  const driedCompat = explicitMaterialType({
+    id: 'job-dried-compat',
+    bouquet: { id: 'job-dried-compat', materialType: 'dried-preserved' },
+    sourceMeta: { materialType: 'dried-preserved' },
+  });
+  assert.deepEqual(driedCompat, { ok: true, value: 'dried-preserved', explicit: true });
+});
+
+await runTest('cloudbase-pack summary 派生投影：花束写入 sizeTier、蛋糕/开业写入 subForm、detail 与指纹零改动', async () => {
+  const dir = makeTempDir('taxonomy-pack');
+  const makeSubjectJpg = (filePath, width, height, bg, center = [210, 90, 130]) => {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    execFileSync(
+      'python3',
+      [
+        '-c',
+        'import json, sys; from PIL import Image, ImageDraw; c = json.loads(sys.argv[1]); im = Image.new("RGB", (c["w"], c["h"]), tuple(c["bg"])); d = ImageDraw.Draw(im); w, h = c["w"], c["h"]; d.ellipse([w*0.25, h*0.25, w*0.75, h*0.75], fill=tuple(c["center"])); im.save(c["path"], "JPEG", quality=92)',
+        JSON.stringify({ path: filePath, w: width, h: height, bg, center }),
+      ],
+      { encoding: 'utf8' },
+    );
+  };
+  try {
+    const speciesDir = path.join(dir, 'species', 'rose');
+    const rosePet = findPetRecord('rose', '荔枝玫瑰', "Rosa 'Pink O'Hara'", PET_SAFETY_DB);
+    assert.ok(rosePet && rosePet.petSafe);
+    const rose = {
+      id: 'rose',
+      category: 'cut-flower',
+      status: 'published',
+      name: '荔枝玫瑰',
+      latin: "Rosa 'Pink O'Hara'",
+      vibe: '柔润清甜',
+      shortMeta: '四季供应 · 花期约 7 天',
+      meaningShort: '温柔偏爱',
+      imageKey: 'images/specimen.jpg',
+      orb: ['#F298B8', '#FCE6ED', '#79AE7A'],
+      season: '四季供应',
+      peakMonths: [3, 4, 5, 6, 7, 8, 9, 10],
+      longLasting: true,
+      vaseLife: '瓶插 5–7 天',
+      careDifficulty: '简单好养',
+      scent: '淡雅玫瑰香',
+      petSafe: rosePet.petSafe,
+      petLabel: rosePet.petLabel,
+      tags: ['romantic'],
+      meaning: '以柔软姿态表达克制而笃定的心意。',
+      story: '荔枝玫瑰在清晨采摘并低温醒花后呈现出柔和丝绒感，适合日常见面与温和赠礼。',
+      giftFor: ['恋人', '闺蜜'],
+      careSteps: ['45度斜剪花脚', '去除水面以下叶片', '每两天换清水一次'],
+      buyingTips: ['轻触花萼紧实为佳'],
+      rescueTips: ['垂头时深水复壮两小时'],
+      vaseStyling: '配玻璃直筒花瓶留出三分之一呼吸感。',
+      alternatives: [{ name: '洋桔梗', hex: '#F6CEDD' }],
+      relatedBouquetIds: [],
+    };
+    makeSubjectJpg(path.join(speciesDir, rose.imageKey), 960, 960, [255, 255, 255]);
+    rose.qaReport = runSpeciesAutoQa(rose, { speciesDir });
+    assert.equal(rose.qaReport.summary.canApprove, true, JSON.stringify(rose.qaReport.checks.filter((c) => c.level !== 'pass')));
+    fs.writeFileSync(path.join(dir, 'species', 'species.json'), JSON.stringify({ version: 1, species: [rose] }));
+
+    const mkJob = (id, patch) => {
+      const jobDir = path.join(dir, 'jobs', id);
+      const coverRel = 'media/cover/cover.jpg';
+      const thumbRel = 'media/cover/cover-600.jpg';
+      makeSubjectJpg(path.join(jobDir, coverRel), 1200, 1200, [246, 246, 248], [210, 120, 150]);
+      makeSubjectJpg(path.join(jobDir, thumbRel), 600, 600, [246, 246, 248], [210, 120, 150]);
+      const ingredients = [{ role: 'main', speciesId: 'rose', name: '荔枝玫瑰', latin: "Rosa 'Pink O'Hara'", petSafe: rosePet.petSafe, petLabel: rosePet.petLabel }];
+      const derived = deriveBouquetFields(ingredients, { catalog: [rose], petSafetyDb: PET_SAFETY_DB });
+      const job = {
+        id,
+        status: 'published',
+        updatedAt: '2026-12-30T10:00:00.000Z',
+        materialType: 'fresh',
+        sourceNote: '测试棚拍原件',
+        copyrightNote: '平台自有测试素材',
+        media: { cover: coverRel, coverThumb: thumbRel },
+        ingredients,
+        newSpecies: [],
+        bouquet: {
+          id,
+          shortName: patch.shortName,
+          name: patch.name,
+          coverImageKey: coverRel,
+          form: patch.form,
+          materialType: 'fresh',
+          wrappingStyle: patch.wrappingStyle,
+          wrappingPalette: 'cream-white',
+          subFilters: ['gentle', 'gift'],
+          orb: ['#F298B8', '#FCE6ED', '#79AE7A'],
+          toneLabel: '温柔奶油粉',
+          badgeText: patch.badgeText || '柔粉主花',
+          badgeTone: 'blush',
+          sizeSpec: patch.sizeSpec,
+          vaseLife: '瓶插 5–7 天',
+          dailyLight: false,
+          petSafe: true,
+          defaultGreeting: '愿温柔花意陪伴左右。',
+          aiReason: '仅内部审校用语，严禁泄露到公开产物。',
+          ...derived,
+        },
+        suggestedPetSafe: true,
+      };
+      job.qa = runAutoQA(job, { jobDir, catalog: [rose], petSafetyDb: PET_SAFETY_DB });
+      assert.equal(job.qa.summary.canApprove, true, `${id}: ${JSON.stringify(job.qa.checks.filter((c) => c.level !== 'pass'))}`);
+      const coverSha = sha256File(path.join(jobDir, coverRel));
+      const fp = computeBouquetApprovalFingerprint(job, coverSha);
+      job.approvals = [{
+        approvedBy: 'test-reviewer',
+        approvedAt: '2026-12-30T10:01:00.000Z',
+        qaDigest: job.qa.qaDigest,
+        petDbDigest: PET_DB_DIGEST,
+        ...fp,
+      }];
+      return { job, fp };
+    };
+
+    const jGrand = mkJob('tax-grand', { shortName: '繁花粉玫巨束', name: '柔粉玫瑰盛大巨型圆球花束', form: 'korean-bouquet', wrappingStyle: 'korean-matte', sizeSpec: '中大号 · 约 42×50cm' });
+    const jCake = mkJob('tax-cake', { shortName: '粉玫瑰蛋糕花盒', name: '浅粉玫瑰鲜花蛋糕礼盒', form: 'gift-box', wrappingStyle: 'hatbox-bucket', badgeText: '鲜花蛋糕', sizeSpec: '圆筒礼盒 · 约 20×22cm' });
+    const jRegularBox = mkJob('tax-box', { shortName: '柔粉亚克力花盒', name: '浅粉玫瑰透明亚克力花盒', form: 'table-vase', wrappingStyle: 'acrylic-case', sizeSpec: '方形亚克力花园盒 · 约 26×26cm' });
+    const jOpening = mkJob('tax-opening', { shortName: '粉蓝极光开业花架', name: '浅粉玫瑰极光白纱开业大花架', form: 'table-vase', wrappingStyle: 'organza-lace', sizeSpec: '大型摆件 · 约 42×60cm' });
+    const jBasket = mkJob('tax-basket', { shortName: '粉藤手提花篮', name: '浅粉玫瑰藤编手提花篮', form: 'hand-basket', wrappingStyle: 'rattan-basket', sizeSpec: '中大号花篮 · 约 34×32cm' });
+
+    const allJobs = [jGrand, jCake, jRegularBox, jOpening, jBasket].map((x) => x.job);
+    const generation = 'tax-gen-1';
+    fs.writeFileSync(path.join(dir, 'jobs.json'), JSON.stringify({ version: 2, generation, jobs: allJobs }));
+    const entries = Object.fromEntries(allJobs.map((j) => [j.id, {
+      jobUpdatedAt: j.updatedAt,
+      rulesDigest: QA_RULES_DIGEST,
+      petDbDigest: PET_DB_DIGEST,
+      qaDigest: j.qa.qaDigest,
+      qa: j.qa,
+    }]));
+    fs.writeFileSync(path.join(dir, 'qa-cache.json'), JSON.stringify({
+      version: QA_CACHE_VERSION,
+      generation,
+      rulesDigest: QA_RULES_DIGEST,
+      petDbDigest: PET_DB_DIGEST,
+      entries,
+    }));
+
+    const packed = buildCloudbaseReleaseBundle({ dataDir: dir, cacheDir: path.join(dir, 'cache') });
+    assert.equal(packed.ok, true, JSON.stringify(packed.findings));
+    const idx = JSON.parse(packed.bundle.objects.get(packed.bundle.manifest.indexes.bouquetsKey).buffer.toString('utf8')).items;
+    const byId = new Map(idx.map((it) => [it.id, it]));
+
+    assert.equal(byId.get('tax-grand').sizeTier, 'grand');
+    assert.equal('subForm' in byId.get('tax-grand'), false);
+    assert.equal(byId.get('tax-cake').subForm, 'box-cake');
+    assert.equal('sizeTier' in byId.get('tax-cake'), false);
+    assert.equal('subForm' in byId.get('tax-box'), false);
+    assert.equal('sizeTier' in byId.get('tax-box'), false);
+    assert.equal(byId.get('tax-opening').subForm, 'basket-opening');
+    assert.equal('sizeTier' in byId.get('tax-opening'), false);
+    assert.equal('subForm' in byId.get('tax-basket'), false);
+    assert.equal('sizeTier' in byId.get('tax-basket'), false);
+
+    // detail JSON 严禁写入 sizeTier / subForm，且所有 summary/detail 均通过 deepZeroLeakScan
+    for (const s of idx) {
+      assert.deepEqual(deepZeroLeakScan(s), []);
+      const detail = JSON.parse(packed.bundle.objects.get(s.detailKey).buffer.toString('utf8'));
+      assert.equal('sizeTier' in detail, false, `${s.id} detail 不得含 sizeTier`);
+      assert.equal('subForm' in detail, false, `${s.id} detail 不得含 subForm`);
+      assert.deepEqual(deepZeroLeakScan(detail), []);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

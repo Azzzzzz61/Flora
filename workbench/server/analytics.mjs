@@ -1,9 +1,15 @@
 import {
-  FORM_LABEL_MAP,
+  PRIMARY_FORMS,
+  PRIMARY_FORM_FULL_LABEL,
+  PRIMARY_FORM_SHORT_LABEL,
   SEASON_MONTHS,
   SEASON_SPOTLIGHT_SPECIES,
+  SUB_FORM_LABEL_MAP,
+  SUB_FORM_MIN_BUCKET_COUNT,
+  SUB_FORM_TABS_BY_PRIMARY,
   bouquetFormOf,
   resolveBouquetColorFamily,
+  resolveBouquetTaxonomy,
 } from '../shared/catalog-algo.mjs';
 import {
   PET_LABELS,
@@ -250,6 +256,10 @@ export function resolveJobColorFamily(job, speciesMap) {
   return resolveBouquetColorFamily(toAlgoBouquet(job), speciesMap);
 }
 
+export function resolveJobTaxonomy(job) {
+  return resolveBouquetTaxonomy(toAlgoBouquet(job));
+}
+
 /** 预计算四季峰值主花 ID 集合（与 miniprogram/pkg-tiaohua/services/collection.ts 同源） */
 export function buildSeasonPeakIndex(speciesMap) {
   const bySeason = {};
@@ -381,6 +391,8 @@ export function buildSpeciesUsageStats(jobs) {
 /** 按当前 status 队列全库精确计算多维 facets（绝不只算当前页） */
 export function computeQueueFacets(queueJobs, filteredTotal, { groups, speciesMap, seasonPeakIndex }) {
   const forms = Object.fromEntries(BOUQUET_FORMS.map((f) => [f, 0]));
+  const primaryForms = Object.fromEntries(PRIMARY_FORMS.map((f) => [f, 0]));
+  const subForms = Object.fromEntries(Object.keys(SUB_FORM_LABEL_MAP).map((s) => [s, 0]));
   const shops = {};
   const materials = {
     ...Object.fromEntries(MATERIAL_TYPES.map((m) => [m, 0])),
@@ -398,6 +410,9 @@ export function computeQueueFacets(queueJobs, filteredTotal, { groups, speciesMa
     if (!job) continue;
     const form = bouquetFormOf(job.bouquet || {}) || 'creative-bouquet';
     forms[form] = (forms[form] || 0) + 1;
+    const tax = resolveJobTaxonomy(job);
+    primaryForms[tax.primaryForm] = (primaryForms[tax.primaryForm] || 0) + 1;
+    if (tax.subForm) subForms[tax.subForm] = (subForms[tax.subForm] || 0) + 1;
 
     const shop = jobShopId(job);
     if (shop) shops[shop] = (shops[shop] || 0) + 1;
@@ -444,6 +459,8 @@ export function computeQueueFacets(queueJobs, filteredTotal, { groups, speciesMa
     totalInQueue: queueJobs.length,
     filteredTotal,
     forms,
+    primaryForms,
+    subForms,
     shops: sortedShops,
     materials,
     petBuckets,
@@ -456,7 +473,35 @@ export function computeQueueFacets(queueJobs, filteredTotal, { groups, speciesMa
   };
 }
 
-function buildHeatmapMatrix(jobs, speciesMap) {
+const PRIMARY_FORM_LABELS_ONLY = Object.freeze(
+  Object.fromEntries(PRIMARY_FORMS.map((pf) => [pf, PRIMARY_FORM_SHORT_LABEL[pf]])),
+);
+
+function buildPrimaryHeatmapMatrix(jobs, speciesMap) {
+  const byForm = Object.fromEntries(PRIMARY_FORMS.map((f) => [f, 0]));
+  const byColor = Object.fromEntries(COLOR_FAMILIES.map((c) => [c, 0]));
+  const cells = Object.fromEntries(
+    PRIMARY_FORMS.map((f) => [f, Object.fromEntries(COLOR_FAMILIES.map((c) => [c, 0]))]),
+  );
+  for (const job of jobs) {
+    const { primaryForm } = resolveJobTaxonomy(job);
+    const color = resolveJobColorFamily(job, speciesMap);
+    byForm[primaryForm] = (byForm[primaryForm] || 0) + 1;
+    byColor[color] = (byColor[color] || 0) + 1;
+    if (cells[primaryForm]) cells[primaryForm][color] = (cells[primaryForm][color] || 0) + 1;
+  }
+  return {
+    total: jobs.length,
+    forms: [...PRIMARY_FORMS],
+    formLabels: { ...PRIMARY_FORM_LABELS_ONLY },
+    byPrimaryForm: { ...byForm },
+    byForm,
+    byColor,
+    cells,
+  };
+}
+
+function buildLegacyHeatmapMatrix(jobs, speciesMap) {
   const byForm = Object.fromEntries(BOUQUET_FORMS.map((f) => [f, 0]));
   const byColor = Object.fromEntries(COLOR_FAMILIES.map((c) => [c, 0]));
   const cells = Object.fromEntries(
@@ -477,10 +522,118 @@ function buildHeatmapMatrix(jobs, speciesMap) {
   };
 }
 
-function computeTopGaps(gapMatrix, topicCoverage) {
+function resolveSubFormSeverity(count) {
+  if (count < SUB_FORM_MIN_BUCKET_COUNT) return 'critical';
+  if (count < 10) return 'low';
+  return 'ok';
+}
+
+function buildSubFormBreakdown(publishedNonArtificialJobs) {
+  const totalAll = publishedNonArtificialJobs.length;
+  const primaryTotals = Object.fromEntries(PRIMARY_FORMS.map((pf) => [pf, 0]));
+  const primaryPetTotals = Object.fromEntries(PRIMARY_FORMS.map((pf) => [pf, 0]));
+  const subTotals = Object.fromEntries(Object.keys(SUB_FORM_LABEL_MAP).map((sf) => [sf, 0]));
+  const subPetTotals = Object.fromEntries(Object.keys(SUB_FORM_LABEL_MAP).map((sf) => [sf, 0]));
+
+  for (const job of publishedNonArtificialJobs) {
+    const tax = resolveJobTaxonomy(job);
+    const isPet = resolveMaterialType(job) === 'fresh' && job.bouquet?.petSafe === true;
+    primaryTotals[tax.primaryForm] = (primaryTotals[tax.primaryForm] || 0) + 1;
+    if (isPet) primaryPetTotals[tax.primaryForm] = (primaryPetTotals[tax.primaryForm] || 0) + 1;
+    if (tax.subForm) {
+      subTotals[tax.subForm] = (subTotals[tax.subForm] || 0) + 1;
+      if (isPet) subPetTotals[tax.subForm] = (subPetTotals[tax.subForm] || 0) + 1;
+    }
+  }
+
+  const byPrimary = {};
+  const groups = [];
+  for (const primaryForm of PRIMARY_FORMS) {
+    const total = primaryTotals[primaryForm] || 0;
+    const petSafe = primaryPetTotals[primaryForm] || 0;
+    const rawTabs = (SUB_FORM_TABS_BY_PRIMARY[primaryForm] || []).filter((tab) => tab.id !== 'all');
+    const items = rawTabs.map((tab) => {
+      const count = subTotals[tab.id] || 0;
+      return {
+        id: tab.id,
+        label: tab.label,
+        fullLabel: tab.fullLabel,
+        count,
+        petSafe: subPetTotals[tab.id] || 0,
+        sharePct: total > 0 ? Number(((count / total) * 100).toFixed(1)) : 0,
+        totalSharePct: totalAll > 0 ? Number(((count / totalAll) * 100).toFixed(1)) : 0,
+        severity: resolveSubFormSeverity(count),
+        miniprogramVisible: count >= SUB_FORM_MIN_BUCKET_COUNT,
+        filterQuery: {
+          status: 'published',
+          materialType: 'non-artificial',
+          primaryForm,
+          subForm: tab.id,
+        },
+      };
+    });
+    const hasSubForms = items.length > 0;
+    const subTabsActive = items.filter((item) => item.count >= SUB_FORM_MIN_BUCKET_COUNT).length >= 2;
+    const group = {
+      primaryForm,
+      label: PRIMARY_FORM_SHORT_LABEL[primaryForm] || primaryForm,
+      fullLabel: PRIMARY_FORM_FULL_LABEL[primaryForm] || primaryForm,
+      total,
+      petSafe,
+      sharePct: totalAll > 0 ? Number(((total / totalAll) * 100).toFixed(1)) : 0,
+      severity: resolveSubFormSeverity(total),
+      hasSubForms,
+      subTabsActive,
+      items,
+      filterQuery: {
+        status: 'published',
+        materialType: 'non-artificial',
+        primaryForm,
+      },
+    };
+    byPrimary[primaryForm] = group;
+    groups.push(group);
+  }
+
+  return {
+    minVisibleBucket: SUB_FORM_MIN_BUCKET_COUNT,
+    total: totalAll,
+    byPrimary,
+    groups,
+  };
+}
+
+function computeTopGaps(gapMatrix, subFormBreakdown, topicCoverage) {
   const gaps = [];
   const all = gapMatrix.allNonArtificial;
   const pet = gapMatrix.petSafeOnly;
+
+  // 0) 二级细分缺口（例如开业花篮 < 4 标 critical、蛋糕花 < 10 标 low/high）
+  for (const group of subFormBreakdown?.groups || []) {
+    for (const item of group.items || []) {
+      if (item.severity === 'critical') {
+        gaps.push({
+          id: `subform-${group.primaryForm}-${item.id}`,
+          severity: 'critical',
+          priority: 1,
+          title: `${group.label} · ${item.label}严重紧缺`,
+          reason: `「${group.label} · ${item.label}」当前仅 ${item.count} 束（低于小程序点亮阈值 ${SUB_FORM_MIN_BUCKET_COUNT} 束），补齐满 ${SUB_FORM_MIN_BUCKET_COUNT} 束即可自动激活二级栏。`,
+          count: item.count,
+          filterQuery: item.filterQuery,
+        });
+      } else if (item.severity === 'low') {
+        gaps.push({
+          id: `subform-${group.primaryForm}-${item.id}`,
+          severity: 'high',
+          priority: 3,
+          title: `${group.label} · ${item.label}偏少`,
+          reason: `「${group.label} · ${item.label}」当前共 ${item.count} 束（低于 10 束健康线），建议持续补齐款式。`,
+          count: item.count,
+          filterQuery: item.filterQuery,
+        });
+      }
+    }
+  }
 
   // 1) 养宠友好 6 大色系缺口
   for (const color of COLOR_FAMILIES) {
@@ -509,78 +662,78 @@ function computeTopGaps(gapMatrix, topicCoverage) {
     }
   }
 
-  // 2) 养宠友好 8 格形态缺口
-  for (const form of BOUQUET_FORMS) {
-    const count = pet.byForm[form] || 0;
-    const formLabel = FORM_LABEL_MAP[form] || form;
+  // 2) 养宠友好 5 大一级物理容器缺口
+  for (const primaryForm of PRIMARY_FORMS) {
+    const count = pet.byForm[primaryForm] || 0;
+    const formLabel = PRIMARY_FORM_SHORT_LABEL[primaryForm] || primaryForm;
     if (count <= 4) {
       gaps.push({
-        id: `pet-form-${form}`,
+        id: `pet-form-${primaryForm}`,
         severity: count <= 2 ? 'critical' : 'high',
         priority: 2,
         title: `养宠友好 · ${formLabel}极少`,
         reason: `养宠友好池中「${formLabel}」仅 ${count} 束，形态供给明显不足，影响养宠专区分栏完整度。`,
         count,
-        filterQuery: { status: 'published', materialType: 'non-artificial', petBucket: 'safe', form },
+        filterQuery: { status: 'published', materialType: 'non-artificial', petBucket: 'safe', primaryForm },
       });
     } else if (count <= 8) {
       gaps.push({
-        id: `pet-form-${form}`,
+        id: `pet-form-${primaryForm}`,
         severity: 'medium',
         priority: 5,
         title: `养宠友好 · ${formLabel}偏薄`,
         reason: `养宠友好池中「${formLabel}」共 ${count} 束，建议持续补充至 10 束以上。`,
         count,
-        filterQuery: { status: 'published', materialType: 'non-artificial', petBucket: 'safe', form },
+        filterQuery: { status: 'published', materialType: 'non-artificial', petBucket: 'safe', primaryForm },
       });
     }
   }
 
-  // 3) 全库非仿真 8×6 形态×色系零值或极薄格子
-  for (const form of BOUQUET_FORMS) {
-    const formLabel = FORM_LABEL_MAP[form] || form;
+  // 3) 全库非仿真 5×6 物理形态×色系零值或极薄格子
+  for (const primaryForm of PRIMARY_FORMS) {
+    const formLabel = PRIMARY_FORM_SHORT_LABEL[primaryForm] || primaryForm;
     for (const color of COLOR_FAMILIES) {
-      const count = all.cells[form]?.[color] || 0;
+      const count = all.cells[primaryForm]?.[color] || 0;
       const colorLabel = COLOR_FAMILY_LABELS[color] || color;
       if (count === 0) {
         gaps.push({
-          id: `cell-${form}-${color}`,
+          id: `cell-${primaryForm}-${color}`,
           severity: 'critical',
           priority: 2,
           title: `${formLabel} × ${colorLabel}空白`,
           reason: `全库已发布非仿真花束中「${formLabel} × ${colorLabel}」当前 0 束，存在货架空洞。`,
           count,
-          filterQuery: { status: 'published', materialType: 'non-artificial', form, colorFamily: color },
+          filterQuery: { status: 'published', materialType: 'non-artificial', primaryForm, colorFamily: color },
         });
       } else if (count <= 2 && all.total >= 100) {
         gaps.push({
-          id: `cell-${form}-${color}`,
+          id: `cell-${primaryForm}-${color}`,
           severity: count === 1 ? 'high' : 'medium',
           priority: 4,
           title: `${formLabel} × ${colorLabel}稀缺`,
           reason: `「${formLabel} × ${colorLabel}」仅 ${count} 束，场景组合筛选容易见底。`,
           count,
-          filterQuery: { status: 'published', materialType: 'non-artificial', form, colorFamily: color },
+          filterQuery: { status: 'published', materialType: 'non-artificial', primaryForm, colorFamily: color },
         });
       }
     }
   }
 
-  // 4) 全库非仿真 8 格形态低占比缺口
+  // 4) 全库非仿真 5 大一级物理形态低占比缺口
   if (all.total >= 100) {
-    for (const form of BOUQUET_FORMS) {
-      const count = all.byForm[form] || 0;
+    for (const primaryForm of PRIMARY_FORMS) {
+      const count = all.byForm[primaryForm] || 0;
       const sharePct = Number(((count / all.total) * 100).toFixed(1));
       if (sharePct < 4.0) {
-        const formLabel = FORM_LABEL_MAP[form] || form;
+        const formLabel = PRIMARY_FORM_SHORT_LABEL[primaryForm] || primaryForm;
         gaps.push({
-          id: `all-form-${form}`,
+          id: `all-form-${primaryForm}`,
           severity: 'high',
           priority: 3,
           title: `${formLabel}整体库存偏低`,
           reason: `全库仅 ${count} 束（占比 ${sharePct}%），低于 4% 形态均衡线，建议优先拓源。`,
           count,
-          filterQuery: { status: 'published', materialType: 'non-artificial', form },
+          filterQuery: { status: 'published', materialType: 'non-artificial', primaryForm },
         });
       }
     }
@@ -720,6 +873,7 @@ export function buildDashboardData({ jobs = [], speciesList = [] }) {
           petSafe: 0,
           sharePct: 0,
           forms: Object.fromEntries(BOUQUET_FORMS.map((f) => [f, 0])),
+          primaryForms: Object.fromEntries(PRIMARY_FORMS.map((f) => [f, 0])),
         };
         shopMap.set(shop, entry);
       }
@@ -732,6 +886,8 @@ export function buildDashboardData({ jobs = [], speciesList = [] }) {
       if (mat === 'fresh' && job.bouquet?.petSafe === true) entry.petSafe += 1;
       const form = bouquetFormOf(job.bouquet || {}) || 'creative-bouquet';
       entry.forms[form] = (entry.forms[form] || 0) + 1;
+      const { primaryForm } = resolveJobTaxonomy(job);
+      entry.primaryForms[primaryForm] = (entry.primaryForms[primaryForm] || 0) + 1;
     }
   }
 
@@ -751,9 +907,16 @@ export function buildDashboardData({ jobs = [], speciesList = [] }) {
     .sort((a, b) => b.total - a.total || a.shop.localeCompare(b.shop));
 
   const gapMatrix = {
-    allNonArtificial: buildHeatmapMatrix(publishedNonArtificialJobs, speciesMap),
-    petSafeOnly: buildHeatmapMatrix(petSafePublishedJobs, speciesMap),
+    allNonArtificial: buildPrimaryHeatmapMatrix(publishedNonArtificialJobs, speciesMap),
+    petSafeOnly: buildPrimaryHeatmapMatrix(petSafePublishedJobs, speciesMap),
   };
+
+  const legacyFormMatrix = {
+    allNonArtificial: buildLegacyHeatmapMatrix(publishedNonArtificialJobs, speciesMap),
+    petSafeOnly: buildLegacyHeatmapMatrix(petSafePublishedJobs, speciesMap),
+  };
+
+  const subFormBreakdown = buildSubFormBreakdown(publishedNonArtificialJobs);
 
   const seasonBreakdown = { spring: 0, summer: 0, autumn: 0, winter: 0 };
   const topicCounts = Object.fromEntries(TOPIC_KEYS.map((k) => [k, 0]));
@@ -789,7 +952,7 @@ export function buildDashboardData({ jobs = [], speciesList = [] }) {
     return item;
   });
 
-  const topGaps = computeTopGaps(gapMatrix, topicCoverage);
+  const topGaps = computeTopGaps(gapMatrix, subFormBreakdown, topicCoverage);
   const petDbList = Array.isArray(PET_SAFETY_DB)
     ? PET_SAFETY_DB
     : PET_SAFETY_DB?.species || PET_SAFETY_DB?.items || [];
@@ -817,6 +980,8 @@ export function buildDashboardData({ jobs = [], speciesList = [] }) {
     },
     shopMatrix,
     gapMatrix,
+    legacyFormMatrix,
+    subFormBreakdown,
     topGaps,
     topicCoverage,
   };

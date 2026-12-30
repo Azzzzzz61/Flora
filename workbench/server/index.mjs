@@ -22,7 +22,13 @@ import {
   redactSecrets,
   resolveDefaultStudioDataDir,
 } from './env.mjs';
-import { bouquetFormOf, matchesBouquetForm } from '../shared/catalog-algo.mjs';
+import {
+  PRIMARY_FORMS,
+  SUB_FORM_LABEL_MAP,
+  bouquetFormOf,
+  matchesBouquetForm,
+  matchesPrimaryAndSubForm,
+} from '../shared/catalog-algo.mjs';
 import { PET_DB_DIGEST } from './auto-qa.mjs';
 import { createStore, getJobQaStaleReason, isJobQaFresh, isValidJobId } from './store.mjs';
 import { SPECIES_MEDIA_SPECIMEN, createSpeciesStore, isValidSpeciesId } from './species-store.mjs';
@@ -69,6 +75,8 @@ import {
   jobShopKey,
   matchesJobTopic,
   resolveJobColorFamily,
+  resolveJobTaxonomy,
+  toAlgoBouquet,
 } from './analytics.mjs';
 import {
   BOUQUET_FORMS,
@@ -793,6 +801,7 @@ function serializeJobSummary(job, { store, groups, speciesMap = new Map(), today
   const { petBucket, toxicIngredients } = analyzeJobPetSafety(job, speciesMap);
   const colorFamily = resolveJobColorFamily(job, speciesMap);
   const qaHealth = getJobQaHealth(job);
+  const taxonomy = resolveJobTaxonomy(job);
   return {
     id: job.id,
     origin: job.origin || 'workbench',
@@ -804,6 +813,10 @@ function serializeJobSummary(job, { store, groups, speciesMap = new Map(), today
     name: job.bouquet?.name || '',
     stemsSummary: job.bouquet?.stemsSummary || '',
     form: bouquetFormOf(job.bouquet || {}) || 'creative-bouquet',
+    primaryForm: taxonomy.primaryForm,
+    subForm: taxonomy.subForm,
+    sizeTier: taxonomy.sizeTier,
+    displayFormLabel: taxonomy.displayFormLabel,
     petSafe: job.bouquet?.petSafe === true,
     petBucket,
     toxicIngredients,
@@ -864,6 +877,8 @@ function filterJobsByParams(all, groups, searchParams, { speciesMap = new Map(),
   const status = (searchParams.get('status') || '').trim();
   const shop = (searchParams.get('shop') || '').trim().replace(/^@+/, '').toLowerCase();
   const form = (searchParams.get('form') || '').trim();
+  const primaryForm = (searchParams.get('primaryForm') || '').trim();
+  const subForm = (searchParams.get('subForm') || '').trim();
   const petSafeParam = (searchParams.get('petSafe') || '').trim().toLowerCase();
   const petBucketParam = (searchParams.get('petBucket') || '').trim().toLowerCase();
   const topicParam = (searchParams.get('topic') || '').trim().toLowerCase();
@@ -892,6 +907,9 @@ function filterJobsByParams(all, groups, searchParams, { speciesMap = new Map(),
     }
     if (shop && jobShopKey(job) !== shop) return false;
     if (form && !matchesBouquetForm(job.bouquet || {}, form)) return false;
+    if ((primaryForm && primaryForm !== 'all') || (subForm && subForm !== 'all')) {
+      if (!matchesPrimaryAndSubForm(toAlgoBouquet(job), primaryForm || 'all', subForm || 'all')) return false;
+    }
     if (petSafeParam === 'true' || petSafeParam === '1') {
       if (job.bouquet?.petSafe !== true) return false;
     } else if (petSafeParam === 'false' || petSafeParam === '0') {
@@ -940,6 +958,8 @@ function filterJobsByParams(all, groups, searchParams, { speciesMap = new Map(),
 function computeJobsSummaryCounts(all, filteredCount) {
   const byMaterial = Object.fromEntries(MATERIAL_TYPES.map((m) => [m, 0]));
   const byForm = Object.fromEntries(BOUQUET_FORMS.map((f) => [f, 0]));
+  const byPrimaryForm = Object.fromEntries(PRIMARY_FORMS.map((f) => [f, 0]));
+  const bySubForm = Object.fromEntries(Object.keys(SUB_FORM_LABEL_MAP).map((s) => [s, 0]));
   const byShop = {};
   let pending = 0;
   let published = 0;
@@ -960,6 +980,9 @@ function computeJobsSummaryCounts(all, filteredCount) {
     byMaterial[mat] = (byMaterial[mat] || 0) + 1;
     const f = bouquetFormOf(job.bouquet || {}) || 'creative-bouquet';
     byForm[f] = (byForm[f] || 0) + 1;
+    const tax = resolveJobTaxonomy(job);
+    byPrimaryForm[tax.primaryForm] = (byPrimaryForm[tax.primaryForm] || 0) + 1;
+    if (tax.subForm) bySubForm[tax.subForm] = (bySubForm[tax.subForm] || 0) + 1;
     const s = jobShopId(job);
     if (s) byShop[s] = (byShop[s] || 0) + 1;
   }
@@ -975,6 +998,8 @@ function computeJobsSummaryCounts(all, filteredCount) {
     approvable,
     byMaterial,
     byForm,
+    byPrimaryForm,
+    bySubForm,
     byShop,
     shops,
   };
@@ -1035,6 +1060,11 @@ function serializeJob(job, { store, groups = groupJobs(store.listJobs()), specie
   clone.petBucket = petBucket;
   clone.toxicIngredients = toxicIngredients;
   clone.colorFamily = resolveJobColorFamily(job, speciesMap);
+  const jobTax = resolveJobTaxonomy(job);
+  clone.primaryForm = jobTax.primaryForm;
+  clone.subForm = jobTax.subForm;
+  clone.sizeTier = jobTax.sizeTier;
+  clone.displayFormLabel = jobTax.displayFormLabel;
   clone.qaStale = Boolean(job.qaStale);
   clone.qaStaleReason = getJobQaStaleReason(job);
   clone.qaHealth = getJobQaHealth(job);

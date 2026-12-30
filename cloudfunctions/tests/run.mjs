@@ -1752,7 +1752,15 @@ await runTest('5. sync-cloudbase clean 381+24 isolated snapshot: full pack, no-o
     const pageB = await catalogHandler({ apiVersion: 1, op: 'catalog.page', input: { version: run1.version, kind: 'bouquet', limit: 30 } });
     assert.equal(pageB.data.total, 24);
     assert.ok(pageB.data.items.every((b) => b.materialType !== 'artificial'));
-    const detailB0 = await catalogHandler({ apiVersion: 1, op: 'catalog.detail', input: { version: run1.version, kind: 'bouquet', id: pageB.data.items[0].id } });
+    // 校验打包 summary 两级形态派生字段：花束容器必带合法 sizeTier，非花束不带 sizeTier，detail 绝不写入 sizeTier/subForm
+    const bqContainerForms = new Set(['korean-bouquet', 'french-bouquet', 'mini-bouquet', 'creative-bouquet']);
+    const bqContainerItems = pageB.data.items.filter((b) => bqContainerForms.has(b.form));
+    const nonBqItems = pageB.data.items.filter((b) => !bqContainerForms.has(b.form));
+    assert.ok(bqContainerItems.length > 0 && bqContainerItems.every((b) => ['handheld', 'standard', 'grand'].includes(b.sizeTier) && !('subForm' in b)));
+    assert.ok(nonBqItems.length > 0 && nonBqItems.every((b) => !('sizeTier' in b)));
+    const detailB0 = await catalogHandler({ apiVersion: 1, op: 'catalog.detail', input: { version: run1.version, kind: 'bouquet', id: bqContainerItems[0].id } });
+    assert.equal('sizeTier' in detailB0.data.item, false);
+    assert.equal('subForm' in detailB0.data.item, false);
     const detailBlob = JSON.stringify(detailB0.data.item);
     assert.doesNotMatch(detailBlob, /authorCaption|userPrompt|aiReason|sourceMeta|provenance|approvals|qaReport/);
 

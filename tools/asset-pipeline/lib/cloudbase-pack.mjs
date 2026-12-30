@@ -13,6 +13,7 @@ import {
   normalizeBouquetForm,
   extractMainSpeciesIds,
   rankBouquetsForShelf,
+  resolveBouquetTaxonomy,
 } from '../../../workbench/shared/catalog-algo.mjs';
 import { walk as complianceWalk } from '../../../workbench/shared/compliance.mjs';
 import { PET_DB_DIGEST, currentPetRevision } from '../../../workbench/shared/pet-revision.mjs';
@@ -514,6 +515,9 @@ function buildClosedBouquetPublicDto(exportedBq, {
   const detailSha = sha256Buffer(detailBytes);
   const detailKey = `objects/${detailSha}.json`;
 
+  // 仅向公开 summary 投影两级纯物理形态派生字段（绝不写入 detail JSON、绝不触碰审批指纹）
+  const taxonomy = resolveBouquetTaxonomy(detail);
+
   const summary = {
     id: detail.id,
     shortName: detail.shortName,
@@ -524,6 +528,8 @@ function buildClosedBouquetPublicDto(exportedBq, {
     thumbImageKey: detail.thumbImageKey,
     coverImageKey: detail.coverImageKey,
     form: detail.form,
+    ...(taxonomy.primaryForm === 'bouquet' && taxonomy.sizeTier ? { sizeTier: taxonomy.sizeTier } : {}),
+    ...(taxonomy.subForm === 'box-cake' || taxonomy.subForm === 'basket-opening' ? { subForm: taxonomy.subForm } : {}),
     materialType: detail.materialType,
     speciesIds: detail.speciesIds,
     mainSpeciesIds: detail.mainSpeciesIds,
