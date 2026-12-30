@@ -5602,6 +5602,143 @@ select:focus-visible {
   color: var(--ink-2);
 }
 
+.gallery-tag.is-taxonomy {
+  background: #F2EEFF;
+  color: #4A32B8;
+  font-weight: 600;
+}
+
+.editor-taxonomy-hint {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--ink-2);
+  line-height: 1.4;
+}
+
+.editor-taxonomy-hint strong {
+  color: #4A32B8;
+  font-weight: 600;
+}
+
+.ov-subform-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ov-subform-group {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #FAFAFC;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ov-subform-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ov-subform-title {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ov-subform-title:hover {
+  color: var(--iris);
+}
+
+.ov-subform-state {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.ov-subform-state.is-live {
+  background: #E7F6EE;
+  color: #156B40;
+}
+
+.ov-subform-state.is-hidden {
+  background: #FFF3DC;
+  color: #875000;
+}
+
+.ov-subform-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ov-subform-pill {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: #FFFFFF;
+  color: var(--ink);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
+}
+
+.ov-subform-pill:hover {
+  border-color: var(--ink);
+  transform: translateY(-1px);
+}
+
+.ov-subform-pill.is-low {
+  border-color: #EBC98B;
+  background: #FFFBF2;
+}
+
+.ov-subform-pill.is-critical {
+  border-color: #F4CDD5;
+  background: #FFF5F7;
+}
+
+.ov-subform-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+
+.ov-subform-badge.is-low {
+  background: #FFF3DC;
+  color: #875000;
+}
+
+.ov-subform-badge.is-critical {
+  background: #FDECEF;
+  color: #B51D38;
+}
+
+.gallery-filter.is-subform {
+  background: #F2EEFF;
+  color: #4A32B8;
+  border-color: rgba(91, 63, 217, 0.22);
+}
+
+.gallery-filter.is-subform.active {
+  background: #5B3FD9;
+  color: #FFFFFF;
+  border-color: #5B3FD9;
+}
+
 .gallery-tag.is-blush {
   background: var(--blush-bg);
   color: var(--ink);

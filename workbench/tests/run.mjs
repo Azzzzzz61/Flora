@@ -37,6 +37,11 @@ import {
   renderPhoneHTML,
   FORM_LABELS as PREVIEW_FORM_LABELS,
   LEGACY_FORM_LABELS as PREVIEW_LEGACY_FORM_LABELS,
+  PRIMARY_FORMS as PREVIEW_PRIMARY_FORMS,
+  PRIMARY_FORM_LABELS as PREVIEW_PRIMARY_FORM_LABELS,
+  SUB_FORM_OPTIONS_BY_PRIMARY as PREVIEW_SUB_FORM_OPTIONS_BY_PRIMARY,
+  SUB_FORM_LABELS as PREVIEW_SUB_FORM_LABELS,
+  resolvePreviewTaxonomy as previewResolveTaxonomy,
   normalizeFormValue as previewNormalizeFormValue,
   formDisplayLabel as previewFormDisplayLabel,
 } from '../web/preview.js';
@@ -5108,17 +5113,15 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         PUBLISHED_STATUSES: ['published', 'exported', 'approved'],
         BOUQUET_GALLERY_FILTERS: [
           ['all', '全部'],
-          ['korean-bouquet', '韩式手捧'],
-          ['mini-bouquet', '迷你小束'],
-          ['french-bouquet', '法式自然'],
-          ['hug-bucket', '抱抱桶'],
-          ['gift-box', '精致花盒'],
-          ['table-vase', '瓶插桌花'],
-          ['hand-basket', '手提花篮'],
-          ['creative-bouquet', '创意花束'],
+          ...PREVIEW_PRIMARY_FORMS.map((k) => [k, PREVIEW_PRIMARY_FORM_LABELS[k]]),
           ['dailyLight', '日常轻束'],
           ['petSafe', '养宠友好'],
         ],
+        PRIMARY_FORMS: PREVIEW_PRIMARY_FORMS,
+        PRIMARY_FORM_LABELS: PREVIEW_PRIMARY_FORM_LABELS,
+        SUB_FORM_OPTIONS_BY_PRIMARY: PREVIEW_SUB_FORM_OPTIONS_BY_PRIMARY,
+        SUB_FORM_LABELS: PREVIEW_SUB_FORM_LABELS,
+        resolvePreviewTaxonomy: previewResolveTaxonomy,
         QUEUE_MATERIAL_FILTERS: [
           ['', '全部材质'],
           ['fresh', '鲜切花'],
@@ -5132,6 +5135,11 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         ],
         FORM_LABELS: PREVIEW_FORM_LABELS,
         LEGACY_FORM_LABELS: PREVIEW_LEGACY_FORM_LABELS,
+        PRIMARY_FORMS: PREVIEW_PRIMARY_FORMS,
+        PRIMARY_FORM_LABELS: PREVIEW_PRIMARY_FORM_LABELS,
+        SUB_FORM_OPTIONS_BY_PRIMARY: PREVIEW_SUB_FORM_OPTIONS_BY_PRIMARY,
+        SUB_FORM_LABELS: PREVIEW_SUB_FORM_LABELS,
+        resolvePreviewTaxonomy: previewResolveTaxonomy,
         normalizeFormValue: previewNormalizeFormValue,
         formDisplayLabel: previewFormDisplayLabel,
         CHECK_SVG: '<svg></svg>',
@@ -5290,12 +5298,12 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       checkEqual(previewModelLegacy.form, 'hug-bucket', '预览模型应自动兼容映射旧 bucket 到 hug-bucket');
       checkEqual(previewModelLegacy.formLabel, '抱抱桶', '预览模型应展示新形态名');
       const scanHtml = renderPhoneHTML(previewModelLegacy, { tab: 'scan' }).content;
-      for (const label of ['推荐', '韩式手捧', '迷你小束', '法式自然', '抱抱桶', '精致花盒', '瓶插桌花', '手提花篮', '创意花束']) {
+      for (const label of ['推荐', '花束', '抱抱桶', '花盒', '花篮', '瓶插']) {
         check(scanHtml.includes(label), `预览顶栏应包含 ${label}`);
       }
       await gridVm.applyPendingMainFilter('bouquet');
-      checkEqual(vmState.queueCuration.form, 'bouquet', '点击顶部手捧花胶囊应同步更新左侧 queueCuration.form');
-      check(vmState.jobs.every((j) => j.bouquet?.form === 'creative-bouquet'), '筛选手捧花后后端返回结果应全部为手捧花');
+      checkEqual(vmState.queueCuration.primaryForm, 'bouquet', '点击顶部花束胶囊应同步更新 queueCuration.primaryForm');
+      check(vmState.jobs.every((j) => j.primaryForm === 'bouquet'), '筛选花束后后端返回结果应全部属于花束一级容器');
       check(vmState.selectedJobs.has(okJob1.id), '切换筛选条件时必须保留跨页/跨筛选已人工勾选的花束');
       check(gridVm.renderPendingBatchBarHTML().includes('含跨页/其他筛选 1 束'), '顶部批量条应明确提示存在跨筛选已勾选项');
       vmState.modal = { type: 'batch-approve', reviewer: '网格审校员', note: '', submitting: false, result: null };
@@ -5320,7 +5328,7 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       domMap.get('#galleryScroll').scrollTop = 0;
       gridVm.backToGallery();
       checkEqual(vmState.pendingView, 'grid', '点击返回后应切回待终审网格');
-      checkEqual(vmState.queueCuration.form, 'bouquet', '返回网格后原筛选条件不得丢失');
+      checkEqual(vmState.queueCuration.primaryForm, 'bouquet', '返回网格后原筛选条件不得丢失');
       checkEqual(domMap.get('#galleryScroll').scrollTop, 420, '返回网格后应恢复原滚动位置');
 
       // 视图切换器（网格总览 <-> 单束精修）
@@ -5985,6 +5993,11 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         EDITORIAL_FILTER_OPTIONS: [['', '全部主推'], ['any', '已标主推'], ['active', '生效中'], ['scheduled', '排期待生效'], ['expired', '已过期'], ['1', '+1 主推'], ['2', '+2 强推']],
         FORM_LABELS: PREVIEW_FORM_LABELS,
         LEGACY_FORM_LABELS: PREVIEW_LEGACY_FORM_LABELS,
+        PRIMARY_FORMS: PREVIEW_PRIMARY_FORMS,
+        PRIMARY_FORM_LABELS: PREVIEW_PRIMARY_FORM_LABELS,
+        SUB_FORM_OPTIONS_BY_PRIMARY: PREVIEW_SUB_FORM_OPTIONS_BY_PRIMARY,
+        SUB_FORM_LABELS: PREVIEW_SUB_FORM_LABELS,
+        resolvePreviewTaxonomy: previewResolveTaxonomy,
         normalizeFormValue: previewNormalizeFormValue,
         formDisplayLabel: previewFormDisplayLabel,
         LEAF_SVG: '<svg></svg>',
@@ -6097,14 +6110,19 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       ];
       vm.runInContext(`let summaryRequest = 0;\n${feVmFns.map(extractFn).join('\n')}`, feVm);
 
-      // 3-a) 总览看板加载 + 渲染 + 点击热力格跳转联动
+      // 3-a) 总览看板加载 + 渲染 + 点击热力格与二级细分跳转联动
       const dashData = await feVm.loadDashboard({ force: true });
       check(Boolean(dashData && dashData.ok), 'loadDashboard 应成功拉取 GET /api/dashboard');
       const ovHtml = domMap.get('#overviewView').innerHTML;
-      check(ovHtml.includes('Flora Studio · 资产指挥总览') && ovHtml.includes('8 形态 × 6 主花色系缺口热力表'), '总览看板应渲染指挥标题与 8×6 热力表');
+      check(ovHtml.includes('Flora Studio · 资产指挥总览') && ovHtml.includes('5 物理形态 × 6 主花色系缺口热力表'), '总览看板应渲染指挥标题与 5×6 物理形态热力表');
+      check(ovHtml.includes('二级细分实时存量与缺口条') && ovHtml.includes('ov-subform-pill'), '总览看板应渲染二级细分实时存量与缺口条');
       check(ovHtml.includes('aliceflower.sg') && ovHtml.includes('5 大专题覆盖度') && ovHtml.includes('Top 选源补货缺口雷达'), '总览看板应渲染花店贡献（含 aliceflower.sg）、专题覆盖与缺口雷达');
 
-      feVm.jumpFromDashboard({ status: 'published', materialType: 'non-artificial', form: 'korean-bouquet', colorFamily: 'pink', speciesId: 'rose', speciesName: '荔枝玫瑰' });
+      // 手机实时预览 scan 视图同步为 6 枚一级容器与「灵感挑花」（零 AI 帮挑）
+      const scanHtml = renderPhoneHTML(cardPreviewModel, { tab: 'scan' }).content;
+      check(scanHtml.includes('灵感挑花') && !scanHtml.includes('AI 帮挑') && scanHtml.includes('抱抱桶') && scanHtml.includes('瓶插'), 'preview.js 挑花预览应同步 6 枚容器且移除 AI 帮挑');
+
+      feVm.jumpFromDashboard({ status: 'published', materialType: 'non-artificial', primaryForm: 'gift-box', subForm: 'box-cake', colorFamily: 'pink', speciesId: 'rose', speciesName: '荔枝玫瑰' });
       await new Promise((r) => setTimeout(r, 80));
       checkEqual(vmState.mode, 'bouquet', '点击总览跳转应切入花束工作台');
       checkEqual(vmState.leftTab, 'published', '点击已发布缺口格应落入已发布队列');
@@ -6112,16 +6130,27 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       check(
         builtUrl.includes('status=published') &&
           builtUrl.includes('materialType=non-artificial') &&
-          builtUrl.includes('form=korean-bouquet') &&
+          builtUrl.includes('primaryForm=gift-box') &&
+          builtUrl.includes('subForm=box-cake') &&
           builtUrl.includes('colorFamily=pink') &&
           builtUrl.includes('speciesId=rose'),
-        'buildSummaryJobsUrl 应在已发布视图透传全部统一筛选维度',
+        'buildSummaryJobsUrl 应在已发布视图透传一级物理形态与二级细分及全维度筛选',
       );
       const unifiedBarHtml = feVm.renderBouquetUnifiedFilterBarHTML();
-      check(unifiedBarHtml.includes('data-bouquet-filter="shop"') && unifiedBarHtml.includes('data-bouquet-filter="topic"') && unifiedBarHtml.includes('data-bouquet-filter="petBucket"') && unifiedBarHtml.includes('data-bouquet-filter="editorialBoost"') && unifiedBarHtml.includes('单花反查'), '中栏统一筛选栏应渲染全维度下拉、主推筛选与单花反查芯片');
+      check(
+        unifiedBarHtml.includes('data-bouquet-filter="primaryForm"') &&
+          unifiedBarHtml.includes('data-bouquet-filter="subForm"') &&
+          unifiedBarHtml.includes('data-bouquet-filter="shop"') &&
+          unifiedBarHtml.includes('data-bouquet-filter="topic"') &&
+          unifiedBarHtml.includes('data-bouquet-filter="petBucket"') &&
+          unifiedBarHtml.includes('data-bouquet-filter="editorialBoost"') &&
+          unifiedBarHtml.includes('单花反查'),
+        '中栏统一筛选栏应渲染一级物理形态与联动二级细分下拉、主推筛选与单花反查芯片',
+      );
       check(ovHtml.includes('ov-editorial-card') && ovHtml.includes('首页主推排期') && ovHtml.includes('排期待生效') && ovHtml.includes('已过期'), '总览看板应渲染首页主推排期摘要卡与状态跳转按钮');
       feVm.jumpFromDashboard({ status: 'published', editorialBoost: 'active' });
       check(feVm.buildSummaryJobsUrl({ tab: 'published' }).includes('editorialBoost=active'), '点击主推状态跳转应透传 editorialBoost=active');
+      check(feVm.renderBouquetGalleryCard({ id: 'tax-badge-1', status: 'published', materialType: 'fresh', displayFormLabel: '花盒 · 蛋糕花', bouquet: { id: 'tax-badge-1', shortName: '蛋糕花盒', form: 'gift-box' } }).includes('花盒 · 蛋糕花'), '画廊卡片应清晰展示小程序归属位置徽标');
 
       // 3-a2) Studio 主推排期 UI + 金色星标角标 + 仿真花禁用守卫
       const edStrongJob = { id: 'ed-strong', status: 'published', materialType: 'fresh', bouquet: { id: 'ed-strong', shortName: '强推花束', form: 'korean-bouquet', editorialBoost: 2 } };

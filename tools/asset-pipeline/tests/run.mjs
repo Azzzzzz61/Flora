@@ -1674,9 +1674,9 @@ await runTest('normalizeBouquetForm: 双端映射、旧查询、规格去重与�
   assert.deepEqual(page.subTabs.map(tab => tab.key), ['all', 'bouquet-group']);
   assert.equal(page.totalMatched, 2);
   assert.equal(mini.formatBouquetFormSpec('bucket', '', '抱抱桶 · 抱抱桶 · 中号'), '抱抱桶 · 中号');
-  assert.equal(mini.formatBouquetFormSpec('box-bucket', '', '精致花盒 · 花盒 · 中号'), '精致花盒 · 中号');
+  assert.equal(mini.formatBouquetFormSpec('box-bucket', '', '精致花盒 · 花盒 · 中号'), '礼盒花盒 · 中号');
   assert.equal(mini.formatBouquetFormSpec('bouquet', 'korean-matte', '手捧花 · 中大号 · 约 42×50cm'),
-    '韩式手捧 · 中大号 · 约 42×50cm');
+    '标准花束 · 中大号 · 约 42×50cm');
   assert.equal(mini.formatBouquetFormSpec('table', '', '瓶插桌花 · 桌面花艺 · 约 30×44cm'),
     '瓶插桌花 · 约 30×44cm');
 });

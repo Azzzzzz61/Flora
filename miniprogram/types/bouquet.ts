@@ -56,6 +56,11 @@ export function normalizeBouquetRecord<T extends FormRecord>(item: T): T {
 }
 
 export type BouquetFormFilter = 'all' | BouquetForm;
+export type PrimaryBouquetForm = 'bouquet' | 'hug-bucket' | 'gift-box' | 'hand-basket' | 'table-vase';
+export type PrimaryBouquetFormFilter = 'all' | PrimaryBouquetForm;
+export type BouquetSizeTier = 'handheld' | 'standard' | 'grand';
+export type BouquetSubForm = BouquetSizeTier | 'box-regular' | 'box-cake' | 'basket-hand' | 'basket-opening';
+export type BouquetSubFormFilter = 'all' | BouquetSubForm;
 export type BouquetSubFilter = 'all' | 'gentle' | 'gift' | 'long';
 export type BouquetBadgeTone = 'lime' | 'blush' | 'iris' | 'soft';
 export type BouquetMaterialType = 'fresh' | 'dried-preserved' | 'artificial';
@@ -113,6 +118,8 @@ export interface BouquetSummary {
   readonly clusterKey?: string;
   readonly wrappingPalette?: string;
   readonly wrappingStyle?: string;
+  readonly sizeTier?: BouquetSizeTier;
+  readonly subForm?: BouquetSubForm | string;
   readonly shelfTier?: 'primary' | 'variant';
   readonly shopBucket?: string;
   readonly editorialBoost?: 0 | 1 | 2;
@@ -150,6 +157,8 @@ export interface BouquetItem {
   readonly clusterKey?: string;
   readonly wrappingPalette?: string;
   readonly wrappingStyle?: string;
+  readonly sizeTier?: BouquetSizeTier;
+  readonly subForm?: BouquetSubForm | string;
   readonly shelfTier?: 'primary' | 'variant';
   readonly plushiePlacement?: 'none' | 'embedded';
   readonly detailKey?: string;
@@ -163,6 +172,8 @@ export interface BouquetRecipeCard {
   readonly form?: BouquetForm;
   readonly materialType?: BouquetMaterialType;
   readonly wrappingStyle?: string;
+  readonly sizeTier?: BouquetSizeTier;
+  readonly subForm?: BouquetSubForm | string;
   readonly sizeSpec: string;
   readonly coverImageKey: string;
   readonly orb: OrbPalette;
@@ -176,6 +187,8 @@ export interface BouquetRecipeCard {
 
 export interface BouquetListQuery {
   readonly form?: BouquetFormFilter;
+  readonly primaryForm?: PrimaryBouquetFormFilter;
+  readonly subForm?: BouquetSubFormFilter;
   readonly sub?: BouquetSubFilter;
   readonly king?: BouquetKingFilter;
   readonly season?: SeasonKey | '';

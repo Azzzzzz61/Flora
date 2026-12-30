@@ -354,11 +354,11 @@ async function shellContracts() {
     assert.equal(shell.view().currentQuery().speciesId, undefined);
     assert.equal(shell.data.activeTab, 1);
     shell.onSplashFinish();
-    shell.view().onSelectForm(tap({ form: 'korean-bouquet' }));
+    shell.view().onSelectForm(tap({ form: 'bouquet' }));
     await tick();
     shell.view().onScroll({ detail: { scrollTop: 151 } });
-    assert.equal(shell.view().data.activeForm, 'korean-bouquet');
-    assert.equal(dockOffset(shell.data.activeTab), 92, '切韩式手捧并滚动后高亮仍在中槽');
+    assert.equal(shell.view().data.activeForm, 'bouquet');
+    assert.equal(dockOffset(shell.data.activeTab), 92, '切花束并滚动后高亮仍在中槽');
     wx.navigateBack = ({ delta }) => assert.equal(delta, 1);
     page('pages/wode').onLoad();
     shell.onShow();
@@ -422,17 +422,18 @@ async function lockedPetFilters() {
   const service = load('pkg-tiaohua/services/scene-picker');
   const { MOCK_DATA } = load('services/mock-data');
   const { removeSceneFilter } = load('pkg-tiaohua/services/scene-core');
-  const selected = { recipient: 'elder', form: 'all', petSafeOnly: true };
+  const selected = { recipient: 'elder', colorFamily: 'pink', form: 'all', petSafeOnly: true };
   const onlySafe = service.matchScenePickerBouquets(selected);
+  assert.ok(onlySafe.totalMatched > 0);
   assert.ok(onlySafe.items.every(item => !item.matchReason.includes('猫狗友好')
     && item.matchReason.startsWith('适合送长辈')));
   const missing = load('config/catalog-constants').SCENE_FORM_OPTIONS.find(({ key }) =>
-    !service.matchScenePickerBouquets({ ...selected, form: key }).totalMatched);
+    key !== 'all' && !service.matchScenePickerBouquets({ ...selected, form: key }).totalMatched);
   assert.ok(missing);
   const query = { ...selected, form: missing.key };
   const options = service.computeSingleRelaxOptions(query, MOCK_DATA);
-  assert.deepEqual(options.map(o => [o.key, o.releaseCount]), [['form', onlySafe.totalMatched]]);
-  const allActive = { ...query, colorFamily: 'pink', longLastingOnly: true, mildScentOnly: true };
+  assert.ok(options.some(o => o.key === 'form' && o.releaseCount === onlySafe.totalMatched));
+  const allActive = { ...query, longLastingOnly: true, mildScentOnly: true };
   for (const key of ['form', 'color', 'longLastingOnly', 'mildScentOnly', 'recipient']) {
     assert.equal(removeSceneFilter(allActive, key).petSafeOnly, true);
   }
@@ -445,7 +446,7 @@ async function lockedPetFilters() {
   await single.onRelaxSingleFilter(tap({ key: 'form' }));
   assert.equal(single.data.petSafeOnly, true);
   assert.equal(single.data.recipient, 'elder');
-  assert.equal(single.data.totalMatched, options[0].releaseCount);
+  assert.equal(single.data.totalMatched, onlySafe.totalMatched);
   assert.equal(single.data.activeFormScrollId, 'form-all');
   assert.deepEqual(single.data.singleRelaxOptions, []);
   const match = service.matchScenePickerBouquetsAsync;
@@ -1690,30 +1691,71 @@ async function huajian() {
 
   assert.deepEqual(
     home.data.formTabs.map(t => t.id),
-    ['all', 'korean-bouquet', 'mini-bouquet', 'french-bouquet', 'hug-bucket', 'gift-box', 'table-vase', 'hand-basket', 'creative-bouquet'],
-    '挑花顶栏为推荐 + 8 个小红书细形态',
+    ['all', 'bouquet', 'hug-bucket', 'gift-box', 'hand-basket', 'table-vase'],
+    '挑花顶栏为推荐 + 5 大纯物理容器（6 枚一屏零截字）',
   );
   assert.deepEqual(
     home.data.formTabs.map(t => t.label),
-    ['推荐', '韩式手捧', '迷你小束', '法式自然', '抱抱桶', '精致花盒', '瓶插桌花', '手提花篮', '创意花束'],
-    '挑花顶栏文案为推荐 + 8 个小红书形态名',
+    ['推荐', '花束', '抱抱桶', '花盒', '花篮', '瓶插'],
+    '挑花顶栏文案为 6 枚直白中文容器名',
   );
-  home.onSelectForm(tap({ form: 'mini-bouquet' }));
+  home.onSelectForm(tap({ form: 'bouquet' }));
   await drainPagination(home);
-  const expectedMini = await catalog.listRecommendedBouquetPage(
-    { form: 'mini-bouquet', season: home.data._currentSeason },
+  assert.deepEqual(
+    home.data.subFormTabs.map(t => t.id),
+    ['all', 'handheld', 'standard'],
+    'Mock 24 束下切入花束自动展示非空二级轻筛（全部/手捧/标准）',
+  );
+  const expectedBouquetAll = await catalog.listRecommendedBouquetPage(
+    { primaryForm: 'bouquet', subForm: 'all', season: home.data._currentSeason },
     null,
-    12,
+    30,
     { sessionId: home.data._sessionId },
   );
-  assert.deepEqual(home.data.bouquets.map(b => b.id), expectedMini.items.map(b => b.id));
+  assert.deepEqual(home.data.bouquets.map(b => b.id), expectedBouquetAll.items.map(b => b.id));
   assert.deepEqual(
     new Set(home.data.bouquets.map(b => b.id)),
-    new Set(bouquets.filter(b => b.form === 'mini-bouquet').map(b => b.id)),
+    new Set(bouquets.filter(b => catalog.matchesPrimaryAndSubForm(b, 'bouquet', 'all')).map(b => b.id)),
+  );
+  home.onSelectSubForm(tap({ sub: 'handheld' }));
+  await drainPagination(home);
+  assert.equal(home.data.activeSubForm, 'handheld');
+  assert.deepEqual(
+    new Set(home.data.bouquets.map(b => b.id)),
+    new Set(bouquets.filter(b => catalog.matchesPrimaryAndSubForm(b, 'bouquet', 'handheld')).map(b => b.id)),
+  );
+  // 大库（>50 束）严格防空桶阈值验证：开业花篮仅 1 束时花篮隐藏二级行，补齐满 4 束后自动点亮
+  const mkSynthetic = (id, form, extra = {}) => ({ ...bouquets[0], id, form, wrappingStyle: '', sizeSpec: '', shortName: id, name: id, badgeText: '', ...extra });
+  const bigCatalog = [
+    ...Array.from({ length: 10 }, (_, i) => mkSynthetic('bh-' + i, 'mini-bouquet', { sizeTier: 'handheld' })),
+    ...Array.from({ length: 20 }, (_, i) => mkSynthetic('bs-' + i, 'korean-bouquet', { sizeTier: 'standard' })),
+    ...Array.from({ length: 5 }, (_, i) => mkSynthetic('bg-' + i, 'french-bouquet', { sizeTier: 'grand' })),
+    ...Array.from({ length: 10 }, (_, i) => mkSynthetic('br-' + i, 'gift-box')),
+    ...Array.from({ length: 4 }, (_, i) => mkSynthetic('bc-' + i, 'gift-box', { subForm: 'box-cake', shortName: '鲜花蛋糕盒' })),
+    ...Array.from({ length: 10 }, (_, i) => mkSynthetic('kh-' + i, 'hand-basket')),
+    mkSynthetic('ko-1', 'table-vase', { shortName: '粉蓝极光开业花架', subForm: 'basket-opening' }),
+  ];
+  assert.deepEqual(catalog.getVisibleSubFormTabs('bouquet', bigCatalog).map(t => t.id), ['all', 'handheld', 'standard', 'grand'], '大库花束三档均 >=4 完整展示');
+  assert.deepEqual(catalog.getVisibleSubFormTabs('gift-box', bigCatalog).map(t => t.id), ['all', 'box-regular', 'box-cake'], '大库花盒礼盒与蛋糕花(4)均 >=4 立即展示');
+  assert.deepEqual(catalog.getVisibleSubFormTabs('hand-basket', bigCatalog), [], '大库花篮开业花篮仅 1 束 (<4) 自动隐藏防空桶');
+  assert.deepEqual(catalog.getVisibleSubFormTabs('hug-bucket', bigCatalog), [], '抱抱桶不设二级行');
+  assert.deepEqual(catalog.getVisibleSubFormTabs('table-vase', bigCatalog), [], '瓶插不设二级行');
+  const bigCatalogWith4Opening = [
+    ...bigCatalog,
+    mkSynthetic('ko-2', 'table-vase', { shortName: '鎏金开业花架', subForm: 'basket-opening' }),
+    mkSynthetic('ko-3', 'table-vase', { shortName: '红金开业花架', subForm: 'basket-opening' }),
+    mkSynthetic('ko-4', 'table-vase', { shortName: '奶油开业花架', subForm: 'basket-opening' }),
+  ];
+  assert.deepEqual(
+    catalog.getVisibleSubFormTabs('hand-basket', bigCatalogWith4Opening).map(t => t.id),
+    ['all', 'basket-hand', 'basket-opening'],
+    '开业花篮补满 4 束后零改代码自动点亮花篮二级轻筛',
   );
   home.onResetFilters();
   await drainPagination(home);
   assert.equal(home.data.activeForm, 'all');
+  assert.equal(home.data.activeSubForm, 'all');
+  assert.deepEqual(home.data.subFormTabs, []);
   assert.equal(home.data.bouquets.length, 24);
 
   // 4) 花材详情：花语故事 / 买养百科 双面切换与数据完整
@@ -1955,21 +1997,22 @@ async function browse() {
     global.getCurrentPages = prevPagesBrowse;
   }
   home.onScroll({ detail: { scrollTop: 70 } });
-  home.onSelectForm(tap({ form: 'korean-bouquet' }));
+  home.onSelectForm(tap({ form: 'bouquet' }));
   verifyReset();
   await drainPagination(home);
   const allBouquets = await catalog.listBouquets();
-  assert.equal(home.data.bouquets.length, allBouquets.filter(item => item.form === 'korean-bouquet').length);
+  assert.equal(home.data.bouquets.length, allBouquets.filter(item => catalog.matchesPrimaryAndSubForm(item, 'bouquet', 'all')).length);
   home.onScroll({ detail: { scrollTop: 80 } });
   assert.equal(home.data.navSolid, true);
-  assert.deepEqual(home.data.formTabs, catalog.getFormTabs());
+  assert.deepEqual(home.data.formTabs, catalog.getPrimaryFormTabs());
   for (const { id } of home.data.formTabs.slice(2)) {
     home.onSelectForm(tap({ form: id }));
-    if (id === 'mini-bouquet') verifyReset();
+    if (id === 'hug-bucket') verifyReset();
     await drainPagination(home);
     assert.equal(home.data.scrollIntoTabId, 'form-tab-' + id);
+    assert.equal(home.data.activeSubForm, 'all');
     const expectedForm = await catalog.listRecommendedBouquetPage(
-      { form: id, season: home.data._currentSeason },
+      { primaryForm: id, subForm: 'all', season: home.data._currentSeason },
       null,
       30,
       { sessionId: home.data._sessionId },
@@ -1977,10 +2020,10 @@ async function browse() {
     assert.deepEqual(home.data.bouquets.map(item => item.id), expectedForm.items.map(item => item.id));
     assert.deepEqual(
       new Set(home.data.bouquets.map(item => item.id)),
-      new Set(allBouquets.filter(item => item.form === id).map(item => item.id)),
+      new Set(allBouquets.filter(item => catalog.matchesPrimaryAndSubForm(item, id, 'all')).map(item => item.id)),
     );
   }
-  assert.equal(home.data.activeForm, 'creative-bouquet');
+  assert.equal(home.data.activeForm, 'table-vase');
   home.onScroll({ detail: { scrollTop: 80 } });
   home.onSelectForm(tap({ form: 'all' }));
   verifyReset();
@@ -1992,16 +2035,17 @@ async function browse() {
   home.activate();
   assert.equal(home.data.navSolid, false, '切回首页后按实际位置关闭遮罩');
   assert.equal(home.data.bouquets.length, 24);
-  home.onSelectForm(tap({ form: 'mini-bouquet' }));
+  home.onSelectForm(tap({ form: 'bouquet' }));
   await drainPagination(home);
   assert.equal(home.data.catalogReady, true);
-  assert.equal(home.data.bouquets.length, allBouquets.filter(item => item.form === 'mini-bouquet').length);
+  assert.equal(home.data.bouquets.length, allBouquets.filter(item => catalog.matchesPrimaryAndSubForm(item, 'bouquet', 'all')).length);
   home.onResetFilters();
   await drainPagination(home);
   assert.equal(home.data.scrollIntoTabId, 'form-tab-all');
   assert.equal(home.data.bouquets.length, 24);
   const quantityPattern = /\d+\s*[枝支片扎朵把束]/;
   const validRoleLabels = new Set(['主花', '配花', '叶材']);
+  const validFullFormPrefix = /^(手捧花束|标准花束|巨型花束|抱抱桶|礼盒花盒|蛋糕花盒|手提花篮|开业花篮|瓶插桌花)(?: · |$)/;
   for (const item of await catalog.listBouquets()) {
     for (const stem of item.stems) {
       assert.ok(['quantity', 'count', 'countText'].every(key => !(key in stem)), item.id + ' stems 不应含数量属性');
@@ -2016,9 +2060,10 @@ async function browse() {
     await detail.onLoad({ id: item.id });
     assert.equal('materials' in detail.data, false, '花束详情已合并重复的花材清单字段');
     assert.deepEqual(detail.data.craftMaterials, [], item.id + ' 鲜切/干花束不走工艺文字回退');
-    const expectedSpec = catalog.formatBouquetFormSpec(item.form, item.wrappingStyle, item.sizeSpec);
+    const expectedSpec = catalog.formatBouquetFormSpec(item);
     assert.equal(detail.data.displaySizeSpec, expectedSpec, item.id + ' 详情规格行前缀去重一致');
-    assert.ok(!/^(桌面花艺|鲜花花盒|手捧花)\s*·/.test(expectedSpec) && !/(瓶插桌花 · 瓶插桌花|手提花篮 · 手提花篮|抱抱桶 · 抱抱桶|精致花盒 · 精致花盒)/.test(expectedSpec),
+    assert.match(expectedSpec, validFullFormPrefix, item.id + ' 详情规格须以直白完整中文形态名开头: ' + expectedSpec);
+    assert.ok(!/^(桌面花艺|鲜花花盒|手捧花)\s*·/.test(expectedSpec) && !/(瓶插桌花 · 瓶插桌花|手提花篮 · 手提花篮|抱抱桶 · 抱抱桶|礼盒花盒 · 礼盒花盒|手捧花束 · 手捧花束)/.test(expectedSpec),
       item.id + ' 形态规格严禁重复拼接: ' + expectedSpec);
     const cardData = await catalog.getRecipeCardByBouquetId(item.id);
     assert.equal(cardData.sizeSpec, expectedSpec, item.id + ' 花束卡服务与详情规格口径 100% 一致');
@@ -2200,6 +2245,23 @@ async function search() {
     { ...sample, id: 'fake', materialType: 'artificial' },
   ] };
   for (const term of ['干花', '永生花']) assert.deepEqual(ids(searchByIntent(term, fixture).bouquets), ['dried']);
+  // 新旧物理形态词搜索召回（含蛋糕花/开业花篮/巨型花束/手捧花束 + 全部旧 8 词 100% 命中）
+  const synSearchPool = {
+    species: MOCK_DATA.species,
+    bouquets: [
+      ...MOCK_DATA.bouquets,
+      { ...sample, id: 'syn-cake', form: 'gift-box', shortName: '玫瑰蛋糕花盒', name: '粉荔枝玫瑰鲜花蛋糕礼盒', subForm: 'box-cake' },
+      { ...sample, id: 'syn-open', form: 'table-vase', shortName: '粉蓝极光开业花架', name: '开业大花架', subForm: 'basket-opening' },
+      { ...sample, id: 'syn-grand', form: 'korean-bouquet', shortName: '99朵巨型玫瑰花束', name: '巨型红玫瑰花束', sizeTier: 'grand' },
+    ],
+  };
+  for (const q of ['蛋糕花', '鲜花蛋糕', '蛋糕花盒']) assert.deepEqual(ids(searchByIntent(q, synSearchPool).bouquets), ['syn-cake'], q + ' 应精准命中蛋糕花');
+  for (const q of ['开业花篮', '开业花架']) assert.deepEqual(ids(searchByIntent(q, synSearchPool).bouquets), ['syn-open'], q + ' 应精准命中开业花篮');
+  assert.deepEqual(ids(searchByIntent('巨型花束', synSearchPool).bouquets), ['syn-grand'], '巨型花束应精准命中 grand');
+  assert.ok(searchByIntent('手捧花束', synSearchPool).bouquets.length > 0, '手捧花束应命中 handheld');
+  for (const legacy of ['韩式', '法式', '迷你小束', '抱抱桶', '精致花盒', '瓶插桌花', '手提花篮', '创意花束', '折翼花束']) {
+    assert.ok(searchByIntent(legacy, synSearchPool).bouquets.length > 0, '旧词/新别名 ' + legacy + ' 必须 100% 命中');
+  }
   assert.deepEqual(ids(searchByIntent('耐放', MOCK_DATA).species), ids(MOCK_DATA.species.filter(sp => sp.longLasting === true)));
   assert.deepEqual(ids(searchByIntent('淡雅', MOCK_DATA).species), ids(MOCK_DATA.species.filter(load('utils/species-color').isMildScentSpecies)));
   assert.ok(searchByIntent('Peony', MOCK_DATA).species.some(sp => sp.name.includes('芍药')));
@@ -2396,11 +2458,13 @@ async function scenePicker() {
 
   assert.deepEqual(
     picker.data.formOptions.map(o => o.label),
-    ['全部', '韩式手捧', '迷你小束', '法式自然', '抱抱桶', '精致花盒', '瓶插桌花', '手提花篮', '创意花束'],
-    '灵感挑花第 3 排形态完整呈现全部 + 8 个新形态',
+    ['全部', '花束', '抱抱桶', '花盒', '花篮', '瓶插'],
+    '灵感挑花第 3 排形态同步为全部 + 5 大纯物理容器',
   );
-  await picker.onSelectForm(tap({ key: 'mini-bouquet' }));
-  assert.ok(picker.data.recommendations.every(card => byId.get(card.id)?.form === 'mini-bouquet' && byId.get(card.id)?.petSafe === true));
+  await picker.onSelectForm(tap({ key: 'bouquet' }));
+  assert.ok(picker.data.recommendations.length > 0);
+  assert.ok(picker.data.recommendations.every(card => catalog.matchesPrimaryAndSubForm(byId.get(card.id), 'bouquet', 'all') && byId.get(card.id)?.petSafe === true));
+  await picker.onSelectForm(tap({ key: 'hand-basket' }));
   await picker.onToggleMildScent();
   await picker.onToggleLongLasting();
   assert.equal(picker.data.recommendations.length, 0, '严苛组合无完全匹配时返回空数组供温和放宽引导');

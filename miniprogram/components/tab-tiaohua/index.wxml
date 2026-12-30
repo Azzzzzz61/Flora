@@ -37,11 +37,14 @@
       </view>
       <view class="catalog-main {{splashPhase === 'enter' || splashPhase === 'exiting' ? 'is-splash-concealed' : ''}} {{splashPhase === 'reveal' || splashPhase === 'handoff' ? 'is-splash-revealing' : ''}}">
         <button wx:if="{{speciesId}}" class="flora-cta-outline" bindtap="onClearSpecies">已按花材筛选 · 清除</button>
-        <view class="king-zone" aria-role="group" aria-label="挑花主题精选">
+        <view wx:if="{{activeForm === 'all'}}" class="king-zone" aria-role="group" aria-label="挑花主题精选">
           <view wx:for="{{kingTabs}}" wx:key="key" class="king-item" data-key="{{item.key}}" bindtap="onSelectKing" aria-role="button" aria-label="{{item.label}}">
             <image class="king-icon" src="{{item.icon}}" mode="aspectFit" />
             <text class="king-label">{{item.label}}</text>
           </view>
+        </view>
+        <view wx:elif="{{subFormTabs.length > 0}}" class="sub-form-bar" aria-role="group" aria-label="形态细分筛选">
+          <view wx:for="{{subFormTabs}}" wx:key="id" class="sub-form-pill {{activeSubForm === item.id ? 'active' : ''}}" data-sub="{{item.id}}" bindtap="onSelectSubForm" aria-role="button" aria-pressed="{{activeSubForm === item.id}}" aria-label="{{item.fullLabel}}">{{item.label}}</view>
         </view>
         <view wx:if="{{loadFailed}}" class="flora-empty">
           <text class="flora-empty__title">花束加载失败</text>

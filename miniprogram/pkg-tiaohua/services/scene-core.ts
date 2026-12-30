@@ -38,10 +38,16 @@ export interface ScenePickerMatchOptions {
 
 // 只由挑花分包和 Node 目录入口实例化，主包不依赖本模块。
 export function createSceneCore(
-  { bouquetFormOf, matchesBouquetForm, normalizeBouquetRecord }: Pick<typeof import('../../types/bouquet'),
-    'bouquetFormOf' | 'matchesBouquetForm' | 'normalizeBouquetRecord'>,
+  forms: Pick<typeof import('../../types/bouquet'),
+    'bouquetFormOf' | 'matchesBouquetForm' | 'normalizeBouquetRecord'> & {
+    readonly matchesPrimaryAndSubForm?: (b: AnyBouquet, primaryForm?: string, subForm?: string) => boolean;
+    readonly resolveBouquetTaxonomy?: (b: AnyBouquet) => { readonly fullLabel: string };
+    readonly PRIMARY_FORM_SHORT_LABEL?: Readonly<Record<string, string>>;
+  },
   FORM_LABEL_MAP: typeof import('../../config/catalog-constants').FORM_LABEL_MAP,
 ) {
+  const { bouquetFormOf, matchesBouquetForm, normalizeBouquetRecord } = forms;
+  const PRIMARY_FORM_KEYS = new Set(['bouquet', 'hug-bucket', 'gift-box', 'hand-basket', 'table-vase']);
   const MILD_SCENT_PATTERN = /无明显香味|几乎无香|极清淡|极清雅|无香|极淡/;
   const STRONG_SCENT_PATTERN = /浓郁|甜润|清冽森林/;
 
@@ -215,7 +221,12 @@ export function createSceneCore(
       const { totalMatched } = matchScene(next, summaries.bouquets, summaries.species, { limit: 1 });
       if (totalMatched) options.push({ key, label, releaseCount: totalMatched });
     }
-    if (query.form && query.form !== 'all') tryRemove('form', FORM_LABEL_MAP[query.form]);
+    if (query.form && query.form !== 'all') {
+      const label = forms.PRIMARY_FORM_SHORT_LABEL?.[query.form]
+        || FORM_LABEL_MAP[query.form as keyof typeof FORM_LABEL_MAP]
+        || query.form;
+      tryRemove('form', label);
+    }
     if (query.longLastingOnly) tryRemove('longLastingOnly', '耐放');
     if (query.mildScentOnly || query.vibe === 'mild') tryRemove('mildScentOnly', '淡雅低香');
     if (query.colorFamily) tryRemove('color', COLOR_RELAX_LABEL[query.colorFamily]);
@@ -296,7 +307,12 @@ export function createSceneCore(
       const raw = catalog[index];
       if (!raw || raw.materialType === 'artificial') continue;
       const bouquet = normalizeBouquetRecord(raw);
-      if (query.form && query.form !== 'all' && !matchesBouquetForm(bouquet, query.form)) continue;
+      if (query.form && query.form !== 'all') {
+        const matched = forms.matchesPrimaryAndSubForm && PRIMARY_FORM_KEYS.has(query.form)
+          ? forms.matchesPrimaryAndSubForm(bouquet, query.form, 'all')
+          : matchesBouquetForm(bouquet, query.form);
+        if (!matched) continue;
+      }
       if (query.petSafeOnly && bouquet.petSafe !== true) continue;
       if (query.longLastingOnly && !bouquet.subFilters?.includes('long')) continue;
       if ((query.mildScentOnly || query.vibe === 'mild') && !isMildScentBouquet(bouquet, speciesMap)) continue;
@@ -314,7 +330,9 @@ export function createSceneCore(
     const entries = spreadSceneEntries(scored, offset + limit, seed);
     const items = entries.slice(offset).map(({ bouquet, score, colorFamily }) => ({
       bouquet, score, colorFamily,
-      formLabel: FORM_LABEL_MAP[bouquetFormOf(bouquet)] || '花束',
+      formLabel: forms.resolveBouquetTaxonomy
+        ? forms.resolveBouquetTaxonomy(bouquet).fullLabel
+        : (FORM_LABEL_MAP[bouquetFormOf(bouquet)] || '花束'),
       matchReason: buildRuleMatchReason(bouquet, query, colorFamily),
     }));
     return { items, totalMatched, hasMore: offset + items.length < totalMatched, offset, limit };

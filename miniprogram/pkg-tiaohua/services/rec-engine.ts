@@ -16,6 +16,7 @@ import {
 import { MOCK_DATA } from '../../services/mock-data';
 import {
   filterBouquets,
+  isDefaultShelfQuery,
   listBouquetPage,
   normalizeBouquetQuery,
   rankBouquetsForShelf,
@@ -643,7 +644,10 @@ export async function listRecommendedPage(
   const sessionId = opts.sessionId ?? getRecSessionId();
   const personalized = opts.personalized ?? isPersonalizationEnabled();
   const digest = sha256Text(canonicalJson({ kind: 'rec', query: norm, sessionId, p: personalized ? 1 : 0 }));
-  const isDefault = norm.form === 'all' && norm.sub === 'all' && !norm.king && !norm.speciesId && !norm.petSafeOnly && !norm.keyword;
+  const isDefault = isDefaultShelfQuery(norm);
+  // 切入「花束」保留内部韩式/法式/迷你/创意打散；切入抱抱桶/花盒/花篮/瓶插跳过同容器惩罚
+  const skipFormDiversity = norm.form !== 'all'
+    || Boolean(norm.primaryForm && norm.primaryForm !== 'bouquet');
 
   if (FEATURES.USE_MOCK_DATA) {
     const ver = 'mock-v1';
@@ -658,7 +662,7 @@ export async function listRecommendedPage(
       offset,
       limit: safeLimit,
       pinnedPrefixIds: opts.pinnedPrefixIds,
-      skipFormDiversity: norm.form !== 'all',
+      skipFormDiversity,
       personalized,
       now: opts.now,
     });
@@ -718,7 +722,7 @@ export async function listRecommendedPage(
       offset,
       limit: safeLimit,
       pinnedPrefixIds: opts.pinnedPrefixIds,
-      skipFormDiversity: norm.form !== 'all',
+      skipFormDiversity,
       personalized,
       now: opts.now,
     });

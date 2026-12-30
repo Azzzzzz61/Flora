@@ -1,4 +1,4 @@
-import type { BouquetFormFilter, BouquetItem, BouquetSummary } from './bouquet';
+import type { BouquetFormFilter, BouquetItem, BouquetSummary, PrimaryBouquetFormFilter } from './bouquet';
 
 /**
  * 场景快选向导领域模型（纯确定性规则匹配）
@@ -7,7 +7,7 @@ import type { BouquetFormFilter, BouquetItem, BouquetSummary } from './bouquet';
 export type RecipientKey = 'lover' | 'elder' | 'mom' | 'friend' | 'male' | 'self';
 
 export type ColorFamilyKey = 'pink' | 'cream' | 'peach' | 'crimson' | 'cool' | 'green';
-export type SceneFormKey = BouquetFormFilter;
+export type SceneFormKey = PrimaryBouquetFormFilter | BouquetFormFilter;
 
 export type VibeKey = 'fresh' | 'cool' | 'warm' | 'mild';
 

@@ -320,7 +320,7 @@ Component({
         }
         const sameAsSeed = Boolean(nextSeedCoverUrl && hdCoverUrl === nextSeedCoverUrl);
         const nextHdReady = alreadyLoadedSameHd || !nextSeedCoverUrl || sameAsSeed;
-        const displaySizeSpec = formatBouquetFormSpec(bouquet.form, bouquet.wrappingStyle, bouquet.sizeSpec);
+        const displaySizeSpec = formatBouquetFormSpec(bouquet);
         this.setData({
           bouquet: slimBouquetForView(bouquet),
           displaySizeSpec,
@@ -654,7 +654,7 @@ Component({
         coverUrl: this.data.coverUrl || this.data.seedCoverUrl,
         name: bouquet.name,
         shortName: bouquet.shortName,
-        subtitle: this.data.displaySizeSpec || formatBouquetFormSpec(bouquet.form, bouquet.wrappingStyle, bouquet.sizeSpec),
+        subtitle: this.data.displaySizeSpec || formatBouquetFormSpec(bouquet),
       });
     },
   },

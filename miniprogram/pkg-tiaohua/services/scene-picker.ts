@@ -1,12 +1,15 @@
 import {
   FORM_LABEL_MAP,
+  PRIMARY_FORM_SHORT_LABEL,
   RECIPIENT_OPTIONS,
   SCENE_FORM_OPTIONS,
   VIBE_OPTIONS,
+  matchesPrimaryAndSubForm,
+  resolveBouquetTaxonomy,
 } from '../../config/catalog-constants';
 import { bouquetFormOf, matchesBouquetForm, normalizeBouquetRecord } from '../../types/bouquet';
 import { FEATURES } from '../../config/features';
-import type { BouquetFormFilter, BouquetItem, BouquetSummary } from '../../types/bouquet';
+import type { BouquetItem, BouquetSummary, PrimaryBouquetFormFilter } from '../../types/bouquet';
 import type {
   RecipientKey,
   ScenePickerQuery,
@@ -40,14 +43,24 @@ export function getVibeOptions(): readonly ScenePickerOption<VibeKey>[] {
   return VIBE_OPTIONS;
 }
 
-export function getSceneFormOptions(): readonly ScenePickerOption<BouquetFormFilter>[] {
+export function getSceneFormOptions(): readonly ScenePickerOption<PrimaryBouquetFormFilter>[] {
   return SCENE_FORM_OPTIONS;
 }
 
 const {
   isMildScentBouquet, resolveBouquetColorFamily, scoreRecipientMatch, buildRuleMatchReason,
   computeRelaxedSceneQuery, computeSingleRelaxOptions, scenePage, matchScene,
-} = createSceneCore({ bouquetFormOf, matchesBouquetForm, normalizeBouquetRecord }, FORM_LABEL_MAP);
+} = createSceneCore(
+  {
+    bouquetFormOf,
+    matchesBouquetForm,
+    normalizeBouquetRecord,
+    matchesPrimaryAndSubForm,
+    resolveBouquetTaxonomy,
+    PRIMARY_FORM_SHORT_LABEL,
+  },
+  FORM_LABEL_MAP,
+);
 export { isMildScentBouquet, resolveBouquetColorFamily, scoreRecipientMatch, buildRuleMatchReason, computeRelaxedSceneQuery, computeSingleRelaxOptions };
 
 export function matchScenePickerBouquets(
@@ -127,9 +140,14 @@ export async function matchScenePickerBouquetsAsync(
     throw new FloraApiError(ERROR_CODES.SERVICE_UNAVAILABLE, '养宠安全信息待核实');
   }
   const totalMatched = res.totalMatched ?? res.total;
-  const items = res.items.map(rec => ({
-    ...rec, bouquet: normalizeBouquetRecord(rec.bouquet), formLabel: FORM_LABEL_MAP[bouquetFormOf(rec.bouquet)],
-  }));
+  const items = res.items.map(rec => {
+    const normalized = normalizeBouquetRecord(rec.bouquet);
+    return {
+      ...rec,
+      bouquet: normalized,
+      formLabel: resolveBouquetTaxonomy(normalized).fullLabel,
+    };
+  });
   rememberBouquetSummaries(items.map(rec => rec.bouquet));
   return { items, totalMatched, hasMore: page.offset + res.items.length < totalMatched, ...page };
 }

@@ -85,7 +85,7 @@ function cleanSummaryField(value?: string): string {
 
 export function resolveRecipeSizeSpec(recipe: BouquetRecipeCard): string {
   return recipe.form
-    ? formatBouquetFormSpec(recipe.form, recipe.wrappingStyle, recipe.sizeSpec)
+    ? formatBouquetFormSpec(recipe)
     : recipe.sizeSpec;
 }
 

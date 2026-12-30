@@ -355,7 +355,7 @@ Component({
       );
       const sameAsSeed = isInitialForSeed && hdCoverUrl === this.data.seedCoverUrl;
       const displaySizeSpec = recipe
-        ? (recipe.form ? formatBouquetFormSpec(recipe.form, recipe.wrappingStyle, recipe.sizeSpec) : recipe.sizeSpec)
+        ? (recipe.form ? formatBouquetFormSpec(recipe) : recipe.sizeSpec)
         : '';
       this.setData({
         recipe,

@@ -250,6 +250,22 @@ function checkMiniUi(root, extension) {
     tiaohuaWxml.includes('king-zone') && !tiaohuaWxml.includes('king-bar') && !tiaohuaWxml.includes('activeKing'),
     '挑花首页 5 图标必须彻底移除紫下划线与 activeKing 原地切换态',
   );
+  assert.ok(
+    tiaohuaWxml.includes("activeForm === 'all'")
+      && tiaohuaWxml.includes('sub-form-bar')
+      && tiaohuaWxml.includes('sub-form-pill')
+      && tiaohuaWxml.includes('onSelectSubForm')
+      && tiaohuaWxml.includes('aria-pressed="{{activeSubForm === item.id}}"'),
+    '挑花首页须接入一级推荐态显隐 5 专题条与防空桶二级轻筛胶囊行',
+  );
+  assert.match(tiaohuaWxss, /\.catalog-page \.form-tabs-inner\s*\{[^}]*padding:\s*4px 14px 8px 14px;/s,
+    '挑花顶栏 6 枚容器须采用 14px 左右内边距保证一屏零截半字');
+  assert.match(tiaohuaWxss, /\.catalog-page \.form-tab\s*\{[^}]*padding:\s*0 9px;/s,
+    '挑花顶栏未激活胶囊须为 0 9px 紧凑内边距');
+  assert.match(tiaohuaWxss, /\.catalog-page \.form-tab\.active\s*\{[^}]*padding:\s*0 11px;/s,
+    '挑花顶栏激活胶囊须为 0 11px 内边距');
+  assert.match(tiaohuaWxss, /\.sub-form-pill\s*\{[^}]*height:\s*28px;/s,
+    '二级轻筛胶囊视觉高度须为 28px 并通过 ::before 撑够 44px 触控热区');
   assert.ok(!tiaohuaWxss.includes('.king-bar'), '挑花首页样式禁止残留 .king-bar 紫下划线');
   assert.doesNotMatch(
     tiaohuaWxss,

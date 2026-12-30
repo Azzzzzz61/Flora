@@ -375,7 +375,10 @@ export const HUAJIAN_HOT_SPECIES_IDS = Object.freeze([
 // 纯算法的唯一实现位于微信主包与挑花分包的两个 core 模块。Node 24 原生擦除类型，
 // 构包器只把这两个白名单依赖编入独立 ESM，微信运行时不引用工作台或跨包加载。
 const forms = { bouquetFormOf, matchesBouquetForm, normalizeBouquetRecord };
-const shelf = createShelfCore(forms, { FORM_LABEL_MAP, FORM_DIRECTORY_META, SUB_FILTER_TABS, SEASON_MONTHS });
+const shelf = createShelfCore(
+  { ...forms, matchesPrimaryAndSubForm, resolveBouquetTaxonomy },
+  { FORM_LABEL_MAP, FORM_DIRECTORY_META, SUB_FILTER_TABS, SEASON_MONTHS },
+);
 export const {
   isPlantPoolBouquet, extractMainSpeciesIds, deriveBouquetClusterKey, rankBouquetsForShelf, pickSimilarBouquets,
 } = shelf;
@@ -431,7 +434,7 @@ export function buildSpeciesBouquetIndex(catalog) {
 const {
   isMildScentBouquet, resolveBouquetColorFamily, scoreRecipientMatch, buildRuleMatchReason,
   computeRelaxedSceneQuery, matchScene,
-} = createSceneCore(forms, FORM_LABEL_MAP);
+} = createSceneCore({ ...forms, resolveBouquetTaxonomy }, FORM_LABEL_MAP);
 export { isMildScentBouquet, resolveBouquetColorFamily, scoreRecipientMatch, buildRuleMatchReason, computeRelaxedSceneQuery };
 
 export function matchScenePickerBouquets(query, catalog, speciesList, options = {}) {

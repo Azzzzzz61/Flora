@@ -21,6 +21,120 @@ export const FORM_LABELS = Object.freeze({
   'creative-bouquet': '创意花束',
 });
 
+export const PRIMARY_FORMS = Object.freeze([
+  'bouquet',
+  'hug-bucket',
+  'gift-box',
+  'hand-basket',
+  'table-vase',
+]);
+
+export const PRIMARY_FORM_LABELS = Object.freeze({
+  bouquet: '花束',
+  'hug-bucket': '抱抱桶',
+  'gift-box': '花盒',
+  'hand-basket': '花篮',
+  'table-vase': '瓶插',
+});
+
+export const PRIMARY_FORM_FULL_LABELS = Object.freeze({
+  bouquet: '花束',
+  'hug-bucket': '抱抱桶',
+  'gift-box': '花盒',
+  'hand-basket': '花篮',
+  'table-vase': '瓶插桌花',
+});
+
+export const SUB_FORM_OPTIONS_BY_PRIMARY = Object.freeze({
+  bouquet: Object.freeze([
+    ['handheld', '手捧', '手捧花束'],
+    ['standard', '标准', '标准花束'],
+    ['grand', '巨型', '巨型花束'],
+  ]),
+  'gift-box': Object.freeze([
+    ['box-regular', '礼盒', '礼盒花盒'],
+    ['box-cake', '蛋糕花', '蛋糕花盒'],
+  ]),
+  'hand-basket': Object.freeze([
+    ['basket-hand', '手提花篮', '手提花篮'],
+    ['basket-opening', '开业花篮', '开业花篮'],
+  ]),
+  'hug-bucket': Object.freeze([]),
+  'table-vase': Object.freeze([]),
+});
+
+export const SUB_FORM_LABELS = Object.freeze(
+  Object.fromEntries(
+    Object.values(SUB_FORM_OPTIONS_BY_PRIMARY).flat().map(([id, label]) => [id, label]),
+  ),
+);
+
+export const SUB_FORM_FULL_LABELS = Object.freeze(
+  Object.fromEntries(
+    Object.values(SUB_FORM_OPTIONS_BY_PRIMARY).flat().map(([id, , fullLabel]) => [id, fullLabel]),
+  ),
+);
+
+const BOUQUET_FORMS_SET = new Set(['korean-bouquet', 'french-bouquet', 'mini-bouquet', 'creative-bouquet']);
+const GRAND_NOISE_RE = /大[丽结朵花叶白粉红绿黄蓝紫橙橘]|巨结|大折纸|大蝴蝶结/g;
+
+export function resolvePreviewTaxonomy(jobOrBouquet) {
+  const isJob = Boolean(jobOrBouquet && typeof jobOrBouquet === 'object' && 'bouquet' in jobOrBouquet);
+  const b = (isJob ? jobOrBouquet.bouquet : jobOrBouquet) || {};
+  const ws = String(b.wrappingStyle || (isJob ? jobOrBouquet.wrappingStyle || jobOrBouquet.sourceMeta?.wrappingStyle : '') || '').trim();
+  const form = normalizeFormValue(b.form, ws);
+  const rawSub = String(b.subForm || (isJob ? jobOrBouquet.subForm : '') || '').trim();
+  const rawTier = String(b.sizeTier || (isJob ? jobOrBouquet.sizeTier : '') || '').trim();
+  const titles = `${String(b.shortName || '')} ${String(b.name || '')}`;
+  const spec = String(b.sizeSpec || '').trim();
+  let primaryForm = 'table-vase';
+  let subForm = null;
+  let sizeTier = null;
+
+  if (rawSub === 'basket-opening' || (form === 'table-vase' && /开业花架|大花架/.test(titles))) {
+    primaryForm = 'hand-basket';
+    subForm = 'basket-opening';
+  } else if (BOUQUET_FORMS_SET.has(form)) {
+    primaryForm = 'bouquet';
+    if (!spec && (rawTier === 'handheld' || rawTier === 'standard' || rawTier === 'grand')) {
+      sizeTier = rawTier;
+    } else {
+      const idx = spec.search(/[·•]|约|\d/);
+      const pre = idx > 0 ? spec.slice(0, idx).trim() : '';
+      const m = spec.match(/(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)(?:\s*[×xX*]\s*(\d+(?:\.\d+)?))?/)
+        || spec.match(/直径[^\d]*(\d+(?:\.\d+)?)/);
+      const w = m ? Number(m[1]) : null;
+      const h = m ? Number(m[3] || m[2] || m[1]) : null;
+      const isCascade = /瀑布/.test(pre) || (h !== null && h >= 54);
+      if (/^(?:超大号|特大号|大号)/.test(pre) || (w !== null && w >= 44) || /巨型|超大|特大|巨束|巨幅|百朵|99朵|盛大|抱满怀/.test(titles.replace(GRAND_NOISE_RE, ''))) {
+        sizeTier = 'grand';
+      } else if (form === 'mini-bouquet' || /迷你|单支|单手|小号|小中号|中小号|新娘手捧/.test(pre) || (!isCascade && w !== null && w <= 34)) {
+        sizeTier = 'handheld';
+      } else {
+        sizeTier = 'standard';
+      }
+    }
+    subForm = sizeTier;
+  } else if (form === 'hug-bucket') {
+    primaryForm = 'hug-bucket';
+  } else if (form === 'gift-box' || (form === 'table-vase' && ws === 'acrylic-case')) {
+    primaryForm = 'gift-box';
+    const isCake = rawSub === 'box-cake' || /蛋糕花盒|鲜花蛋糕|蛋糕盒/.test(titles)
+      || /鲜花蛋糕/.test(String(b.badgeText || '')) || /蛋糕礼/.test(spec);
+    subForm = isCake ? 'box-cake' : 'box-regular';
+  } else if (form === 'hand-basket') {
+    primaryForm = 'hand-basket';
+    subForm = 'basket-hand';
+  }
+
+  const primaryLabel = PRIMARY_FORM_LABELS[primaryForm] || primaryForm;
+  const primaryFull = PRIMARY_FORM_FULL_LABELS[primaryForm] || primaryLabel;
+  const subLabel = subForm ? SUB_FORM_LABELS[subForm] || '' : '';
+  const fullLabel = subForm ? SUB_FORM_FULL_LABELS[subForm] || primaryFull : primaryFull;
+  const displayFormLabel = subLabel ? `${primaryLabel} · ${subLabel}` : primaryFull;
+  return { primaryForm, subForm, sizeTier, primaryLabel, subLabel, fullLabel, displayFormLabel };
+}
+
 export const LEGACY_FORM_LABELS = Object.freeze({
   bouquet: '手捧花（旧）',
   bucket: '抱抱桶（旧）',
@@ -483,6 +597,7 @@ export function buildPreviewModel({
     (typeof bouquet.stemsSummary === 'string' ? bouquet.stemsSummary.trim() : '');
   const stems = buildStemsView(safeJob, ingredients, assets);
   const species = buildSpeciesView(safeJob, status, assets, ingredients, speciesLibrary);
+  const taxonomy = resolvePreviewTaxonomy(safeJob);
   return {
     mode: 'bouquet',
     jobId: safeJob.id || '',
@@ -494,7 +609,10 @@ export function buildPreviewModel({
     vaseLife: bouquet.vaseLife || '',
     toneLabel: bouquet.toneLabel || '',
     form: normalizeFormValue(bouquet.form, bouquet.wrappingStyle),
-    formLabel: formDisplayLabel(bouquet.form, bouquet.wrappingStyle),
+    primaryForm: taxonomy.primaryForm,
+    subForm: taxonomy.subForm,
+    displayFormLabel: taxonomy.displayFormLabel,
+    formLabel: taxonomy.fullLabel,
     aiReason: bouquet.aiReason || '',
     recipe,
     stemsSummary,
@@ -680,12 +798,12 @@ function renderScan(model) {
       <div class="pv-scan-head">
         <div class="pv-scan-search">
           <div class="pv-scan-search-bar"><span class="pv-search-ico" aria-hidden="true">⌕</span><span>搜花束、花材…</span></div>
-          <div class="pv-scan-ai"><span aria-hidden="true">✦</span> AI 帮挑</div>
+          <div class="pv-scan-ai"><span aria-hidden="true">✦</span> 灵感挑花</div>
         </div>
         <div class="pv-scan-tabs" aria-hidden="true">
-          <span class="pv-scan-tab ${!model.form ? 'active' : ''}">推荐</span>
-          ${Object.entries(FORM_LABELS)
-            .map(([key, label]) => `<span class="pv-scan-tab ${model.form === key ? 'active' : ''}">${escapeHtml(label)}</span>`)
+          <span class="pv-scan-tab ${!model.primaryForm ? 'active' : ''}">推荐</span>
+          ${PRIMARY_FORMS
+            .map((key) => `<span class="pv-scan-tab ${model.primaryForm === key ? 'active' : ''}">${escapeHtml(PRIMARY_FORM_LABELS[key])}</span>`)
             .join('')}
         </div>
       </div>

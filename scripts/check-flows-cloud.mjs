@@ -2312,6 +2312,45 @@ async function testCloudFeedbackSubmissionAndDraftPreservation() {
   }
 }
 
+async function testCloudFormTaxonomyAndNoBadForm(rel) {
+  catalogClient.resetCatalogClientForTest();
+  bouquetSvc.resetBouquetCacheForTest();
+  store.clear();
+  userFs.clear();
+  metrics.staticUrlHits.clear();
+  metrics.catalogFnCalls.length = 0;
+
+  // 1) 首屏默认列表 0 拉 bouquetsIndex，0 云函数调用
+  const p0 = await bouquetSvc.listRecommendedBouquetPage({}, null, 12, { sessionId: 101 });
+  assert.equal(p0.items.length, 12);
+  const bIdxUrl = `${MANIFEST_ORIGIN}/${rel.manifest.indexes.bouquetsKey}`;
+  assert.equal(metrics.staticUrlHits.get(bIdxUrl) || 0, 0, '推荐首屏严禁提前拉取 bouquetsIndex');
+  assert.equal(metrics.catalogFnCalls.length, 0, '推荐首屏 0 云函数调用');
+
+  // 2) 切入一级物理形态与二级细分全走端侧 bouquetsIndex 过滤，绝不调 catalog.page（防 40001 bad_form）
+  const bqPage = await bouquetSvc.listRecommendedBouquetPage({ primaryForm: 'bouquet', subForm: 'all' }, null, 12, { sessionId: 102 });
+  assert.ok(bqPage.items.length > 0);
+  assert.ok(bqPage.items.every(b => bouquetSvc.matchesPrimaryAndSubForm(b, 'bouquet', 'all')));
+  assert.equal(metrics.catalogFnCalls.length, 0, '一级容器筛选 0 云函数调用，绝不触发 40001 bad_form');
+
+  const handheldPage = await bouquetSvc.listRecommendedBouquetPage({ primaryForm: 'bouquet', subForm: 'handheld' }, null, 12, { sessionId: 103 });
+  assert.ok(handheldPage.items.every(b => bouquetSvc.matchesPrimaryAndSubForm(b, 'bouquet', 'handheld')));
+  assert.equal(metrics.catalogFnCalls.length, 0, '二级细分筛选 0 云函数调用');
+
+  // 3) 防空桶校验：Cloud 24 束索引 <= 50 展示花束非空二级；>50 严格要求同级 >=2 子类各自 >=4
+  const mockTabs = await bouquetSvc.listVisibleSubFormTabs('bouquet');
+  assert.ok(mockTabs.length >= 2 && mockTabs[0].id === 'all');
+  const synth = [
+    ...Array.from({ length: 12 }, (_, i) => ({ ...bqPage.items[0], id: 'c-bh-' + i, form: 'mini-bouquet', sizeTier: 'handheld' })),
+    ...Array.from({ length: 25 }, (_, i) => ({ ...bqPage.items[0], id: 'c-bs-' + i, form: 'korean-bouquet', sizeTier: 'standard' })),
+    ...Array.from({ length: 6 }, (_, i) => ({ ...bqPage.items[0], id: 'c-bg-' + i, form: 'french-bouquet', sizeTier: 'grand' })),
+    ...Array.from({ length: 10 }, (_, i) => ({ ...bqPage.items[0], id: 'c-kh-' + i, form: 'hand-basket' })),
+    { ...bqPage.items[0], id: 'c-ko-1', form: 'table-vase', shortName: '开业花架', subForm: 'basket-opening' },
+  ];
+  assert.deepEqual(bouquetSvc.getVisibleSubFormTabs('bouquet', synth).map(t => t.id), ['all', 'handheld', 'standard', 'grand']);
+  assert.deepEqual(bouquetSvc.getVisibleSubFormTabs('hand-basket', synth), [], 'Cloud 大库下开业花篮 <4 自动隐藏');
+}
+
 async function main() {
   try {
     checkMiniUi(MP_ROOT, extension);
@@ -2329,6 +2368,9 @@ async function main() {
 
     await testCloudRecEngineAndCollections(rel24);
     console.log('✓ [Cloud] cloudRecEngineAndCollections');
+
+    await testCloudFormTaxonomyAndNoBadForm(rel24);
+    console.log('✓ [Cloud] cloudFormTaxonomyAndNoBadForm');
 
     const { capRel, cloudAvatarKey } = await testIdentitySecurityConcurrencyAndUserFlows(rel24);
     console.log('✓ [Cloud] identityConcurrency199Plus2AndUserFlows');

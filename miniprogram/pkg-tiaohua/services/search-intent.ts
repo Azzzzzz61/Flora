@@ -1,4 +1,4 @@
-import { FORM_DIRECTORY_META, FORM_LABEL_MAP } from '../../config/catalog-constants';
+import { FORM_DIRECTORY_META, FORM_LABEL_MAP, resolveBouquetTaxonomy } from '../../config/catalog-constants';
 import { FEATURES } from '../../config/features';
 import { listBouquetPage, rankBouquetsForShelf, rememberBouquetSummaries, toBouquetSummary } from '../../services/bouquet';
 import { bootstrapCatalog, getBouquetsIndex, getSpeciesIndex, isCatalogDegraded } from '../../services/catalog-client';
@@ -19,7 +19,9 @@ const synonyms = new Map([
   ['毕业季', '毕业'], ['毕业典礼', '毕业'], ['求婚', '表白'], ['告白', '表白'],
   ['送女友', '约会'], ['送恋人', '约会'], ['送男友', '送男生'], ['送朋友', '送闺蜜'],
   ['乔迁新居', '乔迁'], ['悦己', '日常'], ['黑金', '酷黑'], ['冷感酷黑', '酷黑'],
-  ['花盒', '精致花盒'], ['花桶', '抱抱桶'], ['粉色系', '粉色'], ['蓝色系', '蓝色'],
+  ['花盒', '精致花盒'], ['花桶', '抱抱桶'], ['瓶插', '瓶插桌花'],
+  ['蛋糕花', '蛋糕花盒'], ['鲜花蛋糕', '蛋糕花盒'], ['开业花架', '开业花篮'],
+  ['粉色系', '粉色'], ['蓝色系', '蓝色'],
   ['白绿色', '白绿'], ['莫兰迪色', '莫兰迪'],
 ]);
 const flowers: [string, RegExp][] = [
@@ -30,6 +32,7 @@ const flowers: [string, RegExp][] = [
 ];
 const exact = new Set([
   ...Object.values(FORM_LABEL_MAP), ...flowers.map(([name]) => name),
+  '花束', '花篮', '手捧花束', '标准花束', '巨型花束', '礼盒花盒', '蛋糕花盒', '开业花篮',
   '养宠', '低香', '耐放', '干花', '送妈妈', '毕业', '表白', '约会', '日常', '乔迁', '道歉',
   '送男生', '送闺蜜', '酷黑', '蓝色', '白绿', '粉色', '莫兰迪', '生日', '纪念日',
 ]);
@@ -81,21 +84,33 @@ function buildIndex({ bouquets, species }: SceneSummaries) {
   for (const raw of rankBouquetsForShelf(bouquets)) {
     const b = toBouquetSummary(raw);
     const dir = FORM_DIRECTORY_META[b.form];
+    const tax = resolveBouquetTaxonomy(raw);
     const names = b.speciesIds.map(id => byId.get(id)?.name).join(' ');
     const main = (b.mainSpeciesIds?.length ? b.mainSpeciesIds : b.speciesIds.slice(0, 1))
       .map(id => byId.get(id)?.name).join(' ');
     const title = [b.name, b.shortName, b.toneLabel, b.badgeText].join(' ');
     const text = [title, b.stemsSummary, names, dir?.name, dir?.subtitle, dir?.aliases,
+      tax.primaryLabel, tax.subLabel, tax.fullLabel,
       ...('recipeSummary' in raw ? Object.values(raw.recipeSummary) : [])].join(' ');
     const color = resolveBouquetColorFamily(b, byId);
     const wrap = b.wrappingPalette;
     const pink = color === 'pink';
     const light = color === 'cream' || pink;
     const roses = /玫瑰|月季/.test(main);
-    const table = b.form === 'table-vase' || b.form === 'hand-basket';
+    const table = tax.primaryForm === 'table-vase' || tax.primaryForm === 'hand-basket';
     const black = wrap === 'dark-black' || /黑金|酷黑|墨黑|曜黑/.test(title);
     bouquetIndex.add(b, text, names + ' ' + b.stemsSummary, {
       [FORM_LABEL_MAP[b.form]]: true,
+      精致花盒: tax.primaryForm === 'gift-box' || b.form === 'gift-box',
+      瓶插桌花: tax.primaryForm === 'table-vase',
+      花束: tax.primaryForm === 'bouquet',
+      花篮: tax.primaryForm === 'hand-basket',
+      手捧花束: tax.subForm === 'handheld',
+      标准花束: tax.subForm === 'standard',
+      巨型花束: tax.subForm === 'grand',
+      礼盒花盒: tax.subForm === 'box-regular',
+      蛋糕花盒: tax.subForm === 'box-cake',
+      开业花篮: tax.subForm === 'basket-opening',
       养宠: b.petSafe === true, 耐放: b.subFilters.includes('long'), 低香: isMildScentBouquet(b, byId),
       干花: b.materialType === 'dried-preserved',
       送妈妈: /母亲|妈妈|长辈/.test(title) || /康乃馨|蝴蝶兰|蕙兰|芍药|百合/.test(main),

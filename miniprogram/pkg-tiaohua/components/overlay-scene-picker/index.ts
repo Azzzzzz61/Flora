@@ -6,8 +6,8 @@ import {
 import { resolveMediaUrl } from '../../../config/media';
 import { isCatalogDegraded } from '../../../services/catalog-client';
 import { getSpeciesSummaries } from '../../../services/species';
-import type { BouquetFormFilter, BouquetItem, BouquetSummary } from '../../../types/bouquet';
-import type { ColorFamilyKey, RecipientKey, ScenePickerQuery } from '../../../types/scene-picker';
+import type { BouquetItem, BouquetSummary } from '../../../types/bouquet';
+import type { ColorFamilyKey, RecipientKey, SceneFormKey, ScenePickerQuery } from '../../../types/scene-picker';
 import { openFloraRoute, updateOverlayScrollTop } from '../../../utils/overlay-stack';
 import { emitBouquetRecSignal } from '../../utils/rec-signal';
 import {
@@ -63,7 +63,7 @@ interface RecommendationCardView {
 type FilterChanges = Partial<{
   recipient: RecipientKey | '';
   colorFamily: ColorFamilyKey | '';
-  form: BouquetFormFilter;
+  form: SceneFormKey;
   petSafeOnly: boolean;
   mildScentOnly: boolean;
   longLastingOnly: boolean;
@@ -113,7 +113,7 @@ Component({
     formOptions: SCENE_FORM_OPTIONS,
     recipient: '' as RecipientKey | '',
     colorFamily: '' as ColorFamilyKey | '',
-    form: 'all' as BouquetFormFilter,
+    form: 'all' as SceneFormKey,
     petSafeOnly: false,
     mildScentOnly: false,
     longLastingOnly: false,
@@ -186,7 +186,7 @@ Component({
       state: {
         recipient: RecipientKey | '';
         colorFamily: ColorFamilyKey | '';
-        form: BouquetFormFilter;
+        form: SceneFormKey;
         petSafeOnly: boolean;
         mildScentOnly: boolean;
         longLastingOnly: boolean;
@@ -414,9 +414,9 @@ Component({
     },
 
     onSelectForm(e: WechatMiniprogram.BaseEvent) {
-      const key = (e.currentTarget.dataset as { key?: BouquetFormFilter }).key;
+      const key = (e.currentTarget.dataset as { key?: SceneFormKey }).key;
       if (!key) return;
-      const next: BouquetFormFilter = key === 'all' ? 'all' : (this.data.form === key ? 'all' : key);
+      const next: SceneFormKey = key === 'all' ? 'all' : (this.data.form === key ? 'all' : key);
       if (next === this.data.form) return;
       return this.applyMatch({ form: next });
     },
