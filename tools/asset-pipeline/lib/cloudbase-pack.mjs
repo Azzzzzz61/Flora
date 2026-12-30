@@ -32,6 +32,7 @@ import { canonicalJson, computeBouquetApprovalFingerprint, explicitMaterialType 
 export { canonicalJson, computeBouquetApprovalFingerprint, explicitMaterialType };
 import {
   editorialFields,
+  sizeTierOverrideError,
   hasPlantReferences,
   resolvePlushiePlacement,
 } from '../../../workbench/shared/schema.mjs';
@@ -70,6 +71,8 @@ const FORBIDDEN_PUBLIC_KEYS = new Set([
   'authorCaption',
   'userPrompt',
   'aiReason',
+  'sizeTierOverride',
+  'autoSizeTier',
   'sourceFiles',
   'sourceMeta',
   'referenceImages',
@@ -516,7 +519,7 @@ function buildClosedBouquetPublicDto(exportedBq, {
   const detailKey = `objects/${detailSha}.json`;
 
   // 仅向公开 summary 投影两级纯物理形态派生字段（绝不写入 detail JSON、绝不触碰审批指纹）
-  const taxonomy = resolveBouquetTaxonomy(detail);
+  const taxonomy = resolveBouquetTaxonomy({ ...detail, sizeTierOverride: exportedBq.sizeTierOverride });
 
   const summary = {
     id: detail.id,
@@ -855,7 +858,11 @@ export function buildCloudbaseReleaseBundle({
 
     let exportedBq = null;
     try {
+      const tierError = sizeTierOverrideError(job.bouquet || {});
+      if (tierError) throw new Error(tierError);
       exportedBq = buildExportBouquet(job, newSpeciesIds);
+      // 只传给本次索引计算，常规导出包也不携带 Studio 覆写值。
+      if (job.bouquet.sizeTierOverride) exportedBq.sizeTierOverride = job.bouquet.sizeTierOverride;
     } catch (err) {
       addFinding('BOUQUET_EXPORT_BUILD_FAILED', 'bouquet', bouquetId, err.message);
     }

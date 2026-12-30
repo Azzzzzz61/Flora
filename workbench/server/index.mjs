@@ -57,6 +57,7 @@ import {
   unpublishJob,
   unpublishSpecies,
   updateJobEditorial,
+  updateJobSizeTier,
 } from './pipeline.mjs';
 import {
   PUBLISHED_JOB_STATUSES,
@@ -816,6 +817,8 @@ function serializeJobSummary(job, { store, groups, speciesMap = new Map(), today
     primaryForm: taxonomy.primaryForm,
     subForm: taxonomy.subForm,
     sizeTier: taxonomy.sizeTier,
+    autoSizeTier: taxonomy.autoSizeTier,
+    sizeTierOverride: taxonomy.sizeTierOverride,
     displayFormLabel: taxonomy.displayFormLabel,
     petSafe: job.bouquet?.petSafe === true,
     petBucket,
@@ -1064,6 +1067,8 @@ function serializeJob(job, { store, groups = groupJobs(store.listJobs()), specie
   clone.primaryForm = jobTax.primaryForm;
   clone.subForm = jobTax.subForm;
   clone.sizeTier = jobTax.sizeTier;
+  clone.autoSizeTier = jobTax.autoSizeTier;
+  clone.sizeTierOverride = jobTax.sizeTierOverride;
   clone.displayFormLabel = jobTax.displayFormLabel;
   clone.qaStale = Boolean(job.qaStale);
   clone.qaStaleReason = getJobQaStaleReason(job);
@@ -1462,6 +1467,7 @@ function handleStatic(req, res, pathname, { config }) {
             'GET /api/jobs/:id',
             'PATCH /api/jobs/:id',
             'PATCH /api/jobs/:id/editorial',
+            'PATCH /api/jobs/:id/size-tier',
             'POST /api/jobs/:id/regenerate',
             'POST /api/jobs/:id/replace-image',
             'POST /api/jobs/:id/qa',
@@ -1824,7 +1830,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     sendJson(req, res, 201, { ...serialized, ok: true }, config, boundPort);
     return;
   }
-  const jobMatch = pathname.match(/^\/api\/jobs\/([^/]+)(\/editorial)?$/);
+  const jobMatch = pathname.match(/^\/api\/jobs\/([^/]+)(?:\/(editorial|size-tier))?$/);
   if (jobMatch) {
     const jobId = decodeURIComponent(jobMatch[1]);
     if (!isValidJobId(jobId)) {
@@ -1832,7 +1838,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       return;
     }
     if (jobMatch[2] && method !== 'PATCH') {
-      sendError(req, res, 405, '调整主推仅支持 PATCH', config);
+      sendError(req, res, 405, '调整展示字段仅支持 PATCH', config);
       return;
     }
     if (method === 'GET' || method === 'HEAD') {
@@ -1849,9 +1855,11 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       const buffer = await readBody(req);
       const patch = parseJsonBuffer(buffer);
       if (!jobMatch[2]) validateMaterialInput(patch, patch.bouquet, patch.sourceMeta ?? patch.source_meta);
-      const job = await store.enqueueWrite(() => jobMatch[2]
-        ? updateJobEditorial(store, jobId, patch)
-        : patchJob({ store, config, jobId, patch, speciesStore }));
+      const job = await store.enqueueWrite(() => {
+        if (jobMatch[2] === 'size-tier') return updateJobSizeTier(store, jobId, patch);
+        if (jobMatch[2] === 'editorial') return updateJobEditorial(store, jobId, patch);
+        return patchJob({ store, config, jobId, patch, speciesStore });
+      });
       const speciesMap = new Map(speciesStore.listSpecies().map((sp) => [sp.id, sp]));
       sendJson(req, res, 200, { ...serializeJob(job, { store, config, speciesMap }), ok: true }, config, boundPort);
       return;

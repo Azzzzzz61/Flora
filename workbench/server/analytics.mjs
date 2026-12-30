@@ -308,7 +308,7 @@ export function matchesJobTopic(job, topic, speciesMap, seasonPeakIndex) {
         /冬青|松枝|冷杉|诺贝松|雪松/.test(names) ||
         b.wrappingStyle === 'christmas-knit' ||
         b.wrappingStyle === 'faux-fur';
-      const giftForm = b.form === 'hand-basket' || b.form === 'hug-bucket' || b.form === 'gift-box';
+      const giftForm = ['hand-basket', 'hug-bucket', 'gift-box'].includes(resolveBouquetTaxonomy(b).primaryForm);
       const badge = String(b.badgeText || '');
       return Boolean(
         giftForm ||
@@ -920,10 +920,13 @@ export function buildDashboardData({ jobs = [], speciesList = [] }) {
 
   const seasonBreakdown = { spring: 0, summer: 0, autumn: 0, winter: 0 };
   const topicCounts = Object.fromEntries(TOPIC_KEYS.map((k) => [k, 0]));
+  const topicForms = Object.fromEntries(['daily', 'pet'].map(key =>
+    [key, Object.fromEntries(PRIMARY_FORMS.map(form => [form, 0]))]));
   for (const job of publishedNonArtificialJobs) {
     for (const key of TOPIC_KEYS) {
       if (matchesJobTopic(job, key, speciesMap, seasonPeakIndex)) {
         topicCounts[key] += 1;
+        if (topicForms[key]) topicForms[key][resolveJobTaxonomy(job).primaryForm] += 1;
       }
     }
     const mainIds = extractJobMainSpeciesIds(job);
@@ -949,6 +952,7 @@ export function buildDashboardData({ jobs = [], speciesList = [] }) {
       },
     };
     if (key === 'season') item.bySeason = seasonBreakdown;
+    if (topicForms[key]) item.byPrimaryForm = topicForms[key];
     return item;
   });
 

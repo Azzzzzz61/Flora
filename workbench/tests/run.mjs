@@ -45,6 +45,7 @@ import {
   normalizeFormValue as previewNormalizeFormValue,
   formDisplayLabel as previewFormDisplayLabel,
 } from '../web/preview.js';
+import { resolveAutoBouquetSizeTier, resolveBouquetSizeTier, resolveBouquetTaxonomy } from '../shared/catalog-algo.mjs';
 import { buildDashboardData } from '../server/analytics.mjs';
 import { PET_DB_DIGEST, computePetSafety, findPetRecord, reconcilePetRecord, runAutoQA, runSpeciesAutoQa } from '../server/auto-qa.mjs';
 import { buildExportBouquet, exportBouquet, validateQaForExport } from '../server/exporter.mjs';
@@ -498,6 +499,124 @@ async function checkFeedbackInbox(tempRoot) {
       res.body.error.includes('未配置'), '无凭据时本地降级');
   } finally {
     await unconfigured.close();
+  }
+}
+
+function testAutoSizeTiers() {
+  const paper = { form: 'korean-bouquet' };
+  const six = ['a', 'b', 'c', 'd', 'e', 'f'];
+  for (const [sizeSpec, extra, expected] of [
+    ['中号 · 约 34×42cm', { shortName: '奶香玫瑰蝶兰束' }, 'standard'],
+    ['中号 · 约 34×44cm', { shortName: '冰蓝白玫瑰捧花' }, 'standard'],
+    ['小中号 · 32×42', {}, 'standard'], ['中小号 · 32×42', {}, 'standard'],
+    ['新娘手捧 · 32×42', {}, 'standard'], ['袖珍 · 32×42', {}, 'handheld'],
+    ['迷你 · 26×32', { form: 'mini-bouquet', speciesIds: six }, 'standard'],
+    ['迷你 · 25×32', { form: 'mini-bouquet', speciesIds: six }, 'handheld'],
+    ['中号 · 28×45', { speciesIds: six }, 'handheld'], ['中号 · 28×46', {}, 'standard'],
+    ['中长瀑布 · 26×55', {}, 'standard'], ['中号 · 28×40', { name: '瀑布式捧花' }, 'standard'],
+    ['中号 · 30×40', { mainSpeciesIds: ['a', 'b'], accentSpeciesIds: ['b', 'c'] }, 'handheld'],
+    ['中号 · 30×40', { stemsSummary: '甲 · 乙 · 丙 · 丁' }, 'standard'],
+    ['中号 · 30×40', { form: 'french-bouquet', speciesIds: six }, 'handheld'],
+    ['中大号 · 约 42×50cm', { name: '白玫大花束' }, 'grand'],
+    ['中大号 · 约 42×52cm', { name: '求婚大圆束' }, 'grand'],
+    ['中大号 · 约 38×45cm', { name: '玫瑰轻束', flowers: ['甲', '乙'] }, 'handheld'],
+    ['中大号 · 约 38×50cm', { name: '甜筒小束', speciesIds: six }, 'standard'],
+    ['中号 · 约 38×45cm', { name: '玫瑰大束' }, 'standard'],
+    ['大号 · 44×48', {}, 'grand'], ['大号 · 44×56', {}, 'grand'],
+    ['大号 · 44×52', { name: '瀑布手捧' }, 'standard'],
+    ['大号 · 30×72', {}, 'standard'], ['中大号 · 44×52', {}, 'standard'],
+    ['特大号 · 40×42', {}, 'grand'], ['中号 · 46×52', { form: 'mini-bouquet' }, 'grand'],
+    ['中号 · 28×38', { name: '奢华玫瑰' }, 'grand'], ['', {}, 'standard'],
+  ]) {
+    const item = { ...paper, ...extra, sizeSpec, sizeTierOverride: 'standard' };
+    checkEqual(resolveAutoBouquetSizeTier(item), expected, '自动档 ' + sizeSpec + JSON.stringify(extra));
+    checkEqual(resolveBouquetSizeTier(item), 'standard', '覆写优先于自动档');
+  }
+  checkEqual(resolveBouquetTaxonomy({ form: 'table-vase' }).displayFormLabel, '瓶插', '瓶插展示名');
+}
+
+async function testSizeTierApi(tempRoot, source) {
+  const options = { port: 0, seed: false, dataDir: path.join(tempRoot, 'tiers'),
+    distDir: path.join(tempRoot, 'tiers-dist'), env: { FLORA_SKIP_FLORA_BASE: '1' } };
+  const app = await startServer(options);
+  const job = structuredClone(source);
+  const url = '/api/jobs/' + job.id;
+  const route = url + '/size-tier';
+  const patch = (payload, endpoint = route) => requestJson(app.url, endpoint, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  try {
+    job.status = 'published';
+    const cover = 'a'.repeat(64);
+    const fp = computeBouquetApprovalFingerprint(job, cover);
+    job.approvals = [fp];
+    app.store.createJob(job);
+    app.store.createJob({ id: 'vase', bouquet: { form: 'table-vase', wrappingStyle: 'acrylic-case' } });
+    const auto = resolveAutoBouquetSizeTier(job.bouquet);
+    for (const value of [undefined, null, '', 'handheld', 'standard', 'grand']) {
+      check(validateBouquet({ ...job.bouquet, sizeTierOverride: value }).valid, '合法覆写 ' + value);
+    }
+    for (const value of [false, 1, ' small ', 'grand ', [], {}]) {
+      check(!validateBouquet({ ...job.bouquet, sizeTierOverride: value }).valid, '非法档位必须拒绝');
+      checkEqual((await patch({ sizeTierOverride: value })).status, 400, '拒绝非法档位');
+    }
+    for (const payload of [{}, null, [], { sizeTierOverride: 'grand', petSafe: true }]) {
+      checkEqual((await patch(payload)).status, 400, '拒绝缺字段和夹带字段');
+    }
+    for (const value of ['grand', null]) {
+      checkEqual((await patch({ sizeTierOverride: value }, '/api/jobs/vase/size-tier')).status, 400, '非花束不可挪档');
+    }
+    for (const headers of [{ Origin: app.url }, { Origin: 'https://example.org', 'X-Flora-Studio-Token': app.sessionToken }]) {
+      const res = await rawRequest(app.url, route, { method: 'PATCH',
+        headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ sizeTierOverride: 'grand' }) });
+      checkEqual(res.status, 403, '校验同源和会话令牌');
+    }
+    const originalCache = sha256File(app.store.qaCacheFile);
+    const failed = await failRenameOnce((from, to) => to === app.store.jobsFile, () => patch({ sizeTierOverride: 'grand' }));
+    check(failed.status >= 400, '模拟落盘失败');
+    checkEqual(sha256File(app.store.qaCacheFile), originalCache, '失败回滚缓存');
+    checkEqual(app.store.getJob(job.id), job, '失败不污染内存');
+    let before = null;
+    for (const value of ['grand', 'standard', '', 'handheld', null]) {
+      const tier = value || auto;
+      const response = await patch({ sizeTierOverride: value });
+      checkEqual(response.status, 200, '挪档成功');
+      const saved = app.store.getJob(job.id);
+      const summary = (await requestJson(app.url, '/api/jobs?view=summary&subForm=' + tier)).body;
+      checkEqual([summary.total, summary.counts.bySubForm[tier]], [1, 1], '按生效档筛选计数');
+      for (const row of [response.body, (await requestJson(app.url, url)).body, summary.rows[0]]) {
+        checkEqual([row.sizeTier, row.subForm, row.autoSizeTier, row.sizeTierOverride, row.qaStale],
+          [tier, tier, auto, value || null, false], '详情和摘要展示同一档位，预审保持新鲜');
+      }
+      const dash = (await requestJson(app.url, '/api/dashboard')).body;
+      checkEqual(dash.subFormBreakdown.byPrimary.bouquet.items.filter(i => i.count).map(i => i.id), [tier], '看板跟随覆写');
+      checkEqual(saved.history.at(-1).action, 'size_tier_updated', '调整留痕');
+      checkEqual(JSON.parse(saved.history.at(-1).detail), { before, after: value || null }, '还原审计前后值');
+      before = value || null;
+      checkEqual(saved.approvals, job.approvals, '挪档保留签核');
+      checkEqual(computeBouquetApprovalFingerprint(saved, cover), fp, '挪档和清空不改变指纹');
+      const cache = JSON.parse(fs.readFileSync(app.store.qaCacheFile)).entries[job.id];
+      checkEqual(cache.jobUpdatedAt, saved.updatedAt, '同步预审时间戳');
+      checkEqual(cache.qa, JSON.parse(JSON.stringify(job.qa)), '不重写预审内容');
+    }
+    check(!Object.hasOwn(app.store.getJob(job.id).bouquet, 'sizeTierOverride'), '恢复自动时省略字段');
+    const concurrent = await Promise.all([
+      patch({ sizeTierOverride: 'grand' }), patch({ editorialBoost: 2 }, url + '/editorial'),
+    ]);
+    checkEqual(concurrent.map(r => r.status), [200, 200], '并发主推与挪档请求均成功');
+    const saved = app.store.getJob(job.id);
+    checkEqual(saved.bouquet, { ...job.bouquet, sizeTierOverride: 'grand', editorialBoost: 2 }, '两条免审通道互不覆盖');
+    checkEqual(computeBouquetApprovalFingerprint(saved, cover), fp, '并发调整后签核不变');
+    const cache = JSON.parse(fs.readFileSync(app.store.qaCacheFile));
+    checkEqual(cache.entries[job.id].jobUpdatedAt, saved.updatedAt, '并发后缓存与主库时间一致');
+    cache.entries[job.id].jobUpdatedAt = '2000-01-01T00:00:00.000Z';
+    fs.writeFileSync(app.store.qaCacheFile, JSON.stringify(cache));
+    const stale = await patch({ sizeTierOverride: null });
+    checkEqual([stale.status, stale.body.qaStale], [200, true], '挪档不能将已过期的预审变为有效');
+    checkEqual(JSON.parse(fs.readFileSync(app.store.qaCacheFile)).entries[job.id], cache.entries[job.id],
+      '过期条目的时间戳与预审内容都不得推进');
+  } finally {
+    await app.close();
   }
 }
 
@@ -5616,7 +5735,7 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       check(bqPrimaryRes.body.rows.every((r) => r.primaryForm === 'bouquet' && ['handheld', 'standard', 'grand'].includes(r.sizeTier)), 'primaryForm=bouquet 仅返回花束容器且带合法 sizeTier');
       const bqSubRes = await requestJson(app.url, '/api/jobs?view=summary&primaryForm=bouquet&subForm=handheld&limit=200');
       checkEqual(bqSubRes.status, 200, 'primaryForm=bouquet&subForm=handheld 组合筛选应返回 200');
-      check(bqSubRes.body.rows.every((r) => r.primaryForm === 'bouquet' && r.subForm === 'handheld' && r.displayFormLabel === '花束 · 手捧'), '手捧花束二级筛选应精准匹配且 displayFormLabel 为 花束 · 手捧');
+      check(bqSubRes.body.rows.every((r) => r.primaryForm === 'bouquet' && r.subForm === 'handheld' && r.displayFormLabel === '花束 · 小束'), '小束二级筛选应精准匹配且 displayFormLabel 为 花束 · 小束');
       const legacyFormCompatRes = await requestJson(app.url, '/api/jobs?view=summary&form=korean-bouquet&limit=200');
       checkEqual(legacyFormCompatRes.status, 200, '原有 form=korean-bouquet 筛选应继续 100% 兼容');
       check(legacyFormCompatRes.body.rows.every((r) => r.form === 'korean-bouquet'), '原有 form=korean-bouquet 仍按底层细形态筛选');
@@ -5680,6 +5799,19 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       checkEqual(synBasketHand.severity, 'ok', '手提花篮 10 束（>=10）应标 ok');
       checkEqual(syntheticDash.subFormBreakdown.byPrimary['hand-basket'].subTabsActive, false, '花篮仅 1 个子类>=4 时 subTabsActive 应为 false');
       check(syntheticDash.topGaps.some((g) => g.id === 'subform-hand-basket-basket-opening' && g.severity === 'critical'), 'topGaps 应高亮开业花篮 critical 缺口');
+
+      step('大小分档、免审挪档与五容器专题计数');
+      testAutoSizeTiers();
+      checkEqual(sfb.byPrimary.bouquet.items.map(i => [i.label, i.fullLabel]),
+        [['小束', '小束'], ['中束', '中束'], ['大束', '大束']], '看板长短标签一致');
+      checkEqual(syntheticDash.topicCoverage.find(t => t.key === 'festival').count, 16, '节日礼器含亚克力盒和开业花架');
+      for (const topic of dashRes.body.topicCoverage.filter(t => ['daily', 'pet'].includes(t.key))) {
+        checkEqual(Object.keys(topic.byPrimaryForm), sfb.groups.map(g => g.primaryForm), '专题按五容器统计');
+        checkEqual(Object.values(topic.byPrimaryForm).reduce((n, v) => n + v, 0), topic.count, '专题计数无漏分');
+      }
+      await testSizeTierApi(tempRoot, app.store.listJobs().find(j => j.qa && !j.qaStale &&
+        resolveMaterialType(j) === 'fresh' && resolveBouquetTaxonomy(j.bouquet).primaryForm === 'bouquet' &&
+        validateBouquet(j.bouquet).valid));
 
       step('主推排期校验、免审 PATCH、筛选与过期 QA 防洗白');
       const { isValidIsoDate, resolveEditorialStatus, EDITORIAL_BOOST_VALUES } = schemaModule;

@@ -50,6 +50,7 @@ import {
   runAutoQA,
   runSpeciesAutoQa,
 } from './auto-qa.mjs';
+import { resolveBouquetTaxonomy } from '../shared/catalog-algo.mjs';
 import { currentPetRevision } from '../shared/pet-revision.mjs';
 import { exportBouquet, exportSpeciesPackage, validateQaForExport } from './exporter.mjs';
 import {
@@ -57,7 +58,7 @@ import {
   isValidSpeciesId,
   pickSpeciesFields,
 } from './species-store.mjs';
-import { isJobQaFresh, readStudioPrefs } from './store.mjs';
+import { isJobQaFresh, nextRevision, readStudioPrefs } from './store.mjs';
 import { computeBouquetApprovalFingerprint } from './bouquet-approval.mjs';
 import { withFileTransaction } from './file-transaction.mjs';
 
@@ -68,10 +69,6 @@ const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.
 
 function nowIso() {
   return new Date().toISOString();
-}
-
-function nextRevision(previous) {
-  return new Date(Math.max(Date.now(), (Date.parse(previous) || 0) + 1)).toISOString();
 }
 
 function httpError(message, statusCode = 400) {
@@ -943,6 +940,14 @@ function syncExistingIngredientAssets(job, jobDir, ingredients, { catalog = CATA
   return ingredients;
 }
 
+export function updateJobSizeTier(store, id, payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+      !Object.hasOwn(payload, 'sizeTierOverride') || Object.keys(payload).length !== 1) {
+    throw httpError('必须且只能提供 sizeTierOverride');
+  }
+  return store.saveJobSizeTier(id, payload.sizeTierOverride);
+}
+
 /** 主推排期整体替换，不能夹带业务字段，也不能替代普通 PATCH 的预审。 */
 export function updateJobEditorial(store, id, payload) {
   const job = getJobForMutation(store, id);
@@ -1116,6 +1121,10 @@ export function patchJob({ store, config, jobId, patch = {}, speciesStore = null
     if (cardPatch.greeting !== undefined) nextBouquet.defaultGreeting = cardPatch.greeting;
   } else if (greetingPatch !== undefined) {
     job.card = { ...(job.card || {}), greeting: greetingPatch };
+  }
+  // 普通编辑将花束改为容器时清掉原档位，避免跨类残留。
+  if (nextBouquet.sizeTierOverride && resolveBouquetTaxonomy(nextBouquet).primaryForm !== 'bouquet') {
+    delete nextBouquet.sizeTierOverride;
   }
   job.bouquet = nextBouquet;
   if (body.userPrompt !== undefined || body.prompt !== undefined || body.user_prompt !== undefined) {

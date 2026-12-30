@@ -88,14 +88,14 @@ export const SUB_FILTER_TABS = Object.freeze([
 ]);
 
 export const FORM_DIRECTORY_META = Object.freeze({
-  'korean-bouquet': Object.freeze({ name: '韩式手捧', subtitle: '柔雾花纸与轻纱手捧花', aliases: '韩式花束 韩系手捧花 蕾丝手捧花 轻盈纱裙 经典自然螺旋打法 手捧花束 标准花束 巨型花束' }),
-  'mini-bouquet': Object.freeze({ name: '迷你小束', subtitle: '悦己轻礼无负担', aliases: '迷你束 小花束 迷你花束 小手捧' }),
-  'french-bouquet': Object.freeze({ name: '法式自然', subtitle: '自然舒展手捧花', aliases: '法式手捧花 法式花束 手捧花束 标准花束 巨型花束' }),
+  'korean-bouquet': Object.freeze({ name: '韩式手捧', subtitle: '柔雾花纸与轻纱手捧花', aliases: '韩式花束 韩系手捧花 蕾丝手捧花 轻盈纱裙 经典自然螺旋打法 手捧花束 标准花束 巨型花束 小束 中束 大束 小花束 大花束' }),
+  'mini-bouquet': Object.freeze({ name: '迷你小束', subtitle: '悦己轻礼无负担', aliases: '迷你束 迷你花束 小手捧 小束 中束 大束 小花束 大花束' }),
+  'french-bouquet': Object.freeze({ name: '法式自然', subtitle: '自然舒展手捧花', aliases: '法式手捧花 法式花束 手捧花束 标准花束 巨型花束 小束 中束 大束 小花束 大花束' }),
   'hug-bucket': Object.freeze({ name: '抱抱桶', subtitle: '圆筒抱花礼', aliases: '花桶 礼桶 圆筒花桶 抱桶' }),
   'gift-box': Object.freeze({ name: '精致花盒', subtitle: '免插瓶的精致花礼', aliases: '鲜花花盒 花盒 礼盒 礼盒花盒 蛋糕花 鲜花蛋糕 蛋糕花盒' }),
-  'table-vase': Object.freeze({ name: '瓶插桌花', subtitle: '日常居家花艺', aliases: '瓶插 桌花 桌面花艺 桌花瓶插' }),
+  'table-vase': Object.freeze({ name: '瓶插', subtitle: '日常居家花艺', aliases: '瓶插桌花 瓶插 桌花 桌面花艺 桌花瓶插' }),
   'hand-basket': Object.freeze({ name: '手提花篮', subtitle: '松弛出片适合探望', aliases: '花篮 藤篮 手提花篮 开业花篮 开业花架' }),
-  'creative-bouquet': Object.freeze({ name: '创意花束', subtitle: '别致造型手捧花', aliases: '折翼花束 折纸花束 雕塑花束 盲盒花束 创意花束 创意手捧花 巨型花束' }),
+  'creative-bouquet': Object.freeze({ name: '创意花束', subtitle: '别致造型手捧花', aliases: '折翼花束 折纸花束 雕塑花束 盲盒花束 创意花束 创意手捧花 巨型花束 小束 中束 大束 小花束 大花束' }),
 });
 
 export const PRIMARY_FORMS = Object.freeze([
@@ -120,7 +120,7 @@ export const PRIMARY_FORM_FULL_LABEL = Object.freeze({
   'hug-bucket': '抱抱桶',
   'gift-box': '花盒',
   'hand-basket': '花篮',
-  'table-vase': '瓶插桌花',
+  'table-vase': '瓶插',
 });
 
 export const PRIMARY_FORM_TABS = Object.freeze([
@@ -131,9 +131,9 @@ export const PRIMARY_FORM_TABS = Object.freeze([
 export const SUB_FORM_TABS_BY_PRIMARY = Object.freeze({
   bouquet: Object.freeze([
     Object.freeze({ id: 'all', label: '全部', fullLabel: '花束' }),
-    Object.freeze({ id: 'handheld', label: '手捧', fullLabel: '手捧花束' }),
-    Object.freeze({ id: 'standard', label: '标准', fullLabel: '标准花束' }),
-    Object.freeze({ id: 'grand', label: '巨型', fullLabel: '巨型花束' }),
+    Object.freeze({ id: 'handheld', label: '小束', fullLabel: '小束' }),
+    Object.freeze({ id: 'standard', label: '中束', fullLabel: '中束' }),
+    Object.freeze({ id: 'grand', label: '大束', fullLabel: '大束' }),
   ]),
   'gift-box': Object.freeze([
     Object.freeze({ id: 'all', label: '全部', fullLabel: '花盒' }),
@@ -177,11 +177,12 @@ const BOUQUET_CONTAINER_FORMS = new Set([
   'creative-bouquet',
 ]);
 const VALID_SIZE_TIERS = new Set(BOUQUET_SIZE_TIERS);
-const GRAND_PREFIX_RE = /^(?:超大号|特大号|大号)/;
-const HANDHELD_PREFIX_RE = /迷你|单支|单手|小号|小中号|中小号|新娘手捧/;
-const CASCADE_PREFIX_RE = /瀑布/;
-const GRAND_TITLE_NOISE_RE = /大丽|大结|巨结|大折纸|大蝴蝶结|大朵|大花|大叶|大白|大粉|大红|大绿|大黄|大蓝|大紫|大橙|大橘/g;
-const GRAND_TITLE_STRONG_RE = /巨型|超大|特大|巨束|巨幅|百朵|99朵|盛大|抱满怀/;
+const GRAND_PREFIX_RE = /^(?:超大号|特大号)/;
+const HANDHELD_PREFIX_RE = /迷你|单支|袖珍|单手|小巧/;
+const TEMPLATE_GRAND_RE = /大束|大圆束|大花束|云朵大束|圆球大束|求婚大束|繁花大束/;
+const TEMPLATE_HANDHELD_RE = /小束|轻束|甜筒|单支|迷你|小花/;
+const GRAND_TITLE_NOISE_RE = /大丽|大结|巨结|大折纸|大蝴蝶结|大朵|大花(?!束)|大叶|大白|大粉|大红|大绿|大黄|大蓝|大紫|大橙|大橘/g;
+const GRAND_TITLE_STRONG_RE = /巨型|超大|特大|巨束|巨幅|百朵|99朵|盛大|抱满怀|奢华/;
 const CAKE_BOX_TITLE_RE = /蛋糕花盒|鲜花蛋糕|蛋糕盒/;
 const CAKE_BOX_BADGE_RE = /鲜花蛋糕/;
 const CAKE_BOX_SIZE_RE = /蛋糕礼/;
@@ -202,43 +203,62 @@ function extractSizeSpecPrefix(sizeSpec) {
   const text = String(sizeSpec || '').trim();
   if (!text) return '';
   const idx = text.search(/[·•]|约|\d/);
-  return (idx > 0 ? text.slice(0, idx) : '').trim();
+  return (idx < 0 ? text : text.slice(0, idx)).trim();
 }
 
-/**
- * 按口径 B 计算「花束」一级容器的物理尺寸档位（handheld / standard / grand）。
- * 非花束容器返回 null；兼容不含 sizeSpec 的精简摘要输入。
- */
-export function resolveBouquetSizeTier(bouquet) {
-  if (!bouquet || typeof bouquet !== 'object') return null;
-  const form = bouquetFormOf(bouquet) || 'creative-bouquet';
+export function normalizeSizeTierOverride(value) {
+  return VALID_SIZE_TIERS.has(value) ? value : null;
+}
+
+function countBouquetSpecies(item) {
+  // Studio 和云端详情以全量品种为准，不能只数用于聚类的主花。
+  const ids = new Set();
+  for (const list of [item.speciesIds, item.mainSpeciesIds, item.accentSpeciesIds]) {
+    if (!Array.isArray(list)) continue;
+    for (const id of list) {
+      if (typeof id === 'string' && id.trim()) ids.add(id.trim());
+    }
+  }
+  if (ids.size) return ids.size;
+  if (Array.isArray(item.flowers) && item.flowers.length) return item.flowers.length;
+  return String(item.stemsSummary || '').split(/[·、,，/]/).filter(part => part.trim()).length;
+}
+
+/** S1-v3 自动推荐。精简索引没有尺寸，沿用打包时投影的生效档。 */
+export function resolveAutoBouquetSizeTier(item) {
+  if (!item || typeof item !== 'object') return null;
+  const form = bouquetFormOf(item) || 'creative-bouquet';
   if (!BOUQUET_CONTAINER_FORMS.has(form)) return null;
+  const sizeSpec = typeof item.sizeSpec === 'string' ? item.sizeSpec.trim() : '';
+  if (!sizeSpec && VALID_SIZE_TIERS.has(item.sizeTier)) return item.sizeTier;
 
-  const existingTier = typeof bouquet.sizeTier === 'string' ? bouquet.sizeTier.trim() : '';
-  if (VALID_SIZE_TIERS.has(existingTier)) return existingTier;
-
-  const sizeSpec = typeof bouquet.sizeSpec === 'string' ? bouquet.sizeSpec : '';
   const prefix = extractSizeSpecPrefix(sizeSpec);
   const { w, h } = parseSizeSpecDims(sizeSpec);
-  const isCascade = CASCADE_PREFIX_RE.test(prefix) || (h !== null && h >= 54);
-  const titles = `${String(bouquet.shortName || '')} ${String(bouquet.name || '')}`;
-  const cleanedTitle = titles.replace(GRAND_TITLE_NOISE_RE, '');
+  const title = `${item.shortName || ''} ${item.name || ''}`.replace(GRAND_TITLE_NOISE_RE, '');
+  // 明示瀑布包含 26cm 的窄束。只凭高度推断时排除不足 28cm 的轻束和 40cm 起的饱满束。
+  const isCascade = prefix.includes('瀑布') || title.includes('瀑布') || (w >= 28 && w < 40 && h >= 46);
+  const template = prefix === '中大号' &&
+    ((w === 38 && (h === 45 || h === 50)) || (w === 42 && (h === 50 || h === 52)));
 
-  if (
-    GRAND_PREFIX_RE.test(prefix) ||
-    (w !== null && w >= 44) ||
-    GRAND_TITLE_STRONG_RE.test(cleanedTitle)
-  ) {
+  if (GRAND_PREFIX_RE.test(prefix) || w >= 46 ||
+      (prefix.startsWith('大号') && w >= 44 && !isCascade) ||
+      GRAND_TITLE_STRONG_RE.test(title) || (template && TEMPLATE_GRAND_RE.test(title))) {
     return 'grand';
   }
-  if (
-    form === 'mini-bouquet' ||
-    HANDHELD_PREFIX_RE.test(prefix) ||
-    (!isCascade && w !== null && w <= 34)
-  ) {
+  const speciesCount = countBouquetSpecies(item);
+  if (form === 'mini-bouquet') return w >= 26 && speciesCount >= 6 ? 'standard' : 'handheld';
+  if (HANDHELD_PREFIX_RE.test(prefix) ||
+      (template && speciesCount <= 2 && TEMPLATE_HANDHELD_RE.test(title)) ||
+      (!isCascade && w !== null && (w <= 28 || (w <= 30 && (speciesCount <= 3 || form === 'french-bouquet'))))) {
     return 'handheld';
   }
   return 'standard';
+}
+
+export function resolveBouquetSizeTier(item) {
+  const override = normalizeSizeTierOverride(item?.sizeTierOverride);
+  if (override && BOUQUET_CONTAINER_FORMS.has(bouquetFormOf(item) || 'creative-bouquet')) return override;
+  return resolveAutoBouquetSizeTier(item);
 }
 
 /**
@@ -256,6 +276,8 @@ export function resolveBouquetTaxonomy(bouquet) {
   let primaryForm;
   let subForm = null;
   let sizeTier = null;
+  let autoSizeTier = null;
+  let sizeTierOverride = null;
 
   const isOpeningStand =
     rawSubForm === 'basket-opening' ||
@@ -267,7 +289,9 @@ export function resolveBouquetTaxonomy(bouquet) {
     subForm = 'basket-opening';
   } else if (BOUQUET_CONTAINER_FORMS.has(form)) {
     primaryForm = 'bouquet';
-    sizeTier = resolveBouquetSizeTier(item);
+    autoSizeTier = resolveAutoBouquetSizeTier(item);
+    sizeTierOverride = normalizeSizeTierOverride(item.sizeTierOverride);
+    sizeTier = sizeTierOverride || autoSizeTier;
     subForm = sizeTier;
   } else if (form === 'hug-bucket') {
     primaryForm = 'hug-bucket';
@@ -296,6 +320,8 @@ export function resolveBouquetTaxonomy(bouquet) {
     primaryForm,
     subForm,
     sizeTier,
+    autoSizeTier,
+    sizeTierOverride,
     primaryLabel,
     subLabel,
     fullLabel,

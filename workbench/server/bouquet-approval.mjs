@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { PET_DB_DIGEST } from '../shared/pet-revision.mjs';
 import { deriveJobCluster, EDITORIAL_FIELDS, MATERIAL_TYPES } from '../shared/schema.mjs';
 
+const NON_APPROVAL_DISPLAY_FIELDS = [...EDITORIAL_FIELDS, 'sizeTierOverride'];
+
 export function canonicalJson(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map((v) => canonicalJson(v)).join(',')}]`;
@@ -61,7 +63,7 @@ function mediaOverrides(media = {}) {
 /** 保持首发签核的规范 JSON。原件字节由 coverSha256 单独验真，bindingDigest 联合绑定内容、封面和毒理。 */
 export function computeBouquetApprovalFingerprint(job, coverSha256) {
   const bouquet = { ...job.bouquet };
-  for (const key of EDITORIAL_FIELDS) delete bouquet[key];
+  for (const key of NON_APPROVAL_DISPLAY_FIELDS) delete bouquet[key];
   // 旧口径不含内部文案和可重建的标准值。其他新增花束字段默认参与签核。
   delete bouquet.aiReason;
   if (bouquet.coverImageKey === 'media/cover/cover.jpg') delete bouquet.coverImageKey;

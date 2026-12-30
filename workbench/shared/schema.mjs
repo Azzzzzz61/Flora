@@ -1,4 +1,4 @@
-import { FORM_LABEL_MAP, normalizeBouquetForm } from './catalog-algo.mjs';
+import { BOUQUET_SIZE_TIERS, FORM_LABEL_MAP, normalizeBouquetForm, resolveBouquetTaxonomy } from './catalog-algo.mjs';
 export { normalizeBouquetForm, LEGACY_BOUQUET_FORM_MAP as LEGACY_FORM_REMAP } from './catalog-algo.mjs';
 import { PET_SAFETY_DB, PET_LABELS, findPetRecord, processingConflict, recordIsSafe } from './pet-safety.mjs';
 
@@ -418,6 +418,15 @@ function pushError(details, field, message) {
   details.push({ field, message });
 }
 
+// 空值表示恢复自动。非法值必须在写入和发布边界拒绝，不能静默回落。
+export function sizeTierOverrideError(bouquet) {
+  const value = bouquet.sizeTierOverride;
+  if (value == null || value === '') return '';
+  if (!BOUQUET_SIZE_TIERS.includes(value)) return 'sizeTierOverride 必须属于 handheld / standard / grand';
+  if (!bouquet.form || resolveBouquetTaxonomy(bouquet).primaryForm !== 'bouquet') return '仅花束可设置大小档位';
+  return '';
+}
+
 export const EDITORIAL_BOOST_VALUES = Object.freeze([0, 1, 2]);
 export const EDITORIAL_FIELDS = Object.freeze(['editorialBoost', 'editorialStartDate', 'editorialEndDate']);
 
@@ -470,6 +479,8 @@ export function validateBouquet(input, options = {}) {
     pushError(details, '$', '花束数据必须是对象');
   }
   details.push(...editorialErrors(value));
+  const tierError = sizeTierOverrideError(value);
+  if (tierError) pushError(details, 'sizeTierOverride', tierError);
   if (!isNonEmptyString(value.id)) pushError(details, 'id', '花束 id 必填');
   if (!isNonEmptyString(value.shortName)) {
     pushError(details, 'shortName', 'shortName 必填');

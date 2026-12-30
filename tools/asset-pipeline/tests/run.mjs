@@ -101,6 +101,7 @@ import {
   buildCloudbaseReleaseBundle,
   computeBouquetApprovalFingerprint,
   deepZeroLeakScan,
+  diffBundleAgainstPrevious,
   explicitMaterialType,
   recomputeCanonicalQaDigest,
   shopBucketForJob,
@@ -2055,7 +2056,7 @@ im.save(cfg["path"], "JPEG", quality=92)
       assert.deepEqual(files.map(sha256File), after);
     });
 
-    await runTest('editorial PATCH → cloudbase-pack: 免审、零详情重传、业务改动强制拒签', async () => {
+    await runTest('editorial / size-tier PATCH → cloudbase-pack: 免审、零详情重传、业务改动强制拒签', async () => {
       const dataDir = path.join(dir, 'editorial');
       const app = await startStudioServer({
         port: 0, dataDir, seed: false, env: { FLORA_SKIP_FLORA_BASE: '1' },
@@ -2074,7 +2075,8 @@ im.save(cfg["path"], "JPEG", quality=92)
         const detail = objects.get(summary.detailKey).buffer;
         assert.doesNotMatch(detail.toString(), /editorial|shopBucket|shefloral_sg|sizeTier|subForm/);
         assert.deepEqual(deepZeroLeakScan(summary, { privateTexts: ['shefloral_sg'] }), []);
-        return { summary, detail, version: result.bundle.version };
+        assert.doesNotMatch(JSON.stringify(summary), /sizeTierOverride|autoSizeTier/);
+        return { summary, detail, version: result.bundle.version, bundle: result.bundle };
       };
       try {
         const speciesDir = path.join(dataDir, 'species', 'rose');
@@ -2099,6 +2101,26 @@ im.save(cfg["path"], "JPEG", quality=92)
         const before = unpack();
         assert.equal(before.summary.shopBucket, shopBucketForJob(job));
         assert.doesNotMatch(JSON.stringify(before.summary), /editorial/);
+        const sizePath = app.url + '/api/jobs/' + job.id + '/size-tier';
+        for (const sizeTierOverride of ['grand', 'handheld', 'standard', null]) {
+          const patched = await fetch(sizePath, {
+            method: 'PATCH', body: JSON.stringify({ sizeTierOverride }),
+            headers: { Origin: app.url, 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
+          });
+          assert.equal(patched.status, 200);
+          const current = unpack();
+          const sizeTier = sizeTierOverride || before.summary.sizeTier;
+          assert.deepEqual(current.summary, { ...before.summary, sizeTier });
+          assert.equal(current.summary.detailKey, before.summary.detailKey);
+          assert.deepEqual(current.detail, before.detail);
+          const delta = diffBundleAgainstPrevious(current.bundle, new Set(before.bundle.objects.keys()));
+          assert.equal(delta.toUpload.some(obj => obj.key === before.summary.detailKey), false);
+          if (sizeTier !== before.summary.sizeTier) {
+            assert.notEqual(current.bundle.manifest.indexes.bouquetsKey, before.bundle.manifest.indexes.bouquetsKey);
+          }
+        }
+        assert.equal(unpack().version, before.version);
+        assert.ok(deepZeroLeakScan({ nested: { sizeTierOverride: 'grand' } }).some(f => f.code === 'FORBIDDEN_PUBLIC_KEY'));
         const res = await fetch(app.url + '/api/jobs/' + job.id + '/editorial', {
           method: 'PATCH', body: JSON.stringify(schedule),
           headers: { Origin: app.url, 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
@@ -2131,7 +2153,7 @@ im.save(cfg["path"], "JPEG", quality=92)
 
         const hash = changed => computeBouquetApprovalFingerprint(changed, cover).contentSha256;
         for (const mutation of [
-          { shortName: '新花名' }, { form: 'table-vase' }, { materialType: 'dried-preserved' },
+          { shortName: '新花名' }, { sizeSpec: '约 55×60cm' }, { form: 'table-vase' }, { materialType: 'dried-preserved' },
           { orb: ['#FFFFFF'] }, { mainSpeciesIds: ['other'] }, { coverImageKey: 'images/new.jpg' },
           { stems: [{ ...updated.bouquet.stems[0], editorialBoost: 2 }] }, { futureBusinessField: 1 },
         ]) {
@@ -2823,11 +2845,11 @@ await runTest('cloudbase-media: Plan A spec (640px WebP q80 + 1200/960px progres
   }
 });
 
-await runTest('taxonomy v2 SSOT: 口径 B 尺寸档位、瀑布保护、亚克力/蛋糕/开业归位与精简摘要降级', async () => {
+await runTest('taxonomy v2 SSOT: S1-v3 尺寸档位、瀑布保护、亚克力/蛋糕/开业归位与精简摘要降级', async () => {
   assert.deepEqual(PRIMARY_FORMS, ['bouquet', 'hug-bucket', 'gift-box', 'hand-basket', 'table-vase']);
   assert.deepEqual(PRIMARY_FORM_TABS.map((t) => t.label), ['推荐', '花束', '抱抱桶', '花盒', '花篮', '瓶插']);
   assert.equal(PRIMARY_FORM_SHORT_LABEL['table-vase'], '瓶插');
-  assert.equal(PRIMARY_FORM_FULL_LABEL['table-vase'], '瓶插桌花');
+  assert.equal(PRIMARY_FORM_FULL_LABEL['table-vase'], '瓶插');
   assert.equal(SUB_FORM_MIN_BUCKET_COUNT, 4);
   assert.deepEqual(SUB_FORM_TABS_BY_PRIMARY.bouquet.map((t) => t.id), ['all', 'handheld', 'standard', 'grand']);
   assert.deepEqual(SUB_FORM_TABS_BY_PRIMARY['gift-box'].map((t) => t.id), ['all', 'box-regular', 'box-cake']);
@@ -2847,17 +2869,20 @@ await runTest('taxonomy v2 SSOT: 口径 B 尺寸档位、瀑布保护、亚克�
   assert.ok(FORM_DIRECTORY_META['korean-bouquet'].aliases.includes('手捧花束'));
   assert.ok(FORM_DIRECTORY_META['korean-bouquet'].aliases.includes('巨型花束'));
 
-  // 口径 B：瀑布保护（宽<=34 但高>=54 或前缀含瀑布，保持 standard 不入 handheld）
+  for (const term of ['小束', '中束', '大束', '小花束', '大花束']) {
+    assert.ok(FORM_DIRECTORY_META['korean-bouquet'].aliases.split(' ').includes(term));
+  }
+  // 明示瀑布或窄长束保护，24cm 未标瀑布仍属小束。
   assert.equal(resolveBouquetSizeTier({ form: 'french-bouquet', shortName: '纯白长瀑手捧', sizeSpec: '瀑布手捧 · 约 28×66cm' }), 'standard');
-  assert.equal(resolveBouquetSizeTier({ form: 'french-bouquet', shortName: '弧线白马蹄莲', sizeSpec: '约24×54cm' }), 'standard');
-  assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '百合蓝星花束', sizeSpec: '中号 · 约 34×42cm' }), 'handheld');
+  assert.equal(resolveBouquetSizeTier({ form: 'french-bouquet', shortName: '弧线白马蹄莲', sizeSpec: '约24×54cm' }), 'handheld');
+  assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '百合蓝星花束', sizeSpec: '中号 · 约 34×42cm' }), 'standard');
   assert.equal(resolveBouquetSizeTier({ form: 'mini-bouquet', shortName: '燕麦甜粉迷你束', sizeSpec: '小巧迷你 · 约 22×28cm' }), 'handheld');
 
-  // 口径 B：12 束真巨型标题校准 + 干扰词排除（大丽/大结/巨结/大折纸/大蝴蝶结不得误判为 grand）
+  // 大束标题校准 + 干扰词排除（大丽/大结/巨结/大折纸/大蝴蝶结不得误判为 grand）
   assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '繁花粉芍药巨束', name: '莎拉粉芍药盛大圆球纯白褶皱巨型花束', sizeSpec: '中大号 · 约 42×50cm' }), 'grand');
   assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '百朵粉玫盛大束', name: '戴安娜浅粉玫瑰超大型纯白波浪手捧花束', sizeSpec: '中大号 · 约 42×50cm' }), 'grand');
   assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '粉大丽大折纸束', name: '奶油大丽花配白色大蝴蝶结大结花束', sizeSpec: '中大号 · 约 42×50cm' }), 'standard');
-  assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '女王芍药粉束', sizeSpec: '中大号 · 约 44×50cm' }), 'grand');
+  assert.equal(resolveBouquetSizeTier({ form: 'korean-bouquet', shortName: '女王芍药粉束', sizeSpec: '中大号 · 约 44×50cm' }), 'standard');
   assert.equal(resolveBouquetSizeTier({ form: 'gift-box', shortName: '粉玫瑰礼盒', sizeSpec: '大号 · 约 46×30cm' }), null);
 
   // 8 束亚克力盒归花盒、4 束蛋糕花精准命中且不误伤韩式蛋糕束与郁金香花箱

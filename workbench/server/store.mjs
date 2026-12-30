@@ -3,7 +3,8 @@ import { withFileTransaction } from './file-transaction.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { currentPetRevision } from '../shared/pet-revision.mjs';
-import { deriveBouquetFields, deriveJobCluster, EDITORIAL_FIELDS, LEGACY_FORM_REMAP, isSafeRelativeMediaKey, resolveMaterialType, stripQuantitySuffix } from '../shared/schema.mjs';
+import { deriveBouquetFields, deriveJobCluster, EDITORIAL_FIELDS, LEGACY_FORM_REMAP, isSafeRelativeMediaKey, resolveMaterialType, sizeTierOverrideError, stripQuantitySuffix } from '../shared/schema.mjs';
+import { normalizeSizeTierOverride, resolveBouquetTaxonomy } from '../shared/catalog-algo.mjs';
 import { CATALOG_SPECIES, loadFloraBouquetCatalog } from './catalog.mjs';
 import {
   PET_DB_DIGEST,
@@ -20,6 +21,10 @@ export const JOBS_STORE_VERSION = 2;
 export const QA_CACHE_FILE = 'qa-cache.json';
 export const IMPORT_LEDGER_FILE = 'import-ledger.json';
 export const STUDIO_PREFS_FILE = 'studio-prefs.json';
+
+export function nextRevision(previous) {
+  return new Date(Math.max(Date.now(), (Date.parse(previous) || 0) + 1)).toISOString();
+}
 
 function isEnvFlagEnabled(env, key) {
   const raw = env && typeof env === 'object' ? env[key] : undefined;
@@ -542,12 +547,12 @@ export function createStore(options = {}) {
     return { version: QA_CACHE_VERSION, rulesDigest: QA_RULES_DIGEST, petDbDigest: PET_DB_DIGEST, entries };
   }
 
-  function writeStateFiles(nextJobs, nextLedger, nextGen, editorial = null) {
+  function writeStateFiles(nextJobs, nextLedger, nextGen, displayUpdate = null) {
     const now = new Date().toISOString();
     const diskJobs = nextJobs.map(job => {
       const record = stripDerivedQaForDisk(job);
       const original = legacyViews.get(job?.id);
-      const revision = job === editorial?.job ? editorial.previous.updatedAt : job.updatedAt;
+      const revision = job === displayUpdate?.job ? displayUpdate.previous.updatedAt : job.updatedAt;
       if (original && revision === original.updatedAt && job.bouquet.form === original.form) {
         const bouquet = { ...record.bouquet, form: original.bouquet.form };
         if (original.bouquet.clusterKey === undefined) delete bouquet.clusterKey;
@@ -556,7 +561,7 @@ export function createStore(options = {}) {
       }
       return record;
     });
-    const cache = editorial?.cache ?? buildQaCache(nextJobs);
+    const cache = displayUpdate?.cache ?? buildQaCache(nextJobs);
     // 先切换索引与主库，最后才允许发布同代回执。任一 rename 失败恢复旧快照。
     withFileTransaction((tx) => {
       tx.snapshot(qaCacheFile);
@@ -803,15 +808,37 @@ export function createStore(options = {}) {
     return job;
   }
 
-  // 仅替换排期和审计信息。常规 saveJob 会规范化 QA 并重建全量缓存，不能用于免审写入。
-  function saveJobEditorial({ id, bouquet, history, updatedAt }) {
+  function saveJobEditorial(update) {
+    return saveJobDisplayFields(update, EDITORIAL_FIELDS, 'store-editorial');
+  }
+
+  function saveJobSizeTier(id, sizeTierOverride) {
+    const job = getJob(id);
+    if (!job) throw Object.assign(new Error('任务不存在'), { statusCode: 404 });
+    if (!job.bouquet?.form || resolveBouquetTaxonomy(job.bouquet).primaryForm !== 'bouquet') {
+      throw Object.assign(new Error('仅花束可调整大小档位'), { statusCode: 400 });
+    }
+    const error = sizeTierOverrideError({ ...job.bouquet, sizeTierOverride });
+    if (error) throw Object.assign(new Error(error), { statusCode: 400 });
+    const before = normalizeSizeTierOverride(job.bouquet.sizeTierOverride);
+    const after = normalizeSizeTierOverride(sizeTierOverride);
+    const updatedAt = nextRevision(job.updatedAt);
+    const event = { at: updatedAt, action: 'size_tier_updated', detail: JSON.stringify({ before, after }) };
+    return saveJobDisplayFields({
+      id, updatedAt, bouquet: after ? { sizeTierOverride: after } : {},
+      history: [...(job.history || []), event].slice(-40),
+    }, ['sizeTierOverride'], 'store-size-tier');
+  }
+
+  // 两条免审路径分别限定字段。常规 saveJob 会规范化 QA 并重建全量缓存。
+  function saveJobDisplayFields({ id, bouquet, history, updatedAt }, keys, lockName) {
     const previous = getJob(id);
     const job = { ...previous, bouquet: { ...previous.bouquet }, history, updatedAt };
-    for (const key of EDITORIAL_FIELDS) {
+    for (const key of keys) {
       if (bouquet[key] === undefined) delete job.bouquet[key];
       else job.bouquet[key] = bouquet[key];
     }
-    return runWithLock('store-editorial', () => {
+    return runWithLock(lockName, () => {
       const existing = readQaCacheFile(qaCacheFile).data;
       // 同代旧规则缓存保留原始摘要和内容，绝不把跨代缓存挂到当前任务。
       const cache = existing?.generation === generation ? existing : buildQaCache([]);
@@ -822,7 +849,7 @@ export function createStore(options = {}) {
           JSON.stringify(entry.qa) === JSON.stringify(previous.qa)) {
         entry.jobUpdatedAt = updatedAt;
       } else {
-        setJobQaStaleState(job, true, getJobQaStaleReason(previous) || '主推调整前 QA 缓存已过期');
+        setJobQaStaleState(job, true, getJobQaStaleReason(previous) || '展示字段调整前 QA 缓存已过期');
         if (entry?.jobUpdatedAt === updatedAt) delete cache.entries[id];
       }
       const next = jobs.map(item => item === previous ? job : item);
@@ -970,6 +997,7 @@ export function createStore(options = {}) {
     createJob,
     saveJob,
     saveJobEditorial,
+    saveJobSizeTier,
     updateJob,
     removeJob,
     unpublishJob,
