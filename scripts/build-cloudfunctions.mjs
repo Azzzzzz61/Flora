@@ -34,6 +34,7 @@ const FUNCTION_SPECS = Object.freeze([
   {
     name: 'flora-catalog',
     forbiddenPatterns: [
+      /feedback/i,
       /\b(?:INSERT|UPDATE|DELETE)\s+(?:INTO\s+|FROM\s+)?[a-z_"`]/i,
       /\b(?:user_profiles|saved_bouquets|user_ops|user_undos|user_avatar_tickets|rate_limits)\b/i,
       /create(?:Postgres|Document|Memory|Pg|Doc)?(?:Publish|User|Mock)|bootstrap(?:User|Publish)|verifyAdminCaller|verifyStaging|deleteStaging|promoteToPublic|putPrivateObject|putStaging|avatar\.ticket|approval_digest|pg-publish|doc-publish|storage-write/i,
@@ -48,6 +49,7 @@ const FUNCTION_SPECS = Object.freeze([
   {
     name: 'flora-catalog-publish',
     forbiddenPatterns: [
+      /feedback-record|user\.feedback\.submit/i,
       /user-service/i,
       /catalog-service/i,
       /\bmemory\.mjs\b/i,
@@ -57,6 +59,7 @@ const FUNCTION_SPECS = Object.freeze([
   {
     name: 'flora-user',
     forbiddenPatterns: [
+      /feedback-admin|feedback\.admin\./i,
       /publish-service/i,
       /catalog-service/i,
       /\bmemory\.mjs\b/i,
@@ -360,7 +363,14 @@ export function assertV2Bundle(name, code, zipBytes) {
   if (LOCAL_PATH_PATTERN.test(code) || /(?:cos-nodejs-sdk-v5|wx-server-sdk)/.test(code)) {
     throw new Error(`[${name}] V2 包包含非法路径或旧版依赖`);
   }
+  // SDK 的 IANA MIME 表包含 mbms-user-service-description+xml。最终字节匹配完整模块名，
+  // Flora 自身的源码与 esbuild 输入图仍执行上面的严格跨职责检查。
+  if ((name === 'flora-user' && /feedback-admin|feedback\.admin\.|publish-service\.mjs/i.test(code)) ||
+      (name === 'flora-catalog-publish' && /user\.feedback\.submit|user-service\.mjs|memory\.mjs/i.test(code))) {
+    throw new Error('反馈读写职责泄漏');
+  }
   if (name === 'flora-catalog' && (
+    /user_feedback|feedback\.admin\.|user\.feedback\.submit/i.test(code) ||
     /\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+[\w."`]+\s+SET)\b/i.test(code) ||
     /\b(?:user_profiles|saved_bouquets|user_ops|user_undos|user_avatar_tickets|rate_limits)\b/i.test(code) ||
     /catalog\.admin\.|verifyAdminCaller|promoteToPublic|verifyStaging|deleteStaging|putStaging|putPrivateObject|copyObjectIfAbsent|putObjectIfAbsent|avatar\.ticket|approval_digest/i.test(code)

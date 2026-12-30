@@ -41,6 +41,9 @@ export function wrapWritableDb(rawDb, { sdkKind = 'tcb' } = {}) {
   }
 
   return {
+    ...(typeof rawDb.createCollection === 'function'
+      ? { createCollection(name) { return rawDb.createCollection(name); } }
+      : {}),
     collection(name) {
       return wrapCollection(rawDb.collection(name));
     },

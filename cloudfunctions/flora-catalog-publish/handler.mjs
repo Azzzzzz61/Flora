@@ -1,5 +1,6 @@
 import { createRuntimeVerifyAdminCaller } from '../_shared/runtime/admin-auth.mjs';
 import { ERROR_CODES, FloraError, buildSafeLogEntry, createRequestId, errorEnvelope, okEnvelope } from '../_shared/errors.mjs';
+import { listFeedbackAdmin, updateFeedbackAdmin } from '../_shared/feedback-admin-service.mjs';
 import { createPublishService } from '../_shared/publish-service.mjs';
 import { parseRequestEnvelope } from '../_shared/validation-core.mjs';
 
@@ -13,6 +14,8 @@ import { parseRequestEnvelope } from '../_shared/validation-core.mjs';
  */
 
 const ALLOWED_OPS = new Set([
+  'feedback.admin.list',
+  'feedback.admin.updateStatus',
   'catalog.admin.planPart',
   'catalog.admin.probe',
   'catalog.admin.cleanup',
@@ -26,6 +29,7 @@ const ALLOWED_OPS = new Set([
 
 export function createPublishHandler({
   catalogRepo,
+  feedbackRepo,
   objectStore,
   envId,
   verifyAdminCaller = createRuntimeVerifyAdminCaller(),
@@ -62,6 +66,12 @@ export function createPublishHandler({
         : req.input;
 
       switch (op) {
+        case 'feedback.admin.list':
+          data = await listFeedbackAdmin({ feedbackRepo, envId }, mergedInput);
+          break;
+        case 'feedback.admin.updateStatus':
+          data = await updateFeedbackAdmin({ feedbackRepo, envId }, mergedInput);
+          break;
         case 'catalog.admin.planPart':
           data = await service.planPart(mergedInput);
           break;
@@ -109,7 +119,7 @@ export function createPublishHandler({
       if (typeof logger === 'function') {
         logger(buildSafeLogEntry({
           requestId,
-          op,
+          op: ALLOWED_OPS.has(op) ? op : 'unknown',
           code: env.code,
           durationMs: Date.now() - startMs,
         }));

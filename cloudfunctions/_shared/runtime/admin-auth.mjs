@@ -57,6 +57,9 @@ export function createRuntimeVerifyAdminCaller({ env = process.env, clock = Date
     const iam = context?.iamAuth;
     if (iam?.verifiedByPlatform !== true || iam.channel !== 'tcb-iam-admin' || !principals.has(iam.principal)) return false;
     if (!serverEvidence(context) || !serverEvidence(env)) return false;
+    // 来信可能包含联系方式，旧 IAM 通道也必须有独立签名，不能降级为单因子。
+    if (typeof event?.op === 'string' && event.op.trim().startsWith('feedback.admin.') &&
+        (!secret || secret.length < 32 || !serverEvidence(context, true))) return false;
     if (!secret) return enforce !== 'true' && env.FLORA_PUBLISH_ADMIN_SECRET === undefined && event?.proof === undefined;
     const { proof, ...request } = event || {};
     if (!proof || !Number.isSafeInteger(proof.timestamp) || Math.abs(clock() - proof.timestamp) > 60000 ||

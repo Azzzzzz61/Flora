@@ -19,6 +19,7 @@ export function createMockPostgresPool({ max = 2 } = {}) {
     user_ops: new Map(),
     user_undos: new Map(),
     user_avatar_tickets: new Map(),
+    user_feedback: new Map(),
     rate_limits: new Map(),
   };
   const queryLog = [];
@@ -36,6 +37,7 @@ export function createMockPostgresPool({ max = 2 } = {}) {
       user_ops: new Map([...src.user_ops.entries()].map(([k, v]) => [k, JSON.parse(JSON.stringify(v))])),
       user_undos: new Map([...src.user_undos.entries()].map(([k, v]) => [k, JSON.parse(JSON.stringify(v))])),
       user_avatar_tickets: new Map([...src.user_avatar_tickets.entries()].map(([k, v]) => [k, JSON.parse(JSON.stringify(v))])),
+      user_feedback: structuredClone(src.user_feedback),
       rate_limits: new Map([...src.rate_limits.entries()].map(([k, v]) => [k, JSON.parse(JSON.stringify(v))])),
     };
   }
@@ -337,6 +339,33 @@ export function createMockPostgresPool({ max = 2 } = {}) {
       const t = [...state.user_avatar_tickets.values()].find(x => x._openid === params[0] && x.file_id === params[1]);
       if (t && checkRls(params[0])) t.status = 'revoked';
       return { rows: [], rowCount: t ? 1 : 0 };
+    }
+    if (norm.startsWith('INSERT INTO flora.user_feedback')) {
+      const [id, openid, category, content, contact, meta, createdAt] = params;
+      if (!checkRls(openid)) throw new Error('RLS policy violation on flora.user_feedback');
+      state.user_feedback.set(id, { id, openid, category, content, contact, clientMeta: JSON.parse(meta),
+        status: 'unread', devNote: '', createdAt, updatedAt: createdAt });
+      return { rows: [], rowCount: 1 };
+    }
+    if (norm.includes('FROM flora.user_feedback')) {
+      const [category, status, limit, offset] = params;
+      const rows = [...state.user_feedback.values()].filter(r => category === 'all' || r.category === category);
+      if (norm.includes('GROUP BY status')) {
+        const counts = new Map();
+        for (const r of rows) counts.set(r.status, (counts.get(r.status) || 0) + 1);
+        return { rows: [...counts].map(([status, total]) => ({ status, total })), rowCount: counts.size };
+      }
+      const items = rows.filter(r => status === 'all' || r.status === status)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+        .slice(offset, offset + limit);
+      return { rows: items, rowCount: items.length };
+    }
+    if (norm.startsWith('UPDATE flora.user_feedback')) {
+      const [id, status, note, updatedAt] = params;
+      const row = state.user_feedback.get(id);
+      if (!row) return { rows: [], rowCount: 0 };
+      Object.assign(row, { status: status ?? row.status, devNote: note ?? row.devNote, updatedAt });
+      return { rows: [row], rowCount: 1 };
     }
     if (norm.startsWith('INSERT INTO flora.rate_limits')) {
       const [owner, bucket, window_start] = params;

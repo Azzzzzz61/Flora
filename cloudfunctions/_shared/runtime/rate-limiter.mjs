@@ -12,7 +12,8 @@ import { deterministicDocKey } from '../validation.mjs';
  * - 缺失持久限流器时 fail-closed 返回 50301 (`CONFIG_UNVERIFIED:rate_limiter`)。
  */
 
-const ALLOWED_BUCKETS = new Set(['read', 'write', 'avatar']);
+export const FEEDBACK_RATE_LIMIT = Object.freeze({ limit: 5, windowMs: 60 * 60 * 1000 });
+const ALLOWED_BUCKETS = new Set(['read', 'write', 'avatar', 'feedback']);
 const RATE_LIMIT_COLLECTION = 'rate_limits';
 
 function assertLimiterArgs(owner, bucket, limit, windowMs) {

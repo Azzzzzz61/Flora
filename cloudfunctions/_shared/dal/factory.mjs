@@ -1,3 +1,4 @@
+import { createFeedbackAdminDal } from './feedback-admin-dal.mjs';
 import { assertVerifiedDriverConfig } from './interface.mjs';
 import {
   createMemoryCatalogRepo,
@@ -24,12 +25,14 @@ export function createFloraDal(config = {}) {
     envId: config.envId,
     privateBucket: config.privateBucket,
   });
+  const feedback = new Map();
+  const feedbackRepo = createFeedbackAdminDal({ ...config, feedback, clock });
   const rateLimiter = config.rateLimiter || createMemoryRateLimiter({ clock });
 
   if (config.driver === 'memory') {
     const catalogRepo = createMemoryCatalogRepo({ clock });
-    const userRepo = createMemoryUserRepo({ catalogRepo, clock });
-    return { driver: 'memory', catalogRepo, userRepo, objectStore, rateLimiter };
+    const userRepo = createMemoryUserRepo({ catalogRepo, feedback, clock });
+    return { driver: 'memory', feedbackRepo, catalogRepo, userRepo, objectStore, rateLimiter };
   }
 
   if (config.driver === 'document') {
@@ -41,14 +44,14 @@ export function createFloraDal(config = {}) {
       docKind,
       clock,
     });
-    return { driver: 'document', docKind, catalogRepo, userRepo, objectStore, rateLimiter };
+    return { driver: 'document', feedbackRepo, docKind, catalogRepo, userRepo, objectStore, rateLimiter };
   }
 
   if (config.driver === 'postgres') {
     assertSafePgPoolConfig(config.pgPoolConfig || { max: config.pgPool?.max ?? 2 });
     const catalogRepo = createPostgresCatalogRepo({ pgPool: config.pgPool, clock });
     const userRepo = createPostgresUserRepo({ pgPool: config.pgPool, clock });
-    return { driver: 'postgres', catalogRepo, userRepo, objectStore, rateLimiter };
+    return { driver: 'postgres', feedbackRepo, catalogRepo, userRepo, objectStore, rateLimiter };
   }
 
   throw new Error('Unreachable driver');

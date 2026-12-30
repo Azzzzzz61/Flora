@@ -13,6 +13,7 @@ import { MAX_USER_REQUEST_BYTES, parseRequestEnvelope } from '../_shared/validat
  */
 
 const ALLOWED_OPS = new Set([
+  'user.feedback.submit',
   'user.me',
   'user.saved.page',
   'user.saved.get',
@@ -77,7 +78,7 @@ function extractTrustedWxIdentity(
   if (runtimeContext && 'requestOpenId' in runtimeContext && runtimeContext.requestOpenId !== openId) {
     throw new FloraError(ERROR_CODES.UNAUTHORIZED, '请求身份隔离校验失败', 'cross_request_identity_mismatch');
   }
-  return { owner: openId, appId };
+  return { owner: openId, appId, source };
 }
 
 export function createUserHandler({
@@ -113,7 +114,7 @@ export function createUserHandler({
 
     try {
       // 1. 同步提取并校验可信微信上下文（先于一切解析与 DAL 访问）
-      const { owner } = extractTrustedWxIdentity(getWXContext, runtimeContext, {
+      const { owner, source } = extractTrustedWxIdentity(getWXContext, runtimeContext, {
         expectedAppId,
         expectedEnvId: envId,
         allowDevtoolsChannel,
@@ -134,6 +135,10 @@ export function createUserHandler({
 
       let data;
       switch (op) {
+        case 'user.feedback.submit':
+          parseAndValidateSourceChannel(source, false);
+          data = await service.submitFeedback({ openId: owner }, req.input);
+          break;
         case 'user.me':
           data = await service.me(owner, req.input);
           break;
@@ -203,7 +208,7 @@ export function createUserHandler({
       if (typeof logger === 'function') {
         logger(buildSafeLogEntry({
           requestId,
-          op,
+          op: ALLOWED_OPS.has(op) ? op : 'unknown',
           code: env.code,
           durationMs: Date.now() - startMs,
         }));

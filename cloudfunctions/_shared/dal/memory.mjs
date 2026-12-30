@@ -1,3 +1,4 @@
+import { newFeedbackRecord } from './feedback-record.mjs';
 import { transition } from './avatar-ticket.mjs';
 import { checkPlan, memberDigest } from '../release-integrity.mjs';
 import crypto from 'node:crypto';
@@ -397,7 +398,7 @@ export function createMemoryCatalogRepo({ clock = () => Date.now() } = {}) {
 /**
  * 内存 UserRepo 实现（严格按 owner 隔离、串行事务队列、200 收藏硬上限、24h 幂等、60s 单次撤销）
  */
-export function createMemoryUserRepo({ catalogRepo, clock = () => Date.now() } = {}) {
+export function createMemoryUserRepo({ catalogRepo, feedback = new Map(), clock = () => Date.now() } = {}) {
   const ownerQueues = new Map();
   const roots = new Map();
   const savedByOwner = new Map();
@@ -440,6 +441,11 @@ export function createMemoryUserRepo({ catalogRepo, clock = () => Date.now() } =
 
   return {
     driver: 'memory',
+    async createUserFeedback(input) {
+      const row = newFeedbackRecord(input);
+      feedback.set(row.id, deepClone(row));
+      return row;
+    },
     async read(owner) {
       assertOwnerBound(owner);
       const root = roots.get(owner);

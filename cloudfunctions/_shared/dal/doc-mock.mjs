@@ -15,7 +15,7 @@ export function createMockCloudBaseDocClient() {
     return v === undefined ? undefined : JSON.parse(JSON.stringify(v));
   }
 
-  function makeCollectionHandle(backingMap, inTx, dirty) {
+  function makeCollectionHandle(backingMap, inTx, dirty, name) {
     return {
       doc(id) {
         return {
@@ -35,18 +35,34 @@ export function createMockCloudBaseDocClient() {
           },
         };
       },
-      where() {
+      where(filters) {
         if (inTx) {
           throw new Error('CloudBase document transaction forbids where() queries');
         }
-        throw new Error('Use explicit indexed query helper outside transactions');
+        if (name !== 'user_feedback') throw new Error('Use explicit indexed query helper outside transactions');
+        const rows = [...backingMap.values()].filter(row =>
+          Object.entries(filters).every(([key, val]) => row[key] === val));
+        const sort = [];
+        let start = 0, size = 100;
+        return {
+          orderBy(key, direction) { sort.push([key, direction]); return this; },
+          skip(n) { start = n; return this; },
+          limit(n) { size = n; return this; },
+          async count() { return { total: rows.length }; },
+          async get() {
+            for (const [key, direction] of sort.reverse()) {
+              rows.sort((a, b) => a[key].localeCompare(b[key]) * (direction === 'desc' ? -1 : 1));
+            }
+            return { data: clone(rows.slice(start, start + size)) };
+          },
+        };
       },
     };
   }
 
   return {
     collection(name) {
-      return makeCollectionHandle(getColMap(name), false);
+      return makeCollectionHandle(getColMap(name), false, null, name);
     },
     async querySavedByOwner(owner) {
       const col = getColMap('saved_bouquets');

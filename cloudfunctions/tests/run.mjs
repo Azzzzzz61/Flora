@@ -40,6 +40,7 @@ import { deriveBouquetFields } from '../../workbench/shared/schema.mjs';
 import { QA_RULES_DIGEST, runAutoQA, runSpeciesAutoQa } from '../../workbench/server/auto-qa.mjs';
 
 import { ERROR_CODES } from '../_shared/errors.mjs';
+import { createFeedbackAdminDal } from '../_shared/dal/feedback-admin-dal.mjs';
 import { createFloraDal } from '../_shared/dal/factory.mjs';
 import { createDocumentCatalogRepo, createMockCloudBaseDocClient } from '../_shared/dal/document.mjs';
 import { createMemoryObjectStore, createMemoryUserRepo } from '../_shared/dal/memory.mjs';
@@ -653,6 +654,11 @@ await runTest('1.2 近分交错、种子换序与分页无重漏，放宽时锁�
 // =========================================================================
 await runTest('2. PostgreSQL schema.sql & flora-catalog physical isolation security audit', () => {
   const sql = fs.readFileSync(path.join(THIS_DIR, '..', '_shared', 'dal', 'schema.sql'), 'utf8');
+  assert.match(sql, /CHECK \(bucket IN \('read', 'write', 'avatar', 'feedback'\)\)/);
+  assert.match(sql, /user_feedback FORCE ROW LEVEL SECURITY/);
+  assert.match(sql, /user_feedback FOR INSERT TO flora_user_app\s+WITH CHECK \(openid = nullif/);
+  assert.match(sql, /GRANT SELECT, UPDATE \(status, dev_note, updated_at\) ON flora.user_feedback TO flora_catalog_publisher/);
+  assert.doesNotMatch(sql, /GRANT [^;]*DELETE[^;]*flora\.user_feedback|GRANT [^;]*SELECT[^;]*flora\.user_feedback TO flora_user_app/);
   assert.match(sql, /CREATE SCHEMA IF NOT EXISTS flora;/);
   assert.match(sql, /REVOKE ALL ON SCHEMA flora FROM PUBLIC;/);
   assert.match(sql, /flora_catalog_reader/);
@@ -2216,6 +2222,9 @@ await runTest('7. G1/G7: build-cloudfunctions isolated bundles boot via real ESM
     assert.equal(fs.existsSync(path.join(buildOut, 'flora-catalog-publish', '_shared', 'catalog-service.mjs')), false);
     assert.equal(fs.existsSync(path.join(buildOut, 'flora-catalog-publish', '_shared', 'user-service.mjs')), false);
     assert.equal(fs.existsSync(path.join(buildOut, 'flora-user', '_shared', 'publish-service.mjs')), false);
+    assert.equal(fs.existsSync(path.join(buildOut, 'flora-user', '_shared', 'feedback-admin-service.mjs')), false);
+    assert.equal(fs.existsSync(path.join(buildOut, 'flora-catalog-publish', '_shared', 'dal', 'memory.mjs')), false);
+    assert.equal(fs.existsSync(path.join(buildOut, 'flora-catalog', '_shared', 'feedback-core.mjs')), false);
     assert.equal(fs.existsSync(path.join(buildOut, 'flora-user', '_shared', 'catalog-service.mjs')), false);
     assert.equal(fs.existsSync(path.join(buildOut, 'flora-user', '_shared', 'runtime', 'rate-limiter.mjs')), true);
   } finally {
@@ -3985,6 +3994,187 @@ await runTest('V2 promote and seal create immutable public JSON, JPEG and WebP f
   }
 });
 
+function feedbackAdmin(dal, logs = []) {
+  const secret = crypto.randomUUID();
+  const env = { ...v2Env, FLORA_PUBLISH_ALLOWED_PRINCIPALS: '101', FLORA_PUBLISH_ADMIN_SECRET: secret };
+  const headers = { 'x-administrator': 'true', 'x-usertype': 'B_SIDE_USER', 'x-flora-admin-secret': secret };
+  const ctx = { extendedContext: { uin: '101', namespace: ENV_ID }, httpContext: { headers } };
+  const handler = createPublishHandler({ ...dal, envId: ENV_ID,
+    verifyAdminCaller: createRuntimeVerifyAdminCaller({ env }), logger: e => logs.push(e) });
+  const call = (op, input, context = ctx) => handler({ apiVersion: 1, op: 'feedback.admin.' + op, input }, context);
+  return { call, ctx, secret };
+}
+
+const submitEvent = input => ({ apiVersion: 1, op: 'user.feedback.submit', input });
+
+for (const driver of DRIVER_FACTORIES) {
+  await runTest('反馈全流程 ' + driver.name, async () => {
+    let now = Date.UTC(2026, 1, 1);
+    const clock = () => now;
+    const dal = driver.build(clock);
+    const logs = [];
+    const user = id => createUserHandler({ ...dal, clock, getWXContext: makeWxContext(id), envId: ENV_ID,
+      logger: e => logs.push(e) });
+    const guest = user('guest-private-id'), member = user('member-private-id');
+    assert.equal((await guest({ apiVersion: 1, op: 'user.me' })).data.hasProfile, false);
+    const first = await guest(submitEvent({ category: 'bug', content: '  私密反馈e\u0301 ', contact: '私密邮箱',
+      clientMeta: { recEnabled: false, system: 'test' } }));
+    assert.equal(first.code, 0);
+    const { id } = first.data;
+    assert.match(id, /^fb_[0-9a-z]+_[0-9a-z]+$/);
+    assert.deepEqual(first.data, { id, status: 'unread', createdAt: new Date(now).toISOString() });
+    const profile = await member({ apiVersion: 1, op: 'user.profile.put', mutationId: crypto.randomUUID(),
+      input: { nickname: '花友', avatarKey: '', city: '不展示', policyAgreed: true } });
+    assert.equal(profile.code, 0);
+    now++;
+    const second = await member(submitEvent({ category: 'bug', content: '第二封', contact: '' }));
+    assert.equal(second.code, 0);
+    now++;
+    const third = await guest(submitEvent({ content: '花'.repeat(500) }));
+    assert.equal(third.code, 0);
+    const { call, secret } = feedbackAdmin(dal, logs);
+    const inbox = await call('list', { env: ENV_ID, limit: 1, offset: 1 });
+    assert.equal(inbox.code, 0);
+    assert.deepEqual(inbox.data.counts, { all: 3, unread: 3, read: 0, archived: 0 });
+    assert.equal(inbox.data.hasMore, true);
+    assert.equal(inbox.data.items.length, 1);
+    assert.equal(inbox.data.items[0].id, second.data.id);
+    assert.equal(inbox.data.items[0].contact, '');
+    const updated = await call('updateStatus', { id, status: 'read', devNote: '记'.repeat(200) });
+    assert.equal(updated.code, 0);
+    assert.equal(updated.data.status, 'read');
+    assert.equal(updated.data.updatedAt, new Date(now).toISOString());
+    assert.equal(updated.data.senderTag, 'u_' + sha256Hex(ENV_ID + ':fb:guest-private-id').slice(0, 8));
+    assert.equal(updated.data.content, '私密反馈é');
+    assert.equal(updated.data.contact, '私密邮箱');
+    assert.deepEqual(updated.data.clientMeta, { recEnabled: false, system: 'test' });
+    const filtered = await call('list', { category: 'bug', status: 'read' });
+    assert.deepEqual(filtered.data, { counts: { all: 2, unread: 1, read: 1, archived: 0 },
+      total: 1, hasMore: false, items: [updated.data] });
+    assert.equal((await call('updateStatus', { id, status: 'archived' })).data.devNote.length, 200);
+    assert.equal((await call('updateStatus', { id, devNote: '' })).data.status, 'archived');
+    const final = await call('list', {});
+    assert.deepEqual(final.data.counts, { all: 3, unread: 2, read: 0, archived: 1 });
+    assert.equal(final.data.items[0].category, 'other');
+    assert.equal(final.data.items[2].devNote, '');
+    assert.doesNotMatch(JSON.stringify([inbox, filtered, updated, final]), /openid|private-id/i);
+    for (const patch of [{}, { status: 'deleted' }, { devNote: '<a>' }, { devNote: '记'.repeat(201) },
+      { content: '篡改', status: 'read' }, { devNote: null }, { id: '', status: 'read' }]) {
+      assert.equal((await call('updateStatus', { id, ...patch })).code, 40001);
+    }
+    for (const query of [{ limit: 0 }, { limit: 101 }, { offset: -1 }, { status: 'bad' }, { category: 'bad' }]) {
+      assert.equal((await call('list', query)).code, 40001);
+    }
+    assert.equal((await call('updateStatus', { id: 'missing', status: 'read' })).code, 40401);
+    assert.equal((await call('delete', { id })).code, 40301);
+    assert.equal((await call('list', { env: 'wrong' })).code, 40301);
+    assert.doesNotMatch(JSON.stringify(logs), /私密|private-id|openid/i);
+    assert.ok(!JSON.stringify(logs).includes(secret));
+  });
+}
+
+await runTest('反馈输入闭合、持久限流与通道隔离', async () => {
+  let now = Date.UTC(2026, 1, 1);
+  const clock = () => now;
+  const dbClient = createMockCloudBaseDocClient();
+  const pgPool = createMockPostgresPool();
+  for (const rateLimiter of [createDocumentRateLimiter({ dbClient, clock }), createPostgresRateLimiter({ pgPool, clock })]) {
+    const deps = { userRepo: createMemoryUserRepo(), envId: ENV_ID, getWXContext: makeWxContext('visitor'), clock };
+    const handler = createUserHandler({ ...deps, rateLimiter });
+    for (const invalid of [{ content: '' }, { content: '  ' }, { content: 'a'.repeat(501) },
+      { content: 'a\u202e' }, { content: '\ud800' }, { content: 'javascript:alert()' }, { content: '<p>' },
+      { contact: 'a'.repeat(65) }, { contact: null }, { contact: 'a\n' }, { category: 'unknown' },
+      { _openid: 'x' }, { status: 'read' }, { devNote: '' }, { clientMeta: null }, { clientMeta: [] },
+      ...[{ openid: 'x' }, { owner: 'x' }, { role: 'x' }, { model: {} }, { platform: 'a'.repeat(49) },
+        { brand: '<b>' }, { recEnabled: 1 }, { status: 'read' }].map(clientMeta => ({ clientMeta }))]) {
+      assert.equal((await handler(submitEvent({ content: 'x', ...invalid }))).code, 40001);
+    }
+    const event = submitEvent({ content: '你好' });
+    for (const source of ['wx_devtools', 'scf', 'wx_client,wx_devtools']) {
+      const denied = createUserHandler({ ...deps, rateLimiter, allowDevtoolsChannel: true, getWXContext: makeWxContext('visitor', { source }) });
+      assert.equal((await denied(event)).code, 40301);
+    }
+    const mpChannel = createUserHandler({
+      ...deps,
+      rateLimiter,
+      getWXContext: makeWxContext('mp-visitor', { source: 'wx_miniprogram' }),
+    });
+    assert.equal((await mpChannel(event)).code, 0);
+    assert.equal((await createUserHandler(deps)(event)).code, 50301);
+    for (let i = 0; i < 5; i++) assert.equal((await handler(event)).code, 0);
+    const denied = await handler(event);
+    assert.equal(denied.code, 42901);
+    assert.equal(denied.message, '提交太频繁啦，请 1 小时后再试');
+    now += 3600000;
+    assert.equal((await handler(event)).code, 0);
+  }
+});
+
+await runTest('反馈双因子鉴权拒绝客户端、无密钥及旧 IAM 单因子', async () => {
+  const dal = createFloraDal({ driver: 'memory' });
+  const { call, ctx } = feedbackAdmin(dal);
+  const user = createUserHandler({ ...dal, envId: ENV_ID, getWXContext: makeWxContext('guest') });
+  const verify = createRuntimeVerifyAdminCaller({ env: { FLORA_PUBLISH_ALLOWED_PRINCIPALS: 'ops-publisher' } });
+  for (const action of ['list', 'updateStatus']) {
+    const op = 'feedback.admin.' + action;
+    assert.equal((await user({ apiVersion: 1, op })).code, 40301);
+    assert.equal(verify(makeIamContext(), { op: ' ' + op }), false);
+    for (const bad of [{ source: 'wx_client' }, { source: 'wx_devtools' }, { nested: { WX_OPENID: 'x' } },
+      { httpContext: { headers: { ...ctx.httpContext.headers, 'x-flora-admin-secret': '' } } },
+      { extendedContext: { ...ctx.extendedContext, uin: '102' } }]) {
+      assert.equal((await call(action, {}, { ...ctx, ...bad })).code, 40301);
+    }
+  }
+});
+
+await runTest('pgdoc 真实发布适配器仅对集合缺失返回空收件箱', async () => {
+  for (const error of [{ errCode: -502005 }, { code: 'DATABASE_COLLECTION_NOT_EXIST' },
+    new Error('collection user_feedback does not exist'), { statusCode: 403, code: '-502005' }, new Error('timeout')]) {
+    const dbClient = { collection() { throw error; } };
+    const repo = createFeedbackAdminDal({ driver: 'document', dbClient });
+    const promise = repo.listFeedbackForAdmin({ status: 'all', category: 'all', limit: 50, offset: 0 });
+    if (error.statusCode || error.message === 'timeout') await assert.rejects(promise);
+    else assert.deepEqual(await promise, { items: [], total: 0, hasMore: false, counts: { all: 0, unread: 0, read: 0, archived: 0 } });
+  }
+  const raw = createMockCloudBaseDocClient();
+  let created = 0;
+  let hasCollection = false;
+  const rawWithFirstWrite = {
+    ...raw,
+    async createCollection(name) {
+      assert.equal(name, 'user_feedback');
+      created += 1;
+      if (hasCollection) throw Object.assign(new Error('collection already exists'), { code: 'DATABASE_COLLECTION_ALREADY_EXIST' });
+      hasCollection = true;
+      return { requestId: 'req_create_col' };
+    },
+    collection(name) {
+      const col = raw.collection(name);
+      if (name !== 'user_feedback') return col;
+      return {
+        ...col,
+        doc(id) {
+          const d = col.doc(id);
+          return {
+            ...d,
+            async set(doc) {
+              if (!hasCollection) throw Object.assign(new Error('collection user_feedback does not exist'), { errCode: -502005 });
+              return d.set(doc);
+            },
+          };
+        },
+      };
+    },
+  };
+  const deps = await bootstrapPublishRuntime({ objectStore: {} }, { ...v2Env, CLOUDBASE_APIKEY: crypto.randomUUID() },
+    { tcbModuleLoader: async () => ({ init: () => ({ database: () => raw }) }) });
+  const userRepo = createFloraDal({ driver: 'document', dbClient: wrapRealDocumentDbClient(rawWithFirstWrite) }).userRepo;
+  const { id } = await userRepo.createUserFeedback({ openid: 'guest', content: 'x', category: 'other', contact: '', clientMeta: {}, now: Date.now() });
+  assert.equal(created, 1);
+  assert.equal((await deps.feedbackRepo.listFeedbackForAdmin({ status: 'all', category: 'all', limit: 10, offset: 0 })).total, 1);
+  assert.equal((await deps.feedbackRepo.updateFeedbackForAdmin(id, { status: 'archived' })).status, 'archived');
+});
+
 await runTest('V2 ZIP artifacts load with no installed dependencies and reject catalog leaks', async () => {
   const outDir = fs.realpathSync(makeTempDir('cf-v2'));
   try {
@@ -4023,7 +4213,16 @@ await runTest('V2 ZIP artifacts load with no installed dependencies and reject c
     assert.deepEqual(JSON.parse(denied).map(r => [r.code, r.message, r.data]),
       [[40101, '平台请求上下文缺失', null], [40101, '开发者工具渠道未开放', null], [40101, '平台请求身份不一致', null]]);
     assert.doesNotMatch(denied, /oTestOwner|oTestOther/);
-    assert.throws(() => assertV2Bundle('flora-user', '', 1_400_000));
+    for (const name of ['flora-user', 'flora-catalog-publish']) {
+      assert.throws(() => assertV2Bundle(name, '', 1_400_000));
+      assert.throws(() => assertV2Bundle(name, 'wx-server-sdk', 500));
+    }
+    for (const leak of ['feedback-admin-service.mjs', 'feedback.admin.list', 'publish-service.mjs']) {
+      assert.throws(() => assertV2Bundle('flora-user', leak, 500));
+    }
+    for (const leak of ['user-service.mjs', 'user.feedback.submit', 'memory.mjs']) {
+      assert.throws(() => assertV2Bundle('flora-catalog-publish', leak, 500));
+    }
     for (const leak of ['INSERT INTO t', 'UPDATE t SET x=2', 'DELETE FROM t', 'rate_limits',
       'user_profiles', 'catalog.admin.plan', 'putObjectIfAbsent', 'wx-server-sdk']) {
       assert.throws(() => assertV2Bundle('flora-catalog', leak, 500));

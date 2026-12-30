@@ -1,3 +1,5 @@
+import { isMissingFeedbackCollection } from '../feedback-core.mjs';
+import { newFeedbackRecord } from './feedback-record.mjs';
 import { getDocOrNull } from './doc-get.mjs';
 import { transition } from './avatar-ticket.mjs';
 import crypto from 'node:crypto';
@@ -58,6 +60,23 @@ export function createDocumentUserRepo({ dbClient, appId = 'wx4b648e2f9b410591',
   return {
     driver: 'document',
     docKind,
+    async createUserFeedback(input) {
+      const row = newFeedbackRecord(input);
+      const write = () => dbClient.collection('user_feedback').doc(row.id).set(row);
+      try {
+        await write();
+      } catch (error) {
+        if (!isMissingFeedbackCollection(error) || typeof dbClient.createCollection !== 'function') throw error;
+        try {
+          await dbClient.createCollection('user_feedback');
+        } catch (createErr) {
+          const detail = String(createErr?.code ?? createErr?.errCode ?? '') + ' ' + String(createErr?.message || createErr?.errMsg || '');
+          if (!/EXIST|ALREADY/i.test(detail)) throw createErr;
+        }
+        await write();
+      }
+      return row;
+    },
     async read(owner) {
       assertOwnerBound(owner);
       const rk = rootKey(owner);

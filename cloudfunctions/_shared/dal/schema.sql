@@ -129,11 +129,31 @@ CREATE TABLE IF NOT EXISTS flora.user_avatar_tickets (
 ALTER TABLE flora.user_avatar_tickets ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS flora.rate_limits (
   _openid text NOT NULL,
-  bucket text NOT NULL CHECK (bucket IN ('read', 'write', 'avatar')),
+  bucket text NOT NULL,
   window_start timestamptz NOT NULL,
   hits int NOT NULL DEFAULT 0 CHECK (hits >= 0),
   PRIMARY KEY (_openid, bucket, window_start)
 );
+
+-- 同步升级已有安装的自动命名 CHECK 约束。
+ALTER TABLE flora.rate_limits DROP CONSTRAINT IF EXISTS rate_limits_bucket_check;
+ALTER TABLE flora.rate_limits ADD CONSTRAINT rate_limits_bucket_check
+  CHECK (bucket IN ('read', 'write', 'avatar', 'feedback'));
+
+CREATE TABLE IF NOT EXISTS flora.user_feedback (
+  id text PRIMARY KEY,
+  openid text NOT NULL,
+  category text NOT NULL CHECK (category IN ('feature', 'flower', 'bug', 'other')),
+  content text NOT NULL CHECK (char_length(content) BETWEEN 1 AND 500),
+  contact text NOT NULL DEFAULT '' CHECK (char_length(contact) <= 64),
+  status text NOT NULL DEFAULT 'unread' CHECK (status IN ('unread', 'read', 'archived')),
+  dev_note text NOT NULL DEFAULT '' CHECK (char_length(dev_note) <= 200),
+  client_meta jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(client_meta) = 'object'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS user_feedback_status_created ON flora.user_feedback (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS user_feedback_owner_created ON flora.user_feedback (openid, created_at DESC);
 
 -- 只读视图：flora-catalog 仅可查 committed 且未撤销的发行版
 CREATE OR REPLACE VIEW flora.committed_releases AS
@@ -225,6 +245,9 @@ GRANT SELECT, INSERT ON flora.releases, flora.bouquets, flora.species TO flora_c
 GRANT SELECT, INSERT, UPDATE (payload) ON flora.publish_pages TO flora_catalog_publisher;
 GRANT UPDATE (state, updated_at, promotion) ON flora.releases TO flora_catalog_publisher;
 GRANT UPDATE (version, previous, epoch, updated_at) ON flora.catalog_head TO flora_catalog_publisher;
+GRANT INSERT (id, openid, category, content, contact, client_meta, created_at, updated_at)
+  ON flora.user_feedback TO flora_user_app;
+GRANT SELECT, UPDATE (status, dev_note, updated_at) ON flora.user_feedback TO flora_catalog_publisher;
 GRANT SELECT ON flora.live_bouquets TO flora_user_app;
 GRANT SELECT, INSERT ON flora.user_profiles, flora.saved_bouquets, flora.user_ops,
   flora.user_undos, flora.user_avatar_tickets, flora.rate_limits TO flora_user_app;
@@ -276,6 +299,17 @@ CREATE POLICY flora_user_avatar_tickets_owner ON flora.user_avatar_tickets
   FOR ALL TO flora_user_app
   USING (_openid = nullif(current_setting('flora.owner', true), ''))
   WITH CHECK (_openid = nullif(current_setting('flora.owner', true), ''));
+
+ALTER TABLE flora.user_feedback ENABLE ROW LEVEL SECURITY;
+ALTER TABLE flora.user_feedback FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS flora_feedback_submit ON flora.user_feedback;
+CREATE POLICY flora_feedback_submit ON flora.user_feedback FOR INSERT TO flora_user_app
+  WITH CHECK (openid = nullif(current_setting('flora.owner', true), '') AND status = 'unread' AND dev_note = '');
+DROP POLICY IF EXISTS flora_feedback_list ON flora.user_feedback;
+CREATE POLICY flora_feedback_list ON flora.user_feedback FOR SELECT TO flora_catalog_publisher USING (true);
+DROP POLICY IF EXISTS flora_feedback_update ON flora.user_feedback;
+CREATE POLICY flora_feedback_update ON flora.user_feedback FOR UPDATE TO flora_catalog_publisher
+  USING (true) WITH CHECK (true);
 
 ALTER TABLE flora.rate_limits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE flora.rate_limits FORCE ROW LEVEL SECURITY;

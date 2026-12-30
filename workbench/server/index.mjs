@@ -1,3 +1,5 @@
+import { validateFeedbackAdminListInput, validateFeedbackAdminUpdateInput } from '../../cloudfunctions/_shared/feedback-core.mjs';
+import { createFeedbackClient } from './feedback-client.mjs';
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -176,20 +178,23 @@ function timingSafeEqualStr(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
-function assertProtectedWriteRequest(req, security, pathname) {
+function assertStudioSession(req, security, requireOrigin) {
   const boundPort = Number(security.getPort ? security.getPort() : security.boundPort || 0);
   const sessionToken = String(security.sessionToken || '');
-  if (!sameStudioOrigin(req, boundPort) || !req.headers.origin) {
-    throw httpError('仅允许本机 Studio 同源写入，请检查 Host、Origin 与 Sec-Fetch-Site', 403);
+  if (!sameStudioOrigin(req, boundPort) || (requireOrigin && !req.headers.origin)) {
+    throw httpError('仅允许本机 Studio 同源请求，请检查 Host、Origin 与 Sec-Fetch-Site', 403);
   }
+  if (!sessionToken || !timingSafeEqualStr(req.headers['x-flora-studio-token'], sessionToken)) {
+    throw httpError('缺少或无效的本地受保护会话 / CSRF 令牌', 403);
+  }
+}
+
+function assertProtectedWriteRequest(req, security, pathname) {
+  assertStudioSession(req, security, true);
   const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   const upload = req.method === 'POST' && /^\/api\/(?:jobs|species)(?:\/[^/]+\/(?:replace-image|regenerate))?$/.test(pathname);
   if (contentType !== 'application/json' && !(upload && contentType === 'multipart/form-data')) {
     throw httpError('请使用 application/json，图片上传可使用 multipart/form-data', 415);
-  }
-  const headerToken = req.headers['x-flora-studio-token'];
-  if (!sessionToken || !timingSafeEqualStr(headerToken, sessionToken)) {
-    throw httpError('缺少或无效的本地受保护会话 / CSRF 令牌', 403);
   }
 }
 
@@ -1569,7 +1574,48 @@ async function openExport(req, res, config, { distDir, id, records, requestedVer
   }
 }
 
-async function handleApi(req, res, url, { store, speciesStore, config, security = {} }) {
+async function feedbackConfigured(client) {
+  try {
+    return (await client.getConfigStatus()).configured === true;
+  } catch {
+    return false;
+  }
+}
+
+async function handleFeedback(req, res, url, id, client, config, boundPort) {
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  let input;
+  try {
+    if (id === undefined) {
+      const query = Object.fromEntries(url.searchParams);
+      for (const key of ['limit', 'offset']) {
+        if (key in query && /^\d+$/.test(query[key])) query[key] = Number(query[key]);
+      }
+      input = validateFeedbackAdminListInput(query);
+    } else {
+      const patch = parseJsonBuffer(await readBody(req));
+      if (Object.hasOwn(patch, 'id')) throw httpError('不可覆盖来信标识', 400);
+      input = validateFeedbackAdminUpdateInput({ ...patch, id: decodeURIComponent(id) });
+    }
+  } catch {
+    return sendError(req, res, 400, '来信查询或更新参数不合法', config);
+  }
+
+  try {
+    const { id: feedbackId, ...patch } = input;
+    const result = id === undefined ? await client.listFeedback(input) : await client.updateFeedback(feedbackId, patch);
+    // 即使旧版云函数或适配器意外携带身份字段，也不得传入浏览器。
+    const safe = JSON.parse(JSON.stringify(result, (key, value) => /^_?openid$/i.test(key) ? undefined : value));
+    const status = safe.ok === false ? ({ 40001: 400, 40301: 403, 40401: 404 }[safe.code] || 503) : 200;
+    sendJson(req, res, status, safe, config, boundPort);
+  } catch {
+    sendJson(req, res, 503, {
+      ok: false, configured: await feedbackConfigured(client), reachable: false, error: '反馈收件箱暂不可用',
+    }, config, boundPort);
+  }
+}
+
+async function handleApi(req, res, url, { store, speciesStore, config, security = {}, feedbackClient }) {
   const boundPort = Number(security.getPort ? security.getPort() : security.boundPort || 0);
   let pathname = url.pathname;
   if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
@@ -1581,6 +1627,15 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     return;
   }
   if (method !== 'GET' && method !== 'HEAD') assertProtectedWriteRequest(req, security, pathname);
+  if (method === 'GET' && pathname === '/api/feedback') {
+    // 同源浏览器 GET 可能省略 Origin，仍须校验 Host、Sec-Fetch-Site 和令牌。
+    assertStudioSession(req, security, false);
+    return handleFeedback(req, res, url, undefined, feedbackClient, config, boundPort);
+  }
+  const feedbackPath = /^\/api\/feedback\/([^/]+)$/.exec(pathname);
+  if (method === 'PATCH' && feedbackPath) {
+    return handleFeedback(req, res, url, feedbackPath[1], feedbackClient, config, boundPort);
+  }
   if (pathname === '/api/status' && (method === 'GET' || method === 'HEAD')) {
     const publicStatus = getPublicStatus(config);
     const webDir = path.resolve(config.webDir || DEFAULT_WEB_DIR);
@@ -1592,6 +1647,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       200,
       {
         ...publicStatus,
+        feedbackConfigured: await feedbackConfigured(feedbackClient),
         ...(allowCsrf && security.sessionToken ? { csrfToken: security.sessionToken } : {}),
         petDbDigest: PET_DB_DIGEST,
         storeVersion: store.getVersion(),
@@ -2175,7 +2231,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
   sendError(req, res, 404, 'API 路由不存在', config);
 }
 
-function createRequestHandler({ store, speciesStore, config, security = {} }) {
+function createRequestHandler({ store, speciesStore, config, security = {}, feedbackClient }) {
   return async function requestHandler(req, res) {
     try {
       const host = req.headers.host || '127.0.0.1';
@@ -2188,7 +2244,7 @@ function createRequestHandler({ store, speciesStore, config, security = {} }) {
       }
       const pathname = url.pathname;
       if (pathname.startsWith('/api/')) {
-        await handleApi(req, res, url, { store, speciesStore, config, security });
+        await handleApi(req, res, url, { store, speciesStore, config, security, feedbackClient });
         return;
       }
       if (pathname.startsWith('/files/')) {
@@ -2336,7 +2392,8 @@ export async function startServer(options = {}) {
       sessionToken,
       getPort: () => actualPort,
     };
-    const handler = createRequestHandler({ store, speciesStore, config, security });
+    const feedbackClient = options.feedbackClient ?? createFeedbackClient({ env: options.env, repoRoot: options.repoRoot });
+    const handler = createRequestHandler({ store, speciesStore, config, security, feedbackClient });
     server = http.createServer((req, res) => {
       handler(req, res);
     });
@@ -2400,6 +2457,7 @@ export async function startServer(options = {}) {
   }
 }
 
+export const startStudioServer = startServer;
 export const createStudioServer = startServer;
 export const createServer = startServer;
 export const createRequestHandlerForTest = createRequestHandler;

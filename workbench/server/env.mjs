@@ -153,13 +153,22 @@ export function getPublicStatus(config) {
   };
 }
 
+const CLOUD_SECRETS = [
+  'CLOUDBASE_APIKEY', 'CLOUDBASE_API_KEY', 'FLORA_PUBLISH_ADMIN_SECRET',
+  'TENCENT_SECRET_ID', 'TENCENT_SECRET_KEY', 'TENCENT_SESSION_TOKEN',
+  'TENCENTCLOUD_SECRETID', 'TENCENTCLOUD_SECRETKEY', 'TENCENTCLOUD_SESSIONTOKEN',
+  'COS_SECRET_ID', 'COS_SECRET_KEY', 'COS_SESSION_TOKEN', 'FLORA_PUBLISH_DATABASE_URL',
+  'FLORA_PUBLISH_PGPASSWORD', 'DATABASE_URL', 'PGPASSWORD',
+];
+
 export function redactSecrets(text, config) {
   let value = String(text ?? '');
-  for (const secret of [config?.visionApiKey, config?.imageApiKey]) {
-    if (typeof secret === 'string' && secret.length > 0) {
-      value = value.split(secret).join('[REDACTED]');
-    }
-  }
+  const secrets = [config?.visionApiKey, config?.imageApiKey,
+    ...CLOUD_SECRETS.flatMap(key => [config?.[key], process.env[key]])];
+  // 先替换长凭据，避免共享前缀导致后半段泄漏。兼容 JSON 转义后的字符串。
+  const tokens = secrets.filter(s => typeof s === 'string' && s)
+    .flatMap(s => [s, JSON.stringify(s).slice(1, -1)]).sort((a, b) => b.length - a.length);
+  for (const secret of new Set(tokens)) value = value.replaceAll(secret, '[REDACTED]');
   return value;
 }
 

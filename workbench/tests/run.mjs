@@ -49,7 +49,8 @@ import { startServer } from '../server/index.mjs';
 import { createStore, readStudioPrefs } from '../server/store.mjs';
 import { createSpeciesStore } from '../server/species-store.mjs';
 import { SPECIES_MASTERS_DIR, buildBouquetIngredients } from '../server/catalog.mjs';
-import { loadConfig } from '../server/env.mjs';
+import { loadConfig, redactSecrets } from '../server/env.mjs';
+import { createFeedbackClient } from '../server/feedback-client.mjs';
 import {
   resolveDefaultStudioDataDir,
   resolveExternalStudioDataDir,
@@ -405,6 +406,93 @@ function verifySpeciesPackage(pkgDir, expectedSpeciesId, expectedUserPrompt) {
     }
   }
   return { exportedSpecies, provenance, qaReport, allFiles };
+}
+
+async function checkFeedbackInbox(tempRoot) {
+  step('用户来信同源令牌、云端双因子代理、脱敏与离线降级');
+  const keys = ['CLOUDBASE_APIKEY', 'FLORA_PUBLISH_ADMIN_SECRET', 'TENCENT_SECRET_ID',
+    'TENCENT_SECRET_KEY', 'TENCENT_SESSION_TOKEN', 'TENCENTCLOUD_SECRETKEY', 'TENCENTCLOUD_SESSIONTOKEN'];
+  const credentials = Object.fromEntries(keys.map(k => [k, crypto.randomUUID()]));
+  const env = { ...credentials, FLORA_ENV_ID: 'test-feedback', FLORA_ALLOWED_ENVS: 'test-feedback',
+    FLORA_STAGING_BUCKET: 'staging', FLORA_PUBLISH_FUNCTION: 'flora-catalog-publish' };
+  const hasSecret = str => Object.values(credentials).some(secret => str.includes(secret));
+  check(!hasSecret(redactSecrets(JSON.stringify(credentials), env)), 'CloudBase 与腾讯凭据必须完全脱敏');
+  const calls = [];
+  const row = { id: 'fb_1_x', senderTag: 'u_ba001234', _openid: 'private-id',
+    clientMeta: { openid: 'private-id' }, contact: '选填联系', status: 'unread', devNote: '' };
+  const counts = { all: 1, unread: 1, read: 0, archived: 0 };
+  let offline = false;
+  const client = createFeedbackClient({ env, repoRoot: tempRoot, fetchImpl: async (url, init) => {
+    if (offline) throw new Error(credentials.TENCENT_SECRET_KEY);
+    const { op, input } = JSON.parse(init.body);
+    calls.push({ url, op, input, authorized: init.headers.Authorization === 'Bearer ' + credentials.CLOUDBASE_APIKEY &&
+      init.headers['X-Flora-Admin-Secret'] === credentials.FLORA_PUBLISH_ADMIN_SECRET });
+    const data = op === 'feedback.admin.list'
+      ? { items: [row], total: 1, counts, hasMore: false }
+      : { ...row, devNote: input.devNote, status: input.status };
+    return Response.json({ result: { code: 0, data } });
+  } });
+  checkEqual(await client.getConfigStatus(), { configured: true }, '配置查询只提供布尔值');
+  const options = { port: 0, seed: false, dataDir: path.join(tempRoot, 'feedback-data'),
+    distDir: path.join(tempRoot, 'feedback-dist'), env: {}, repoRoot: tempRoot, envPath: path.join(tempRoot, 'missing') };
+  const app = await startServer({ ...options, feedbackClient: client });
+  try {
+    const status = await rawRequest(app.url, '/api/status');
+    check(status.body.feedbackConfigured && !hasSecret(status.text), '状态含就绪标识且不得泄露云端凭据');
+    const headers = { Origin: app.url, 'Content-Type': 'application/json', 'X-Flora-Studio-Token': status.body.csrfToken };
+    const path = '/api/feedback';
+    const itemPath = path + '/' + row.id;
+    for (const method of ['GET', 'PATCH']) {
+      for (const bad of [{ Origin: app.url, 'Content-Type': 'application/json' },
+        { ...headers, 'X-Flora-Studio-Token': 'wrong' }, { ...headers, Origin: 'https://foreign.invalid' },
+        { ...headers, 'Sec-Fetch-Site': 'cross-site' }]) {
+        const res = await rawRequest(app.url, method === 'GET' ? path : itemPath, { method, headers: bad });
+        checkEqual(res.status, 403, method + ' 跨源或无有效令牌必须被拒');
+        check(!res.text.includes(row.contact), '拒绝响应不可泄露联系方式');
+      }
+    }
+    checkEqual(calls.length, 0, '拒绝访问时不可调用云端');
+    const list = await rawRequest(app.url, path + '?category=bug&status=unread&limit=12&offset=0',
+      { headers: { 'X-Flora-Studio-Token': status.body.csrfToken } });
+    checkEqual(list.status, 200, '同源 GET 仅带有效令牌可查询');
+    checkEqual(list.body.counts, counts, '收件箱统计应透传');
+    checkEqual(list.body.items[0].senderTag, row.senderTag, '保留匿名标识');
+    checkEqual(list.body.items[0].contact, row.contact, '已授权用户可查选填联系');
+    checkEqual(list.headers.get('cache-control'), 'no-store', '敏感响应不可缓存');
+    checkEqual(calls[0].input, { env: env.FLORA_ENV_ID, category: 'bug', status: 'unread', limit: 12, offset: 0 },
+      '查询参数应转换为云端约定类型并携带绑定环境');
+    const patch = { status: 'read', devNote: '已跟进' };
+    const result = await rawRequest(app.url, itemPath, { method: 'PATCH', headers, body: JSON.stringify(patch) });
+    checkEqual(result.status, 200, '同源 PATCH 可更新');
+    checkEqual([result.body.item.status, result.body.item.devNote], ['read', '已跟进'], '状态与备注可更新');
+    checkEqual(calls[1].input, { ...patch, id: row.id, env: env.FLORA_ENV_ID }, '更新只提交允许的字段');
+    checkEqual(calls.map(c => c.op), ['feedback.admin.list', 'feedback.admin.updateStatus'], '只访问来信管理操作');
+    check(calls.every(c => c.authorized && c.url.endsWith('/functions/flora-catalog-publish')), '双因子只发到发布函数');
+    for (const res of [list, result]) {
+      check(!/openid|private-id/i.test(res.text) && !hasSecret(res.text), '来信响应二次递归剥离身份与密钥');
+    }
+    checkEqual((await rawRequest(app.url, itemPath, { method: 'PATCH', headers,
+      body: JSON.stringify({ ...patch, id: 'other' }) })).status, 400, '不可覆盖路径中的目标');
+    checkEqual((await rawRequest(app.url, path + '?limit=101', { headers })).status, 400, '拒绝过大的页');
+    offline = true;
+    const down = await rawRequest(app.url, path, { headers });
+    check(down.status === 503 && down.body.configured && !down.body.reachable && !hasSecret(down.text),
+      '断网时返回安全的结构化错误');
+  } finally {
+    await app.close();
+  }
+  const unconfigured = await startServer(options);
+  try {
+    const status = await rawRequest(unconfigured.url, '/api/status');
+    checkEqual(status.body.feedbackConfigured, false, '未配置时状态明确且不影响 Studio 启动');
+    const res = await rawRequest(unconfigured.url, '/api/feedback', {
+      headers: { 'X-Flora-Studio-Token': status.body.csrfToken },
+    });
+    check(res.status === 503 && !res.body.ok && !res.body.configured && !res.body.reachable &&
+      res.body.error.includes('未配置'), '无凭据时本地降级');
+  } finally {
+    await unconfigured.close();
+  }
 }
 
 async function main() {
@@ -1959,6 +2047,7 @@ async function main() {
     );
     info('旧版 jobs.json 自动迁移无异常');
 
+    await checkFeedbackInbox(tempRoot);
     step('启动随机端口服务、校验品牌图标与花材库预加载 139 种（63 小程序 + 76 母库）');
     app = await startServer({
       port: 0,

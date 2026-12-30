@@ -1,3 +1,4 @@
+import { newFeedbackRecord } from './feedback-record.mjs';
 import { transition } from './avatar-ticket.mjs';
 import crypto from 'node:crypto';
 import { ERROR_CODES, FloraError } from '../errors.mjs';
@@ -16,6 +17,18 @@ export function createPostgresUserRepo({ pgPool, clock = () => Date.now() }) {
 
   return {
     driver: 'postgres',
+    async createUserFeedback(input) {
+      const row = newFeedbackRecord(input);
+      return withPgTransaction(pgPool, row._openid, async client => {
+        // INSERT only. RETURNING would require a user SELECT policy.
+        await client.query(
+          `INSERT INTO flora.user_feedback (id, openid, category, content, contact, client_meta, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $7)`,
+          [row.id, row._openid, row.category, row.content, row.contact, JSON.stringify(row.clientMeta), row.createdAt],
+        );
+        return row;
+      });
+    },
     async read(owner) {
       return withPgTransaction(pgPool, owner, async (client) => {
         const res = await client.query(

@@ -1,3 +1,5 @@
+import { validateFeedbackSubmitInput } from './feedback-core.mjs';
+import { FEEDBACK_RATE_LIMIT } from './runtime/rate-limiter.mjs';
 import crypto from 'node:crypto';
 import { ERROR_CODES, FloraError } from './errors.mjs';
 import { validateAndSanitizeAvatarImage } from './image-sanitize.mjs';
@@ -133,6 +135,23 @@ export function createUserService({
   }
 
   return {
+    async submitFeedback(ctx, payload) {
+      const openid = ctx?.openId;
+      if (typeof openid !== 'string' || !openid.trim()) throw new FloraError(ERROR_CODES.UNAUTHORIZED);
+      const input = validateFeedbackSubmitInput(payload);
+      if (typeof rateLimiter?.checkAndConsume !== 'function') throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE);
+      try {
+        await rateLimiter.checkAndConsume(openid, 'feedback', FEEDBACK_RATE_LIMIT.limit, FEEDBACK_RATE_LIMIT.windowMs);
+      } catch (error) {
+        if (error?.code === ERROR_CODES.RATE_LIMITED) {
+          throw new FloraError(ERROR_CODES.RATE_LIMITED, '提交太频繁啦，请 1 小时后再试');
+        }
+        throw new FloraError(ERROR_CODES.SERVICE_UNAVAILABLE);
+      }
+      const { id, createdAt } = await userRepo.createUserFeedback({ openid, ...input, now: clock() });
+      return { id, status: 'unread', createdAt };
+    },
+
     async me(owner, input = {}) {
       assertAllowedKeys(input, [], 'user.me.input');
       await consumeRead(owner);
