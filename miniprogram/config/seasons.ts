@@ -42,14 +42,14 @@ export const SEASON_CONFIG: Readonly<Record<SeasonKey, SeasonMeta>> = {
   },
   autumn: {
     key: 'autumn',
-    label: '秋 · 金桂松雾',
+    label: '秋 · 银杏红枫',
     shortLabel: '秋',
     className: 'season-autumn',
-    washStart: '#F5C68A',
-    washMid: '#C5DEC6',
+    washStart: '#F5C882',
+    washMid: '#EA9E9E',
     washEnd: '#FFFFFF',
     spotlightSpeciesIds: ['rose', 'carnation', 'sunflower', 'calla', 'lisianthus', 'orchid'],
-    flowerMood: '桂花、香槟/焦糖玫瑰、松雾叶材',
+    flowerMood: '银杏、红枫叶材、香槟/焦糖玫瑰',
   },
   winter: {
     key: 'winter',

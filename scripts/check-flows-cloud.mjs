@@ -1759,6 +1759,20 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
   assert.equal(nMetrics.dashCount, 0, 'Cloud 名片落款禁止虚线圆章');
   assert.ok(nStops.some(s => s.color === '#FCEBF2') && nStops.some(s => s.color === '#F8FBF3'),
     'Cloud 名片顶部流雾须使用前端同款清透色阶');
+  const autumnMeta = getSeasonMeta('autumn');
+  assert.equal(autumnMeta.label, '秋 · 银杏红枫');
+  assert.equal(autumnMeta.washStart, '#F5C882');
+  assert.equal(autumnMeta.washMid, '#EA9E9E');
+  const { canvas: aCanvas, gradientStops: aStops } = makeFakeCanvas();
+  await namecardCanvasMod.renderNamecard(
+    aCanvas,
+    { id: 'u1', nickname: '云端花友', avatarKey: cloudAvatarKey, city: '上海 · 静安', bio: '热爱鲜切花', authMode: 'openid_profile' },
+    [{ shortName: sampleBq.shortName, coverUrl: webpUrl, exportCoverUrl: jpgUrl }],
+    3,
+    autumnMeta,
+  );
+  assert.ok(aStops.some(s => s.color === '#FCECD5') && aStops.some(s => s.color === '#FAEAEA'),
+    'Cloud 秋季名片顶部流雾须使用银杏红枫清透色阶 (#FCECD5 / #FAEAEA)');
   const nNick = nDraws.find(d => d.text === '云端花友');
   const nBio = nDraws.find(d => d.text === '热爱鲜切花');
   const nCount = nDraws.find(d => d.text === '已收藏 3 款花束配方');

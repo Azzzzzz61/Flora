@@ -3811,9 +3811,10 @@ async function splash() {
   const expectedSeasonPalettes = {
     spring: { mistA: '#F7C5DA', mistB: '#E0EDC8' },
     summer: { mistA: '#9BD8F4', mistB: '#FBEFA8' },
-    autumn: { mistA: '#F5C68A', mistB: '#C5DEC6' },
+    autumn: { mistA: '#F5C882', mistB: '#EA9E9E' },
     winter: { mistA: '#D6C1F0', mistB: '#B9E8DF' },
   };
+  assert.equal(SEASON_CONFIG.autumn.label, '秋 · 银杏红枫');
   assert.deepEqual(splashUtil.SPLASH_SEASON_PALETTES, expectedSeasonPalettes);
   // 防漂移守卫：SPLASH_SEASON_PALETTES、SEASON_CONFIG 与 tokens.wxss / tokens.css / tokens.json 四季色值 100% 一致
   const mixWithWhite = (hex, ratio) => {
@@ -3851,6 +3852,7 @@ async function splash() {
     winter: readCssBlock(tokensCss, /\[data-season="winter"\]\s*\{([\s\S]*?)\n\}/),
   };
   assert.equal(tokensJson.meta.version, '2.4.0');
+  assert.equal(tokensJson.seasonalWash.autumn.label, '秋 · 银杏红枫');
   for (const s of seasons) {
     assert.deepEqual(
       splashUtil.SPLASH_SEASON_PALETTES[s],
@@ -3991,7 +3993,7 @@ async function splash() {
     assert.equal(home.data.splashPhase, 'enter');
     assert.equal(home.data.splashMode, 'full');
     assert.equal(home.data.splashSeason, 'autumn', '重看开屏动画同步最新四季主题');
-    assert.ok(home.data.splashMist.mistAStyle.includes('245,198,138') && home.data.splashMist.mistBStyle.includes('197,222,198'), '底层晨雾同步切换秋季色板');
+    assert.ok(home.data.splashMist.mistAStyle.includes('245,200,130') && home.data.splashMist.mistBStyle.includes('234,158,158'), '底层晨雾同步切换秋季银杏红枫色板');
     assert.equal(concealed(), true);
     home.onHide();
     assert.equal(home.data.splashVisible, false);

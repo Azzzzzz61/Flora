@@ -157,13 +157,13 @@
 }
 
 [data-season="autumn"] {
-  --flora-wash-start: #F5C68A;
-  --flora-wash-mid: #C5DEC6;
-  --flora-wash-start-tint: #FCECD7;
-  --flora-wash-mid-tint: #F2F8F2;
+  --flora-wash-start: #F5C882;
+  --flora-wash-mid: #EA9E9E;
+  --flora-wash-start-tint: #FCECD5;
+  --flora-wash-mid-tint: #FAEAEA;
   --flora-wash-end: #FFFFFF;
-  --flora-dock-pill-bg: linear-gradient(135deg, rgba(245, 198, 138, 0.36) 0%, rgba(197, 222, 198, 0.36) 100%);
-  --flora-dock-pill-border: rgba(245, 198, 138, 0.44);
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(245, 200, 130, 0.38) 0%, rgba(234, 158, 158, 0.36) 100%);
+  --flora-dock-pill-border: rgba(245, 200, 130, 0.46);
 }
 
 [data-season="winter"] {

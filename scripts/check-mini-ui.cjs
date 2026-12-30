@@ -40,6 +40,27 @@ function checkMiniUi(root, extension) {
     assert.match(m[1], /--flora-dock-pill-bg:\s*linear-gradient\(135deg,\s*rgba\(/, '四季变量须显式声明 rgba --flora-dock-pill-bg');
     assert.match(m[1], /--flora-dock-pill-border:\s*rgba\(/, '四季变量须显式声明 rgba --flora-dock-pill-border');
   }
+  const autumnBlock = tokensWxss.match(/\.season-autumn\s*\{([\s\S]*?)\n\}/)[1];
+  const seasonsSrc = read('config/seasons.' + extension);
+  assert.ok(
+    autumnBlock.includes('--flora-wash-start: #F5C882;')
+      && autumnBlock.includes('--flora-wash-mid: #EA9E9E;')
+      && autumnBlock.includes('rgba(245, 200, 130, 0.38)')
+      && autumnBlock.includes('rgba(234, 158, 158, 0.36)')
+      && autumnBlock.includes('rgba(245, 200, 130, 0.46)')
+      && !autumnBlock.includes('#F5C68A')
+      && !autumnBlock.includes('#C5DEC6'),
+    'tokens.wxss 秋季主题须同步为「银杏红枫」(#F5C882 + #EA9E9E)',
+  );
+  assert.ok(
+    seasonsSrc.includes('秋 · 银杏红枫')
+      && seasonsSrc.includes('#F5C882')
+      && seasonsSrc.includes('#EA9E9E')
+      && !seasonsSrc.includes('金桂松雾')
+      && !seasonsSrc.includes('#F5C68A')
+      && !seasonsSrc.includes('#C5DEC6'),
+    'config/seasons 秋季主题须同步为「秋 · 银杏红枫」(#F5C882 + #EA9E9E)',
+  );
 
   // 取实际显隐规则，逐一验证静止与拖动预览的槽位集合。
   const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]*?display:\s*(block|none|flex);[^{}]*\}/g)]

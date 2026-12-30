@@ -171,18 +171,18 @@
 }
 
 .season-autumn {
-  --flora-wash-start: #F5C68A;
-  --flora-wash-mid: #C5DEC6;
-  --flora-wash-start-tint: #FCECD7;
-  --flora-wash-mid-tint: #F2F8F2;
+  --flora-wash-start: #F5C882;
+  --flora-wash-mid: #EA9E9E;
+  --flora-wash-start-tint: #FCECD5;
+  --flora-wash-mid-tint: #FAEAEA;
   --flora-wash-end: #FFFFFF;
-  --flora-dock-pill-bg: linear-gradient(135deg, rgba(245, 198, 138, 0.36) 0%, rgba(197, 222, 198, 0.36) 100%);
-  --flora-dock-pill-border: rgba(245, 198, 138, 0.44);
-  --flora-ai-c1: #F2A649;
-  --flora-ai-c2: #7CC28D;
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(245, 200, 130, 0.38) 0%, rgba(234, 158, 158, 0.36) 100%);
+  --flora-dock-pill-border: rgba(245, 200, 130, 0.46);
+  --flora-ai-c1: #F2AE4B;
+  --flora-ai-c2: #E67E7E;
   --flora-ai-c3: #F8C97E;
-  --flora-ai-flare: #FFE9A8;
-  --flora-ai-glow: rgba(242, 166, 73, 0.34);
+  --flora-ai-flare: #FFE7A8;
+  --flora-ai-glow: rgba(234, 158, 158, 0.34);
 }
 
 .season-winter {
