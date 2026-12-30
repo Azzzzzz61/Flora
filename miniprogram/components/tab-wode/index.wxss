@@ -382,6 +382,26 @@
   gap: 12px;
 }
 
+.feedback-entry {
+  min-height: 44px;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+.feedback-entry-text {
+  font-size: var(--text-xs);
+  line-height: 18px;
+  color: var(--meta);
+}
+
+.feedback-entry:active,
+.feedback-entry.is-pressed {
+  opacity: 0.56;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .me-veil,
   .share-card-pill,

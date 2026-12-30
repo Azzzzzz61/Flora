@@ -6129,6 +6129,134 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         check(relHtml.includes('在花束库查看全部') && relHtml.includes('loading="lazy" decoding="async"'), '单花反查区块应渲染懒加载花束缩略图与一键查看全部按钮');
       }
 
+      // 3-e) Studio 前端「用户来信」Tab、未读红点与收件箱标记回归
+      const indexHtmlSrc = fs.readFileSync(path.join(ROOT, 'workbench/web/index.html'), 'utf8');
+      const stylesCssSrc = fs.readFileSync(path.join(ROOT, 'workbench/web/styles.css'), 'utf8');
+      check(
+        indexHtmlSrc.includes('data-view="feedback"')
+          && indexHtmlSrc.includes('data-mode="feedback"')
+          && indexHtmlSrc.includes('用户来信')
+          && indexHtmlSrc.includes('id="feedbackUnreadDot"')
+          && indexHtmlSrc.includes('id="feedbackUnreadCount"')
+          && indexHtmlSrc.includes('id="feedbackView"'),
+        'Studio index.html 顶栏须包含第 4 枚「用户来信」Tab、未读红点与独立收件箱容器',
+      );
+      check(
+        stylesCssSrc.includes('.workspace.is-feedback')
+          && stylesCssSrc.includes('.feedback-unread-dot')
+          && stylesCssSrc.includes('.fb-layout'),
+        'Studio styles.css 须包含用户来信视图与未读红点样式',
+      );
+      const fbDom = new Map([
+        ['#feedbackUnreadDot', { hidden: true }],
+        ['#feedbackUnreadCount', { hidden: true, textContent: '0' }],
+        ['#feedbackView', { hidden: true, innerHTML: '' }],
+      ]);
+      const fbRequests = [];
+      let fbRow = {
+        id: 'fb_ui_001',
+        senderTag: 'u_1234abcd',
+        category: 'feature',
+        content: '希望能按花期筛选耐放花束',
+        contact: 'wx_demo_88',
+        status: 'unread',
+        devNote: '',
+        clientMeta: { appVersion: '1.0.3', platform: 'ios', model: 'iPhone 15', recEnabled: true },
+        createdAt: '2026-12-30T07:00:00.000Z',
+        updatedAt: '2026-12-30T07:00:00.000Z',
+      };
+      const fbState = {
+        csrfToken: 'studio_csrf_test_token',
+        status: { feedbackConfigured: true },
+        mode: 'feedback',
+        feedback: {
+          configured: true,
+          reachable: true,
+          loaded: false,
+          loading: false,
+          saving: false,
+          error: '',
+          statusFilter: 'unread',
+          categoryFilter: 'all',
+          items: [],
+          total: 0,
+          hasMore: false,
+          counts: { all: 0, unread: 0, read: 0, archived: 0 },
+          unreadBadge: 0,
+          selectedId: null,
+          noteDrafts: {},
+        },
+      };
+      const fbVm = vm.createContext({
+        state: fbState,
+        Headers,
+        URLSearchParams,
+        escapeHtml: esc,
+        $: (sel) => fbDom.get(sel) || null,
+        toast: () => {},
+        fetch: async (route, options = {}) => {
+          const headers = new Headers(options.headers);
+          fbRequests.push({ route, method: options.method || 'GET', token: headers.get('X-Flora-Studio-Token'), body: options.body });
+          if (route.startsWith('/api/feedback?')) {
+            const unread = fbRow.status === 'unread' ? 1 : 0;
+            const read = fbRow.status === 'read' ? 1 : 0;
+            const archived = fbRow.status === 'archived' ? 1 : 0;
+            const statusParam = new URL('http://local' + route).searchParams.get('status') || 'all';
+            const items = statusParam === 'all' || statusParam === fbRow.status ? [fbRow] : [];
+            return new Response(JSON.stringify({
+              ok: true, configured: true, reachable: true,
+              items, total: items.length, hasMore: false,
+              counts: { all: 1, unread, read, archived },
+            }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          }
+          if (route === '/api/feedback/' + fbRow.id && options.method === 'PATCH') {
+            const patch = JSON.parse(options.body || '{}');
+            fbRow = { ...fbRow, ...patch, updatedAt: '2026-12-30T07:10:00.000Z' };
+            return new Response(JSON.stringify({ ok: true, configured: true, reachable: true, item: fbRow }), {
+              status: 200, headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          return new Response('{}', { status: 200 });
+        },
+      });
+      vm.runInContext(
+        `const FEEDBACK_CATEGORY_LABELS = { feature: '想要新功能', flower: '找花建议', bug: '体验问题', other: '其他' };
+         const FEEDBACK_STATUS_LABELS = { unread: '未读', read: '已读', archived: '已归档' };
+         const FEEDBACK_STATUS_PILLS = [['unread', '未读'], ['all', '全部'], ['read', '已读'], ['archived', '已归档']];\n` +
+        ['apiFetch', 'apiGet', 'formatFeedbackDate', 'normalizeFeedbackNoteForPatch', 'renderFeedbackBadge',
+          'probeFeedbackUnreadCount', 'loadFeedbackList', 'patchFeedbackItem', 'saveFeedbackNote',
+          'updateFeedbackStatus', 'renderFeedbackMetaChips', 'renderFeedbackView']
+          .map(extractFn)
+          .join('\n'),
+        fbVm,
+      );
+      await fbVm.probeFeedbackUnreadCount();
+      checkEqual(fbRequests[0].token, 'studio_csrf_test_token', '启动未读探测 GET /api/feedback 必须携带 X-Flora-Studio-Token');
+      checkEqual(fbDom.get('#feedbackUnreadDot').hidden, false, '未读数 > 0 时须点亮顶栏红点');
+      checkEqual(fbDom.get('#feedbackUnreadCount').textContent, '1', '顶栏未读角标须显示 1');
+
+      await fbVm.loadFeedbackList({ silent: false });
+      const fbHtml = fbDom.get('#feedbackView').innerHTML;
+      check(
+        fbHtml.includes('希望能按花期筛选耐放花束')
+          && fbHtml.includes('u_1234abcd')
+          && fbHtml.includes('一键复制')
+          && fbHtml.includes('保存备注')
+          && fbHtml.includes('标为已读')
+          && fbHtml.includes('归档')
+          && !fbHtml.includes('feedback-delete')
+          && !fbHtml.includes('删除来信'),
+        '收件箱视图须展示完整正文、senderTag、一键复制、备注与状态操作且严禁物理删除按钮',
+      );
+      fbState.feedback.noteDrafts[fbRow.id] = '已排入下版\n跟进';
+      await fbVm.saveFeedbackNote(fbRow.id);
+      const notePatchReq = fbRequests.find((r) => r.method === 'PATCH');
+      checkEqual(notePatchReq.token, 'studio_csrf_test_token', 'PATCH /api/feedback/:id 必须携带 X-Flora-Studio-Token');
+      checkEqual(JSON.parse(notePatchReq.body).devNote, '已排入下版 跟进', '备注换行须安全规整后再提交');
+      await fbVm.updateFeedbackStatus(fbRow.id, 'read');
+      checkEqual(fbRow.status, 'read', '标为已读须更新状态');
+      checkEqual(fbDom.get('#feedbackUnreadDot').hidden, true, '无未读来信时顶栏红点须自动隐藏');
+
       info(`指挥中心前端升级回归通过（新增 ${assertionCount - feBefore} 项断言）`);
     }
 

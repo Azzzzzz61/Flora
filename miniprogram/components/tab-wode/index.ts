@@ -468,6 +468,10 @@ Component({
       wx.navigateTo({ url: '/pkg-wode/pages/legal/index?doc=terms' });
     },
 
+    onOpenFeedback() {
+      wx.navigateTo({ url: '/pkg-wode/pages/feedback/index' });
+    },
+
     async onClearCache() {
       if (this.data._clearingCache) return;
       this.data._clearingCache = true;

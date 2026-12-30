@@ -24,7 +24,8 @@
       "pages": [
         "pages/profile-edit/index",
         "pages/login/index",
-        "pages/legal/index"
+        "pages/legal/index",
+        "pages/feedback/index"
       ]
     }
   ],

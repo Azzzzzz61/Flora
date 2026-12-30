@@ -1783,6 +1783,7 @@ async function testCloudLegalAndCompliance() {
   assert.ok(allText.includes('删除全部云端账号数据') || allText.includes('清除云端名片资料'), 'Cloud 模式须提供清除与删除入口说明');
   assert.ok(!allText.includes('不上传外部服务器'), 'Cloud 模式严禁宣称不上传外部服务器');
   assert.ok(allText.includes('灵感挑花') && !allText.includes('场景快选'), 'Cloud 模式法律文案须统一更名为灵感挑花');
+  assert.ok(allText.includes('意见反馈与联系信息') && allText.includes('1 对 1 回复'), 'Cloud 模式隐私政策须包含意见反馈与联系信息说明');
   assert.ok(!/\bAI\b|人工智能|智能顾问|大模型/.test(allText), 'Cloud 模式法律文案零 AI 话术');
 
   // 2) 个人主体核心开关与零本地 .webp 复核
@@ -2226,6 +2227,91 @@ async function testCloudRecEngineAndCollections(rel) {
   }
 }
 
+async function testCloudFeedbackSubmissionAndDraftPreservation() {
+  const feedbackMod = load('pkg-wode/services/feedback.' + extension);
+  const origAccount = wx.getAccountInfoSync;
+  const origAppBase = wx.getAppBaseInfo;
+  const origDevice = wx.getDeviceInfo;
+  const origToast = wx.showToast;
+  const origCallFunction = wx.cloud.callFunction;
+  const feedbackHandler = createUserHandler({
+    userRepo: dal.userRepo,
+    objectStore,
+    rateLimiter: dal.rateLimiter,
+    getWXContext: () => wxIdentity,
+    expectedAppId: APP_ID,
+    envId: ENV_ID,
+    privateBucket: PRIV_BUCKET,
+    clock,
+  });
+  const toasts = [];
+  const calls = [];
+  let forceRateLimit = false;
+  wx.getAccountInfoSync = () => ({ miniProgram: { version: '1.0.3', envVersion: 'trial' } });
+  wx.getAppBaseInfo = () => ({ SDKVersion: '3.7.0', version: '8.0.50' });
+  wx.getDeviceInfo = () => ({ platform: 'ios', brand: 'iPhone', model: 'iPhone 15', system: 'iOS 18.0' });
+  wx.showToast = (opts) => { toasts.push(opts); };
+  wx.cloud.callFunction = ({ name, data, success, fail }) => {
+    if (name === 'flora-user' && data?.op === 'user.feedback.submit') {
+      calls.push(data);
+      if (forceRateLimit) {
+        setImmediate(() => success?.({
+          result: { code: 42901, message: '提交太频繁啦，请 1 小时后再试', requestId: 'req_fb_429', data: null },
+        }));
+        return;
+      }
+      feedbackHandler(data).then((result) => success?.({ result })).catch(fail);
+      return;
+    }
+    return origCallFunction({ name, data, success, fail });
+  };
+  try {
+    store.clear();
+    const fbPage = loadPage('pkg-wode/pages/feedback');
+    fbPage.onLoad();
+    fbPage.onToggleCategory({ currentTarget: { dataset: { category: 'bug' } } });
+    fbPage.onContentInput({ detail: { value: '第一行建议\n第二行补充' } });
+    fbPage.onContactInput({ detail: { value: 'wx_cloud_test' } });
+
+    // 1) 42901 限流失败时保留草稿并展示中文频控提示
+    forceRateLimit = true;
+    await fbPage.onSubmit();
+    assert.equal(fbPage.data.submitted, false, '42901 失败不得进入成功态');
+    assert.equal(fbPage.data.submitting, false);
+    assert.equal(store.get(feedbackMod.FEEDBACK_DRAFT_KEY)?.content, '第一行建议\n第二行补充', '提交失败须保留已写草稿防丢字');
+    assert.ok(toasts.some((t) => String(t?.title || '').includes('提交太频繁啦，请 1 小时后再试')), '42901 须展示明确中文频控提示');
+
+    // 2) 正常 Cloud 提交：直连真实 flora-user handler、载荷严格匹配第 1 棒契约、成功后清空草稿
+    forceRateLimit = false;
+    await fbPage.onSubmit();
+    assert.equal(fbPage.data.submitted, true);
+    assert.equal(fbPage.data.submittedMode, 'cloud');
+    assert.equal(store.has(feedbackMod.FEEDBACK_DRAFT_KEY), false, 'Cloud 提交成功后须清空草稿');
+    const lastPayload = calls.at(-1);
+    assert.equal(lastPayload.apiVersion, 1);
+    assert.equal(lastPayload.op, 'user.feedback.submit');
+    assert.equal(lastPayload.input.category, 'bug');
+    assert.equal(lastPayload.input.content, '第一行建议 第二行补充');
+    assert.equal(lastPayload.input.contact, 'wx_cloud_test');
+    assert.equal(lastPayload.input.clientMeta.appVersion, '1.0.3');
+    assert.equal(lastPayload.input.clientMeta.platform, 'ios');
+    assert.equal(typeof lastPayload.input.clientMeta.recEnabled, 'boolean');
+
+    // 3) clearLocalCache 同步清理未提交反馈草稿
+    feedbackMod.saveFeedbackDraft({ category: 'other', content: '待清理草稿', contact: '' });
+    assert.equal(store.has(feedbackMod.FEEDBACK_DRAFT_KEY), true);
+    assert.equal(await userSvc.clearLocalCache(), true);
+    assert.equal(store.has(feedbackMod.FEEDBACK_DRAFT_KEY), false);
+  } finally {
+    wx.cloud.callFunction = origCallFunction;
+    wx.getAccountInfoSync = origAccount;
+    wx.getAppBaseInfo = origAppBase;
+    wx.getDeviceInfo = origDevice;
+    wx.showToast = origToast;
+    store.clear();
+  }
+}
+
 async function main() {
   try {
     checkMiniUi(MP_ROOT, extension);
@@ -2255,6 +2341,9 @@ async function main() {
     assert.equal(await userSvc.clearLocalCache(), true);
     assert.ok(![...store.keys()].some(k => k.startsWith('flora_cat_')));
     console.log('✓ [Cloud] cloudLegalCopyAndPersonalSubjectCompliance');
+
+    await testCloudFeedbackSubmissionAndDraftPreservation();
+    console.log('✓ [Cloud] cloudFeedbackSubmissionAndDraftPreservation');
 
     await testOverlayStage2AndPackPlaceholderGuard(capRel);
     console.log('✓ [Cloud] overlayStage2AndPackPlaceholderGuard');

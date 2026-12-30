@@ -1,0 +1,91 @@
+<view class="flora-page feedback-page">
+  <top-nav title="写信给 Flora" showBack="{{true}}" bordered="{{scrolled}}" />
+
+  <view wx:if="{{!submitted}}" class="feedback-body">
+    <view class="feedback-lead">
+      <text class="lead-note">1 对 1 写给 Flora，不公开展示</text>
+    </view>
+
+    <view class="field-group">
+      <text class="field-label">想聊哪方面（选填）</text>
+      <view class="cat-grid">
+        <button
+          wx:for="{{categories}}"
+          wx:key="key"
+          class="cat-chip {{category === item.key ? 'active' : ''}}"
+          data-category="{{item.key}}"
+          disabled="{{submitting}}"
+          aria-pressed="{{category === item.key}}"
+          aria-label="{{item.label}}"
+          bindtap="onToggleCategory"
+        >{{item.label}}</button>
+      </view>
+    </view>
+
+    <view class="field-group">
+      <view class="field-heading">
+        <text class="field-label">你的想法或建议</text>
+        <text class="field-required">必填</text>
+      </view>
+      <view class="textarea-shell {{focusedField === 'content' ? 'is-focused' : ''}} {{contentError ? 'is-error' : ''}}">
+        <textarea
+          class="feedback-textarea"
+          value="{{content}}"
+          maxlength="{{contentMax}}"
+          cursor-spacing="{{96}}"
+          disabled="{{submitting}}"
+          placeholder="想加什么功能、找花遇到什么困扰，或任何建议都可以写在这里…"
+          placeholder-class="input-placeholder"
+          aria-label="建议正文"
+          data-field="content"
+          bindfocus="onFieldFocus"
+          bindblur="onFieldBlur"
+          bindinput="onContentInput"
+        />
+        <view class="textarea-foot">
+          <text class="char-counter tabular">{{contentLength}} / {{contentMax}}</text>
+        </view>
+      </view>
+      <text wx:if="{{contentError}}" class="field-error">{{contentError}}</text>
+    </view>
+
+    <view class="field-group">
+      <text class="field-label">联系方式（选填）</text>
+      <input
+        class="contact-input {{focusedField === 'contact' ? 'is-focused' : ''}}"
+        type="text"
+        value="{{contact}}"
+        maxlength="{{contactMax}}"
+        cursor-spacing="{{96}}"
+        disabled="{{submitting}}"
+        placeholder="微信号 / 手机号 / 邮箱均可，仅用于回复你"
+        placeholder-class="input-placeholder"
+        aria-label="联系方式（选填）"
+        data-field="contact"
+        bindfocus="onFieldFocus"
+        bindblur="onFieldBlur"
+        bindinput="onContactInput"
+      />
+      <text class="field-hint">仅用于问题排查与 1 对 1 回复，请勿附密码或验证码</text>
+    </view>
+
+    <view class="submit-bar {{kbOpen ? 'kb-open' : ''}}">
+      <button
+        class="flora-cta-primary submit-btn {{!canSubmit || submitting ? 'is-idle' : ''}}"
+        disabled="{{!canSubmit || submitting}}"
+        aria-label="发送给 Flora"
+        bindtap="onSubmit"
+      >{{submitting ? '正在发送…' : '发送给 Flora'}}</button>
+    </view>
+  </view>
+
+  <view wx:else class="receipt-stage">
+    <view class="receipt-mark" aria-hidden="true">
+      <view class="receipt-check"></view>
+    </view>
+    <text class="receipt-title">信已收到，谢谢你写信给 Flora</text>
+    <text class="receipt-sub">你的每一条想法我们都会认真阅读，如需跟进会通过你留下的方式联系你。</text>
+    <text wx:if="{{submittedMode === 'mock'}}" class="receipt-mock-note">当前为本地演示模式，未上传云端</text>
+    <button class="flora-cta-primary receipt-btn" bindtap="onBack" aria-label="返回">返回</button>
+  </view>
+</view>

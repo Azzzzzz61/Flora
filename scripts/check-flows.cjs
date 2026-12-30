@@ -4061,7 +4061,7 @@ async function splash() {
 
 async function localCacheCleanup() {
   const kept = ['flora_session_v1', 'flora_saved_bouquets_v1', 'flora_season_v1', 'flora_splash_state_v1', 'flora_category'];
-  const cleared = ['flora_cat_ptr_env_s4', 'flora_cat_obj_env_s4_ver_hash', 'flora_cat_old', 'flora_search_history_v1', STORAGE_KEYS.LIKED_POST_IDS];
+  const cleared = ['flora_cat_ptr_env_s4', 'flora_cat_obj_env_s4_ver_hash', 'flora_cat_old', 'flora_search_history_v1', STORAGE_KEYS.LIKED_POST_IDS, 'flora_feedback_draft_v1'];
   const virtualCatFiles = new Map([
     ['wxfile://usr/flora_cat_cache/bouquets_' + 'a'.repeat(64) + '.json', '{}'],
     ['wxfile://usr/flora_cat_cache/species_' + 'b'.repeat(64) + '.json', '{}'],
@@ -5675,9 +5675,62 @@ async function recUiWiringRegression() {
   }
 }
 
+async function feedbackPageAndEntries() {
+  const appJson = JSON.parse(fs.readFileSync(nodePath.resolve(__dirname, '../miniprogram/app.json'), 'utf8'));
+  const wodeSub = appJson.subpackages.find(s => s.root === 'pkg-wode');
+  assert.ok(wodeSub.pages.includes('pages/feedback/index'), 'pkg-wode 必须注册 pages/feedback/index');
+
+  // 1) 双入口跳转验证：settings-sheet 与 tab-wode
+  route = '';
+  const sheet = mountComponent('pkg-wode/components/settings-sheet', { visible: true }).attach();
+  sheet.feedback();
+  assert.ok(sheet.events.some(([ev]) => ev === 'close'), 'settings-sheet.feedback 须先关闭设置弹窗');
+  assert.equal(route, '/pkg-wode/pages/feedback/index', 'settings-sheet 须跳转至反馈页');
+
+  route = '';
+  const wode = tabView('wode');
+  wode.onOpenFeedback();
+  assert.equal(route, '/pkg-wode/pages/feedback/index', 'tab-wode 底部入口须跳转至反馈页');
+
+  // 2) 反馈页草稿保存/恢复、分类取消与 Mock 提交回执
+  store.clear();
+  const fb = thinPage('pkg-wode/pages/feedback');
+  fb.onLoad();
+  assert.equal(fb.data.canSubmit, false);
+  fb.onToggleCategory({ currentTarget: { dataset: { category: 'feature' } } });
+  assert.equal(fb.data.category, 'feature');
+  fb.onToggleCategory({ currentTarget: { dataset: { category: 'feature' } } });
+  assert.equal(fb.data.category, '', '再次点击已选分类须支持取消');
+  fb.onToggleCategory({ currentTarget: { dataset: { category: 'flower' } } });
+  fb.onContentInput({ detail: { value: '希望新增更多春季球根花束搭配建议' } });
+  fb.onContactInput({ detail: { value: 'wx_flora_fan' } });
+  assert.equal(fb.data.canSubmit, true);
+  assert.equal(fb.data.contentLength, 16);
+  fb.onHide();
+  assert.ok(store.has('flora_feedback_draft_v1'), '离开页面时草稿须持久化至 flora_feedback_draft_v1');
+
+  const reloaded = thinPage('pkg-wode/pages/feedback');
+  reloaded.onLoad();
+  assert.equal(reloaded.data.category, 'flower');
+  assert.equal(reloaded.data.content, '希望新增更多春季球根花束搭配建议');
+  assert.equal(reloaded.data.contact, 'wx_flora_fan');
+  assert.equal(reloaded.data.canSubmit, true);
+
+  await reloaded.onSubmit();
+  assert.equal(reloaded.data.submitted, true);
+  assert.equal(reloaded.data.submittedMode, 'mock');
+  assert.equal(store.has('flora_feedback_draft_v1'), false, '提交成功后须自动清空本地草稿');
+
+  // 3) 隐私政策已补全「意见反馈与联系信息」段落
+  const legal = thinPage('pkg-wode/pages/legal');
+  legal.onLoad({ doc: 'privacy' });
+  assert.ok(legal.data.sections.some(s => s.heading === '意见反馈与联系信息'), '隐私政策须包含意见反馈与联系信息段');
+  store.clear();
+}
+
 (async () => {
   console.log('--- [Mock 进程] 离线全流程与合规自检 (USE_MOCK_DATA=true) ---');
-  for (const test of [localCacheCleanup, speedAndWatermarkEngine, recEngineCoreAndCollections, recUiWiringRegression, tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, privacyRefuseUx, milestone2Polish, overlayTransitionsStage2]) {
+  for (const test of [localCacheCleanup, speedAndWatermarkEngine, recEngineCoreAndCollections, recUiWiringRegression, feedbackPageAndEntries, tabMist, shellContracts, memoryWarning, lockedPetFilters, mediaSafety, huajian, browse, curationAndSimilar, petSafety, wave2Polish, wave3Polish, storyMist, cultivarGroup, splash, search, scenePicker, recipes, profileAndLogin, wodeStaleCacheDefense, personalSubjectCompliance, privacyRefuseUx, milestone2Polish, overlayTransitionsStage2]) {
     await test();
     console.log('✓ [Mock] ' + test.name);
   }

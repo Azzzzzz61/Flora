@@ -90,6 +90,9 @@
               <button wx:elif="{{savedLoadMoreFailed}}" class="flora-list-footer__retry" bindtap="onRetryLoadMore" aria-label="重新加载更多收藏">加载失败，轻点重试</button>
             </view>
           </view>
+          <view class="feedback-entry" hover-class="is-pressed" hover-start-time="20" hover-stay-time="100" bindtap="onOpenFeedback" aria-role="button" aria-label="写信给 Flora">
+            <text class="feedback-entry-text">有想法？写信给 Flora ›</text>
+          </view>
         </block>
       </view>
     </view>

@@ -715,7 +715,8 @@ export async function updateSavedBouquetRecipe(
 export async function clearLocalCache(): Promise<boolean> {
   const keys = wx.getStorageInfoSync().keys.filter(key => key.startsWith('flora_cat_')
     || key === STORAGE_KEYS.SEARCH_HISTORY || key === STORAGE_KEYS.LIKED_POST_IDS
-    || key === REC_PROFILE_KEY || key === REC_IMPRESSIONS_KEY);
+    || key === REC_PROFILE_KEY || key === REC_IMPRESSIONS_KEY
+    || key === 'flora_feedback_draft_v1');
   const hadFileCache = await hasCatalogFileCache().catch(() => false);
   clearRecMemoryState();
   if (!keys.length && !hadFileCache) return false;

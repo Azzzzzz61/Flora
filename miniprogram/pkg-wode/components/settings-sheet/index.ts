@@ -59,12 +59,8 @@ Component({
       this.triggerEvent('seasonchange', { season });
     },
     feedback() {
-      wx.showModal({
-        title: '意见反馈与帮助',
-        content: '请点小程序右上角「···」，进入「反馈与投诉」。图鉴纠错请注明花束或花材名称及有误之处；使用问题请附上操作步骤和页面截图。',
-        showCancel: false,
-        confirmText: '知道了',
-      });
+      this.triggerEvent('close');
+      wx.navigateTo({ url: '/pkg-wode/pages/feedback/index' });
     },
     async confirmLogout() {
       if (await confirmProfileAction()) this.triggerEvent('logout');

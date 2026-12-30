@@ -19,7 +19,7 @@
       </div>
 
       <div class="topbar-center">
-        <div class="mode-switch topbar-mode-switch" id="workbenchSwitch" role="tablist" aria-label="总览、花束与花材工作台切换">
+        <div class="mode-switch topbar-mode-switch" id="workbenchSwitch" role="tablist" aria-label="总览、花束、花材与用户来信工作台切换">
           <button type="button" class="mode-switch-btn" role="tab" aria-selected="false" data-action="workbench-mode" data-mode="overview">
             <span>总览</span>
           </button>
@@ -28,6 +28,9 @@
           </button>
           <button type="button" class="mode-switch-btn" role="tab" aria-selected="false" data-action="workbench-mode" data-mode="species">
             <span>花材</span><span class="mode-count tabular" id="speciesCount">0</span>
+          </button>
+          <button type="button" class="mode-switch-btn" role="tab" aria-selected="false" data-action="workbench-mode" data-mode="feedback" data-view="feedback">
+            <span>用户来信</span><span class="feedback-unread-dot" id="feedbackUnreadDot" hidden aria-hidden="true"></span><span class="mode-count tabular feedback-unread-count" id="feedbackUnreadCount" hidden>0</span>
           </button>
         </div>
       </div>
@@ -43,6 +46,7 @@
 
     <div class="workspace">
       <section class="overview-view" id="overviewView" hidden aria-label="资产总览与选源缺口指挥看板"></section>
+      <section class="feedback-view" id="feedbackView" hidden aria-label="用户来信收件箱"></section>
 
       <aside class="queue-col" aria-label="花束任务与花材母库队列">
         <div class="col-head queue-head">

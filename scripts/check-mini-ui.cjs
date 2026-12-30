@@ -568,11 +568,33 @@ function checkMiniUi(root, extension) {
     '隐私政策「存储、保留与清理」段须包含个性化花礼排序本地说明句',
   );
 
+  // 用户意见反馈页、双入口与隐私合规守卫
+  const feedbackWxml = read('pkg-wode/pages/feedback/index.wxml');
+  const feedbackWxss = read('pkg-wode/pages/feedback/index.wxss');
+  const feedbackPageSrc = read('pkg-wode/pages/feedback/index.' + extension);
+  const feedbackSvcSrc = read('pkg-wode/services/feedback.' + extension);
+  const feedbackBundle = feedbackWxml + feedbackWxss + feedbackPageSrc + feedbackSvcSrc;
+  assert.ok(
+    feedbackWxml.includes('1 对 1 写给 Flora，不公开展示')
+      && feedbackWxml.includes('联系方式（选填）')
+      && feedbackWxml.includes('信已收到，谢谢你写信给 Flora')
+      && feedbackWxml.includes('aria-pressed'),
+    '反馈页 WXML 须完整包含 3 段式极简表单、无障碍属性与回执态文案',
+  );
+  assert.ok(
+    settingsSrc.includes('/pkg-wode/pages/feedback/index')
+      && wodeWxml.includes('有想法？写信给 Flora ›')
+      && wodeWxml.includes('bindtap="onOpenFeedback"'),
+    '账号与设置及「我的」底部均须接入写信给 Flora 入口',
+  );
+  assert.doesNotMatch(feedbackBundle, /getPhoneNumber|getSystemInfoSync|AI\s*客服|AI\s*推荐|大模型|人工智能|留言墙|售后退款/, '反馈页与服务禁止出现违规 API 或禁词');
+
   // 全仓自定义组件及目标页面 WXSS 零标签选择器守卫（防回归微信小程序黄色 WXSS 警告）
   const tagSelectorRe = /(?:^|[\s,>+~])(view|text|image|button|input|textarea|scroll-view|navigator|canvas|video|icon|label|form|picker|switch|slider)\b/;
   const checkedPageWxss = new Set([
     'pkg-wode/pages/login/index.wxss',
     'pkg-wode/pages/legal/index.wxss',
+    'pkg-wode/pages/feedback/index.wxss',
   ]);
   for (const rel of fs.readdirSync(root, { recursive: true })) {
     if (!rel.endsWith('.wxss')) continue;

@@ -394,6 +394,23 @@ const state = {
     heatmapMode: 'all',
     batchQaBusy: false,
   },
+  feedback: {
+    configured: false,
+    reachable: true,
+    loaded: false,
+    loading: false,
+    saving: false,
+    error: '',
+    statusFilter: 'unread',
+    categoryFilter: 'all',
+    items: [],
+    total: 0,
+    hasMore: false,
+    counts: { all: 0, unread: 0, read: 0, archived: 0 },
+    unreadBadge: 0,
+    selectedId: null,
+    noteDrafts: {},
+  },
   selectedJobs: new Map(),
   selectedJobMeta: new Map(),
   species: [],
@@ -1050,15 +1067,19 @@ function toast(message, kind = 'info', options = {}) {
 }
 
 async function apiFetch(path, options = {}) {
-  if (!['GET', 'HEAD'].includes(options.method || 'GET')) {
+  const method = options.method || 'GET';
+  const isWrite = !['GET', 'HEAD'].includes(method);
+  const needCsrf = isWrite || options.requireCsrf === true || String(path).startsWith('/api/feedback');
+  if (needCsrf) {
     if (!state.csrfToken) state.csrfToken = (await apiGet('/api/status')).csrfToken;
     if (!state.csrfToken) throw new Error('本地会话已失效，请刷新工作台');
     const headers = new Headers(options.headers);
     headers.set('X-Flora-Studio-Token', state.csrfToken);
-    if (options.body == null) headers.set('Content-Type', 'application/json');
-    options = { ...options, headers, body: options.body ?? '{}' };
+    if (isWrite && options.body == null) headers.set('Content-Type', 'application/json');
+    options = { ...options, headers, ...(isWrite ? { body: options.body ?? '{}' } : {}) };
   }
-  const response = await fetch(path, { ...options, mode: 'same-origin', redirect: 'error' });
+  const { requireCsrf: _omitCsrf, ...fetchOptions } = options;
+  const response = await fetch(path, { ...fetchOptions, mode: 'same-origin', redirect: 'error' });
   const text = await response.text();
   let data = null;
   if (text) {
@@ -1553,6 +1574,7 @@ function renderModeSwitch() {
   if (speciesCount) {
     speciesCount.textContent = String(state.speciesSummaryCounts?.total ?? state.species.length);
   }
+  renderFeedbackBadge();
 
   const titleEl = $('#leftTitle');
   if (titleEl) titleEl.textContent = state.mode === 'species' ? '花材母库' : '任务队列';
@@ -3007,17 +3029,25 @@ function renderRight({ resetScroll = false } = {}) {
 function renderWorkspace({ resetPreviewScroll = false } = {}) {
   const workspace = document.querySelector('.workspace');
   const overview = state.mode === 'overview';
-  const gallery = !overview && isGalleryView();
+  const feedback = state.mode === 'feedback';
+  const gallery = !overview && !feedback && isGalleryView();
   if (workspace) {
     workspace.classList.toggle('is-overview', overview);
+    workspace.classList.toggle('is-feedback', feedback);
     workspace.classList.toggle('is-gallery', gallery);
   }
   const overviewView = $('#overviewView');
   if (overviewView) overviewView.hidden = !overview;
+  const feedbackView = $('#feedbackView');
+  if (feedbackView) feedbackView.hidden = !feedback;
   const galleryView = $('#galleryView');
   if (galleryView) galleryView.hidden = !gallery;
   if (overview) {
     if (typeof renderOverview === 'function') renderOverview();
+    return;
+  }
+  if (feedback) {
+    renderFeedbackView();
     return;
   }
   if (gallery) {
@@ -3056,6 +3086,419 @@ function refreshSpeciesViews(speciesId) {
     renderCenter();
     renderRight();
   }
+}
+
+/* ───────────────────────── 用户来信收件箱（第 4 视图） ─────── */
+
+const FEEDBACK_CATEGORY_LABELS = Object.freeze({
+  feature: '想要新功能',
+  flower: '找花建议',
+  bug: '体验问题',
+  other: '其他',
+});
+
+const FEEDBACK_STATUS_LABELS = Object.freeze({
+  unread: '未读',
+  read: '已读',
+  archived: '已归档',
+});
+
+const FEEDBACK_STATUS_PILLS = Object.freeze([
+  ['unread', '未读'],
+  ['all', '全部'],
+  ['read', '已读'],
+  ['archived', '已归档'],
+]);
+
+function formatFeedbackDate(iso) {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function normalizeFeedbackNoteForPatch(raw) {
+  return String(raw || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
+    .trim()
+    .slice(0, 200);
+}
+
+function renderFeedbackBadge() {
+  const unread = Math.max(0, Number(state.feedback?.unreadBadge || 0));
+  const dot = $('#feedbackUnreadDot');
+  const count = $('#feedbackUnreadCount');
+  if (dot) dot.hidden = unread <= 0;
+  if (count) {
+    count.hidden = unread <= 0;
+    count.textContent = unread > 99 ? '99+' : String(unread);
+  }
+}
+
+async function probeFeedbackUnreadCount() {
+  if (!state.csrfToken || !state.feedback?.configured) return;
+  try {
+    const res = await apiFetch('/api/feedback?status=unread&limit=1', {
+      method: 'GET',
+      requireCsrf: true,
+      headers: { Accept: 'application/json' },
+    });
+    if (res && res.ok !== false) {
+      state.feedback.reachable = true;
+      state.feedback.counts = res.counts || state.feedback.counts;
+      state.feedback.unreadBadge = Number(res.counts?.unread || 0);
+      renderFeedbackBadge();
+    }
+  } catch {
+    // 启动静默探测失败时不弹窗、不报错，切入「用户来信」再柔和提示
+  }
+}
+
+async function loadFeedbackList({ silent = false, refreshStatus = false } = {}) {
+  const fb = state.feedback;
+  fb.loading = true;
+  if (!silent) fb.error = '';
+  if (state.mode === 'feedback') renderFeedbackView();
+
+  try {
+    if (refreshStatus) {
+      const latestStatus = await apiGet('/api/status');
+      state.status = latestStatus;
+      if (typeof latestStatus?.csrfToken === 'string') state.csrfToken = latestStatus.csrfToken;
+      fb.configured = Boolean(latestStatus?.feedbackConfigured);
+    }
+    if (!fb.configured) {
+      fb.loading = false;
+      fb.loaded = true;
+      fb.reachable = false;
+      fb.items = [];
+      fb.total = 0;
+      fb.hasMore = false;
+      fb.error = '';
+      if (state.mode === 'feedback') renderFeedbackView();
+      return;
+    }
+
+    const params = new URLSearchParams({
+      status: fb.statusFilter || 'unread',
+      category: fb.categoryFilter || 'all',
+      limit: '50',
+      offset: '0',
+    });
+    const res = await apiFetch(`/api/feedback?${params.toString()}`, {
+      method: 'GET',
+      requireCsrf: true,
+      headers: { Accept: 'application/json' },
+    });
+    fb.configured = true;
+    fb.reachable = true;
+    fb.loaded = true;
+    fb.loading = false;
+    fb.error = '';
+    fb.items = Array.isArray(res?.items) ? res.items : [];
+    fb.total = Number(res?.total ?? fb.items.length);
+    fb.hasMore = Boolean(res?.hasMore);
+    fb.counts = res?.counts || { all: 0, unread: 0, read: 0, archived: 0 };
+    if ((fb.categoryFilter || 'all') === 'all') {
+      fb.unreadBadge = Number(fb.counts.unread || 0);
+      renderFeedbackBadge();
+    }
+    if (!fb.items.some((item) => item.id === fb.selectedId)) {
+      fb.selectedId = fb.items[0]?.id || null;
+    }
+    for (const item of fb.items) {
+      if (!(item.id in fb.noteDrafts)) {
+        fb.noteDrafts[item.id] = item.devNote || '';
+      }
+    }
+  } catch (error) {
+    fb.loading = false;
+    fb.loaded = true;
+    if (error?.data && error.data.configured === false) {
+      fb.configured = false;
+      fb.reachable = false;
+      fb.error = '';
+    } else {
+      fb.reachable = false;
+      fb.error = error?.message || '暂时无法连接云端收件箱，请稍后重试';
+    }
+  }
+  if (state.mode === 'feedback') renderFeedbackView();
+}
+
+function setFeedbackStatusFilter(nextStatus) {
+  const allowed = ['unread', 'all', 'read', 'archived'];
+  const normalized = allowed.includes(nextStatus) ? nextStatus : 'unread';
+  if (state.feedback.statusFilter === normalized) return;
+  state.feedback.statusFilter = normalized;
+  loadFeedbackList({ silent: false });
+}
+
+function setFeedbackCategoryFilter(nextCategory) {
+  const allowed = ['all', 'feature', 'flower', 'bug', 'other'];
+  const normalized = allowed.includes(nextCategory) ? nextCategory : 'all';
+  if (state.feedback.categoryFilter === normalized) return;
+  state.feedback.categoryFilter = normalized;
+  loadFeedbackList({ silent: false });
+}
+
+function selectFeedbackItem(id) {
+  if (!id || state.feedback.selectedId === id) return;
+  state.feedback.selectedId = id;
+  renderFeedbackView();
+}
+
+async function copyFeedbackContact(contact) {
+  const value = String(contact || '').trim();
+  if (!value) return;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(value);
+    } else {
+      const helper = document.createElement('textarea');
+      helper.value = value;
+      helper.setAttribute('readonly', 'true');
+      helper.style.position = 'fixed';
+      helper.style.opacity = '0';
+      document.body.appendChild(helper);
+      helper.select();
+      document.execCommand('copy');
+      document.body.removeChild(helper);
+    }
+    toast('已复制联系方式', 'success');
+  } catch {
+    toast('复制失败，请手动选中复制', 'error');
+  }
+}
+
+async function patchFeedbackItem(id, patch, successMessage) {
+  const fb = state.feedback;
+  if (!id || fb.saving) return;
+  fb.saving = true;
+  renderFeedbackView();
+  try {
+    const res = await apiFetch(`/api/feedback/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      requireCsrf: true,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    const updated = res?.item;
+    if (updated) {
+      const idx = fb.items.findIndex((item) => item.id === updated.id);
+      const prevStatus = idx >= 0 ? fb.items[idx].status : null;
+      if (idx >= 0) fb.items[idx] = updated;
+      fb.noteDrafts[updated.id] = updated.devNote || '';
+      if (prevStatus && prevStatus !== updated.status) {
+        if (prevStatus === 'unread') fb.unreadBadge = Math.max(0, fb.unreadBadge - 1);
+        if (updated.status === 'unread') fb.unreadBadge += 1;
+        renderFeedbackBadge();
+      }
+    }
+    fb.saving = false;
+    toast(successMessage, 'success');
+    await loadFeedbackList({ silent: true });
+    if ((fb.categoryFilter || 'all') !== 'all') {
+      probeFeedbackUnreadCount();
+    }
+  } catch (error) {
+    fb.saving = false;
+    toast(error?.message || '更新来信失败，请重试', 'error');
+    renderFeedbackView();
+  }
+}
+
+function saveFeedbackNote(id) {
+  if (!id) return;
+  const draft = normalizeFeedbackNoteForPatch(state.feedback.noteDrafts[id] ?? '');
+  state.feedback.noteDrafts[id] = draft;
+  return patchFeedbackItem(id, { devNote: draft }, '备注已保存');
+}
+
+function updateFeedbackStatus(id, nextStatus) {
+  if (!id || !['unread', 'read', 'archived'].includes(nextStatus)) return;
+  const msg = nextStatus === 'read' ? '已标为已读' : nextStatus === 'archived' ? '已归档来信' : '已恢复未读';
+  return patchFeedbackItem(id, { status: nextStatus }, msg);
+}
+
+function renderFeedbackMetaChips(meta) {
+  if (!meta || typeof meta !== 'object') return '';
+  const chips = [];
+  if (meta.appVersion || meta.envVersion) {
+    const ver = [meta.appVersion, meta.envVersion].filter(Boolean).join(' · ');
+    chips.push(`小程序 ${ver}`);
+  }
+  if (meta.platform) chips.push(`平台 ${meta.platform}`);
+  if (meta.brand || meta.model) {
+    chips.push([meta.brand, meta.model].filter(Boolean).join(' '));
+  }
+  if (meta.system) chips.push(meta.system);
+  if (meta.wechatVersion) chips.push(`微信 ${meta.wechatVersion}`);
+  if (typeof meta.recEnabled === 'boolean') {
+    chips.push(`个性化排序：${meta.recEnabled ? '开' : '关'}`);
+  }
+  if (!chips.length) return '';
+  return `<div class="fb-meta-chips">${chips
+    .map((label) => `<span class="fb-meta-chip">${escapeHtml(label)}</span>`)
+    .join('')}</div>`;
+}
+
+function renderFeedbackView() {
+  const mount = $('#feedbackView');
+  if (!mount) return;
+  const fb = state.feedback;
+  const counts = fb.counts || { all: 0, unread: 0, read: 0, archived: 0 };
+
+  const statusPillsHtml = FEEDBACK_STATUS_PILLS.map(([key, label]) => {
+    const active = fb.statusFilter === key;
+    const n = Number(counts[key] || 0);
+    return `<button type="button" class="fb-pill ${active ? 'active' : ''}" data-action="feedback-status" data-status="${key}">
+      <span>${label}</span><span class="fb-pill-count tabular">${n}</span>
+    </button>`;
+  }).join('');
+
+  const categoryOptionsHtml = [
+    ['all', '全部分类'],
+    ['feature', '想要新功能'],
+    ['flower', '找花建议'],
+    ['bug', '体验问题'],
+    ['other', '其他'],
+  ]
+    .map(([key, label]) => `<option value="${key}" ${fb.categoryFilter === key ? 'selected' : ''}>${label}</option>`)
+    .join('');
+
+  let bodyHtml = '';
+  if (!fb.configured) {
+    bodyHtml = `
+      <div class="fb-state-card">
+        <h2 class="fb-state-title">未连接云端收件箱</h2>
+        <p class="fb-state-sub">当前环境未配置云端反馈管理员凭据，花束与花材工作台仍可正常使用。配妥凭据后可随时点击下方按钮重新检测。</p>
+        <button type="button" class="fb-refresh-btn" data-action="feedback-refresh" ${fb.loading ? 'disabled' : ''}>${fb.loading ? '检测中…' : '轻点重试'}</button>
+      </div>`;
+  } else if (!fb.reachable && fb.error) {
+    bodyHtml = `
+      <div class="fb-state-card">
+        <h2 class="fb-state-title">暂时无法连接云端收件箱</h2>
+        <p class="fb-state-sub">${escapeHtml(fb.error)}</p>
+        <button type="button" class="fb-refresh-btn" data-action="feedback-refresh" ${fb.loading ? 'disabled' : ''}>${fb.loading ? '重连中…' : '轻点重试'}</button>
+      </div>`;
+  } else if (fb.loading && !fb.loaded) {
+    bodyHtml = `<div class="fb-state-card"><p class="fb-state-sub">正在拉取用户来信…</p></div>`;
+  } else if (!fb.items.length) {
+    bodyHtml = `
+      <div class="fb-state-card">
+        <h2 class="fb-state-title">当前筛选下暂无来信</h2>
+        <p class="fb-state-sub">小程序用户通过「写信给 Flora」提交的建议会直接送达这里。</p>
+      </div>`;
+  } else {
+    const activeItem = fb.items.find((item) => item.id === fb.selectedId) || fb.items[0];
+    if (activeItem && fb.selectedId !== activeItem.id) fb.selectedId = activeItem.id;
+    const noteDraft = activeItem ? (fb.noteDrafts[activeItem.id] ?? activeItem.devNote ?? '') : '';
+
+    const listHtml = fb.items
+      .map((item) => {
+        const active = activeItem && item.id === activeItem.id;
+        const catLabel = FEEDBACK_CATEGORY_LABELS[item.category] || '其他';
+        return `<button type="button" class="fb-item ${active ? 'is-active' : ''} ${item.status === 'unread' ? 'is-unread' : ''}" data-action="feedback-select" data-id="${escapeHtml(item.id)}">
+          <div class="fb-item-top">
+            <span class="fb-item-badges">
+              ${item.status === 'unread' ? '<span class="fb-dot-unread" aria-hidden="true"></span>' : ''}
+              <span class="fb-cat-tag">${escapeHtml(catLabel)}</span>
+            </span>
+            <span class="fb-time tabular">${escapeHtml(formatFeedbackDate(item.createdAt))}</span>
+          </div>
+          <div class="fb-item-excerpt">${escapeHtml(item.content)}</div>
+          <div class="fb-item-foot">
+            <span class="fb-sender-code">${escapeHtml(item.senderTag || '匿名')}</span>
+            <span class="fb-item-flags">
+              ${item.contact ? '<span class="fb-flag-chip">留有联系</span>' : ''}
+              ${item.devNote ? '<span class="fb-flag-chip">已备注</span>' : ''}
+            </span>
+          </div>
+        </button>`;
+      })
+      .join('');
+
+    const detailStatusLabel = FEEDBACK_STATUS_LABELS[activeItem.status] || activeItem.status;
+    const detailCatLabel = FEEDBACK_CATEGORY_LABELS[activeItem.category] || '其他';
+    const statusActionsHtml = activeItem.status === 'unread'
+      ? `<button type="button" class="btn-primary" data-action="feedback-set-status" data-id="${escapeHtml(activeItem.id)}" data-status="read" ${fb.saving ? 'disabled' : ''}>标为已读</button>
+         <button type="button" class="fb-btn-secondary" data-action="feedback-set-status" data-id="${escapeHtml(activeItem.id)}" data-status="archived" ${fb.saving ? 'disabled' : ''}>归档</button>`
+      : activeItem.status === 'read'
+        ? `<button type="button" class="fb-btn-secondary" data-action="feedback-set-status" data-id="${escapeHtml(activeItem.id)}" data-status="unread" ${fb.saving ? 'disabled' : ''}>恢复未读</button>
+           <button type="button" class="btn-primary" data-action="feedback-set-status" data-id="${escapeHtml(activeItem.id)}" data-status="archived" ${fb.saving ? 'disabled' : ''}>归档</button>`
+        : `<button type="button" class="fb-btn-secondary" data-action="feedback-set-status" data-id="${escapeHtml(activeItem.id)}" data-status="unread" ${fb.saving ? 'disabled' : ''}>恢复未读</button>
+           <button type="button" class="fb-btn-secondary" data-action="feedback-set-status" data-id="${escapeHtml(activeItem.id)}" data-status="read" ${fb.saving ? 'disabled' : ''}>恢复已读</button>`;
+
+    bodyHtml = `
+      <div class="fb-layout">
+        <div class="fb-list-col" role="list" aria-label="用户来信列表">${listHtml}</div>
+        <div class="fb-detail-col">
+          <div class="fb-detail-head">
+            <div class="fb-detail-meta-left">
+              <div class="fb-detail-badges">
+                <span class="fb-cat-tag">${escapeHtml(detailCatLabel)}</span>
+                <span class="fb-status-tag is-${escapeHtml(activeItem.status)}">${escapeHtml(detailStatusLabel)}</span>
+                <span class="fb-sender-code">${escapeHtml(activeItem.senderTag || '匿名')}</span>
+              </div>
+              <div class="fb-detail-sub tabular">收到时间 ${escapeHtml(formatFeedbackDate(activeItem.createdAt))} · 更新时间 ${escapeHtml(formatFeedbackDate(activeItem.updatedAt))}</div>
+            </div>
+          </div>
+
+          <div class="fb-detail-content">${escapeHtml(activeItem.content)}</div>
+
+          ${activeItem.contact ? `
+            <div class="fb-contact-box">
+              <div class="fb-contact-copy">
+                <span class="fb-contact-label">用户留下的联系方式</span>
+                <span class="fb-contact-value">${escapeHtml(activeItem.contact)}</span>
+              </div>
+              <button type="button" class="fb-copy-btn" data-action="feedback-copy-contact" data-contact="${escapeHtml(activeItem.contact)}">一键复制</button>
+            </div>` : ''}
+
+          ${renderFeedbackMetaChips(activeItem.clientMeta)}
+
+          <div class="fb-note-section">
+            <div class="fb-note-head">
+              <label class="fb-note-label" for="feedbackNoteInput">内部处理备注</label>
+              <span class="fb-note-count tabular" id="feedbackNoteCount">${noteDraft.length} / 200</span>
+            </div>
+            <textarea
+              id="feedbackNoteInput"
+              class="fb-note-textarea"
+              maxlength="200"
+              placeholder="记录处理进展、跟进结果或排查备注（仅管理员内部可见，限 200 字）…"
+              data-feedback-note="${escapeHtml(activeItem.id)}"
+              ${fb.saving ? 'disabled' : ''}
+            >${escapeHtml(noteDraft)}</textarea>
+            <div class="fb-actions-row">
+              <button type="button" class="fb-btn-secondary" data-action="feedback-save-note" data-id="${escapeHtml(activeItem.id)}" ${fb.saving ? 'disabled' : ''}>${fb.saving ? '保存中…' : '保存备注'}</button>
+              <div class="fb-actions-group">${statusActionsHtml}</div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  mount.innerHTML = `
+    <div class="fb-shell">
+      <div class="fb-head">
+        <div class="fb-head-copy">
+          <h1 class="fb-title">用户来信</h1>
+          <span class="fb-sub">1 对 1 私密收件箱 · 仅本地 Studio 管理员可见</span>
+        </div>
+      </div>
+      <div class="fb-toolbar">
+        <div class="fb-status-pills" role="tablist" aria-label="来信状态筛选">${statusPillsHtml}</div>
+        <div class="fb-toolbar-right">
+          <select class="fb-cat-select" data-feedback-category aria-label="按来信分类筛选">${categoryOptionsHtml}</select>
+          <button type="button" class="fb-refresh-btn" data-action="feedback-refresh" ${fb.loading ? 'disabled' : ''}>${fb.loading ? '刷新中…' : '刷新'}</button>
+        </div>
+      </div>
+      ${bodyHtml}
+    </div>`;
 }
 
 /* ───────────────────────── 总览与选源缺口指挥看板 ─────────── */
@@ -4482,9 +4925,16 @@ function setLeftTab(tab) {
 }
 
 function setWorkbenchMode(mode) {
-  const next = mode === 'overview' ? 'overview' : mode === 'species' ? 'species' : 'bouquet';
+  const next = mode === 'overview'
+    ? 'overview'
+    : mode === 'feedback'
+      ? 'feedback'
+      : mode === 'species'
+        ? 'species'
+        : 'bouquet';
   if (state.mode === next) {
     if (next === 'overview') loadDashboard({ force: true });
+    if (next === 'feedback') loadFeedbackList({ silent: false });
     return;
   }
   if (state.mode === 'bouquet' || state.mode === 'species') {
@@ -4496,6 +4946,13 @@ function setWorkbenchMode(mode) {
     state.qaSpeciesExpanded = false;
     renderAll({ resetPreviewScroll: true });
     loadDashboard({ force: !state.dashboard.data });
+    return;
+  }
+  if (next === 'feedback') {
+    state.qaExpanded = false;
+    state.qaSpeciesExpanded = false;
+    renderAll({ resetPreviewScroll: true });
+    loadFeedbackList({ silent: false });
     return;
   }
   state.leftTab = state.modeTabs[next] || 'pending';
@@ -7403,7 +7860,25 @@ function handleAction(action, el) {
       loadData();
       break;
     case 'workbench-mode':
-      setWorkbenchMode(el.dataset.mode || 'bouquet');
+      setWorkbenchMode(el.dataset.mode || el.dataset.view || 'bouquet');
+      break;
+    case 'feedback-refresh':
+      loadFeedbackList({ silent: false, refreshStatus: true });
+      break;
+    case 'feedback-status':
+      setFeedbackStatusFilter(el.dataset.status || 'unread');
+      break;
+    case 'feedback-select':
+      selectFeedbackItem(el.dataset.id || '');
+      break;
+    case 'feedback-copy-contact':
+      copyFeedbackContact(el.dataset.contact || '');
+      break;
+    case 'feedback-save-note':
+      saveFeedbackNote(el.dataset.id || '');
+      break;
+    case 'feedback-set-status':
+      updateFeedbackStatus(el.dataset.id || '', el.dataset.status || 'read');
       break;
     case 'dashboard-refresh':
       loadDashboard({ force: true });
@@ -7757,6 +8232,16 @@ function onDocumentInput(event) {
     renderQueueList();
     return;
   }
+  if (el.matches('[data-feedback-note]')) {
+    const id = el.dataset.feedbackNote || '';
+    if (id) {
+      const value = (el.value || '').slice(0, 200);
+      state.feedback.noteDrafts[id] = value;
+      const counter = $('#feedbackNoteCount');
+      if (counter) counter.textContent = `${value.length} / 200`;
+    }
+    return;
+  }
   if (el.matches('[data-new-field]')) {
     state.newJob[el.dataset.newField] = el.value;
     if (el.dataset.newField === 'userPrompt') syncQuickTagStates();
@@ -7789,6 +8274,10 @@ function onDocumentChange(event) {
         if (disabled) input.value = '';
       });
     }
+    return;
+  }
+  if (el.matches('[data-feedback-category]')) {
+    setFeedbackCategoryFilter(el.value || 'all');
     return;
   }
   if (el.matches('[data-bouquet-filter]') || el.matches('[data-queue-filter]')) {
@@ -8043,6 +8532,23 @@ async function loadSpeciesList() {
 function applyLoadedData(status, summaryResponse, speciesResponse, clustersResponse = null) {
   state.status = status || null;
   state.csrfToken = typeof status?.csrfToken === 'string' ? status.csrfToken : '';
+  state.feedback = {
+    configured: Boolean(status?.feedbackConfigured),
+    reachable: true,
+    loaded: false,
+    loading: false,
+    saving: false,
+    error: '',
+    statusFilter: 'unread',
+    categoryFilter: 'all',
+    items: [],
+    total: 0,
+    hasMore: false,
+    counts: { all: 0, unread: 0, read: 0, archived: 0 },
+    unreadBadge: 0,
+    selectedId: null,
+    noteDrafts: {},
+  };
   const rows = Array.isArray(summaryResponse?.rows) ? summaryResponse.rows : [];
   state.jobsSummary = {
     rows,
@@ -8109,6 +8615,9 @@ function applyLoadedData(status, summaryResponse, speciesResponse, clustersRespo
   renderAll({ resetPreviewScroll: true });
   if (state.activeJobId && !isGalleryView()) ensureJobDetail(state.activeJobId);
   if (state.activeSpeciesId) ensureSpeciesDetail(state.activeSpeciesId);
+  if (state.csrfToken && state.feedback.configured) {
+    probeFeedbackUnreadCount();
+  }
 }
 
 async function loadData() {
