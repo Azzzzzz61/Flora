@@ -105,7 +105,7 @@ Component({
     placeholder: TIAOHUA_SEARCH_PLACEHOLDER,
     speciesResults: [] as SpeciesResultView[],
     speciesTotal: 0,
-    hotQueries: ['手捧花束', '抱抱桶', '花盒', '瓶插', '蝴蝶兰', '郁金香', '芍药', '猫狗友好'],
+    hotQueries: ['花束', '抱抱桶', '花盒', '瓶插', '蝴蝶兰', '郁金香', '芍药', '猫狗友好'],
     searchHistory: [] as string[],
     hasMoreBouquets: false,
     totalBouquetCount: 0,

@@ -5258,6 +5258,8 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         PRIMARY_FORM_LABELS: PREVIEW_PRIMARY_FORM_LABELS,
         SUB_FORM_OPTIONS_BY_PRIMARY: PREVIEW_SUB_FORM_OPTIONS_BY_PRIMARY,
         SUB_FORM_LABELS: PREVIEW_SUB_FORM_LABELS,
+        SIZE_TIER_LABELS: { handheld: '小束', standard: '中束', grand: '大束' },
+        SIZE_TIER_SHORT_LABELS: { handheld: '小', standard: '中', grand: '大' },
         resolvePreviewTaxonomy: previewResolveTaxonomy,
         normalizeFormValue: previewNormalizeFormValue,
         formDisplayLabel: previewFormDisplayLabel,
@@ -5335,6 +5337,9 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         'renderWorkspace',
         'renderAll',
         'isPendingMainFilterActive',
+        'resolveJobTaxonomyClient',
+        'renderTaxonomyTagHTML',
+        'renderSizeTierQuickBarHTML',
         'renderPendingGalleryCard',
         'renderPendingBatchBarHTML',
         'renderPendingActiveFilterChipsHTML',
@@ -5633,7 +5638,7 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       check(Number.isInteger(roseDetailRes.body.relatedBouquetTotal) && roseDetailRes.body.relatedBouquetTotal >= roseDetailRes.body.relatedBouquets.length, 'relatedBouquetTotal 应为有效计数');
       if (roseDetailRes.body.relatedBouquets.length > 0) {
         const rb = roseDetailRes.body.relatedBouquets[0];
-        for (const field of ['id', 'shortName', 'name', 'form', 'status', 'materialType', 'petSafe', 'thumbUrl', 'shop']) {
+        for (const field of ['id', 'shortName', 'name', 'form', 'primaryForm', 'subForm', 'sizeTier', 'displayFormLabel', 'status', 'materialType', 'petSafe', 'thumbUrl', 'shop']) {
           check(Object.prototype.hasOwnProperty.call(rb, field), `relatedBouquets 项应含 ${field}`);
         }
       }
@@ -5976,6 +5981,19 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       check(!appJsSource.includes('data-edit="bouquet.defaultGreeting"') && !appJsSource.includes('手写贺卡语'), 'app.js 应已彻底移除停用的手写贺卡语 UI');
       check(!appJsSource.includes('18 种预加载') && !appJsSource.includes('127 花材库映射') && !appJsSource.includes('上云图床后一键全量放开'), 'app.js 应已清理 3 处过期旧文案');
       check(appJsSource.includes('仿真花处于隔离保护态，禁止快捷签核') && appJsSource.includes('仿真隔离禁批签'), 'app.js 应内置仿真花键盘快捷签核硬锁与网格禁批签标注');
+      check(
+        appJsSource.includes('/size-tier') && appJsSource.includes('data-action="set-size-tier"') && appJsSource.includes('item.displayFormLabel || resolvePreviewTaxonomy(item).displayFormLabel'),
+        'app.js 须接入 PATCH /api/jobs/:id/size-tier 一键切档交互，且单花反查卡片须采用 displayFormLabel 而非旧 formDisplayLabel',
+      );
+      const relatedFnMatch = appJsSource.match(/function renderSpeciesRelatedBouquets\(\)[\s\S]*?\n\}/);
+      check(Boolean(relatedFnMatch) && !relatedFnMatch[0].includes('formDisplayLabel('), 'renderSpeciesRelatedBouquets 严禁残留旧 formDisplayLabel()');
+      check(stylesCssSource.includes('.size-tier-bar') && stylesCssSource.includes('.is-manual-tier'), 'styles.css 须包含一键切档条与手动覆写徽标样式');
+      checkEqual(
+        PREVIEW_SUB_FORM_OPTIONS_BY_PRIMARY.bouquet.map((row) => [row[0], row[1], row[2]]),
+        [['handheld', '小束', '小束'], ['standard', '中束', '中束'], ['grand', '大束', '大束']],
+        'preview.js 花束二级细分口径须统一为 小束 / 中束 / 大束',
+      );
+      checkEqual(previewResolveTaxonomy({ form: 'table-vase' }).fullLabel, '瓶插', 'preview.js 瓶插 fullLabel 须精简为 瓶插');
       check(!previewJsSource.includes('附手写贺卡语') && !previewJsSource.includes('pv-ticket-greeting'), 'preview.js 花束卡实时预览应彻底移除附手写贺卡语残留');
       check(stylesCssSource.includes('.topbar-mode-switch') && stylesCssSource.includes('.ov-heatmap-table') && stylesCssSource.includes('.unified-filter-bar') && stylesCssSource.includes('.related-bouquets-grid'), 'styles.css 应包含总览热力表、统一筛选栏与单花反查样式');
 
@@ -6129,9 +6147,13 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         PRIMARY_FORM_LABELS: PREVIEW_PRIMARY_FORM_LABELS,
         SUB_FORM_OPTIONS_BY_PRIMARY: PREVIEW_SUB_FORM_OPTIONS_BY_PRIMARY,
         SUB_FORM_LABELS: PREVIEW_SUB_FORM_LABELS,
+        SIZE_TIER_LABELS: { handheld: '小束', standard: '中束', grand: '大束' },
+        SIZE_TIER_SHORT_LABELS: { handheld: '小', standard: '中', grand: '大' },
         resolvePreviewTaxonomy: previewResolveTaxonomy,
         normalizeFormValue: previewNormalizeFormValue,
         formDisplayLabel: previewFormDisplayLabel,
+        syncPhoneLive: () => {},
+        renderGalleryGrid: () => {},
         LEAF_SVG: '<svg></svg>',
         escapeHtml: esc,
         escapeAttr: esc,
@@ -6220,6 +6242,12 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
         'renderCurationSelectOptions',
         'renderCurationDetailsHTML',
         'bouquetStemsSummary',
+        'replaceJob',
+        'resolveJobTaxonomyClient',
+        'renderTaxonomyTagHTML',
+        'renderSizeTierQuickBarHTML',
+        'renderEditorTaxonomyHTML',
+        'setJobSizeTier',
         'renderBouquetGalleryCard',
         'loadDashboard',
         'renderOverview',
@@ -6397,7 +6425,48 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       check(relHtml.includes('出现在') && relHtml.includes('束花束中'), '单花详情应渲染「出现在 X 束花束中」反查区块');
       if (roseDetail.relatedBouquetTotal > 0) {
         check(relHtml.includes('在花束库查看全部') && relHtml.includes('loading="lazy" decoding="async"'), '单花反查区块应渲染懒加载花束缩略图与一键查看全部按钮');
+        check(!/迷你小束|韩式手捧|法式自然|瓶插桌花|精致礼器|手捧花束|抱桶花盒|瓶插花篮/.test(relHtml), '单花反查卡片标签严禁残留旧展示词');
       }
+
+      // 3-d2) Studio 前端画廊 & 单束精修「一键改小/中/大束」免重审切档回归
+      const liveSum = await requestJson(app.url, '/api/jobs?view=summary&status=published&limit=50');
+      const liveBqRow = liveSum.body.rows.find((r) => r.primaryForm === 'bouquet');
+      const liveNonBqRow = liveSum.body.rows.find((r) => r.primaryForm !== 'bouquet');
+      check(Boolean(liveBqRow), '应存在已发布花束样本以验证一键切档');
+      const bqCardBefore = feVm.renderBouquetGalleryCard(liveBqRow);
+      check(
+        bqCardBefore.includes('data-action="set-size-tier"')
+          && bqCardBefore.includes('>自动<')
+          && bqCardBefore.includes('>小<')
+          && bqCardBefore.includes('>中<')
+          && bqCardBefore.includes('>大<'),
+        '花束画廊卡片须渲染 4 态紧凑一键切档条（自动 / 小 / 中 / 大）',
+      );
+      if (liveNonBqRow) {
+        const nonBqCard = feVm.renderBouquetGalleryCard(liveNonBqRow);
+        check(!nonBqCard.includes('data-action="set-size-tier"'), '非花束容器画廊卡片严禁展示小/中/大束切档条');
+      }
+      const editorTaxHtml = feVm.renderEditorTaxonomyHTML(liveBqRow);
+      check(
+        editorTaxHtml.includes('自动(') && editorTaxHtml.includes('>小束<') && editorTaxHtml.includes('>中束<') && editorTaxHtml.includes('>大束<'),
+        '单束精修侧栏小程序归属旁须渲染完整 4 态切档组（自动(X束) / 小束 / 中束 / 大束）',
+      );
+      vmState.mode = 'bouquet';
+      vmState.leftTab = 'published';
+      vmState.publishedView = 'grid';
+      vmState.jobsSummary.rows = [JSON.parse(JSON.stringify(liveBqRow))];
+      vmState.jobsSummary.facets = { subForms: { handheld: 5, standard: 10, grand: 2 } };
+      vmState.jobsSummary.counts = { bySubForm: { handheld: 5, standard: 10, grand: 2 } };
+      const reqBeforeTier = feRequests.length;
+      await feVm.setJobSizeTier(liveBqRow.id, 'grand');
+      const tierPatchReq = feRequests.slice(reqBeforeTier).find((r) => r.method === 'PATCH' && r.route.endsWith('/size-tier'));
+      check(Boolean(tierPatchReq), '点击「大」须调用 PATCH /api/jobs/:id/size-tier');
+      checkEqual(vmState.jobsSummary.rows[0].sizeTierOverride, 'grand', '挪档成功后本地摘要行须原地更新 sizeTierOverride=grand');
+      checkEqual(vmState.jobsSummary.rows[0].displayFormLabel, '花束 · 大束', '挪档成功后归属标签须原地更新为 花束 · 大束');
+      const bqCardAfter = feVm.renderBouquetGalleryCard(vmState.jobsSummary.rows[0]);
+      check(bqCardAfter.includes('手动·大束') && bqCardAfter.includes('is-manual-tier'), '存在人工覆写时须高亮显示「手动·大束」徽标');
+      await feVm.setJobSizeTier(liveBqRow.id, '');
+      checkEqual(vmState.jobsSummary.rows[0].sizeTierOverride, null, '点击「自动」须一键清除覆写回退自动推荐');
 
       // 3-e) Studio 前端「用户来信」Tab、未读红点与收件箱标记回归
       const indexHtmlSrc = fs.readFileSync(path.join(ROOT, 'workbench/web/index.html'), 'utf8');

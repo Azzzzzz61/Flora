@@ -785,6 +785,31 @@ function checkMiniUi(root, extension) {
   );
   assert.doesNotMatch(feedbackBundle, /getPhoneNumber|getSystemInfoSync|AI\s*客服|AI\s*推荐|大模型|人工智能|留言墙|售后退款/, '反馈页与服务禁止出现违规 API 或禁词');
 
+  // 5 大专题轻筛、搜索默认热词与小程序物理形态口径零旧词残留守卫
+  const legacyDisplayTermRe = /迷你小束|韩式手捧|法式自然|瓶插桌花|精致礼器|手捧花束|抱桶花盒|瓶插花篮/;
+  const catalogConstSrc = read('config/catalog-constants.' + extension);
+  const collectionSvcSrc = read('pkg-tiaohua/services/collection.' + extension);
+  const searchCompSrc = read('pkg-tiaohua/components/overlay-search/index.' + extension);
+  const subFormTabsBlock = catalogConstSrc.match(/SUB_FORM_TABS_BY_PRIMARY(?::[^=]+)?\s*=\s*\{[\s\S]*?\n\};/);
+  assert.ok(subFormTabsBlock, '应存在 SUB_FORM_TABS_BY_PRIMARY 定义');
+  assert.doesNotMatch(subFormTabsBlock[0], legacyDisplayTermRe, 'SUB_FORM_TABS_BY_PRIMARY 禁止残留旧形态展示词');
+  assert.ok(
+    subFormTabsBlock[0].includes("'小束'") && subFormTabsBlock[0].includes("'中束'") && subFormTabsBlock[0].includes("'大束'")
+      && !subFormTabsBlock[0].includes("'手捧'") && !subFormTabsBlock[0].includes("'标准'") && !subFormTabsBlock[0].includes("'巨型'"),
+    'SUB_FORM_TABS_BY_PRIMARY.bouquet 须统一为 小束 / 中束 / 大束',
+  );
+  const primaryTabsBlock = catalogConstSrc.match(/PRIMARY_FORM_SHORT_LABEL(?::[^=]+)?\s*=\s*\{[\s\S]*?\n\};/);
+  assert.ok(primaryTabsBlock, '应存在 PRIMARY_FORM_SHORT_LABEL 定义');
+  assert.doesNotMatch(primaryTabsBlock[0], legacyDisplayTermRe, 'PRIMARY_FORM_TABS 禁止残留旧形态展示词');
+  const colSubTabsBlock = collectionSvcSrc.match(/COLLECTION_SUB_TABS(?::[^=]+)?\s*=\s*\{[\s\S]*?\n\};/);
+  assert.ok(colSubTabsBlock, '应存在 COLLECTION_SUB_TABS 定义');
+  assert.doesNotMatch(colSubTabsBlock[0], legacyDisplayTermRe, '5 大专题轻筛 COLLECTION_SUB_TABS 禁止残留旧形态展示词');
+  assert.ok(!collectionSvcSrc.includes('PET_GROUP') && !collectionSvcSrc.includes('dailyGroup'), '专题服务须彻底移除旧 PET_GROUP 与 dailyGroup');
+  const hotQueriesMatch = searchCompSrc.match(/hotQueries:\s*\[[^\]]+\]/);
+  assert.ok(hotQueriesMatch, '搜索组件应定义 hotQueries');
+  assert.doesNotMatch(hotQueriesMatch[0], legacyDisplayTermRe, '搜索默认热词禁止残留旧形态展示词');
+  assert.ok(hotQueriesMatch[0].includes("'花束'"), '搜索默认热词首项须为「花束」');
+
   // 全仓自定义组件及目标页面 WXSS 零标签选择器守卫（防回归微信小程序黄色 WXSS 警告）
   const tagSelectorRe = /(?:^|[\s,>+~])(view|text|image|button|input|textarea|scroll-view|navigator|canvas|video|icon|label|form|picker|switch|slider)\b/;
   const checkedPageWxss = new Set([

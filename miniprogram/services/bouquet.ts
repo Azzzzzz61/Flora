@@ -36,13 +36,17 @@ export {
   matchesPrimaryAndSubForm, resolveBouquetTaxonomy,
 };
 
-const FORM_SPEC_PRE = /^(?:桌面花艺|桌花瓶插|桌花|瓶插(?:桌花)?|(?:手提|开业)花篮|开业花架|花篮|抱抱桶|[花礼]桶|礼盒(?:花盒)?|(?:精致|蛋糕|鲜花)花盒|鲜花蛋糕|花盒|迷你花?束|小花束|(?:手捧|标准|巨型)?花束|手捧花?)$/;
+const FORM_SPEC_PRE = /^(?:桌面花艺|桌花瓶插|桌花|瓶插(?:桌花)?|(?:手提|开业)花篮|开业花架|花篮|抱抱桶|[花礼]桶|礼盒(?:花盒)?|(?:精致|蛋糕|鲜花)花盒|鲜花蛋糕|花盒|小束|中束|大束|迷你花?束|小花束|大花束|(?:手捧|标准|巨型|小号|中号|大号|迷你小号|小中号|中小号|中大号|超大号|特大号)花束?|手捧花?)$/;
+const FORM_SPEC_SIZE_PRE = /^(?:迷你小号|迷你号|小中号|中小号|中大号|超大号|特大号|小号|中号|大号|迷你)$/;
 
 export function formatBouquetFormSpec(a: Parameters<typeof normalizeBouquetForm>[0] | TaxonomyInput, ws?: string, sz = ''): string {
   const obj: TaxonomyInput = typeof a === 'string' ? { form: normalizeBouquetForm(a, ws), wrappingStyle: ws, sizeSpec: sz } : a;
-  const label = resolveBouquetTaxonomy(obj).fullLabel;
+  const tax = resolveBouquetTaxonomy(obj);
+  const label = tax.fullLabel;
   const parts = (typeof a === 'string' ? sz : a.sizeSpec || sz || '').split(/\s*[·•｜|]\s*/).map(p => p.trim()).filter(Boolean);
-  while (parts.length && (parts[0] === label || FORM_SPEC_PRE.test(parts[0]))) parts.shift();
+  while (parts.length && (parts[0] === label || FORM_SPEC_PRE.test(parts[0]) || (FORM_SPEC_SIZE_PRE.test(parts[0]) && (parts.length > 1 || tax.primaryForm === 'bouquet')))) {
+    parts.shift();
+  }
   return [label, ...parts].join(' · ');
 }
 export const getFormTabs = (): readonly { readonly id: BouquetFormFilter; readonly label: string }[] => FORM_TABS;

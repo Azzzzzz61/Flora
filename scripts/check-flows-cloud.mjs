@@ -1728,7 +1728,7 @@ async function testMediaAndCanvas2DLoader(rel, cloudAvatarKey) {
   const rOut = await recipeCanvasMod.renderRecipeCardToTempFile(rCanvas, recipeCard, options);
   assert.equal(rOut.tempFilePath, 'memory.png');
   const texts = draws.map(d => d.text);
-  assert.ok(texts.includes('瓶插桌花 · 高约 38cm'), 'Cloud 离屏长图规格行必须前置新形态名并自动去重旧前缀');
+  assert.ok(texts.includes('瓶插 · 高约 38cm'), 'Cloud 离屏长图规格行必须前置新形态名并自动去重旧前缀');
   assert.ok(!texts.some(t => t.includes('桌面花艺')), 'Cloud 离屏长图规格行严禁残留重复旧形态前缀');
   for (const label of ['芙洛拉 · 花束卡', '主花', '配花', '叶材', ...Object.values(recipeCard.recipeSummary),
     recipeCard.vaseLife, options.pet.short]) assert.ok(texts.includes(label), label);

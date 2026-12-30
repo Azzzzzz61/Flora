@@ -21,14 +21,14 @@ export const SUB_FILTER_TABS: readonly { readonly id: BouquetSubFilter; readonly
   { id: 'gift', label: '生日 / 纪念日' }, { id: 'long', label: '耐放好打理' },
 ];
 export const FORM_DIRECTORY_META: Readonly<Record<BouquetForm, { readonly name: string; readonly subtitle: string; readonly aliases: string }>> = {
-  'korean-bouquet': { name: '韩式手捧', subtitle: '柔雾花纸与轻纱手捧花', aliases: '韩式花束 韩系手捧花 蕾丝手捧花 轻盈纱裙 经典自然螺旋打法 手捧花束 标准花束 巨型花束' },
-  'mini-bouquet': { name: '迷你小束', subtitle: '悦己轻礼无负担', aliases: '迷你束 小花束 迷你花束 小手捧' },
-  'french-bouquet': { name: '法式自然', subtitle: '自然舒展手捧花', aliases: '法式手捧花 法式花束 手捧花束 标准花束 巨型花束' },
+  'korean-bouquet': { name: '韩式手捧', subtitle: '柔雾花纸与轻纱手捧花', aliases: '韩式花束 韩系手捧花 蕾丝手捧花 轻盈纱裙 经典自然螺旋打法 手捧花束 标准花束 巨型花束 小束 中束 大束 小花束 大花束' },
+  'mini-bouquet': { name: '迷你小束', subtitle: '悦己轻礼无负担', aliases: '迷你束 迷你花束 小手捧 小束 中束 大束 小花束 大花束' },
+  'french-bouquet': { name: '法式自然', subtitle: '自然舒展手捧花', aliases: '法式手捧花 法式花束 手捧花束 标准花束 巨型花束 小束 中束 大束 小花束 大花束' },
   'hug-bucket': { name: '抱抱桶', subtitle: '圆筒抱花礼', aliases: '花桶 礼桶 圆筒花桶 抱桶' },
   'gift-box': { name: '精致花盒', subtitle: '免插瓶的精致花礼', aliases: '鲜花花盒 花盒 礼盒 礼盒花盒 蛋糕花 鲜花蛋糕 蛋糕花盒' },
-  'table-vase': { name: '瓶插桌花', subtitle: '日常居家花艺', aliases: '瓶插 桌花 桌面花艺 桌花瓶插' },
+  'table-vase': { name: '瓶插', subtitle: '日常居家花艺', aliases: '瓶插桌花 瓶插 桌花 桌面花艺 桌花瓶插' },
   'hand-basket': { name: '手提花篮', subtitle: '松弛出片适合探望', aliases: '花篮 藤篮 手提花篮 开业花篮 开业花架' },
-  'creative-bouquet': { name: '创意花束', subtitle: '别致造型手捧花', aliases: '折翼花束 折纸花束 雕塑花束 盲盒花束 创意花束 创意手捧花 巨型花束' },
+  'creative-bouquet': { name: '创意花束', subtitle: '别致造型手捧花', aliases: '折翼花束 折纸花束 雕塑花束 盲盒花束 创意花束 创意手捧花 巨型花束 小束 中束 大束 小花束 大花束' },
 };
 
 export type SubFormTabItem = Readonly<{ id: BouquetSubFormFilter; label: string; fullLabel: string }>;
@@ -40,45 +40,140 @@ export const PRIMARY_FORM_TABS: readonly { readonly id: PrimaryBouquetFormFilter
 const mkSub = (rows: readonly (readonly [BouquetSubFormFilter, string, string])[]): readonly SubFormTabItem[] =>
   rows.map(([id, label, fullLabel]) => ({ id, label, fullLabel }));
 export const SUB_FORM_TABS_BY_PRIMARY: Readonly<Record<PrimaryBouquetForm, readonly SubFormTabItem[]>> = {
-  bouquet: mkSub([['all', '全部', '花束'], ['handheld', '手捧', '手捧花束'], ['standard', '标准', '标准花束'], ['grand', '巨型', '巨型花束']]),
+  bouquet: mkSub([['all', '全部', '花束'], ['handheld', '小束', '小束'], ['standard', '中束', '中束'], ['grand', '大束', '大束']]),
   'gift-box': mkSub([['all', '全部', '花盒'], ['box-regular', '礼盒', '礼盒花盒'], ['box-cake', '蛋糕花', '蛋糕花盒']]),
   'hand-basket': mkSub([['all', '全部', '花篮'], ['basket-hand', '手提花篮', '手提花篮'], ['basket-opening', '开业花篮', '开业花篮']]),
   'hug-bucket': [], 'table-vase': [],
 };
+export const BOUQUET_SIZE_TIERS: readonly BouquetSizeTier[] = ['handheld', 'standard', 'grand'];
 export const SUB_FORM_MIN_BUCKET_COUNT = 4;
 
 const SUB_META: Readonly<Record<string, SubFormTabItem>> = Object.fromEntries(
   Object.values(SUB_FORM_TABS_BY_PRIMARY).flat().filter(t => t.id !== 'all').map(t => [t.id, t]),
 );
-const R_GN = /大[丽结朵花叶白粉红绿黄蓝紫橙橘]|巨结|大折纸|大蝴蝶结/g;
-export type TaxonomyInput = Partial<Pick<BouquetSummary, 'form' | 'wrappingStyle' | 'shortName' | 'name' | 'badgeText' | 'sizeTier' | 'subForm' | 'materialType'>> & { readonly sizeSpec?: string };
-export type BouquetTaxonomy = Readonly<{ primaryForm: PrimaryBouquetForm; subForm: BouquetSubForm | null; sizeTier: BouquetSizeTier | null; primaryLabel: string; subLabel: string; fullLabel: string; displayFormLabel: string }>;
+const BOUQUET_CONTAINER_FORMS = new Set<string>(['korean-bouquet', 'french-bouquet', 'mini-bouquet', 'creative-bouquet']);
+const VALID_SIZE_TIERS = new Set<string>(BOUQUET_SIZE_TIERS);
+const GRAND_PREFIX_RE = /^(?:超大号|特大号)/;
+const HANDHELD_PREFIX_RE = /迷你|单支|袖珍|单手|小巧/;
+const TEMPLATE_GRAND_RE = /大束|大圆束|大花束|云朵大束|圆球大束|求婚大束|繁花大束/;
+const TEMPLATE_HANDHELD_RE = /小束|轻束|甜筒|单支|迷你|小花/;
+const GRAND_TITLE_NOISE_RE = /大丽|大结|巨结|大折纸|大蝴蝶结|大朵|大花(?!束)|大叶|大白|大粉|大红|大绿|大黄|大蓝|大紫|大橙|大橘/g;
+const GRAND_TITLE_STRONG_RE = /巨型|超大|特大|巨束|巨幅|百朵|99朵|盛大|抱满怀|奢华/;
+
+export type TaxonomyInput = Partial<Pick<BouquetSummary, 'form' | 'wrappingStyle' | 'shortName' | 'name' | 'badgeText' | 'sizeTier' | 'subForm' | 'materialType' | 'speciesIds' | 'mainSpeciesIds' | 'stemsSummary'>> & {
+  readonly sizeSpec?: string;
+  readonly sizeTierOverride?: BouquetSizeTier | null;
+  readonly accentSpeciesIds?: readonly string[];
+  readonly flowers?: readonly unknown[];
+};
+export type BouquetTaxonomy = Readonly<{
+  primaryForm: PrimaryBouquetForm;
+  subForm: BouquetSubForm | null;
+  sizeTier: BouquetSizeTier | null;
+  autoSizeTier: BouquetSizeTier | null;
+  sizeTierOverride: BouquetSizeTier | null;
+  primaryLabel: string;
+  subLabel: string;
+  fullLabel: string;
+  displayFormLabel: string;
+}>;
+
+function parseSizeSpecDims(sizeSpec?: string): { readonly w: number | null; readonly h: number | null } {
+  const text = String(sizeSpec || '');
+  const m3 = text.match(/(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)/);
+  if (m3) return { w: Number(m3[1]), h: Number(m3[3]) };
+  const m2 = text.match(/(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)/);
+  if (m2) return { w: Number(m2[1]), h: Number(m2[2]) };
+  const md = text.match(/直径[^\d]*(\d+(?:\.\d+)?)/);
+  if (md) return { w: Number(md[1]), h: Number(md[1]) };
+  return { w: null, h: null };
+}
+
+function extractSizeSpecPrefix(sizeSpec?: string): string {
+  const text = String(sizeSpec || '').trim();
+  if (!text) return '';
+  const idx = text.search(/[·•]|约|\d/);
+  return (idx < 0 ? text : text.slice(0, idx)).trim();
+}
+
+export function normalizeSizeTierOverride(value: unknown): BouquetSizeTier | null {
+  return typeof value === 'string' && VALID_SIZE_TIERS.has(value) ? value as BouquetSizeTier : null;
+}
+
+function countBouquetSpecies(item: TaxonomyInput): number {
+  const ids = new Set<string>();
+  for (const list of [item.speciesIds, item.mainSpeciesIds, item.accentSpeciesIds]) {
+    if (!Array.isArray(list)) continue;
+    for (const id of list) {
+      if (typeof id === 'string' && id.trim()) ids.add(id.trim());
+    }
+  }
+  if (ids.size) return ids.size;
+  if (Array.isArray(item.flowers) && item.flowers.length) return item.flowers.length;
+  return String(item.stemsSummary || '').split(/[·、,，/]/).filter(part => part.trim()).length;
+}
+
+/** S1-v3 自动推荐（与 workbench/shared/catalog-algo.mjs 100% 逐分支一致） */
+export function resolveAutoBouquetSizeTier(item?: TaxonomyInput | null): BouquetSizeTier | null {
+  if (!item || typeof item !== 'object') return null;
+  const form = item.form ? bouquetFormOf(item as Pick<BouquetSummary, 'form' | 'wrappingStyle'>) : 'creative-bouquet';
+  if (!BOUQUET_CONTAINER_FORMS.has(form)) return null;
+  const sizeSpec = typeof item.sizeSpec === 'string' ? item.sizeSpec.trim() : '';
+  if (!sizeSpec && typeof item.sizeTier === 'string' && VALID_SIZE_TIERS.has(item.sizeTier)) return item.sizeTier;
+
+  const prefix = extractSizeSpecPrefix(sizeSpec);
+  const { w, h } = parseSizeSpecDims(sizeSpec);
+  const title = `${item.shortName || ''} ${item.name || ''}`.replace(GRAND_TITLE_NOISE_RE, '');
+  const isCascade = prefix.includes('瀑布') || title.includes('瀑布') || (w !== null && h !== null && w >= 28 && w < 40 && h >= 46);
+  const template = prefix === '中大号' &&
+    ((w === 38 && (h === 45 || h === 50)) || (w === 42 && (h === 50 || h === 52)));
+
+  if (GRAND_PREFIX_RE.test(prefix) || (w !== null && w >= 46) ||
+      (prefix.startsWith('大号') && w !== null && w >= 44 && !isCascade) ||
+      GRAND_TITLE_STRONG_RE.test(title) || (template && TEMPLATE_GRAND_RE.test(title))) {
+    return 'grand';
+  }
+  const speciesCount = countBouquetSpecies(item);
+  if (form === 'mini-bouquet') return w !== null && w >= 26 && speciesCount >= 6 ? 'standard' : 'handheld';
+  if (HANDHELD_PREFIX_RE.test(prefix) ||
+      (template && speciesCount <= 2 && TEMPLATE_HANDHELD_RE.test(title)) ||
+      (!isCascade && w !== null && (w <= 28 || (w <= 30 && (speciesCount <= 3 || form === 'french-bouquet'))))) {
+    return 'handheld';
+  }
+  return 'standard';
+}
+
+export function resolveBouquetSizeTier(item?: TaxonomyInput | null): BouquetSizeTier | null {
+  if (!item || typeof item !== 'object') return null;
+  const form = item.form ? bouquetFormOf(item as Pick<BouquetSummary, 'form' | 'wrappingStyle'>) : 'creative-bouquet';
+  const override = normalizeSizeTierOverride(item.sizeTierOverride);
+  if (override && BOUQUET_CONTAINER_FORMS.has(form)) return override;
+  return resolveAutoBouquetSizeTier(item);
+}
 
 export function resolveBouquetTaxonomy(b?: TaxonomyInput | null): BouquetTaxonomy {
   const it = b || {}, form = it.form ? bouquetFormOf(it as Pick<BouquetSummary, 'form' | 'wrappingStyle'>) : 'creative-bouquet';
   const rawSub = (it.subForm || '').trim(), titles = `${it.shortName || ''} ${it.name || ''}`;
-  let pf: PrimaryBouquetForm = 'table-vase', sf: BouquetSubForm | null = null, st: BouquetSizeTier | null = null;
+  let pf: PrimaryBouquetForm = 'table-vase', sf: BouquetSubForm | null = null;
+  let st: BouquetSizeTier | null = null, autoSt: BouquetSizeTier | null = null, overrideSt: BouquetSizeTier | null = null;
   if (rawSub === 'basket-opening' || (form === 'table-vase' && /开业花架|大花架/.test(titles))) {
     pf = 'hand-basket'; sf = 'basket-opening';
-  } else if (/^(?:korean|french|mini|creative)-bouquet$/.test(form)) {
+  } else if (BOUQUET_CONTAINER_FORMS.has(form)) {
     pf = 'bouquet';
-    const t = (it.sizeTier || '').trim();
-    if (t === 'handheld' || t === 'standard' || t === 'grand') st = t;
-    else {
-      const s = String(it.sizeSpec || '').trim(), i = s.search(/[·•]|约|\d/), p = i > 0 ? s.slice(0, i).trim() : '';
-      const m = s.match(/(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)(?:\s*[×xX*]\s*(\d+(?:\.\d+)?))?/) || s.match(/直径[^\d]*(\d+(?:\.\d+)?)/);
-      const w = m ? +m[1] : null, h = m ? +(m[3] || m[2] || m[1]) : null, cas = /瀑布/.test(p) || (h !== null && h >= 54);
-      st = /^(?:超大号|特大号|大号)/.test(p) || (w !== null && w >= 44) || /巨型|超大|特大|巨束|巨幅|百朵|99朵|盛大|抱满怀/.test(titles.replace(R_GN, ''))
-        ? 'grand' : form === 'mini-bouquet' || /迷你|单支|单手|小号|小中号|中小号|新娘手捧/.test(p) || (!cas && w !== null && w <= 34) ? 'handheld' : 'standard';
-    }
+    autoSt = resolveAutoBouquetSizeTier(it);
+    overrideSt = normalizeSizeTierOverride(it.sizeTierOverride);
+    st = overrideSt || autoSt;
     sf = st;
   } else if (form === 'hug-bucket') pf = 'hug-bucket';
   else if (form === 'gift-box' || (form === 'table-vase' && (it.wrappingStyle || '').trim() === 'acrylic-case')) {
     pf = 'gift-box';
     sf = rawSub === 'box-cake' || /蛋糕花盒|鲜花蛋糕|蛋糕盒/.test(titles) || /鲜花蛋糕/.test(it.badgeText || '') || /蛋糕礼/.test(it.sizeSpec || '') ? 'box-cake' : 'box-regular';
   } else if (form === 'hand-basket') { pf = 'hand-basket'; sf = 'basket-hand'; }
-  const pl = PRIMARY_FORM_SHORT_LABEL[pf], sub = sf ? SUB_META[sf] : undefined, fl = sub ? sub.fullLabel : pf === 'table-vase' ? '瓶插桌花' : pl;
-  return { primaryForm: pf, subForm: sf, sizeTier: st, primaryLabel: pl, subLabel: sub ? sub.label : '', fullLabel: fl, displayFormLabel: sub ? `${pl} · ${sub.label}` : fl };
+  const pl = PRIMARY_FORM_SHORT_LABEL[pf], sub = sf ? SUB_META[sf] : undefined, fl = sub ? sub.fullLabel : pl;
+  return {
+    primaryForm: pf, subForm: sf, sizeTier: st, autoSizeTier: autoSt, sizeTierOverride: overrideSt,
+    primaryLabel: pl, subLabel: sub ? sub.label : '', fullLabel: fl, displayFormLabel: sub ? `${pl} · ${sub.label}` : fl,
+  };
 }
 
 export function matchesPrimaryAndSubForm(b: TaxonomyInput, primaryForm = 'all', subForm = 'all'): boolean {

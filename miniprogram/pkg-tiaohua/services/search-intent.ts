@@ -19,7 +19,10 @@ const synonyms = new Map([
   ['毕业季', '毕业'], ['毕业典礼', '毕业'], ['求婚', '表白'], ['告白', '表白'],
   ['送女友', '约会'], ['送恋人', '约会'], ['送男友', '送男生'], ['送朋友', '送闺蜜'],
   ['乔迁新居', '乔迁'], ['悦己', '日常'], ['黑金', '酷黑'], ['冷感酷黑', '酷黑'],
-  ['花盒', '精致花盒'], ['花桶', '抱抱桶'], ['瓶插', '瓶插桌花'],
+  ['花盒', '精致花盒'], ['花桶', '抱抱桶'], ['瓶插桌花', '瓶插'],
+  ['小花束', '小束'], ['小号花束', '小束'], ['手捧花束', '小束'],
+  ['中号花束', '中束'], ['标准花束', '中束'],
+  ['大花束', '大束'], ['大号花束', '大束'], ['巨型花束', '大束'],
   ['蛋糕花', '蛋糕花盒'], ['鲜花蛋糕', '蛋糕花盒'], ['开业花架', '开业花篮'],
   ['粉色系', '粉色'], ['蓝色系', '蓝色'],
   ['白绿色', '白绿'], ['莫兰迪色', '莫兰迪'],
@@ -32,7 +35,7 @@ const flowers: [string, RegExp][] = [
 ];
 const exact = new Set([
   ...Object.values(FORM_LABEL_MAP), ...flowers.map(([name]) => name),
-  '花束', '花篮', '手捧花束', '标准花束', '巨型花束', '礼盒花盒', '蛋糕花盒', '开业花篮',
+  '花束', '花篮', '瓶插', '小束', '中束', '大束', '手捧花束', '标准花束', '巨型花束', '礼盒花盒', '蛋糕花盒', '开业花篮',
   '养宠', '低香', '耐放', '干花', '送妈妈', '毕业', '表白', '约会', '日常', '乔迁', '道歉',
   '送男生', '送闺蜜', '酷黑', '蓝色', '白绿', '粉色', '莫兰迪', '生日', '纪念日',
 ]);
@@ -102,9 +105,13 @@ function buildIndex({ bouquets, species }: SceneSummaries) {
     bouquetIndex.add(b, text, names + ' ' + b.stemsSummary, {
       [FORM_LABEL_MAP[b.form]]: true,
       精致花盒: tax.primaryForm === 'gift-box' || b.form === 'gift-box',
+      瓶插: tax.primaryForm === 'table-vase',
       瓶插桌花: tax.primaryForm === 'table-vase',
       花束: tax.primaryForm === 'bouquet',
       花篮: tax.primaryForm === 'hand-basket',
+      小束: tax.subForm === 'handheld',
+      中束: tax.subForm === 'standard',
+      大束: tax.subForm === 'grand',
       手捧花束: tax.subForm === 'handheld',
       标准花束: tax.subForm === 'standard',
       巨型花束: tax.subForm === 'grand',

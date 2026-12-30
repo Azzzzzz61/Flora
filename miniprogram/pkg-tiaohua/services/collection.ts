@@ -1,5 +1,5 @@
 import type { FloraAppOption } from '../../app';
-import { normalizeCollectionChannel } from '../../config/catalog-constants';
+import { normalizeCollectionChannel, resolveBouquetTaxonomy } from '../../config/catalog-constants';
 import { FEATURES, type SeasonKey } from '../../config/features';
 import { SEASON_ORDER } from '../../config/seasons';
 import { rankBouquetsForShelf, rememberBouquetSummaries, toBouquetSummary } from '../../services/bouquet';
@@ -13,8 +13,8 @@ import {
 import { MOCK_DATA } from '../../services/mock-data';
 import { isPersonalizationEnabled } from '../../services/rec-bridge';
 import { ERROR_CODES, FloraApiError } from '../../services/request';
-import { bouquetFormOf, normalizeBouquetRecord } from '../../types/bouquet';
-import type { BouquetForm, BouquetItem, BouquetSummary } from '../../types/bouquet';
+import { normalizeBouquetRecord } from '../../types/bouquet';
+import type { BouquetItem, BouquetSummary } from '../../types/bouquet';
 import type { CollectionChannelKey, CollectionPage, CollectionQuery, CollectionSubTabKey } from '../../types/collection';
 import type { FlowerSpecies, SpeciesSummary } from '../../types/species';
 import { classifySeasonSpecies } from './rec-calendar';
@@ -41,11 +41,11 @@ const FESTIVE_STYLES = new Set([
 export const COLLECTION_SUB_TABS: Readonly<Record<CollectionChannelKey, CollectionPage['subTabs']>> = {
   daily: [
     { key: 'all', label: '全部' },
-    { key: 'mini-bouquet', label: '迷你小束' },
-    { key: 'korean-bouquet', label: '韩式手捧' },
-    { key: 'french-bouquet', label: '法式自然' },
-    { key: 'table-vase', label: '瓶插桌花' },
-    { key: 'vessel', label: '精致礼器' },
+    { key: 'bouquet', label: '花束' },
+    { key: 'hug-bucket', label: '抱抱桶' },
+    { key: 'gift-box', label: '花盒' },
+    { key: 'hand-basket', label: '花篮' },
+    { key: 'table-vase', label: '瓶插' },
     { key: 'long', label: '耐放好养' },
   ],
   festival: [
@@ -71,32 +71,16 @@ export const COLLECTION_SUB_TABS: Readonly<Record<CollectionChannelKey, Collecti
   ],
   pet: [
     { key: 'all', label: '全部' },
-    { key: 'bouquet-group', label: '手捧花束' },
-    { key: 'mini-bouquet', label: '迷你小束' },
-    { key: 'container-box', label: '抱桶花盒' },
-    { key: 'vase-basket', label: '瓶插花篮' },
+    { key: 'bouquet', label: '花束' },
+    { key: 'hug-bucket', label: '抱抱桶' },
+    { key: 'gift-box', label: '花盒' },
+    { key: 'hand-basket', label: '花篮' },
+    { key: 'table-vase', label: '瓶插' },
   ],
-};
-
-const PET_GROUP: Readonly<Record<BouquetForm, CollectionSubTabKey>> = {
-  'korean-bouquet': 'bouquet-group',
-  'french-bouquet': 'bouquet-group',
-  'creative-bouquet': 'bouquet-group',
-  'mini-bouquet': 'mini-bouquet',
-  'hug-bucket': 'container-box',
-  'gift-box': 'container-box',
-  'table-vase': 'vase-basket',
-  'hand-basket': 'vase-basket',
 };
 
 function isPetFriendly(b: Bouquet): boolean {
   return b.materialType === 'fresh' && b.petSafe === true;
-}
-
-function dailyGroup(b: Bouquet): CollectionSubTabKey {
-  const form = bouquetFormOf(b);
-  return form === 'hand-basket' || form === 'gift-box' || form === 'hug-bucket' || form === 'creative-bouquet'
-    ? 'vessel' : form;
 }
 
 // 旧样本没有主花索引，仅由明确标为主花的分卡还原。摘要缺失时绝不借用全束花材。
@@ -132,7 +116,7 @@ function matchesFestival(b: Bouquet, species: SpeciesMap, tab: CollectionSubTabK
   const maternal = /康乃馨|芍药|蝴蝶兰/.test(names);
   const winter = /冬青|松枝|冷杉|诺贝松|雪松/.test(names)
     || b.wrappingStyle === 'christmas-knit' || b.wrappingStyle === 'faux-fur';
-  const giftForm = b.form === 'hand-basket' || b.form === 'hug-bucket' || b.form === 'gift-box';
+  const giftForm = ['gift-box', 'hug-bucket', 'hand-basket'].includes(resolveBouquetTaxonomy(b).primaryForm);
   const badge = b.badgeText;
   const festive = giftForm || FESTIVE_STYLES.has(b.wrappingStyle || '') || rose || maternal || winter
     || /礼|节庆|限定|告白|表白|求婚|浪漫|纪念|生日|母亲|妈妈|长辈|感恩|圣诞|冬日/.test(badge);
@@ -162,7 +146,7 @@ function festivalFocus(b: Bouquet, tab: CollectionSubTabKey): boolean {
     case 'mothers': return /康乃馨|芍药|蝶兰/.test(b.shortName);
     case 'birthday': return /生日|蛋糕|纪念/.test(b.shortName + b.badgeText);
     case 'winter-fest': return b.wrappingStyle === 'christmas-knit' || /圣诞|冬青|松枝/.test(b.shortName);
-    default: return b.form === 'hug-bucket' || b.form === 'gift-box';
+    default: return ['hug-bucket', 'gift-box'].includes(resolveBouquetTaxonomy(b).primaryForm);
   }
 }
 
@@ -186,7 +170,7 @@ function matchesCool(b: Bouquet, species: SpeciesMap, tab: CollectionSubTabKey):
 }
 
 const SINGLE_FORM_SUBTABS = new Set<CollectionSubTabKey>([
-  'mini-bouquet', 'korean-bouquet', 'french-bouquet', 'table-vase',
+  'hug-bucket', 'gift-box', 'hand-basket', 'table-vase',
 ]);
 
 function filterCollectionPool(bouquets: readonly Bouquet[], speciesList: readonly Species[], query: CollectionQuery): Bouquet[] {
@@ -197,8 +181,8 @@ function filterCollectionPool(bouquets: readonly Bouquet[], speciesList: readonl
     case 'daily': {
       const list = pool.filter(b => b.dailyLight === true && (tab === 'all'
         || (tab === 'long' && b.subFilters.includes('long'))
-        || dailyGroup(b) === tab));
-      return tab === 'all' ? leadWith(list, b => b.form === 'mini-bouquet') : list;
+        || resolveBouquetTaxonomy(b).primaryForm === tab));
+      return tab === 'all' ? leadWith(list, b => resolveBouquetTaxonomy(b).sizeTier === 'handheld') : list;
     }
     case 'festival':
       return leadWith(pool.filter(b => matchesFestival(b, species, tab)), b => festivalFocus(b, tab));
@@ -215,8 +199,8 @@ function filterCollectionPool(bouquets: readonly Bouquet[], speciesList: readonl
       return list;
     }
     case 'pet': {
-      const list = pool.filter(b => isPetFriendly(b) && (tab === 'all' || tab === PET_GROUP[b.form]));
-      return tab === 'all' ? leadWith(list, b => PET_GROUP[b.form] === 'bouquet-group') : list;
+      const list = pool.filter(b => isPetFriendly(b) && (tab === 'all' || resolveBouquetTaxonomy(b).primaryForm === tab));
+      return tab === 'all' ? leadWith(list, b => resolveBouquetTaxonomy(b).primaryForm === 'bouquet') : list;
     }
   }
 }
@@ -231,9 +215,9 @@ function buildCollectionSubTabs(query: CollectionQuery, catalog: readonly Bouque
     const available = new Set<CollectionSubTabKey>(['all']);
     for (const b of catalog) {
       if (query.channel === 'pet') {
-        if (isPetFriendly(b)) available.add(PET_GROUP[bouquetFormOf(b)]);
+        if (isPetFriendly(b)) available.add(resolveBouquetTaxonomy(b).primaryForm);
       } else if (b.materialType !== 'artificial' && b.dailyLight === true) {
-        available.add(dailyGroup(b));
+        available.add(resolveBouquetTaxonomy(b).primaryForm);
         if (b.subFilters.includes('long')) available.add('long');
       }
     }

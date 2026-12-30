@@ -2195,6 +2195,102 @@ function renderToxicIngredientsHTML(job) {
   return `<div class="toxic-ingredients-bar" aria-label="具名非安全花材明细"><span class="toxic-bar-label">非安全花材：</span>${items}</div>`;
 }
 
+const SIZE_TIER_LABELS = Object.freeze({
+  handheld: '小束',
+  standard: '中束',
+  grand: '大束',
+});
+
+const SIZE_TIER_SHORT_LABELS = Object.freeze({
+  handheld: '小',
+  standard: '中',
+  grand: '大',
+});
+
+function resolveJobTaxonomyClient(job) {
+  const computed = resolvePreviewTaxonomy(job);
+  if (!job || typeof job !== 'object') return computed;
+  const primaryForm = job.primaryForm || computed.primaryForm;
+  if (primaryForm !== 'bouquet') {
+    return {
+      ...computed,
+      primaryForm,
+      subForm: job.subForm !== undefined ? job.subForm : computed.subForm,
+      sizeTier: null,
+      autoSizeTier: null,
+      sizeTierOverride: null,
+      displayFormLabel: job.displayFormLabel || computed.displayFormLabel,
+    };
+  }
+  const hasExplicitOverride = Object.prototype.hasOwnProperty.call(job, 'sizeTierOverride')
+    || Boolean(job.bouquet && Object.prototype.hasOwnProperty.call(job.bouquet, 'sizeTierOverride'));
+  const rawOverride = job.bouquet && Object.prototype.hasOwnProperty.call(job.bouquet, 'sizeTierOverride')
+    ? job.bouquet.sizeTierOverride
+    : job.sizeTierOverride;
+  const sizeTierOverride = hasExplicitOverride
+    ? (['handheld', 'standard', 'grand'].includes(rawOverride) ? rawOverride : null)
+    : computed.sizeTierOverride;
+  const autoSizeTier = ['handheld', 'standard', 'grand'].includes(job.autoSizeTier)
+    ? job.autoSizeTier
+    : (computed.autoSizeTier || computed.sizeTier || 'standard');
+  const sizeTier = sizeTierOverride || (['handheld', 'standard', 'grand'].includes(job.sizeTier) ? job.sizeTier : autoSizeTier);
+  const subLabel = SIZE_TIER_LABELS[sizeTier] || computed.subLabel;
+  return {
+    ...computed,
+    primaryForm: 'bouquet',
+    subForm: sizeTier,
+    sizeTier,
+    autoSizeTier,
+    sizeTierOverride,
+    subLabel,
+    fullLabel: subLabel || computed.fullLabel,
+    displayFormLabel: subLabel ? `花束 · ${subLabel}` : (job.displayFormLabel || computed.displayFormLabel),
+  };
+}
+
+function renderTaxonomyTagHTML(job) {
+  const tax = resolveJobTaxonomyClient(job);
+  if (tax.primaryForm === 'bouquet' && tax.sizeTierOverride) {
+    const manualLabel = SIZE_TIER_LABELS[tax.sizeTierOverride] || tax.subLabel;
+    const autoLabel = SIZE_TIER_LABELS[tax.autoSizeTier] || '中束';
+    return `<span class="gallery-tag is-taxonomy is-manual-tier" title="已手动覆写为${escapeAttr(manualLabel)}（S1-v3 自动推荐：${escapeAttr(autoLabel)}）">手动·${escapeHtml(manualLabel)}</span>`;
+  }
+  return `<span class="gallery-tag is-taxonomy" title="小程序归属位置：${escapeAttr(tax.displayFormLabel)}">${escapeHtml(tax.displayFormLabel)}</span>`;
+}
+
+function renderSizeTierQuickBarHTML(job, { compact = true } = {}) {
+  if (!job || !job.id) return '';
+  const tax = resolveJobTaxonomyClient(job);
+  if (tax.primaryForm !== 'bouquet') return '';
+  const busy = Boolean(state.busy[`size-tier:${job.id}`]);
+  const override = tax.sizeTierOverride;
+  const autoTier = tax.autoSizeTier || tax.sizeTier || 'standard';
+  const autoLabel = SIZE_TIER_LABELS[autoTier] || '中束';
+  const autoBtnLabel = compact ? '自动' : `自动(${autoLabel})`;
+  const buttons = [
+    `<button type="button" class="size-tier-btn is-auto ${!override ? 'is-active' : ''}" data-action="set-size-tier" data-job-id="${escapeAttr(job.id)}" data-tier="" aria-pressed="${!override}" ${busy ? 'disabled' : ''} title="回退 S1-v3 自动推荐（${escapeAttr(autoLabel)}）">${escapeHtml(autoBtnLabel)}</button>`,
+    ...(['handheld', 'standard', 'grand']).map((tier) => {
+      const full = SIZE_TIER_LABELS[tier];
+      const text = compact ? SIZE_TIER_SHORT_LABELS[tier] : full;
+      const isOverrideActive = override === tier;
+      const isAutoMatch = !override && autoTier === tier;
+      return `<button type="button" class="size-tier-btn ${isOverrideActive ? 'is-active is-manual' : ''} ${isAutoMatch ? 'is-auto-match' : ''}" data-action="set-size-tier" data-job-id="${escapeAttr(job.id)}" data-tier="${tier}" aria-pressed="${isOverrideActive}" ${busy ? 'disabled' : ''} title="一键切为${escapeAttr(full)}（免重审即时生效）">${escapeHtml(text)}</button>`;
+    }),
+  ].join('');
+  return `<div class="size-tier-bar ${compact ? 'is-compact' : 'is-detail'} ${override ? 'is-overridden' : ''} ${busy ? 'is-busy' : ''}" data-stop-card="1" data-size-tier-bar="${escapeAttr(job.id)}" role="group" aria-label="一键切换花束大小分档（免重审）">${buttons}</div>`;
+}
+
+function renderEditorTaxonomyHTML(job) {
+  const tax = resolveJobTaxonomyClient(job);
+  const manualPill = tax.primaryForm === 'bouquet' && tax.sizeTierOverride
+    ? `<span class="size-tier-manual-pill" title="已手动覆写（自动推荐：${escapeAttr(SIZE_TIER_LABELS[tax.autoSizeTier] || '中束')}）">手动·${escapeHtml(SIZE_TIER_LABELS[tax.sizeTierOverride] || tax.subLabel)}</span>`
+    : '';
+  const quickBar = tax.primaryForm === 'bouquet'
+    ? `<div class="editor-size-tier-row">${renderSizeTierQuickBarHTML(job, { compact: false })}<span class="editor-size-tier-note">免重审即时生效</span></div>`
+    : '';
+  return `<div class="editor-taxonomy-wrap" id="editorTaxonomyWrap"><div class="editor-taxonomy-hint" id="editorTaxonomyBadge" title="按束形、尺寸与命名映射的小程序展示归属">小程序归属：<strong>${escapeHtml(tax.displayFormLabel)}</strong>${manualPill}</div>${quickBar}</div>`;
+}
+
 function renderEditor() {
   const mount = $('#editorMount');
   if (!mount) return;
@@ -2271,13 +2367,13 @@ function renderEditor() {
               <span class="counter">${shortLen}/10</span>
             </span>
           </label>
-          <label class="mini-field">
-            <span class="field-label">束形</span>
-            <select class="field-input field-select" data-edit="bouquet.form">
+          <div class="mini-field">
+            <label class="field-label" for="editorFormSelect">束形</label>
+            <select id="editorFormSelect" class="field-input field-select" data-edit="bouquet.form">
               ${legacyFormOption}${formEntries.map(([value, label]) => `<option value="${escapeAttr(value)}" ${rawForm === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
             </select>
-            <div class="editor-taxonomy-hint" id="editorTaxonomyBadge" title="按束形、尺寸与命名映射的小程序展示归属">小程序归属：<strong>${escapeHtml(resolvePreviewTaxonomy(job).displayFormLabel)}</strong></div>
-          </label>
+            ${renderEditorTaxonomyHTML(job)}
+          </div>
           <div class="mini-field switch-field">
             <span class="field-label">日常轻束</span>
             <div class="pet-control">
@@ -2666,7 +2762,7 @@ function renderSpeciesRelatedBouquets() {
     ? `<div class="related-bouquets-grid">${list
         .map((item) => {
           const name = item.shortName || item.name || item.id;
-          const formLabel = formDisplayLabel(item.form);
+          const formLabel = item.displayFormLabel || resolvePreviewTaxonomy(item).displayFormLabel;
           const pub = isPublishedStatus(item.status);
           return `<button type="button" class="related-bouquet-card" data-action="open-related-bouquet" data-job-id="${escapeAttr(item.id)}" data-status="${escapeAttr(item.status || '')}" title="点击直跳花束「${escapeAttr(name)}」精修">
             <span class="related-bouquet-thumb">${
@@ -2677,7 +2773,7 @@ function renderSpeciesRelatedBouquets() {
             <span class="related-bouquet-meta">
               <span class="related-bouquet-name">${escapeHtml(name)}</span>
               <span class="related-bouquet-tags">
-                <span class="gallery-tag is-form">${escapeHtml(formLabel)}</span>
+                <span class="gallery-tag is-taxonomy">${escapeHtml(formLabel)}</span>
                 <span class="gallery-tag ${pub ? 'is-lime' : 'is-warn'}">${pub ? '已发布' : '待终审'}</span>
               </span>
             </span>
@@ -4227,8 +4323,7 @@ function renderBouquetGalleryCard(job) {
   const hasPlushie = isPlushieJob(job);
   const materialType = jobMaterialType(job);
   const tags = [];
-  const taxLabel = job.displayFormLabel || resolvePreviewTaxonomy(job).displayFormLabel;
-  tags.push(`<span class="gallery-tag is-taxonomy" title="小程序归属位置：${escapeAttr(taxLabel)}">${escapeHtml(taxLabel)}</span>`);
+  tags.push(renderTaxonomyTagHTML(job));
   if (materialType === 'artificial') tags.push('<span class="gallery-tag is-artificial">仿真工艺·不入花鉴</span>');
   else if (materialType === 'dried-preserved') tags.push('<span class="gallery-tag is-dried">干花·永生</span>');
   if (job.bouquet?.dailyLight === true) tags.push('<span class="gallery-tag is-blush">日常轻束</span>');
@@ -4243,6 +4338,7 @@ function renderBouquetGalleryCard(job) {
   const clusterBadge = clusterSize >= 2 && clusterKey
     ? `<button type="button" class="gallery-cluster-badge ${state.bouquetGallery.clusterKey === clusterKey ? 'is-active' : ''}" data-action="focus-cluster" data-scope="gallery" data-cluster-key="${escapeAttr(clusterKey)}" title="点击聚焦同主花簇进行对比挑款">同主花 ×${clusterSize}</button>`
     : '';
+  const sizeTierBarHtml = renderSizeTierQuickBarHTML(job, { compact: true });
   return `
     <div class="gallery-card" role="button" tabindex="0" data-action="open-published" data-kind="bouquet" data-id="${escapeAttr(job.id)}" aria-label="查看已发布花束 ${escapeAttr(name)} 详情">
       <span class="gallery-media gallery-media-cover">
@@ -4259,6 +4355,7 @@ function renderBouquetGalleryCard(job) {
         <span class="gallery-name">${escapeHtml(name)}</span>
         <span class="gallery-subline">${escapeHtml(stems)}</span>
         <span class="gallery-tags">${tags.join('')}</span>
+        ${sizeTierBarHtml}
       </span>
     </div>`;
 }
@@ -4335,8 +4432,7 @@ function renderPendingGalleryCard(job) {
     ? `<button type="button" class="pending-cluster-badge ${state.queueCuration.clusterKey === clusterKey ? 'is-active' : ''}" data-action="focus-cluster" data-scope="queue" data-cluster-key="${escapeAttr(clusterKey)}" title="点击只看同主花簇（共 ${clusterSize} 款）">同主花 ×${clusterSize}</button>`
     : '';
   const tags = [];
-  const taxLabel = job.displayFormLabel || resolvePreviewTaxonomy(job).displayFormLabel;
-  tags.push(`<span class="gallery-tag is-taxonomy" title="小程序归属位置：${escapeAttr(taxLabel)}">${escapeHtml(taxLabel)}</span>`);
+  tags.push(renderTaxonomyTagHTML(job));
   tags.push(
     job.bouquet?.petSafe === true
       ? '<span class="gallery-tag is-lime">养宠友好</span>'
@@ -4350,6 +4446,7 @@ function renderPendingGalleryCard(job) {
         : '<span class="gallery-tag is-iris">内嵌玩偶</span>',
     );
   }
+  const sizeTierBarHtml = renderSizeTierQuickBarHTML(job, { compact: true });
   const footHint = materialType === 'artificial'
     ? '<span class="pending-card-hint is-artificial" title="仿真花处于隔离保护态，禁止批量签核">仿真隔离禁批签</span>'
     : !checkable
@@ -4378,6 +4475,7 @@ function renderPendingGalleryCard(job) {
         <span class="gallery-name" title="${escapeAttr(fullName)}">${escapeHtml(shortName)}</span>
         <span class="gallery-subline" title="${escapeAttr(stems)}">${escapeHtml(stems)}</span>
         <span class="gallery-tags">${tags.join('')}</span>
+        ${sizeTierBarHtml}
         <span class="pending-card-foot">
           <span class="pending-card-foot-meta">
             <span class="pending-card-shop" title="${escapeAttr(shopLabel || '本地花束')}">${escapeHtml(shopLabel || '本地花束')}</span>
@@ -5824,6 +5922,113 @@ function setQueueFilter(key, value) {
   return syncQueueJobsFromApi({ preserveSearchFocus: true });
 }
 
+async function setJobSizeTier(jobId, rawTier) {
+  const id = String(jobId || '').trim();
+  if (!id) return;
+  const nextOverride = ['handheld', 'standard', 'grand'].includes(rawTier) ? rawTier : null;
+  const existing =
+    (state.jobDetails && state.jobDetails.get(id)) ||
+    (state.jobs || []).find((j) => j && j.id === id) ||
+    (state.jobsSummary?.rows || []).find((r) => r && r.id === id) ||
+    null;
+  if (!existing) return;
+  const prevTax = resolveJobTaxonomyClient(existing);
+  if (prevTax.primaryForm !== 'bouquet') {
+    toast('仅花束容器支持切换小/中/大束分档', 'error');
+    return;
+  }
+  if ((prevTax.sizeTierOverride || null) === nextOverride) return;
+  const busyKey = `size-tier:${id}`;
+  if (state.busy[busyKey]) return;
+  state.busy[busyKey] = true;
+  const safeSelId = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
+    ? CSS.escape(id)
+    : id.replace(/"/g, '\\"');
+  const toggleBarsBusy = (isBusy) => {
+    $$(`[data-size-tier-bar="${safeSelId}"]`).forEach((bar) => {
+      bar.classList.toggle('is-busy', isBusy);
+      bar.querySelectorAll('button[data-action="set-size-tier"]').forEach((btn) => {
+        btn.disabled = isBusy;
+      });
+    });
+  };
+  toggleBarsBusy(true);
+  try {
+    const response = await apiFetch(`/api/jobs/${encodeURIComponent(id)}/size-tier`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sizeTierOverride: nextOverride }),
+    });
+    const updated = replaceJob(id, response) || response;
+    const nextTax = resolveJobTaxonomyClient(updated);
+    const prevSubForm = prevTax.subForm;
+    const nextSubForm = nextTax.subForm;
+    if (Array.isArray(state.jobsSummary?.rows)) {
+      const row = state.jobsSummary.rows.find((r) => r && r.id === id);
+      if (row) {
+        row.sizeTier = nextTax.sizeTier;
+        row.autoSizeTier = nextTax.autoSizeTier;
+        row.sizeTierOverride = nextTax.sizeTierOverride;
+        row.subForm = nextTax.subForm;
+        row.displayFormLabel = nextTax.displayFormLabel;
+        if (updated.updatedAt) row.updatedAt = updated.updatedAt;
+        if (row.bouquet) {
+          if (nextTax.sizeTierOverride) row.bouquet.sizeTierOverride = nextTax.sizeTierOverride;
+          else delete row.bouquet.sizeTierOverride;
+        }
+      }
+    }
+    if (prevSubForm && nextSubForm && prevSubForm !== nextSubForm) {
+      for (const map of [state.jobsSummary?.facets?.subForms, state.jobsSummary?.counts?.bySubForm]) {
+        if (!map || typeof map !== 'object') continue;
+        if (typeof map[prevSubForm] === 'number' && map[prevSubForm] > 0) map[prevSubForm] -= 1;
+        map[nextSubForm] = (Number(map[nextSubForm]) || 0) + 1;
+      }
+    }
+    delete state.busy[busyKey];
+    if (isGalleryView()) {
+      const toolbar = $('#unifiedFilterBar');
+      if (toolbar && typeof renderBouquetUnifiedFilterBarHTML === 'function') {
+        toolbar.outerHTML = renderBouquetUnifiedFilterBarHTML();
+      }
+      const grid = $('#galleryGrid');
+      const cardRow = (state.jobsSummary?.rows || []).find((r) => r && r.id === id) || updated;
+      const cardSel = isPendingGridView()
+        ? `.gallery-card[data-job-id="${id.replace(/"/g, '\\"')}"]`
+        : `.gallery-card[data-id="${id.replace(/"/g, '\\"')}"]`;
+      const existingCard = grid && typeof grid.querySelector === 'function' ? grid.querySelector(cardSel) : null;
+      if (existingCard) {
+        existingCard.outerHTML = isPendingGridView()
+          ? renderPendingGalleryCard(cardRow)
+          : renderBouquetGalleryCard(cardRow);
+      } else {
+        const scroller = $('#galleryScroll');
+        const prevTop = scroller ? scroller.scrollTop : 0;
+        renderGalleryGrid();
+        if (scroller) scroller.scrollTop = prevTop;
+      }
+    }
+    if (activeJob()?.id === id) {
+      const wrap = $('#editorTaxonomyWrap');
+      if (wrap) wrap.outerHTML = renderEditorTaxonomyHTML(updated);
+      syncPhoneLive();
+    }
+    const label = SIZE_TIER_LABELS[nextTax.sizeTier] || nextTax.subLabel || '中束';
+    toast(
+      nextTax.sizeTierOverride
+        ? `已切为「${label}」（免重审）`
+        : `已恢复自动推荐「${label}」（免重审）`,
+      'success',
+    );
+    loadDashboard({ force: true }).catch(() => {});
+  } catch (error) {
+    toast(error?.message || '切换花束档位失败，请重试', 'error');
+  } finally {
+    delete state.busy[busyKey];
+    toggleBarsBusy(false);
+  }
+}
+
 async function saveActiveJobEditorial() {
   const job = activeJob();
   if (!job) return;
@@ -6087,8 +6292,12 @@ function handleFieldEdit(el) {
     renderNewSpecies();
   }
   if (path === 'bouquet.form' || path === 'bouquet.shortName' || path === 'bouquet.name' || path === 'bouquet.wrappingStyle' || path === 'bouquet.sizeSpec') {
-    const taxBadge = $('#editorTaxonomyBadge');
-    if (taxBadge) taxBadge.innerHTML = `小程序归属：<strong>${escapeHtml(resolvePreviewTaxonomy(job).displayFormLabel)}</strong>`;
+    const taxWrap = $('#editorTaxonomyWrap');
+    if (taxWrap) taxWrap.outerHTML = renderEditorTaxonomyHTML(job);
+    else {
+      const taxBadge = $('#editorTaxonomyBadge');
+      if (taxBadge) taxBadge.innerHTML = `小程序归属：<strong>${escapeHtml(resolvePreviewTaxonomy(job).displayFormLabel)}</strong>`;
+    }
   }
   if (path === 'bouquet.shortName' || path === 'bouquet.name') {
     renderLeft();
@@ -8183,6 +8392,9 @@ function handleAction(action, el) {
     case 'save-editorial':
       saveActiveJobEditorial();
       break;
+    case 'set-size-tier':
+      setJobSizeTier(el.dataset.jobId || '', el.dataset.tier || '');
+      break;
     case 'load-more-jobs':
       loadJobsSummary({ append: true, autoSelectFirst: false, tab: state.leftTab })
         .then(() => {
@@ -8345,6 +8557,13 @@ function handleAction(action, el) {
 function onDocumentClick(event) {
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
+  const sizeTierBtn = target.closest('[data-action="set-size-tier"]');
+  if (sizeTierBtn) {
+    if (!sizeTierBtn.disabled && !sizeTierBtn.classList.contains('is-disabled')) {
+      handleAction('set-size-tier', sizeTierBtn);
+    }
+    return;
+  }
   if (target.closest('[data-stop-card]') || target.matches('[data-batch-check]')) {
     return;
   }

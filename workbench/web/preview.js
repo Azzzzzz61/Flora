@@ -42,14 +42,14 @@ export const PRIMARY_FORM_FULL_LABELS = Object.freeze({
   'hug-bucket': '抱抱桶',
   'gift-box': '花盒',
   'hand-basket': '花篮',
-  'table-vase': '瓶插桌花',
+  'table-vase': '瓶插',
 });
 
 export const SUB_FORM_OPTIONS_BY_PRIMARY = Object.freeze({
   bouquet: Object.freeze([
-    ['handheld', '手捧', '手捧花束'],
-    ['standard', '标准', '标准花束'],
-    ['grand', '巨型', '巨型花束'],
+    ['handheld', '小束', '小束'],
+    ['standard', '中束', '中束'],
+    ['grand', '大束', '大束'],
   ]),
   'gift-box': Object.freeze([
     ['box-regular', '礼盒', '礼盒花盒'],
@@ -62,6 +62,8 @@ export const SUB_FORM_OPTIONS_BY_PRIMARY = Object.freeze({
   'hug-bucket': Object.freeze([]),
   'table-vase': Object.freeze([]),
 });
+
+export const BOUQUET_SIZE_TIERS = Object.freeze(['handheld', 'standard', 'grand']);
 
 export const SUB_FORM_LABELS = Object.freeze(
   Object.fromEntries(
@@ -76,7 +78,105 @@ export const SUB_FORM_FULL_LABELS = Object.freeze(
 );
 
 const BOUQUET_FORMS_SET = new Set(['korean-bouquet', 'french-bouquet', 'mini-bouquet', 'creative-bouquet']);
-const GRAND_NOISE_RE = /大[丽结朵花叶白粉红绿黄蓝紫橙橘]|巨结|大折纸|大蝴蝶结/g;
+const VALID_SIZE_TIERS = new Set(BOUQUET_SIZE_TIERS);
+const GRAND_PREFIX_RE = /^(?:超大号|特大号)/;
+const HANDHELD_PREFIX_RE = /迷你|单支|袖珍|单手|小巧/;
+const TEMPLATE_GRAND_RE = /大束|大圆束|大花束|云朵大束|圆球大束|求婚大束|繁花大束/;
+const TEMPLATE_HANDHELD_RE = /小束|轻束|甜筒|单支|迷你|小花/;
+const GRAND_NOISE_RE = /大丽|大结|巨结|大折纸|大蝴蝶结|大朵|大花(?!束)|大叶|大白|大粉|大红|大绿|大黄|大蓝|大紫|大橙|大橘/g;
+const GRAND_STRONG_RE = /巨型|超大|特大|巨束|巨幅|百朵|99朵|盛大|抱满怀|奢华/;
+
+function parseSizeSpecDims(sizeSpec) {
+  const text = String(sizeSpec || '');
+  const m3 = text.match(/(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)/);
+  if (m3) return { w: Number(m3[1]), h: Number(m3[3]) };
+  const m2 = text.match(/(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)/);
+  if (m2) return { w: Number(m2[1]), h: Number(m2[2]) };
+  const md = text.match(/直径[^\d]*(\d+(?:\.\d+)?)/);
+  if (md) return { w: Number(md[1]), h: Number(md[1]) };
+  return { w: null, h: null };
+}
+
+function extractSizeSpecPrefix(sizeSpec) {
+  const text = String(sizeSpec || '').trim();
+  if (!text) return '';
+  const idx = text.search(/[·•]|约|\d/);
+  return (idx < 0 ? text : text.slice(0, idx)).trim();
+}
+
+export function normalizeSizeTierOverride(value) {
+  return VALID_SIZE_TIERS.has(value) ? value : null;
+}
+
+function countBouquetSpecies(b, job = null) {
+  const ids = new Set();
+  for (const list of [b.speciesIds, b.mainSpeciesIds, b.accentSpeciesIds]) {
+    if (!Array.isArray(list)) continue;
+    for (const id of list) {
+      if (typeof id === 'string' && id.trim()) ids.add(id.trim());
+    }
+  }
+  if (!ids.size && Array.isArray(job?.ingredients)) {
+    for (const ing of job.ingredients) {
+      if (!ing || ing.role === 'wrapping') continue;
+      const key = String(ing.speciesId || ing.name || '').trim();
+      if (key) ids.add(key);
+    }
+  }
+  if (ids.size) return ids.size;
+  if (Array.isArray(b.flowers) && b.flowers.length) return b.flowers.length;
+  return String(b.stemsSummary || '').split(/[·、,，/]/).filter((part) => part.trim()).length;
+}
+
+export function resolveAutoBouquetSizeTier(jobOrBouquet) {
+  if (!jobOrBouquet || typeof jobOrBouquet !== 'object') return null;
+  const isJob = 'bouquet' in jobOrBouquet;
+  const b = (isJob ? jobOrBouquet.bouquet : jobOrBouquet) || {};
+  const ws = String(b.wrappingStyle || (isJob ? jobOrBouquet.wrappingStyle || jobOrBouquet.sourceMeta?.wrappingStyle : '') || '').trim();
+  const form = normalizeFormValue(b.form, ws);
+  if (!BOUQUET_FORMS_SET.has(form)) return null;
+  const sizeSpec = typeof b.sizeSpec === 'string' ? b.sizeSpec.trim() : '';
+  const rawAuto = isJob ? jobOrBouquet.autoSizeTier : b.autoSizeTier;
+  const rawTier = b.sizeTier || (isJob ? jobOrBouquet.sizeTier : '');
+  if (!sizeSpec && VALID_SIZE_TIERS.has(rawAuto)) return rawAuto;
+  if (!sizeSpec && VALID_SIZE_TIERS.has(rawTier)) return rawTier;
+
+  const prefix = extractSizeSpecPrefix(sizeSpec);
+  const { w, h } = parseSizeSpecDims(sizeSpec);
+  const title = `${String(b.shortName || '')} ${String(b.name || '')}`.replace(GRAND_NOISE_RE, '');
+  const isCascade = prefix.includes('瀑布') || title.includes('瀑布') || (w !== null && h !== null && w >= 28 && w < 40 && h >= 46);
+  const template = prefix === '中大号' &&
+    ((w === 38 && (h === 45 || h === 50)) || (w === 42 && (h === 50 || h === 52)));
+
+  if (GRAND_PREFIX_RE.test(prefix) || (w !== null && w >= 46) ||
+      (prefix.startsWith('大号') && w !== null && w >= 44 && !isCascade) ||
+      GRAND_STRONG_RE.test(title) || (template && TEMPLATE_GRAND_RE.test(title))) {
+    return 'grand';
+  }
+  const speciesCount = countBouquetSpecies(b, isJob ? jobOrBouquet : null);
+  if (form === 'mini-bouquet') return w !== null && w >= 26 && speciesCount >= 6 ? 'standard' : 'handheld';
+  if (HANDHELD_PREFIX_RE.test(prefix) ||
+      (template && speciesCount <= 2 && TEMPLATE_HANDHELD_RE.test(title)) ||
+      (!isCascade && w !== null && (w <= 28 || (w <= 30 && (speciesCount <= 3 || form === 'french-bouquet'))))) {
+    return 'handheld';
+  }
+  return 'standard';
+}
+
+export function resolveBouquetSizeTier(jobOrBouquet) {
+  if (!jobOrBouquet || typeof jobOrBouquet !== 'object') return null;
+  const isJob = 'bouquet' in jobOrBouquet;
+  const b = (isJob ? jobOrBouquet.bouquet : jobOrBouquet) || {};
+  const ws = String(b.wrappingStyle || (isJob ? jobOrBouquet.wrappingStyle || jobOrBouquet.sourceMeta?.wrappingStyle : '') || '').trim();
+  const form = normalizeFormValue(b.form, ws);
+  const override = normalizeSizeTierOverride(
+    Object.prototype.hasOwnProperty.call(b, 'sizeTierOverride')
+      ? b.sizeTierOverride
+      : (isJob ? jobOrBouquet.sizeTierOverride : null),
+  );
+  if (override && BOUQUET_FORMS_SET.has(form)) return override;
+  return resolveAutoBouquetSizeTier(jobOrBouquet);
+}
 
 export function resolvePreviewTaxonomy(jobOrBouquet) {
   const isJob = Boolean(jobOrBouquet && typeof jobOrBouquet === 'object' && 'bouquet' in jobOrBouquet);
@@ -84,36 +184,26 @@ export function resolvePreviewTaxonomy(jobOrBouquet) {
   const ws = String(b.wrappingStyle || (isJob ? jobOrBouquet.wrappingStyle || jobOrBouquet.sourceMeta?.wrappingStyle : '') || '').trim();
   const form = normalizeFormValue(b.form, ws);
   const rawSub = String(b.subForm || (isJob ? jobOrBouquet.subForm : '') || '').trim();
-  const rawTier = String(b.sizeTier || (isJob ? jobOrBouquet.sizeTier : '') || '').trim();
   const titles = `${String(b.shortName || '')} ${String(b.name || '')}`;
   const spec = String(b.sizeSpec || '').trim();
   let primaryForm = 'table-vase';
   let subForm = null;
   let sizeTier = null;
+  let autoSizeTier = null;
+  let sizeTierOverride = null;
 
   if (rawSub === 'basket-opening' || (form === 'table-vase' && /开业花架|大花架/.test(titles))) {
     primaryForm = 'hand-basket';
     subForm = 'basket-opening';
   } else if (BOUQUET_FORMS_SET.has(form)) {
     primaryForm = 'bouquet';
-    if (!spec && (rawTier === 'handheld' || rawTier === 'standard' || rawTier === 'grand')) {
-      sizeTier = rawTier;
-    } else {
-      const idx = spec.search(/[·•]|约|\d/);
-      const pre = idx > 0 ? spec.slice(0, idx).trim() : '';
-      const m = spec.match(/(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)(?:\s*[×xX*]\s*(\d+(?:\.\d+)?))?/)
-        || spec.match(/直径[^\d]*(\d+(?:\.\d+)?)/);
-      const w = m ? Number(m[1]) : null;
-      const h = m ? Number(m[3] || m[2] || m[1]) : null;
-      const isCascade = /瀑布/.test(pre) || (h !== null && h >= 54);
-      if (/^(?:超大号|特大号|大号)/.test(pre) || (w !== null && w >= 44) || /巨型|超大|特大|巨束|巨幅|百朵|99朵|盛大|抱满怀/.test(titles.replace(GRAND_NOISE_RE, ''))) {
-        sizeTier = 'grand';
-      } else if (form === 'mini-bouquet' || /迷你|单支|单手|小号|小中号|中小号|新娘手捧/.test(pre) || (!isCascade && w !== null && w <= 34)) {
-        sizeTier = 'handheld';
-      } else {
-        sizeTier = 'standard';
-      }
-    }
+    autoSizeTier = resolveAutoBouquetSizeTier(jobOrBouquet);
+    sizeTierOverride = normalizeSizeTierOverride(
+      Object.prototype.hasOwnProperty.call(b, 'sizeTierOverride')
+        ? b.sizeTierOverride
+        : (isJob ? jobOrBouquet.sizeTierOverride : null),
+    );
+    sizeTier = sizeTierOverride || autoSizeTier;
     subForm = sizeTier;
   } else if (form === 'hug-bucket') {
     primaryForm = 'hug-bucket';
@@ -132,7 +222,17 @@ export function resolvePreviewTaxonomy(jobOrBouquet) {
   const subLabel = subForm ? SUB_FORM_LABELS[subForm] || '' : '';
   const fullLabel = subForm ? SUB_FORM_FULL_LABELS[subForm] || primaryFull : primaryFull;
   const displayFormLabel = subLabel ? `${primaryLabel} · ${subLabel}` : primaryFull;
-  return { primaryForm, subForm, sizeTier, primaryLabel, subLabel, fullLabel, displayFormLabel };
+  return {
+    primaryForm,
+    subForm,
+    sizeTier,
+    autoSizeTier,
+    sizeTierOverride,
+    primaryLabel,
+    subLabel,
+    fullLabel,
+    displayFormLabel,
+  };
 }
 
 export const LEGACY_FORM_LABELS = Object.freeze({
@@ -611,6 +711,9 @@ export function buildPreviewModel({
     form: normalizeFormValue(bouquet.form, bouquet.wrappingStyle),
     primaryForm: taxonomy.primaryForm,
     subForm: taxonomy.subForm,
+    sizeTier: taxonomy.sizeTier,
+    autoSizeTier: taxonomy.autoSizeTier,
+    sizeTierOverride: taxonomy.sizeTierOverride,
     displayFormLabel: taxonomy.displayFormLabel,
     formLabel: taxonomy.fullLabel,
     aiReason: bouquet.aiReason || '',

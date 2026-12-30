@@ -1156,11 +1156,16 @@ function listRelatedBouquetsForSpecies(speciesId, { store }) {
   });
   const relatedBouquets = matched.slice(0, 48).map((job) => {
     const { coverUrl, coverThumbUrl } = resolveJobCoverUrls(job, store);
+    const tax = resolveJobTaxonomy(job);
     return {
       id: job.id,
       shortName: job.bouquet?.shortName || '',
       name: job.bouquet?.name || '',
       form: bouquetFormOf(job.bouquet || {}) || 'creative-bouquet',
+      primaryForm: tax.primaryForm,
+      subForm: tax.subForm,
+      sizeTier: tax.sizeTier,
+      displayFormLabel: tax.displayFormLabel,
       status: job.status,
       materialType: resolveMaterialType(job),
       petSafe: job.bouquet?.petSafe === true,

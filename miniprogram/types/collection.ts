@@ -1,11 +1,10 @@
 import type { SeasonKey } from '../config/features';
-import type { BouquetForm, BouquetSummary } from './bouquet';
+import type { BouquetSummary, PrimaryBouquetForm } from './bouquet';
 
 export type CollectionChannelKey = 'daily' | 'festival' | 'season' | 'cool' | 'pet';
 
 export type CollectionSubTabKey =
-  | 'all' | BouquetForm | 'long' | 'vessel' | 'green'
-  | 'bouquet-group' | 'container-box' | 'vase-basket'
+  | 'all' | PrimaryBouquetForm | 'long' | 'green'
   | 'romance' | 'mothers' | 'birthday' | 'winter-fest'
   | SeasonKey
   | 'obsidian' | 'blue-violet' | 'crimson' | 'minimal';

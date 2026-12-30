@@ -1308,7 +1308,8 @@ async function huajian() {
   assert.equal(gerberaLeaf.petSafe, false, 'pink-gerbera-leaf 含白色满天星等非安全花材，不得标为养宠友好');
   const petSafeBouquets = bouquets.filter(b => b.petSafe === true);
   assert.equal(petSafeBouquets.length, 9, '首批 24 束应包含 9 款真实 100% 猫狗友好花束');
-  assert.equal(new Set(petSafeBouquets.map(b => b.form)).size, 6, '9 款养宠友好花束覆盖 6 个新形态（由专题动态轻筛保证零空桶）');
+  assert.equal(new Set(petSafeBouquets.map(b => b.form)).size, 5, '9 款养宠友好花束覆盖 5 个形态（black-cone-red-rose 已纠偏归入抱抱桶）');
+  assert.equal(bouquets.find(b => b.id === 'black-cone-red-rose').form, 'hug-bucket', 'black-cone-red-rose 须与真实库纠偏保持 hug-bucket 一致');
   assert.ok(petSafeBouquets.some(b => b.id === 'red-rose-wing-bucket'), 'red-rose-wing-bucket 必须维持 100% 养宠安全');
   assert.ok(petSafeBouquets.some(b => b.id === 'pink-rose-basket'), 'pink-rose-basket 必须维持 100% 养宠安全');
   const unsafeFlowerNames = [
@@ -1536,7 +1537,7 @@ async function huajian() {
   {
     const query = collectionService.queryCollectionBouquets;
     const sample = { ...bouquets[0], dailyLight: true, subFilters: [], form: 'mini-bouquet' };
-    assert.deepEqual(query([sample], [], { channel: 'daily' }).subTabs.map(t => t.key), ['all', 'mini-bouquet']);
+    assert.deepEqual(query([sample], [], { channel: 'daily' }).subTabs.map(t => t.key), ['all', 'bouquet']);
     const invalid = ['artificial', 'dried-preserved', undefined].map((materialType, i) =>
       ({ ...sample, id: 'invalid-' + i, materialType, petSafe: true }));
     for (const { key } of collectionService.COLLECTION_SUB_TABS.pet) {
@@ -1590,12 +1591,19 @@ async function huajian() {
     if (ch.key !== 'season') assert.deepEqual(new Set(groups.flat()), channelItemSets[ch.key]);
     if (ch.key === 'pet') {
       assert.deepEqual(col.data.subTabs.map(t => t.key),
-        ['all', 'bouquet-group', 'mini-bouquet', 'container-box', 'vase-basket']);
+        ['all', 'bouquet', 'hug-bucket', 'gift-box', 'hand-basket', 'table-vase']);
+      assert.deepEqual(col.data.subTabs.map(t => t.label),
+        ['全部', '花束', '抱抱桶', '花盒', '花篮', '瓶插']);
       assert.equal(groups.flat().length, col.data.totalMatched);
       assert.ok(col.data.items.every(i => {
         const b = bouquets.find(b => b.id === i.id);
         return b.petSafe === true && b.materialType === 'fresh';
       }));
+    }
+    if (ch.key === 'daily') {
+      const legacyColRe = /迷你小束|韩式手捧|法式自然|瓶插桌花|精致礼器|手捧花束|抱桶花盒|瓶插花篮/;
+      assert.ok(col.data.subTabs.every(t => !legacyColRe.test(t.label)), '日常见面轻筛禁止残留旧词');
+      assert.ok(col.data.subTabs.some(t => t.key === 'bouquet' && t.label === '花束'));
     }
     if (ch.key === 'cool') {
       const green = collectionService.queryCollectionBouquets(bouquets, all, { channel: 'cool', subTab: 'green' });
@@ -1705,9 +1713,9 @@ async function huajian() {
   home.onSelectForm(tap({ form: 'bouquet' }));
   await drainPagination(home);
   assert.deepEqual(
-    home.data.subFormTabs.map(t => t.id),
-    ['all', 'handheld', 'standard'],
-    'Mock 24 束下切入花束自动展示非空二级轻筛（全部/手捧/标准）',
+    home.data.subFormTabs.map(t => [t.id, t.label, t.fullLabel]),
+    [['all', '全部', '花束'], ['handheld', '小束', '小束'], ['standard', '中束', '中束']],
+    'Mock 24 束下切入花束自动展示非空二级轻筛（全部/小束/中束）',
   );
   const expectedBouquetAll = await catalog.listRecommendedBouquetPage(
     { primaryForm: 'bouquet', subForm: 'all', season: home.data._currentSeason },
@@ -2048,7 +2056,13 @@ async function browse() {
   assert.equal(home.data.bouquets.length, 24);
   const quantityPattern = /\d+\s*[枝支片扎朵把束]/;
   const validRoleLabels = new Set(['主花', '配花', '叶材']);
-  const validFullFormPrefix = /^(手捧花束|标准花束|巨型花束|抱抱桶|礼盒花盒|蛋糕花盒|手提花篮|开业花篮|瓶插桌花)(?: · |$)/;
+  const validFullFormPrefix = /^(小束|中束|大束|抱抱桶|礼盒花盒|蛋糕花盒|手提花篮|开业花篮|瓶插)(?: · |$)/;
+  assert.equal(catalog.formatBouquetFormSpec({ form: 'mini-bouquet', sizeSpec: '迷你小号 · 约 26×38cm', speciesIds: ['tulip'] }), '小束 · 约 26×38cm', '小束前缀去重');
+  assert.equal(catalog.formatBouquetFormSpec({ form: 'korean-bouquet', sizeSpec: '中号 · 约 34×42cm', speciesIds: ['rose'] }), '中束 · 约 34×42cm', '中束前缀去重');
+  assert.equal(catalog.formatBouquetFormSpec({ form: 'korean-bouquet', sizeSpec: '超大号花束 · 约 48×56cm', speciesIds: ['rose'] }), '大束 · 约 48×56cm', '大束前缀去重');
+  assert.equal(catalog.formatBouquetFormSpec({ form: 'table-vase', sizeSpec: '瓶插桌花 · 约 26×38cm' }), '瓶插 · 约 26×38cm', '瓶插前缀去重');
+  assert.equal(catalog.formatBouquetFormSpec({ form: 'korean-bouquet', sizeSpec: '中束 · 中大号 · 约 38×45cm', speciesIds: ['rose'] }), '中束 · 约 38×45cm', '中束禁止双重前缀');
+  assert.equal(catalog.formatBouquetFormSpec({ form: 'korean-bouquet', sizeSpec: '中号 · 约 34×42cm', sizeTierOverride: 'grand', speciesIds: ['rose'] }), '大束 · 约 34×42cm', '人工覆写档位生效');
   for (const item of await catalog.listBouquets()) {
     for (const stem of item.stems) {
       assert.ok(['quantity', 'count', 'countText'].every(key => !(key in stem)), item.id + ' stems 不应含数量属性');
@@ -2066,7 +2080,7 @@ async function browse() {
     const expectedSpec = catalog.formatBouquetFormSpec(item);
     assert.equal(detail.data.displaySizeSpec, expectedSpec, item.id + ' 详情规格行前缀去重一致');
     assert.match(expectedSpec, validFullFormPrefix, item.id + ' 详情规格须以直白完整中文形态名开头: ' + expectedSpec);
-    assert.ok(!/^(桌面花艺|鲜花花盒|手捧花)\s*·/.test(expectedSpec) && !/(瓶插桌花 · 瓶插桌花|手提花篮 · 手提花篮|抱抱桶 · 抱抱桶|礼盒花盒 · 礼盒花盒|手捧花束 · 手捧花束)/.test(expectedSpec),
+    assert.ok(!/^(桌面花艺|鲜花花盒|手捧花|瓶插桌花)\s*·/.test(expectedSpec) && !/(瓶插 · 瓶插|手提花篮 · 手提花篮|抱抱桶 · 抱抱桶|礼盒花盒 · 礼盒花盒|小束 · 小束|中束 · 中束|大束 · 大束)/.test(expectedSpec),
       item.id + ' 形态规格严禁重复拼接: ' + expectedSpec);
     const cardData = await catalog.getRecipeCardByBouquetId(item.id);
     assert.equal(cardData.sizeSpec, expectedSpec, item.id + ' 花束卡服务与详情规格口径 100% 一致');
@@ -2233,7 +2247,7 @@ async function search() {
   const { searchByIntent } = load('pkg-tiaohua/services/search-intent');
   const ids = items => items.map(item => item.id).sort();
   const safe = items => ids(items.filter(item => item.petSafe === true));
-  assert.deepEqual(s.data.hotQueries, ['手捧花束', '抱抱桶', '花盒', '瓶插', '蝴蝶兰', '郁金香', '芍药', '猫狗友好']);
+  assert.deepEqual(s.data.hotQueries, ['花束', '抱抱桶', '花盒', '瓶插', '蝴蝶兰', '郁金香', '芍药', '猫狗友好']);
   for (const keyword of ['猫狗友好', '猫狗', '猫狗安全', '养宠友好', '宠物友好']) {
     const { bouquets, species } = searchByIntent(keyword, MOCK_DATA);
     assert.deepEqual(ids(bouquets), safe(MOCK_DATA.bouquets));
@@ -2260,9 +2274,10 @@ async function search() {
   };
   for (const q of ['蛋糕花', '鲜花蛋糕', '蛋糕花盒']) assert.deepEqual(ids(searchByIntent(q, synSearchPool).bouquets), ['syn-cake'], q + ' 应精准命中蛋糕花');
   for (const q of ['开业花篮', '开业花架']) assert.deepEqual(ids(searchByIntent(q, synSearchPool).bouquets), ['syn-open'], q + ' 应精准命中开业花篮');
-  assert.deepEqual(ids(searchByIntent('巨型花束', synSearchPool).bouquets), ['syn-grand'], '巨型花束应精准命中 grand');
-  assert.ok(searchByIntent('手捧花束', synSearchPool).bouquets.length > 0, '手捧花束应命中 handheld');
-  for (const legacy of ['韩式', '法式', '迷你小束', '抱抱桶', '精致花盒', '瓶插桌花', '手提花篮', '创意花束', '折翼花束']) {
+  for (const q of ['大束', '大花束', '大号花束', '巨型花束']) assert.deepEqual(ids(searchByIntent(q, synSearchPool).bouquets), ['syn-grand'], q + ' 应精准命中 grand');
+  for (const q of ['小束', '小花束', '小号花束', '手捧花束']) assert.ok(searchByIntent(q, synSearchPool).bouquets.length > 0, q + ' 应命中 handheld');
+  for (const q of ['中束', '中号花束', '标准花束']) assert.ok(searchByIntent(q, synSearchPool).bouquets.length > 0, q + ' 应命中 standard');
+  for (const legacy of ['韩式', '法式', '迷你小束', '抱抱桶', '精致花盒', '瓶插桌花', '瓶插', '手提花篮', '创意花束', '折翼花束']) {
     assert.ok(searchByIntent(legacy, synSearchPool).bouquets.length > 0, '旧词/新别名 ' + legacy + ' 必须 100% 命中');
   }
   assert.deepEqual(ids(searchByIntent('耐放', MOCK_DATA).species), ids(MOCK_DATA.species.filter(sp => sp.longLasting === true)));
@@ -2301,7 +2316,7 @@ async function search() {
   assert.equal(s.data.scrolled, false);
   const query = keyword => { s.onInput(field('keyword', keyword)); return s.runSearch(); };
   // 校验新 5 形态高频热搜词、小红书热词及旧词别名全部精准命中
-  assert.ok(s.data.hotQueries.includes('手捧花束') && s.data.hotQueries.includes('抱抱桶') && s.data.hotQueries.includes('花盒') && s.data.hotQueries.includes('瓶插'), '热搜词同步为新 5 物理形态日常词');
+  assert.ok(s.data.hotQueries.includes('花束') && s.data.hotQueries.includes('抱抱桶') && s.data.hotQueries.includes('花盒') && s.data.hotQueries.includes('瓶插'), '热搜词同步为新 5 物理形态日常词');
   for (const hot of s.data.hotQueries) {
     await query(hot);
     assert.ok(s.data.bouquetResults.length, hot);
@@ -4849,15 +4864,15 @@ async function overlayTransitionsStage2() {
     assert.ok(tulipCanvas.lines.includes('礼盒花盒 · 约 30×30cm'), '离屏 1:1 导出长图长尺寸同步精简并完整保留 cm');
     const marigoldDetail = page('bouquet-detail');
     await marigoldDetail.onLoad({ id: 'marigold-sculpture' });
-    assert.equal(marigoldDetail.data.displaySizeSpec, '瓶插桌花 · 约 30×44cm', '旧 sizeSpec 前缀「桌面花艺」自动去重为「瓶插桌花」');
+    assert.equal(marigoldDetail.data.displaySizeSpec, '瓶插 · 约 30×44cm', '旧 sizeSpec 前缀「桌面花艺」自动去重为「瓶插」');
     const marigoldCard = await catalog.getRecipeCardByBouquetId('marigold-sculpture');
-    assert.equal(marigoldCard.sizeSpec, '瓶插桌花 · 约 30×44cm', '花束卡服务口径与详情一致');
+    assert.equal(marigoldCard.sizeSpec, '瓶插 · 约 30×44cm', '花束卡服务口径与详情一致');
     const syncCanvas = fakeCanvas();
     await renderRecipeCardToTempFile(syncCanvas.canvas, marigoldCard);
-    assert.ok(syncCanvas.lines.includes('瓶插桌花 · 约 30×44cm'), '离屏 1:1 导出长图规格文字与详情/花束卡四处 100% 一致');
+    assert.ok(syncCanvas.lines.includes('瓶插 · 约 30×44cm'), '离屏 1:1 导出长图规格文字与详情/花束卡四处 100% 一致');
     assert.deepEqual(
       syncCanvas.lines.filter(l => l.includes('30×44cm')),
-      ['瓶插桌花 · 约 30×44cm'],
+      ['瓶插 · 约 30×44cm'],
       '离屏导出长图规格行绝不出现重复旧前缀',
     );
     syncedRecipe.detach();
