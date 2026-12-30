@@ -7,6 +7,10 @@ import {
   normalizeBouquetForm,
   BOUQUET_SUB_FILTER_VALUES,
   CURATION_ENUMS,
+  EDITORIAL_BOOST_VALUES,
+  EDITORIAL_FIELDS,
+  editorialErrors,
+  editorialFields,
   SPECIES_CATEGORIES,
   curationFields,
   deriveBouquetFields,
@@ -54,6 +58,7 @@ import {
   pickSpeciesFields,
 } from './species-store.mjs';
 import { isJobQaFresh, readStudioPrefs } from './store.mjs';
+import { computeBouquetApprovalFingerprint } from './bouquet-approval.mjs';
 import { withFileTransaction } from './file-transaction.mjs';
 
 const DEFAULT_SOURCE_NOTE = '用户上传参考图，已获授权用于 Flora Studio 标准化花束建档与展示。';
@@ -938,6 +943,31 @@ function syncExistingIngredientAssets(job, jobDir, ingredients, { catalog = CATA
   return ingredients;
 }
 
+/** 主推排期整体替换，不能夹带业务字段，也不能替代普通 PATCH 的预审。 */
+export function updateJobEditorial(store, id, payload) {
+  const job = getJobForMutation(store, id);
+  if (!job.bouquet) throw httpError('任务尚未生成花束');
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+      !EDITORIAL_BOOST_VALUES.includes(payload.editorialBoost) || Object.keys(payload).some(key => !EDITORIAL_FIELDS.includes(key))) {
+    throw httpError('必须提供 editorialBoost，且只能附带主推起止日期');
+  }
+  const { editorialBoost } = payload;
+  if (editorialBoost > 0 && [job.bouquet, job, job.sourceMeta, job.provenance?.sourceMeta]
+    .some(source => source?.materialType === 'artificial')) {
+    throw Object.assign(httpError('仿真花束不能设置主推'), { code: 'ARTIFICIAL_EDITORIAL_FORBIDDEN' });
+  }
+  // 取消主推时允许客户端回传原排期，但仍拒绝非法日期及倒置区间。
+  const errors = editorialErrors(payload, { clearing: editorialBoost === 0 });
+  if (errors.length) throw httpError(errors.map(e => e.message).join('；'));
+  const before = { editorialBoost: 0, ...editorialFields(job.bouquet) };
+  const fields = editorialFields(payload);
+  const after = { editorialBoost, ...fields };
+  appendHistory(job, 'editorial_updated', JSON.stringify({ before, after }));
+  return store.saveJobEditorial({
+    id, bouquet: fields, history: job.history, updatedAt: nextRevision(job.updatedAt),
+  });
+}
+
 /**
  * 人工行内编辑：即时重算派生字段、建议猫狗安全，并重跑 Auto-QA
  */
@@ -1602,6 +1632,7 @@ function publishBouquet({
 
   const qaDigest = effectiveQa.qaDigest || computeQaDigest(effectiveQa);
   const approvalRecord = {
+    ...computeBouquetApprovalFingerprint(job, exportResult.fileHashes['images/cover.jpg']),
     approvedBy: approverName,
     reviewer: approverName,
     ...(batch ? { batchApproved: true } : {}),

@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import {
   CURATION_ENUMS,
   deriveRecipeSummary,
+  editorialErrors,
+  editorialFields,
   deriveJobCluster,
   normalizeBouquetForm,
   hasPlantReferences,
@@ -375,8 +377,11 @@ export function buildExportBouquet(job, newSpeciesIds = [], options = {}) {
     return item;
   });
 
+  const scheduleErrors = editorialErrors(bouquet);
+  if (scheduleErrors.length) throw exporterError(scheduleErrors.map(e => e.message).join('；'), 400);
   const exported = {
     id: safeBouquetId(bouquet.id || job.id),
+    ...editorialFields(bouquet),
     shortName: bouquet.shortName,
     name: bouquet.name,
     stemsSummary: bouquet.stemsSummary,

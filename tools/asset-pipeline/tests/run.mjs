@@ -84,11 +84,12 @@ import { buildSync } from 'esbuild';
 import { migrateFormsV2 } from '../cli/migrate-forms-v2.mjs';
 import { BOUQUET_FORMS, normalizeBouquetForm } from '../../../workbench/shared/schema.mjs';
 import { queryAndRankBouquets, FORM_LABEL_MAP } from '../../../workbench/shared/catalog-algo.mjs';
-import { computeBouquetApprovalFingerprint, recomputeCanonicalQaDigest } from '../lib/cloudbase-pack.mjs';
+import { buildCloudbaseReleaseBundle, computeBouquetApprovalFingerprint, deepZeroLeakScan, recomputeCanonicalQaDigest, shopBucketForJob } from '../lib/cloudbase-pack.mjs';
 import { startServer as startStudioServer } from '../../../workbench/server/index.mjs';
 import { createStore } from '../../../workbench/server/store.mjs';
+import { updateJobEditorial } from '../../../workbench/server/pipeline.mjs';
 import { acquireStudioLock } from '../../../workbench/server/studio-lock.mjs';
-import { PET_DB_DIGEST, QA_CACHE_VERSION, QA_RULES_DIGEST, runAutoQA } from '../../../workbench/server/auto-qa.mjs';
+import { PET_DB_DIGEST, QA_CACHE_VERSION, QA_RULES_DIGEST, runAutoQA, runSpeciesAutoQa } from '../../../workbench/server/auto-qa.mjs';
 import { deriveBouquetFields } from '../../../workbench/shared/schema.mjs';
 import { PET_SAFETY_DB, computePetSafety, findPetRecord } from '../../../workbench/shared/pet-safety.mjs';
 import { petRevision } from '../../../workbench/shared/pet-revision.mjs';
@@ -1519,6 +1520,56 @@ await runTest('CloudBase V2 transport pins both hosts, rejects redirects, skips 
   }
 });
 
+await runTest('首发签核兼容：旧摘要、排期免审与媒体绑定', () => {
+  const job = {
+    id: 'compat-rose', sourceNote: '归档来源', referenceImages: ['source/test.jpg'],
+    media: { cover: 'media/cover/cover.jpg', coverThumb: 'media/cover/cover-600.jpg', species: {}, catalogSpecies: { rose: 'media/catalog/rose.jpg' } },
+    ingredients: [{ speciesId: 'rose', role: 'main' }],
+    bouquet: {
+      id: 'compat-rose', shortName: '晴日', name: '晴日玫瑰', form: 'mini-bouquet',
+      coverImageKey: 'media/cover/cover.jpg', clusterKey: 'mini-bouquet::rose', aiReason: '内部选材记录',
+      speciesIds: ['rose'], petSafe: true, materialType: 'fresh', wrappingStyle: 'korean-matte',
+      orb: ['#EEEEEE'], stems: [{ speciesId: 'rose', role: 'main', isMain: true }],
+    },
+  };
+  const cover = 'b'.repeat(64);
+  const fp = computeBouquetApprovalFingerprint(job, cover);
+  // 由 33b9bab 的原始算法对上述独立样本计算，不能用当前实现生成期望值。
+  assert.equal(fp.contentSha256, '862ef4b97fa15f19cfca3d67311afa33fe21d550f043ed3773542e77f83aa7ee');
+  for (const schedule of [
+    { editorialBoost: 0 }, { editorialBoost: 1 },
+    { editorialBoost: 2, editorialStartDate: '2027-01-01', editorialEndDate: '2027-03-01' },
+  ]) {
+    assert.deepEqual(computeBouquetApprovalFingerprint({ ...job, bouquet: { ...job.bouquet, ...schedule } }, cover), fp);
+  }
+  for (const media of [
+    { cover: 'media/cover/other.jpg' }, { coverThumb: 'media/cover/other-thumb.jpg' },
+    { catalogSpecies: { rose: 'media/catalog/other.jpg' } },
+  ]) {
+    assert.notEqual(computeBouquetApprovalFingerprint({ ...job, media: { ...job.media, ...media } }, cover).contentSha256,
+      fp.contentSha256);
+  }
+});
+
+await runTest('shopBucket: 明确归属、来源回退、稳定短码与零明文泄露', () => {
+  const id = 'example.studio';
+  const expected = 's' + crypto.createHash('sha256').update('flora-shop-bucket-v1:' + id).digest('hex').slice(0, 5);
+  for (const source of [
+    { sourceMeta: { shopId: id }, sourceNote: 'Ins @other' },
+    { sourceMeta: { handle: '@' + id } },
+    { sourceNote: 'Ins @' + id + ' · archive' },
+    { sourceFiles: [{ name: '@' + id + '.jpg' }] },
+    { sourceFiles: [{ path: 'shops/' + id + '/originals/reference.png' }] },
+    { sourceFiles: [{ shopId: id }] },
+  ]) {
+    const shopBucket = shopBucketForJob(source);
+    assert.equal(shopBucket, expected);
+    assert.match(shopBucket, /^s[a-f0-9]{5}$/);
+    assert.deepEqual(deepZeroLeakScan({ shopBucket }, { privateTexts: [id] }), []);
+  }
+  assert.equal(shopBucketForJob({ sourceFiles: [{ name: 'cover.jpg' }] }), undefined);
+});
+
 await runTest('Studio 旧形态只读投影不落盘、不改审批，保存其他任务不触发全库迁移', () => {
   const dir = makeTempDir('legacy-form-view');
   try {
@@ -1540,6 +1591,19 @@ await runTest('Studio 旧形态只读投影不落盘、不改审批，保存其�
     assert.equal(store.getJob('bouquet').bouquet.clusterKey, 'creative-bouquet::rose');
     store.createJob({ id: 'new', bouquet: { form: 'hand-basket' } });
     assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).jobs.slice(0, jobs.length), jobs);
+    const tagged = updateJobEditorial(store, 'bouquet', { editorialBoost: 2 });
+    assert.equal(tagged.qaStale, true);
+    store.flush();
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).jobs[0].bouquet,
+      { ...jobs[0].bouquet, editorialBoost: 2 });
+    const cache = JSON.parse(fs.readFileSync(store.qaCacheFile, 'utf8'));
+    cache.rulesDigest = 'expired-rules';
+    cache.entries.bouquet = { jobUpdatedAt: tagged.updatedAt, qa: { summary: { canApprove: true } } };
+    fs.writeFileSync(store.qaCacheFile, JSON.stringify(cache));
+    assert.equal(updateJobEditorial(store, 'bouquet', { editorialBoost: 0 }).qaStale, true);
+    const stale = JSON.parse(fs.readFileSync(store.qaCacheFile, 'utf8'));
+    assert.equal(stale.rulesDigest, cache.rulesDigest);
+    assert.deepEqual(stale.entries, cache.entries);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -1969,6 +2033,115 @@ im.save(cfg["path"], "JPEG", quality=92)
       const after = files.map(sha256File);
       assert.equal(run(true).written, false);
       assert.deepEqual(files.map(sha256File), after);
+    });
+
+    await runTest('editorial PATCH → cloudbase-pack: 免审、零详情重传、业务改动强制拒签', async () => {
+      const dataDir = path.join(dir, 'editorial');
+      const app = await startStudioServer({
+        port: 0, dataDir, seed: false, env: { FLORA_SKIP_FLORA_BASE: '1' },
+        config: { mode: 'demo' }, distDir: path.join(dir, 'editorial-dist'),
+      });
+      const schedule = { editorialBoost: 2, editorialStartDate: '2028-02-29', editorialEndDate: '2028-03-01' };
+      const pack = () => buildCloudbaseReleaseBundle({ dataDir, cacheDir: path.join(dir, 'editorial-cache') });
+      const read = name => JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8'));
+      const write = (name, doc) => fs.writeFileSync(path.join(dataDir, name), JSON.stringify(doc));
+      const unpack = () => {
+        const result = pack();
+        assert.equal(result.ok, true, JSON.stringify(result.findings.slice(0, 3)));
+        const { manifest, objects } = result.bundle;
+        const summary = JSON.parse(objects.get(manifest.indexes.bouquetsKey).buffer).items[0];
+        assert.deepEqual(JSON.parse(objects.get(manifest.firstKey).buffer).items, [summary]);
+        const detail = objects.get(summary.detailKey).buffer;
+        assert.doesNotMatch(detail.toString(), /editorial|shopBucket|shefloral_sg/);
+        assert.deepEqual(deepZeroLeakScan(summary, { privateTexts: ['shefloral_sg'] }), []);
+        return { summary, detail, version: result.bundle.version };
+      };
+      try {
+        const speciesDir = path.join(dataDir, 'species', 'rose');
+        const rose = { ...publishedRose, imageKey: 'images/specimen.jpg' };
+        makeStudioSubjectJpg(path.join(speciesDir, rose.imageKey), 960, 960, [255, 255, 255]);
+        rose.qaReport = runSpeciesAutoQa(rose, { speciesDir });
+        assert.equal(rose.qaReport.summary.canApprove, true, JSON.stringify(rose.qaReport.checks.filter(c => c.level !== 'pass')));
+        write('species/species.json', { version: 1, species: [rose] });
+        const job = structuredClone(afterJob1);
+        const jobDir = path.join(dataDir, 'jobs', job.id);
+        fs.cpSync(job1Dir, jobDir, { recursive: true });
+        const cover = sha256File(path.join(jobDir, job.media.cover));
+        job.ingredients = [{ ...job.ingredients[1], role: 'main' }];
+        Object.assign(job.bouquet, deriveBouquetFields(job.ingredients, { catalog: [rose], petSafetyDb: PET_SAFETY_DB }));
+        job.status = 'published';
+        job.bouquet.petSafe = job.suggestedPetSafe = true;
+        job.qa = runAutoQA(job, { jobDir, catalog: [rose] });
+        assert.equal(job.qa.summary.canApprove, true, JSON.stringify(job.qa.checks.filter(c => c.level !== 'pass')));
+        const fp = computeBouquetApprovalFingerprint(job, cover);
+        job.approvals = [{ ...job.approvals[0], ...fp, qaDigest: job.qa.qaDigest, petDbDigest: PET_DB_DIGEST }];
+        app.store.createJob(job);
+        const before = unpack();
+        assert.equal(before.summary.shopBucket, shopBucketForJob(job));
+        assert.doesNotMatch(JSON.stringify(before.summary), /editorial/);
+        const res = await fetch(app.url + '/api/jobs/' + job.id + '/editorial', {
+          method: 'PATCH', body: JSON.stringify(schedule),
+          headers: { Origin: app.url, 'Content-Type': 'application/json', 'X-Flora-Studio-Token': app.sessionToken },
+        });
+        assert.equal(res.status, 200);
+        const doc = read('jobs.json');
+        const updated = doc.jobs[0];
+        assert.deepEqual(updated.approvals, job.approvals);
+        assert.deepEqual(read('qa-cache.json').entries[job.id].qa, JSON.parse(JSON.stringify(job.qa)));
+        assert.deepEqual(computeBouquetApprovalFingerprint(updated, sha256File(path.join(jobDir, job.media.cover))), fp);
+        const after = unpack();
+        assert.deepEqual(after.summary, { ...before.summary, ...schedule });
+        assert.deepEqual(after.detail, before.detail);
+        assert.notEqual(after.version, before.version);
+        assert.equal(unpack().version, after.version);
+        // 物理换图时，内容哈希仍遵循旧版口径，原件哈希和联合指纹必须变化并触发拒签。
+        const coverFile = path.join(jobDir, job.media.cover);
+        const originalBytes = fs.readFileSync(coverFile);
+        makeStudioSubjectJpg(coverFile, 1200, 1200, [246, 246, 248], [190, 120, 150]);
+        const replaced = computeBouquetApprovalFingerprint(updated, sha256File(coverFile));
+        assert.equal(replaced.contentSha256, fp.contentSha256);
+        assert.notEqual(replaced.coverSha256, fp.coverSha256);
+        assert.notEqual(replaced.bindingDigest, fp.bindingDigest);
+        assert.ok(pack().findings.some(f => f.code === 'BOUQUET_APPROVAL_MISSING'));
+        fs.writeFileSync(coverFile, originalBytes);
+        const unsigned = structuredClone(updated);
+        delete unsigned.approvals[0].contentSha256;
+        write('jobs.json', { ...doc, jobs: [unsigned] });
+        assert.ok(pack().findings.some(f => f.code === 'BOUQUET_APPROVAL_MISSING'));
+
+        const hash = changed => computeBouquetApprovalFingerprint(changed, cover).contentSha256;
+        for (const mutation of [
+          { shortName: '新花名' }, { form: 'table-vase' }, { materialType: 'dried-preserved' },
+          { orb: ['#FFFFFF'] }, { mainSpeciesIds: ['other'] }, { coverImageKey: 'images/new.jpg' },
+          { stems: [{ ...updated.bouquet.stems[0], editorialBoost: 2 }] }, { futureBusinessField: 1 },
+        ]) {
+          assert.notEqual(hash({ ...updated, bouquet: { ...updated.bouquet, ...mutation } }), fp.contentSha256);
+        }
+        const initialCache = read('qa-cache.json');
+        for (const mutate of [
+          j => { j.bouquet.name += '春'; },
+          j => { j.ingredients[0].imagePath = 'media/catalog/new.jpg'; },
+          j => { j.bouquet.wrappingStyle = 'korean-matte'; },
+          j => { j.bouquet.petSafe = false; },
+        ]) {
+          const changed = structuredClone(updated);
+          mutate(changed);
+          assert.notEqual(hash(changed), fp.contentSha256);
+          write('jobs.json', { ...doc, jobs: [changed] });
+          // 每个负例独立还原缓存。花名和养宠标记也参与 petRevision，需要先重算预审。
+          const cache = structuredClone(initialCache);
+          if (petRevision(changed).input !== petRevision(updated).input) {
+            const qa = runAutoQA(changed, { jobDir, catalog: [rose] });
+            Object.assign(cache.entries[job.id], { qa, petRevision: qa.petRevision, qaDigest: qa.qaDigest });
+          }
+          write('qa-cache.json', cache);
+          const rejected = pack();
+          assert.equal(rejected.ok, false);
+          assert.ok(rejected.findings.some(f => f.code === 'BOUQUET_APPROVAL_MISSING'));
+        }
+      } finally {
+        await app.close();
+      }
     });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

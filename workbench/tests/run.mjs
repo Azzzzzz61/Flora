@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { auditDatabase, auditSnapshot } from '../../tools/asset-pipeline/lib/pet-audit.mjs';
 import { checkAvalanche } from '../../tools/asset-pipeline/lib/avalanche.mjs';
-import { recomputeCanonicalQaDigest } from '../../tools/asset-pipeline/lib/cloudbase-pack.mjs';
+import { computeBouquetApprovalFingerprint, recomputeCanonicalQaDigest } from '../../tools/asset-pipeline/lib/cloudbase-pack.mjs';
 import { contact, walk } from '../shared/compliance.mjs';
 import { PET_LABELS, decision } from '../shared/pet-safety.mjs';
 import * as schemaModule from '../shared/schema.mjs';
@@ -5474,6 +5474,101 @@ make_img("foliage-purple-drift.jpg", (255, 255, 255), (146, 62, 168), leaf_bar=F
       }
       check(Array.isArray(dashRes.body.topGaps), 'dashboard.topGaps 应为数组');
       checkEqual(dashRes.body.topicCoverage.length, 5, 'dashboard.topicCoverage 应包含 5 大专题');
+
+      step('主推排期校验、免审 PATCH、筛选与过期 QA 防洗白');
+      const { isValidIsoDate, resolveEditorialStatus, EDITORIAL_BOOST_VALUES } = schemaModule;
+      checkEqual(EDITORIAL_BOOST_VALUES, [0, 1, 2], '三档主推值');
+      check(Object.isFrozen(EDITORIAL_BOOST_VALUES), '主推枚举须冻结');
+      for (const invalid of ['0000-01-01', '1900-02-29', '2026-02-29', '2026-04-31', '2026-13-01',
+        '2026-00-01', '2026-1-1', '2026-01-01T00:00:00Z', '2026-01-01 ', null, 20260101]) {
+        check(!isValidIsoDate(invalid), '拒绝非法公历日期 ' + invalid);
+      }
+      const day = '2000-02-29';
+      const dated = { editorialBoost: 2, editorialStartDate: day, editorialEndDate: day };
+      check(isValidIsoDate(day), '400 年整闰年应合法');
+      checkEqual(resolveEditorialStatus(dated, day), 'active', '首尾日期均含当天');
+      checkEqual(resolveEditorialStatus(dated, '2000-02-28'), 'scheduled', '生效前');
+      checkEqual(resolveEditorialStatus(dated, '2000-03-01'), 'expired', '结束后');
+      checkEqual(resolveEditorialStatus({}, day), 'none', '默认无主推');
+      const schemaBouquet = sampleJobForSchema.bouquet;
+      check(validateBouquet({ ...schemaBouquet, ...dated }).valid, '同日排期合法');
+      for (const patch of [{ editorialStartDate: day }, { editorialBoost: 0, editorialEndDate: day },
+        { editorialBoost: true }, { editorialBoost: 1, editorialStartDate: '2026-13-01' },
+        { ...dated, editorialEndDate: '1999-01-01' }]) {
+        check(!validateBouquet({ ...schemaBouquet, ...patch }).valid, '拒绝非法排期 ' + JSON.stringify(patch));
+      }
+      const patchEditorial = (id, payload) => requestJson(app.url, '/api/jobs/' + id + '/editorial', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      });
+      const targets = app.store.listJobs().filter(j => resolveMaterialType(j) === 'fresh' && j.bouquet && !j.qaStale);
+      const [first, second, third] = targets;
+      const before = structuredClone(first);
+      const forbidden = await patchEditorial(artId, { editorialBoost: 1 });
+      checkEqual(forbidden.status, 400, '拒绝仿真花主推');
+      checkEqual(forbidden.body.code, 'ARTIFICIAL_EDITORIAL_FORBIDDEN', '仿真花错误码');
+      checkEqual((await patchEditorial('missing-editorial', dated)).status, 404, '不存在任务返回 404');
+      const unauth = await rawRequest(app.url, '/api/jobs/' + first.id + '/editorial', {
+        method: 'PATCH', headers: { Origin: app.url, 'Content-Type': 'application/json' }, body: JSON.stringify(dated),
+      });
+      checkEqual(unauth.status, 403, '主推快路径仍校验 CSRF 令牌');
+      for (const payload of [{}, { editorialBoost: '2' }, { editorialBoost: 3 }, { editorialBoost: null },
+        { editorialBoost: -1 }, { editorialBoost: 1.5 }, { ...dated, editorialStartDate: '2026-02-29' },
+        { ...dated, editorialEndDate: '1999-12-31' }, { ...dated, petSafe: true }, { ...dated, bouquet: {} }]) {
+        checkEqual((await patchEditorial(first.id, payload)).status, 400, '快路径拒绝 ' + JSON.stringify(payload));
+      }
+      checkEqual(app.store.getJob(first.id), before, '拒绝输入不留内存改动');
+      const originalCache = sha256File(app.store.qaCacheFile);
+      const deniedWrite = await failRenameOnce((from, to) => to === app.store.jobsFile,
+        () => patchEditorial(first.id, dated));
+      check(deniedWrite.status >= 400, '主推写入中断必须拒绝');
+      checkEqual(sha256File(app.store.qaCacheFile), originalCache, '主推写入中断应完整回滚 QA 缓存');
+      checkEqual(app.store.getJob(first.id), before, '主推写入中断不污染内存');
+      const scopes = [
+        [first, { editorialBoost: 1 }, 'active'],
+        [second, { editorialBoost: 2, editorialStartDate: '9999-01-01' }, 'scheduled'],
+        [third, dated, 'expired'],
+      ];
+      for (const [target, payload] of scopes) {
+        const res = await patchEditorial(target.id, payload);
+        checkEqual(res.status, 200, '可调整主推');
+        const saved = app.store.getJob(target.id);
+        checkEqual(saved.bouquet, { ...target.bouquet, ...payload }, '仅写入排期白名单');
+        checkEqual(saved.qa, target.qa, '不得重跑预审');
+        checkEqual(saved.approvals, target.approvals, '不得修改审批历史');
+        check(saved.updatedAt > target.updatedAt, '推进版本时间');
+        checkEqual(saved.history.at(-1).action, 'editorial_updated', '写入主推审计');
+        checkEqual(JSON.parse(saved.history.at(-1).detail), { before: { editorialBoost: 0 }, after: payload }, '审计可追溯');
+      }
+      for (const filter of ['any', 'active', 'scheduled', 'expired', '1', '2']) {
+        const res = await requestJson(app.url, '/api/jobs?view=summary&editorialBoost=' + filter);
+        const expected = scopes.filter(([, p, status]) => [status, 'any', String(p.editorialBoost)].includes(filter));
+        checkEqual(res.body.rows.map(r => r.id).sort(), expected.map(([t]) => t.id).sort(), '主推筛选 ' + filter);
+        for (const [target, payload, status] of expected) {
+          const row = res.body.rows.find(r => r.id === target.id);
+          checkEqual([row.editorialStatus, row.editorialBoost, row.editorialStartDate, row.editorialEndDate],
+            [status, payload.editorialBoost, payload.editorialStartDate || '', payload.editorialEndDate || ''], '摘要排期');
+        }
+      }
+      checkEqual((await requestJson(app.url, '/api/dashboard')).body.editorialSummary, {
+        totalTagged: 3, activeCount: 1, scheduledCount: 1, expiredCount: 1, boost1Count: 1, boost2Count: 2,
+      }, '主推总览与筛选一致');
+      const cachePath = app.store.qaCacheFile;
+      const cacheDoc = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+      const staleEntry = cacheDoc.entries[third.id];
+      staleEntry.jobUpdatedAt = '2000-01-01T00:00:00.000Z';
+      delete cacheDoc.entries[second.id];
+      fs.writeFileSync(cachePath, JSON.stringify(cacheDoc));
+      for (const [target] of scopes) {
+        const cleared = await patchEditorial(target.id, { ...dated, editorialBoost: 0 });
+        checkEqual(cleared.status, 200, '可回落常规');
+        checkEqual(app.store.getJob(target.id).bouquet, target.bouquet, '回落常规删除三字段');
+        check(!schemaModule.EDITORIAL_FIELDS.some(key => key in cleared.body.bouquet), '响应也应省略已删除字段');
+        checkEqual(app.store.getJob(target.id).qaStale, target !== first, '缺失和时间错位的缓存保持过期');
+      }
+      const entries = JSON.parse(fs.readFileSync(cachePath, 'utf8')).entries;
+      checkEqual(entries[third.id], staleEntry, '过期 QA 时间戳不推进');
+      check(!Object.hasOwn(entries, second.id), '不补建缺失条目');
+      checkEqual(entries[first.id].jobUpdatedAt, app.store.getJob(first.id).updatedAt, '新鲜缓存同步推进');
 
       // 6) 受控 POST /api/jobs/batch-qa（仅重算 QA，绝不改 status / 不签核发布）
       const unauthBatchQa = await fetch(`${app.url}/api/jobs/batch-qa`, {

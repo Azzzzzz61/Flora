@@ -26,8 +26,11 @@ import {
   reconcilePetRecord,
   recordIsSafe,
 } from '../../../workbench/shared/pet-safety.mjs';
+import { jobShopId } from '../../../workbench/server/analytics.mjs';
+import { canonicalJson, computeBouquetApprovalFingerprint, explicitMaterialType } from '../../../workbench/server/bouquet-approval.mjs';
+export { canonicalJson, computeBouquetApprovalFingerprint, explicitMaterialType };
 import {
-  MATERIAL_TYPES,
+  editorialFields,
   hasPlantReferences,
   resolvePlushiePlacement,
 } from '../../../workbench/shared/schema.mjs';
@@ -102,18 +105,6 @@ const SECRET_LEAK_PATTERN = new RegExp(
 const HEX_SHA256_REGEX = /^[0-9a-f]{64}$/;
 const OBJECT_KEY_REGEX = /^objects\/[0-9a-f]{64}\.(?:json|webp|jpg)$/;
 
-export function canonicalJson(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map((v) => canonicalJson(v)).join(',')}]`;
-  const keys = Object.keys(value).sort();
-  const pairs = [];
-  for (const key of keys) {
-    if (value[key] === undefined) continue;
-    pairs.push(`${JSON.stringify(key)}:${canonicalJson(value[key])}`);
-  }
-  return `{${pairs.join(',')}}`;
-}
-
 /**
  * 严格按 auto-qa.mjs 原始 qaPayload 固定 7 字段顺序重算摘要，
  * 排除 qaDigest 自身与审批/导出扩展字段。
@@ -132,81 +123,11 @@ export function recomputeCanonicalQaDigest(qa) {
   return computeQaDigest(payload);
 }
 
-/**
- * 为单束花束计算内容 + 媒体绑定指纹（供首批迁移签核单与增量审批核验）
- */
-export function computeBouquetApprovalFingerprint(job, coverSha256) {
-  const bouquet = job?.bouquet || {};
-  const contentSha256 = sha256Buffer(
-    Buffer.from(
-      canonicalJson({
-        id: job?.id || '',
-        bouquetId: bouquet.id || job?.id || '',
-        materialType: explicitMaterialType(job).value,
-        bouquet: {
-          id: bouquet.id,
-          shortName: bouquet.shortName,
-          name: bouquet.name,
-          stemsSummary: bouquet.stemsSummary,
-          form: bouquet.form,
-          speciesIds: bouquet.speciesIds,
-          subFilters: bouquet.subFilters,
-          orb: bouquet.orb,
-          toneLabel: bouquet.toneLabel,
-          badgeText: bouquet.badgeText,
-          badgeTone: bouquet.badgeTone,
-          sizeSpec: bouquet.sizeSpec,
-          vaseLife: bouquet.vaseLife,
-          dailyLight: bouquet.dailyLight === true,
-          petSafe: bouquet.petSafe,
-          recipeSummary: bouquet.recipeSummary,
-          defaultGreeting: bouquet.defaultGreeting,
-          stems: bouquet.stems,
-          materialType: bouquet.materialType ?? null,
-          wrappingPalette: bouquet.wrappingPalette ?? null,
-          wrappingStyle: bouquet.wrappingStyle ?? null,
-          shelfTier: bouquet.shelfTier ?? null,
-          plushiePlacement: bouquet.plushiePlacement ?? null,
-        },
-        ingredients: job?.ingredients || [],
-        newSpecies: job?.newSpecies || [],
-      }),
-      'utf8',
-    ),
-  );
-  return {
-    contentSha256,
-    coverSha256,
-    bindingDigest: sha256Buffer(
-      Buffer.from(canonicalJson({ contentSha256, coverSha256, petDbDigest: PET_DB_DIGEST }), 'utf8'),
-    ),
-  };
-}
-
-/**
- * 显式材质枚举校验：所有来源必须合法且一致，未知值绝不静默默认 fresh。
- */
-export function explicitMaterialType(job) {
-  const rawValues = [
-    job?.materialType,
-    job?.bouquet?.materialType,
-    job?.sourceMeta?.materialType,
-    job?.provenance?.sourceMeta?.materialType,
-  ].filter((v) => v !== undefined && v !== null && v !== '');
-
-  if (rawValues.length === 0) {
-    return { ok: true, value: 'fresh', explicit: false };
-  }
-  for (const val of rawValues) {
-    if (!MATERIAL_TYPES.includes(val)) {
-      return { ok: false, value: String(val), reason: `未知材质枚举: ${val}` };
-    }
-  }
-  const unique = new Set(rawValues);
-  if (unique.size > 1) {
-    return { ok: false, value: [...unique].join('|'), reason: `材质声明冲突: ${[...unique].join(' vs ')}` };
-  }
-  return { ok: true, value: rawValues[0], explicit: true };
+export function shopBucketForJob(job) {
+  const shopId = jobShopId(job);
+  if (!shopId) return undefined;
+  const hash = crypto.createHash('sha256').update('flora-shop-bucket-v1:' + shopId).digest('hex');
+  return 's' + hash.slice(0, 5);
 }
 
 function readStrictJsonFile(dataDir, relSegments, label) {
@@ -508,6 +429,7 @@ function buildClosedSpeciesPublicDto(exportedSp, { thumbKey, mainKey, relatedBou
 }
 
 function buildClosedBouquetPublicDto(exportedBq, {
+  shopBucket,
   thumbKey,
   mainKey,
   materialType,
@@ -595,6 +517,8 @@ function buildClosedBouquetPublicDto(exportedBq, {
   const summary = {
     id: detail.id,
     shortName: detail.shortName,
+    ...editorialFields(exportedBq),
+    ...(shopBucket ? { shopBucket } : {}),
     name: detail.name,
     stemsSummary: detail.stemsSummary,
     thumbImageKey: detail.thumbImageKey,
@@ -842,10 +766,11 @@ export function buildCloudbaseReleaseBundle({
       a &&
       typeof a.approvedBy === 'string' && a.approvedBy.trim() &&
       typeof a.approvedAt === 'string' && a.approvedAt.trim() &&
-      (!a.qaDigest || a.qaDigest === verifiedQaDigest) &&
-      (!a.petDbDigest || a.petDbDigest === PET_DB_DIGEST) &&
-      (!a.coverSha256 || a.coverSha256 === coverSha256) &&
-      (!a.contentSha256 || (fp && a.contentSha256 === fp.contentSha256)),
+      fp && verifiedQaDigest && a.qaDigest === verifiedQaDigest &&
+      a.petDbDigest === PET_DB_DIGEST &&
+      a.coverSha256 === coverSha256 &&
+      a.contentSha256 === fp.contentSha256 &&
+      (a.bindingDigest === undefined || a.bindingDigest === fp.bindingDigest),
     );
     const mig = migrationMap.get(bouquetId) || migrationMap.get(job.id);
     const validMigrationApproval = Boolean(
@@ -1054,6 +979,7 @@ export function buildCloudbaseReleaseBundle({
   for (const item of verifiedBouquets) {
     const media = mediaBatch.resultsById.get(`bouquet:${item.exported.id}`);
     const built = buildClosedBouquetPublicDto(item.exported, {
+      shopBucket: shopBucketForJob(item.raw),
       thumbKey: media.thumbKey,
       mainKey: media.mainKey,
       materialType: item.materialType,

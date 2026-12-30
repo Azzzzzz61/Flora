@@ -17,6 +17,7 @@ import {
   BOUQUET_FORMS,
   MATERIAL_TYPES,
   deriveJobCluster,
+  resolveEditorialStatus,
   resolveMaterialType,
   resolvePlushiePlacement,
 } from '../shared/schema.mjs';
@@ -64,7 +65,7 @@ export function extractShopFromSourceNote(sourceNote) {
   return match[1].replace(/\.+$/, '');
 }
 
-/** 统一解析花束所属花店 ID：优先 sourceMeta，再回退解析 sourceNote 中的 @handle，最后回退 flora-base */
+/** 优先结构化来源与作者标记，旧素材仅采信明确的店铺目录或 @handle。 */
 export function jobShopId(job) {
   const direct = String(
     job?.sourceMeta?.shopId ||
@@ -77,6 +78,18 @@ export function jobShopId(job) {
   if (direct) return direct;
   const fromNote = extractShopFromSourceNote(job?.sourceNote);
   if (fromNote) return fromNote;
+  for (const file of Array.isArray(job?.sourceFiles) ? job.sourceFiles : []) {
+    const shop = file?.shopId || file?.handle || file?.blogger;
+    if (typeof shop === 'string' && shop.trim()) return shop.trim().replace(/^@+/, '');
+    for (const raw of typeof file === 'string' ? [file] : [file?.path, file?.name, file?.originalName]) {
+      if (typeof raw !== 'string') continue;
+      const source = raw.replaceAll('\\', '/');
+      const folder = source.match(/(?:^|\/)shops\/@?([\w][\w.-]{0,63})\//i);
+      if (folder) return folder[1];
+      const handle = extractShopFromSourceNote(source.replace(/\//g, ' ').replace(/\.(?:jpe?g|png|webp)$/i, ''));
+      if (handle) return handle;
+    }
+  }
   return job?.origin === 'flora-base' ? 'flora-base' : '';
 }
 
@@ -617,6 +630,23 @@ function computeTopGaps(gapMatrix, topicCoverage) {
   return gaps.slice(0, 12).map(({ priority, ...rest }) => rest);
 }
 
+const editorialCalendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' });
+export function editorialToday() {
+  return editorialCalendar.format(new Date());
+}
+
+export function jobEditorial(job, today) {
+  const bouquet = job.bouquet;
+  const editorialStatus = resolveMaterialType(job) === 'artificial' ? 'none' : resolveEditorialStatus(bouquet, today);
+  const tagged = editorialStatus !== 'none';
+  return {
+    editorialStatus,
+    editorialBoost: tagged ? bouquet.editorialBoost : 0,
+    editorialStartDate: tagged ? bouquet.editorialStartDate || '' : '',
+    editorialEndDate: tagged ? bouquet.editorialEndDate || '' : '',
+  };
+}
+
 /** 构建总览与选源缺口指挥 API 响应（GET /api/dashboard） */
 export function buildDashboardData({ jobs = [], speciesList = [] }) {
   const safeJobs = Array.isArray(jobs) ? jobs.filter(Boolean) : [];
@@ -637,10 +667,20 @@ export function buildDashboardData({ jobs = [], speciesList = [] }) {
   const publishedNonArtificialJobs = [];
   const petSafePublishedJobs = [];
   const shopMap = new Map();
+  const today = editorialToday();
+  const editorialSummary = {
+    totalTagged: 0, activeCount: 0, scheduledCount: 0, expiredCount: 0, boost1Count: 0, boost2Count: 0,
+  };
 
   for (const job of safeJobs) {
     const published = isPublishedJob(job);
     const mat = resolveMaterialType(job);
+    const { editorialStatus, editorialBoost } = jobEditorial(job, today);
+    if (editorialStatus !== 'none') {
+      editorialSummary.totalTagged++;
+      editorialSummary[editorialStatus + 'Count']++;
+      editorialSummary['boost' + editorialBoost + 'Count']++;
+    }
     if (published) {
       if (mat !== 'artificial') {
         publishedNonArtificial += 1;
@@ -757,6 +797,7 @@ export function buildDashboardData({ jobs = [], speciesList = [] }) {
   return {
     ok: true,
     generatedAt: new Date().toISOString(),
+    editorialSummary,
     releaseReadiness: {
       totalJobs,
       publishedNonArtificial,

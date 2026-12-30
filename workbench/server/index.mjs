@@ -48,6 +48,7 @@ import {
   rerunQA,
   unpublishJob,
   unpublishSpecies,
+  updateJobEditorial,
 } from './pipeline.mjs';
 import {
   PUBLISHED_JOB_STATUSES,
@@ -56,6 +57,8 @@ import {
   buildSeasonPeakIndex,
   buildSpeciesUsageStats,
   computeQueueFacets,
+  editorialToday,
+  jobEditorial,
   getJobQaHealth,
   getSpeciesPetSeverity,
   isPublishedJob,
@@ -763,7 +766,7 @@ function latestExportVersionOf(job) {
   return 0;
 }
 
-function serializeJobSummary(job, { store, groups, speciesMap = new Map() }) {
+function serializeJobSummary(job, { store, groups, speciesMap = new Map(), today }) {
   const clusterKey = deriveJobCluster(job).clusterKey;
   const clusterSize = groups.get(clusterKey)?.length || 1;
   const curation = jobCuration(job);
@@ -790,6 +793,7 @@ function serializeJobSummary(job, { store, groups, speciesMap = new Map() }) {
     origin: job.origin || 'workbench',
     status: job.status,
     shop: jobShopId(job),
+    ...jobEditorial(job, today),
     draftId: String(job.sourceMeta?.draftId || ''),
     shortName: job.bouquet?.shortName || '',
     name: job.bouquet?.name || '',
@@ -844,7 +848,11 @@ function matchesJobStatusFilter(job, status) {
   return job.status === status;
 }
 
-function filterJobsByParams(all, groups, searchParams, { speciesMap = new Map(), seasonPeakIndex = null } = {}) {
+function filterJobsByParams(all, groups, searchParams, { speciesMap = new Map(), seasonPeakIndex = null, today } = {}) {
+  const editorial = (searchParams.get('editorialBoost') || '').trim();
+  if (editorial && !['any', 'active', 'scheduled', 'expired', '1', '2'].includes(editorial)) {
+    throw httpError('editorialBoost 筛选值不合法', 400);
+  }
   const clusterKey = searchParams.get('clusterKey') || '';
   const plushie = searchParams.get('plushie') || '';
   const materialType = (searchParams.get('materialType') || '').trim();
@@ -873,6 +881,10 @@ function filterJobsByParams(all, groups, searchParams, { speciesMap = new Map(),
       }
     }
     if (!matchesJobStatusFilter(job, status)) return false;
+    if (editorial) {
+      const { editorialBoost, editorialStatus } = jobEditorial(job, today);
+      if (!editorialBoost || !['any', editorialStatus, String(editorialBoost)].includes(editorial)) return false;
+    }
     if (shop && jobShopKey(job) !== shop) return false;
     if (form && !matchesBouquetForm(job.bouquet || {}, form)) return false;
     if (petSafeParam === 'true' || petSafeParam === '1') {
@@ -1414,6 +1426,7 @@ function handleStatic(req, res, pathname, { config }) {
             'POST /api/jobs',
             'GET /api/jobs/:id',
             'PATCH /api/jobs/:id',
+            'PATCH /api/jobs/:id/editorial',
             'POST /api/jobs/:id/regenerate',
             'POST /api/jobs/:id/replace-image',
             'POST /api/jobs/:id/qa',
@@ -1665,7 +1678,8 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     const groups = groupJobs(all);
     const speciesMap = new Map(speciesStore.listSpecies().map((sp) => [sp.id, sp]));
     const seasonPeakIndex = buildSeasonPeakIndex(speciesMap);
-    const filtered = filterJobsByParams(all, groups, url.searchParams, { speciesMap, seasonPeakIndex });
+    const today = editorialToday();
+    const filtered = filterJobsByParams(all, groups, url.searchParams, { speciesMap, seasonPeakIndex, today });
     const view = (url.searchParams.get('view') || '').trim().toLowerCase();
     if (view === 'summary') {
       const limitRaw = url.searchParams.get('limit');
@@ -1685,7 +1699,7 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
       }
       filtered.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '') || a.id.localeCompare(b.id));
       const pageItems = filtered.slice(offset, offset + limit);
-      const rows = pageItems.map((job) => serializeJobSummary(job, { store, groups, speciesMap }));
+      const rows = pageItems.map((job) => serializeJobSummary(job, { store, groups, speciesMap, today }));
       const nextCursor = offset + limit < filtered.length ? encodeJobsCursor(offset + limit, version) : null;
       const counts = computeJobsSummaryCounts(all, filtered.length);
       const statusParam = (url.searchParams.get('status') || '').trim();
@@ -1724,11 +1738,15 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     sendJson(req, res, 201, { ...serialized, ok: true }, config, boundPort);
     return;
   }
-  const jobMatch = pathname.match(/^\/api\/jobs\/([^/]+)$/);
+  const jobMatch = pathname.match(/^\/api\/jobs\/([^/]+)(\/editorial)?$/);
   if (jobMatch) {
     const jobId = decodeURIComponent(jobMatch[1]);
     if (!isValidJobId(jobId)) {
       sendError(req, res, 400, '任务 ID 不合法', config);
+      return;
+    }
+    if (jobMatch[2] && method !== 'PATCH') {
+      sendError(req, res, 405, '调整主推仅支持 PATCH', config);
       return;
     }
     if (method === 'GET' || method === 'HEAD') {
@@ -1744,8 +1762,10 @@ async function handleApi(req, res, url, { store, speciesStore, config, security 
     if (method === 'PATCH') {
       const buffer = await readBody(req);
       const patch = parseJsonBuffer(buffer);
-      validateMaterialInput(patch, patch.bouquet, patch.sourceMeta ?? patch.source_meta);
-      const job = await store.enqueueWrite(() => patchJob({ store, config, jobId, patch, speciesStore }));
+      if (!jobMatch[2]) validateMaterialInput(patch, patch.bouquet, patch.sourceMeta ?? patch.source_meta);
+      const job = await store.enqueueWrite(() => jobMatch[2]
+        ? updateJobEditorial(store, jobId, patch)
+        : patchJob({ store, config, jobId, patch, speciesStore }));
       const speciesMap = new Map(speciesStore.listSpecies().map((sp) => [sp.id, sp]));
       sendJson(req, res, 200, { ...serializeJob(job, { store, config, speciesMap }), ok: true }, config, boundPort);
       return;
@@ -2214,7 +2234,8 @@ function createRequestHandler({ store, speciesStore, config, security = {} }) {
       }
       const status = Number(error?.statusCode) || 500;
       const message = redactSecrets(error?.message || '服务器内部错误', config);
-      sendError(req, res, status, message, config, error?.qa ? { qa: error.qa } : {});
+      const extra = error?.code === 'ARTIFICIAL_EDITORIAL_FORBIDDEN' ? { code: error.code } : {};
+      sendError(req, res, status, message, config, error?.qa ? { qa: error.qa } : extra);
     }
   };
 }

@@ -3,7 +3,7 @@ import { withFileTransaction } from './file-transaction.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { currentPetRevision } from '../shared/pet-revision.mjs';
-import { deriveBouquetFields, deriveJobCluster, LEGACY_FORM_REMAP, isSafeRelativeMediaKey, resolveMaterialType, stripQuantitySuffix } from '../shared/schema.mjs';
+import { deriveBouquetFields, deriveJobCluster, EDITORIAL_FIELDS, LEGACY_FORM_REMAP, isSafeRelativeMediaKey, resolveMaterialType, stripQuantitySuffix } from '../shared/schema.mjs';
 import { CATALOG_SPECIES, loadFloraBouquetCatalog } from './catalog.mjs';
 import {
   PET_DB_DIGEST,
@@ -524,25 +524,13 @@ export function createStore(options = {}) {
     return `g-${Date.now().toString(36)}-${genSeq}-${crypto.randomBytes(3).toString('hex')}`;
   }
 
-  function writeStateFiles(nextJobs, nextLedger, nextGen) {
-    const now = new Date().toISOString();
-    const diskJobs = nextJobs.map(job => {
-      const record = stripDerivedQaForDisk(job);
-      const original = legacyViews.get(job?.id);
-      if (original && job.updatedAt === original.updatedAt && job.bouquet.form === original.form) {
-        const bouquet = { ...record.bouquet, form: original.bouquet.form };
-        if (original.bouquet.clusterKey === undefined) delete bouquet.clusterKey;
-        else bouquet.clusterKey = original.bouquet.clusterKey;
-        return { ...record, bouquet };
-      }
-      return record;
-    });
-    const cacheEntries = {};
+  function buildQaCache(nextJobs) {
+    const entries = {};
     for (const job of nextJobs) {
       if (!job || !job.id || !job.qa || typeof job.qa !== 'object') continue;
       if (job.qaStale === true) continue;
       const qaDigest = job.qa.qaDigest || computeQaDigest(job.qa);
-      cacheEntries[job.id] = {
+      entries[job.id] = {
         jobUpdatedAt: job.updatedAt || '',
         petRevision: job.qa.petRevision || null,
         rulesDigest: job.qa.rulesDigest || QA_RULES_DIGEST,
@@ -551,18 +539,29 @@ export function createStore(options = {}) {
         qa: job.qa,
       };
     }
+    return { version: QA_CACHE_VERSION, rulesDigest: QA_RULES_DIGEST, petDbDigest: PET_DB_DIGEST, entries };
+  }
+
+  function writeStateFiles(nextJobs, nextLedger, nextGen, editorial = null) {
+    const now = new Date().toISOString();
+    const diskJobs = nextJobs.map(job => {
+      const record = stripDerivedQaForDisk(job);
+      const original = legacyViews.get(job?.id);
+      const revision = job === editorial?.job ? editorial.previous.updatedAt : job.updatedAt;
+      if (original && revision === original.updatedAt && job.bouquet.form === original.form) {
+        const bouquet = { ...record.bouquet, form: original.bouquet.form };
+        if (original.bouquet.clusterKey === undefined) delete bouquet.clusterKey;
+        else bouquet.clusterKey = original.bouquet.clusterKey;
+        return { ...record, bouquet };
+      }
+      return record;
+    });
+    const cache = editorial?.cache ?? buildQaCache(nextJobs);
     // 先切换索引与主库，最后才允许发布同代回执。任一 rename 失败恢复旧快照。
     withFileTransaction((tx) => {
       tx.snapshot(qaCacheFile);
       tx.snapshot(jobsFile);
-      atomicWriteJson(qaCacheFile, {
-        version: QA_CACHE_VERSION,
-        generation: nextGen,
-        rulesDigest: QA_RULES_DIGEST,
-        petDbDigest: PET_DB_DIGEST,
-        updatedAt: now,
-        entries: cacheEntries,
-      }, { compact: true });
+      atomicWriteJson(qaCacheFile, { ...cache, generation: nextGen, updatedAt: now }, { compact: true });
       atomicWriteJson(jobsFile, {
         version: JOBS_STORE_VERSION,
         generation: nextGen,
@@ -604,18 +603,8 @@ export function createStore(options = {}) {
     return added;
   }
 
-  function hydrateQaFromSplitCache(loadedJobs, parsedGeneration, hadLegacyInlineQa) {
-    if (hadLegacyInlineQa && !parsedGeneration) {
-      // 旧版带内嵌 qa 的 jobs.json：向后兼容保留可检视 checks，若摘要过期则强置 canApprove=false
-      for (const job of loadedJobs) {
-        if (!job || typeof job !== 'object') continue;
-        normalizeJobQaFreshness(job);
-      }
-      return;
-    }
-    const cacheRead = readQaCacheFile(qaCacheFile);
-    const cache = cacheRead.data;
-    const cacheValid = Boolean(
+  function validCacheHeader(cache, parsedGeneration) {
+    return Boolean(
       cache &&
         cache.version === QA_CACHE_VERSION &&
         typeof parsedGeneration === 'string' &&
@@ -627,6 +616,20 @@ export function createStore(options = {}) {
         typeof cache.entries === 'object' &&
         !Array.isArray(cache.entries),
     );
+  }
+
+  function hydrateQaFromSplitCache(loadedJobs, parsedGeneration, hadLegacyInlineQa) {
+    if (hadLegacyInlineQa && !parsedGeneration) {
+      // 旧版带内嵌 qa 的 jobs.json：向后兼容保留可检视 checks，若摘要过期则强置 canApprove=false
+      for (const job of loadedJobs) {
+        if (!job || typeof job !== 'object') continue;
+        normalizeJobQaFreshness(job);
+      }
+      return;
+    }
+    const cacheRead = readQaCacheFile(qaCacheFile);
+    const cache = cacheRead.data;
+    const cacheValid = validCacheHeader(cache, parsedGeneration);
     const staleReason = !cacheRead.exists
       ? '缺少 qa-cache.json，批准前必须重算预审'
       : cacheRead.error
@@ -800,6 +803,39 @@ export function createStore(options = {}) {
     return job;
   }
 
+  // 仅替换排期和审计信息。常规 saveJob 会规范化 QA 并重建全量缓存，不能用于免审写入。
+  function saveJobEditorial({ id, bouquet, history, updatedAt }) {
+    const previous = getJob(id);
+    const job = { ...previous, bouquet: { ...previous.bouquet }, history, updatedAt };
+    for (const key of EDITORIAL_FIELDS) {
+      if (bouquet[key] === undefined) delete job.bouquet[key];
+      else job.bouquet[key] = bouquet[key];
+    }
+    return runWithLock('store-editorial', () => {
+      const existing = readQaCacheFile(qaCacheFile).data;
+      // 同代旧规则缓存保留原始摘要和内容，绝不把跨代缓存挂到当前任务。
+      const cache = existing?.generation === generation ? existing : buildQaCache([]);
+      const entry = validCacheHeader(cache, generation) ? cache.entries[id] : null;
+      if (entry?.qa && entry.jobUpdatedAt === previous.updatedAt &&
+          entry.rulesDigest === QA_RULES_DIGEST && entry.petDbDigest === PET_DB_DIGEST &&
+          isJobQaFresh(previous) && entry.qaDigest === previous.qa.qaDigest &&
+          JSON.stringify(entry.qa) === JSON.stringify(previous.qa)) {
+        entry.jobUpdatedAt = updatedAt;
+      } else {
+        setJobQaStaleState(job, true, getJobQaStaleReason(previous) || '主推调整前 QA 缓存已过期');
+        if (entry?.jobUpdatedAt === updatedAt) delete cache.entries[id];
+      }
+      const next = jobs.map(item => item === previous ? job : item);
+      const nextGen = nextGeneration();
+      writeStateFiles(next, importLedger, nextGen, { job, previous, cache });
+      const original = legacyViews.get(id);
+      if (original && original.updatedAt === previous.updatedAt) original.updatedAt = updatedAt;
+      jobs = next;
+      generation = nextGen;
+      return job;
+    });
+  }
+
   function updateJob(id, updater) {
     ensureInitialized();
     const job = getJob(id);
@@ -933,6 +969,7 @@ export function createStore(options = {}) {
     hasJob,
     createJob,
     saveJob,
+    saveJobEditorial,
     updateJob,
     removeJob,
     unpublishJob,

@@ -418,6 +418,48 @@ function pushError(details, field, message) {
   details.push({ field, message });
 }
 
+export const EDITORIAL_BOOST_VALUES = Object.freeze([0, 1, 2]);
+export const EDITORIAL_FIELDS = Object.freeze(['editorialBoost', 'editorialStartDate', 'editorialEndDate']);
+
+export function isValidIsoDate(str) {
+  if (typeof str !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(str) || str.startsWith('0000')) return false;
+  const date = new Date(str + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === str;
+}
+
+export function editorialErrors({ editorialBoost: boost, editorialStartDate: start, editorialEndDate: end }, { clearing = false } = {}) {
+  const details = [];
+  if (boost !== undefined && !EDITORIAL_BOOST_VALUES.includes(boost)) {
+    pushError(details, 'editorialBoost', 'editorialBoost 必须是数字 0、1 或 2');
+  }
+  for (const [key, value] of [['editorialStartDate', start], ['editorialEndDate', end]]) {
+    if (value === undefined || value === '') continue;
+    if (!isValidIsoDate(value)) pushError(details, key, key + ' 必须为有效的 YYYY-MM-DD 公历日期');
+    if (boost === undefined || (boost === 0 && !clearing)) pushError(details, key, '未设主推时不能设置排期');
+  }
+  if (!details.length && start && end && start > end) {
+    pushError(details, 'editorialEndDate', '主推结束日期不能早于开始日期');
+  }
+  return details;
+}
+
+/** 只投影合法主推的非空字段，旧花束保持原有结构。 */
+export function editorialFields({ editorialBoost, editorialStartDate, editorialEndDate }) {
+  if (editorialBoost !== 1 && editorialBoost !== 2) return {};
+  return {
+    editorialBoost,
+    ...(editorialStartDate ? { editorialStartDate } : {}),
+    ...(editorialEndDate ? { editorialEndDate } : {}),
+  };
+}
+
+export function resolveEditorialStatus(bouquet, todayIso) {
+  if (!bouquet?.editorialBoost || editorialErrors(bouquet).length) return 'none';
+  if (bouquet.editorialStartDate && todayIso < bouquet.editorialStartDate) return 'scheduled';
+  if (bouquet.editorialEndDate && todayIso > bouquet.editorialEndDate) return 'expired';
+  return 'active';
+}
+
 /** 校验 BouquetItem 必填字段、枚举、Hex、日常轻束与媒体键；不检查外部文件是否存在 */
 export function validateBouquet(input, options = {}) {
   const details = [];
@@ -427,6 +469,7 @@ export function validateBouquet(input, options = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     pushError(details, '$', '花束数据必须是对象');
   }
+  details.push(...editorialErrors(value));
   if (!isNonEmptyString(value.id)) pushError(details, 'id', '花束 id 必填');
   if (!isNonEmptyString(value.shortName)) {
     pushError(details, 'shortName', 'shortName 必填');
