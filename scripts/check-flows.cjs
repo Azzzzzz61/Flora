@@ -293,10 +293,10 @@ async function shellContracts() {
   }
   const css = read('components/floating-dock/index.wxss');
   const dock = read('components/floating-dock/index.wxml');
-  assert.match(css, /\.floating-dock\s*\{[^}]*width: 284px;[^}]*height: 60px;[^}]*padding: 4px;/);
-  assert.match(css, /\.dock-tab\s*\{[^}]*flex: 0 0 92px;[^}]*width: 92px;/);
-  assert.match(css, /\.dock-slider\s*\{[^}]*top: 4px;[^}]*width: 92px;[^}]*height: 52px;[^}]*transition: left 220ms/);
-  assert.match(css, /\.dock-slider-glass\s*\{[^}]*transition: transform 220ms/);
+  assert.match(css, /\.floating-dock\s*\{[^}]*width: 284px;[^}]*height: 56px;[^}]*padding: 4px;/);
+  assert.match(css, /\.dock-tab\s*\{[^}]*flex: 0 0 92px;[^}]*width: 92px;[^}]*height: 48px;/);
+  assert.match(css, /\.dock-slider\s*\{[^}]*top: 4px;[^}]*width: 92px;[^}]*height: 48px;[^}]*transition: left 220ms/);
+  assert.match(css, /\.dock-slider-glass\s*\{[^}]*transition: transform 220ms[^}]*background: var\(--flora-dock-pill-bg\);/s);
   assert.match(css, /prefers-reduced-motion: reduce[^}]*\.dock-slider, \.dock-slider-glass[^}]*transition: none/);
   assert.doesNotMatch(css + dock, /--selected|\.dock-slider\s*\{[^}]*(?:left|transform):/);
   assert.ok(dock.includes('revision="{{selected}}-{{covered}}-{{concealed}}" change:revision="{{dock.sync}}"'));
@@ -1904,7 +1904,7 @@ async function huajian() {
   assert.equal(store.get(STORAGE_KEYS.SEASON), 'summer');
   assert.equal(me.data.currentSeason, 'summer');
   assert.equal(me.data.seasonClass, 'season-summer');
-  assert.equal(me.data.currentSeasonLabel, '夏 · 晴空荷露');
+  assert.equal(me.data.currentSeasonLabel, '夏 · 晴空柠阳');
   assert.equal(me.view(2).data.seasonClass, 'season-summer');
   await home.activate();
   assert.equal(home.data.seasonClass, 'season-summer');
@@ -3411,7 +3411,7 @@ async function wave3Polish() {
     && loginWxml.indexOf('policyError') < loginWxml.indexOf('onOpenIdLogin'),
   'P2-11 协议未勾选错误提示紧贴协议行下方且在登录按钮之前');
   const appWxss = fs.readFileSync(require.resolve('../miniprogram/app.wxss'), 'utf8');
-  assert.ok(appWxss.includes('284x60') && !appWxss.includes('216x60'));
+  assert.ok(appWxss.includes('284x56') && appWxss.includes('calc(56px + max(16px') && !appWxss.includes('284x60') && !appWxss.includes('216x60'));
 }
 
 // 单花详情页花语诗笺 · 方案 1 三色 1:1:1 均衡动态花雾背景全量 63 款回归与对比度门禁。
@@ -3810,18 +3810,19 @@ async function splash() {
   const { SEASON_CONFIG } = load('config/seasons');
   const expectedSeasonPalettes = {
     spring: { mistA: '#F7C5DA', mistB: '#E0EDC8' },
-    summer: { mistA: '#9FD8F2', mistB: '#BCEAD5' },
-    autumn: { mistA: '#F6C88F', mistB: '#F4B99B' },
-    winter: { mistA: '#AEC6E8', mistB: '#DFCBEB' },
+    summer: { mistA: '#9BD8F4', mistB: '#FBEFA8' },
+    autumn: { mistA: '#F5C68A', mistB: '#C5DEC6' },
+    winter: { mistA: '#D6C1F0', mistB: '#B9E8DF' },
   };
   assert.deepEqual(splashUtil.SPLASH_SEASON_PALETTES, expectedSeasonPalettes);
-  // 防漂移守卫：SPLASH_SEASON_PALETTES、SEASON_CONFIG 与 tokens.wxss / tokens.css 四季色值 100% 一致
+  // 防漂移守卫：SPLASH_SEASON_PALETTES、SEASON_CONFIG 与 tokens.wxss / tokens.css / tokens.json 四季色值 100% 一致
   const mixWithWhite = (hex, ratio) => {
     const rgb = [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
     return '#' + rgb.map(c => Math.round(c * ratio + 255 * (1 - ratio)).toString(16).padStart(2, '0')).join('').toUpperCase();
   };
   const tokensWxss = fs.readFileSync(require.resolve('../miniprogram/styles/tokens.wxss'), 'utf8');
   const tokensCss = fs.readFileSync(require.resolve('../docs/design-system/tokens.css'), 'utf8');
+  const tokensJson = JSON.parse(fs.readFileSync(require.resolve('../docs/design-system/tokens.json'), 'utf8'));
   const readCssBlock = (source, selectorRegex) => {
     const match = source.match(selectorRegex);
     assert.ok(match, '缺失选择器块: ' + selectorRegex);
@@ -3831,6 +3832,11 @@ async function splash() {
     const match = block.match(new RegExp(name + ':\\s*(#[0-9A-Fa-f]{6})\\s*;'));
     assert.ok(match, '缺失 Token: ' + name);
     return match[1].toUpperCase();
+  };
+  const readRawToken = (block, name) => {
+    const match = block.match(new RegExp(name + ':\\s*([^;]+);'));
+    assert.ok(match, '缺失 Token: ' + name);
+    return match[1].trim();
   };
   const wxssBlocks = {
     spring: readCssBlock(tokensWxss, /\.flora-page,\s*\.flora-theme-root\s*\{([\s\S]*?)\n\}/),
@@ -3844,6 +3850,7 @@ async function splash() {
     autumn: readCssBlock(tokensCss, /\[data-season="autumn"\]\s*\{([\s\S]*?)\n\}/),
     winter: readCssBlock(tokensCss, /\[data-season="winter"\]\s*\{([\s\S]*?)\n\}/),
   };
+  assert.equal(tokensJson.meta.version, '2.4.0');
   for (const s of seasons) {
     assert.deepEqual(
       splashUtil.SPLASH_SEASON_PALETTES[s],
@@ -3856,6 +3863,12 @@ async function splash() {
     assert.equal(readToken(wxssBlocks[s], '--flora-wash-mid-tint'), mixWithWhite(SEASON_CONFIG[s].washMid, 0.22), s + ' tokens.wxss wash-mid-tint 须匹配 22% 白底混色');
     assert.equal(readToken(cssBlocks[s], '--flora-wash-start'), SEASON_CONFIG[s].washStart, s + ' docs/design-system/tokens.css wash-start 须与 SEASON_CONFIG 一致');
     assert.equal(readToken(cssBlocks[s], '--flora-wash-mid'), SEASON_CONFIG[s].washMid, s + ' docs/design-system/tokens.css wash-mid 须与 SEASON_CONFIG 一致');
+    assert.equal(readRawToken(wxssBlocks[s], '--flora-dock-pill-bg'), readRawToken(cssBlocks[s], '--flora-dock-pill-bg'), s + ' dock-pill-bg 须在 wxss 与 css 同步');
+    assert.equal(readRawToken(wxssBlocks[s], '--flora-dock-pill-border'), readRawToken(cssBlocks[s], '--flora-dock-pill-border'), s + ' dock-pill-border 须在 wxss 与 css 同步');
+    assert.equal(tokensJson.seasonalWash[s].light['wash-start'], SEASON_CONFIG[s].washStart, s + ' tokens.json wash-start 须与 SEASON_CONFIG 一致');
+    assert.equal(tokensJson.seasonalWash[s].light['wash-mid'], SEASON_CONFIG[s].washMid, s + ' tokens.json wash-mid 须与 SEASON_CONFIG 一致');
+    assert.equal(tokensJson.seasonalWash[s].light['dock-pill-bg'], readRawToken(wxssBlocks[s], '--flora-dock-pill-bg'), s + ' tokens.json dock-pill-bg 须与 tokens.wxss 一致');
+    assert.equal(tokensJson.seasonalWash[s].light['dock-pill-border'], readRawToken(wxssBlocks[s], '--flora-dock-pill-border'), s + ' tokens.json dock-pill-border 须与 tokens.wxss 一致');
   }
   const springMist = splashUtil.buildSplashMistStyles('spring');
   assert.ok(springMist.mistAStyle.includes('radial-gradient(closest-side') && springMist.mistAStyle.includes('0.78'));
@@ -3978,7 +3991,7 @@ async function splash() {
     assert.equal(home.data.splashPhase, 'enter');
     assert.equal(home.data.splashMode, 'full');
     assert.equal(home.data.splashSeason, 'autumn', '重看开屏动画同步最新四季主题');
-    assert.ok(home.data.splashMist.mistAStyle.includes('246,200,143'), '底层晨雾同步切换秋季色板');
+    assert.ok(home.data.splashMist.mistAStyle.includes('245,198,138') && home.data.splashMist.mistBStyle.includes('197,222,198'), '底层晨雾同步切换秋季色板');
     assert.equal(concealed(), true);
     home.onHide();
     assert.equal(home.data.splashVisible, false);
@@ -4108,9 +4121,10 @@ async function splash() {
   const sheetTs = fs.readFileSync(require.resolve('../miniprogram/pkg-wode/components/settings-sheet/index.ts'), 'utf8');
   assert.ok(dockTs.includes('concealed: Boolean') && dockWxml.includes("concealed ? 'is-hidden' : ''")
     && dockWxml.includes('--dock-reveal-ms')
-    && dockWxss.includes('translate3d(0, 24rpx, 0)')
+    && dockWxss.includes('translate3d(0, 12px, 0)')
+    && !dockWxss.includes('24rpx')
     && !/\.dock-root\.is-hidden\s*\{[^}]*visibility:\s*hidden/s.test(dockWxss),
-  'components/floating-dock 具备与 reveal 同步的 24rpx 上浮柔显过渡且不破坏点击弹性曲线');
+  'components/floating-dock 具备与 reveal 同步的 12px 上浮柔显过渡、零 24rpx 且不破坏点击弹性曲线');
   assert.ok(tiaohuaWxml.includes('<flora-splash') && tiaohuaWxml.includes('splash-lock')
     && tiaohuaWxml.includes('splash-back-mist')
     && tiaohuaWxml.includes('splash-top-tint')
@@ -4449,8 +4463,8 @@ async function milestone2Polish() {
 
   // === 模块 4：P1 五项高感知真机瑕疵 ===
   // 1) 末排底距清零修复
-  assert.ok(appWxss.includes('padding-bottom: calc(60px + max(16px, calc(env(safe-area-inset-bottom) - 6px)) + 28px);'),
-    '三视图统一底部安全留白恒为 60 + bottom + 28px');
+  assert.ok(appWxss.includes('padding-bottom: calc(56px + max(16px, calc(env(safe-area-inset-bottom) - 6px)) + 28px);'),
+    '三视图统一底部安全留白恒为 56 + bottom + 28px');
   const tiaohuaWxss = read('components/tab-tiaohua/index.wxss');
   assert.ok(!/\.catalog-wrap\s*\{[^}]*\bpadding\s*:/s.test(tiaohuaWxss)
     && tiaohuaWxss.includes('padding-top:') && tiaohuaWxss.includes('padding-left:') && tiaohuaWxss.includes('padding-right:'),

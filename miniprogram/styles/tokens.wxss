@@ -1,10 +1,10 @@
 /* ─────────────────────────────────────────────────────────────────────────
  * miniprogram/styles/tokens.wxss
  *
- * 1:1 映射自 docs/design-system/tokens.css（芙洛拉 Flora Design System v2.3）
+ * 1:1 映射自 docs/design-system/tokens.css（芙洛拉 Flora Design System v2.4）
  * - 默认：浅色模式 + 春季樱桃嫩芽（spring）
  * - 换季铁律：.season-summer / .season-autumn / .season-winter 仅替换
- *   --flora-wash-start 与 --flora-wash-mid（及配套 AI 光球 5 个装饰变量），
+ *   --flora-wash-start 与 --flora-wash-mid（及配套底栏双色微雾底托与 AI 光球装饰变量），
  *   绝不修改主画布、中性图底、深紫墨黑 CTA、品牌柔粉及语义状态色。
  * - 微信小程序单位纪律：字号、图标与固定壳体使用 px，避免大屏缩放失控。
  * ───────────────────────────────────────────────────────────────────────── */
@@ -141,6 +141,9 @@
   --flora-wash-start-tint: #FCEBF2;
   --flora-wash-mid-tint: #F8FBF3;
   --flora-wash-end: #FFFFFF;
+  /* 底部悬浮导航栏选中态当季双色微雾底托（显式 rgba，兼容全版本微信 WebView） */
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(247, 197, 218, 0.34) 0%, rgba(224, 237, 200, 0.32) 100%);
+  --flora-dock-pill-border: rgba(247, 197, 218, 0.42);
 
   /* AI 帮挑水晶光球当季配色（仅装饰光球） */
   --flora-ai-c1: #FF5EA8;
@@ -150,43 +153,49 @@
   --flora-ai-glow: rgba(255, 112, 182, 0.34);
 }
 
-/* ─── 四季流雾切季覆写（铁律：仅替换 wash-start 与 wash-mid） ──── */
+/* ─── 四季流雾切季覆写（铁律：仅替换四季氛围与底栏微雾变量） ──── */
 
 .season-summer {
-  --flora-wash-start: #9FD8F2;
-  --flora-wash-mid: #BCEAD5;
-  --flora-wash-start-tint: #DEF2FB;
-  --flora-wash-mid-tint: #F0FAF6;
+  --flora-wash-start: #9BD8F4;
+  --flora-wash-mid: #FBEFA8;
+  --flora-wash-start-tint: #DDF2FB;
+  --flora-wash-mid-tint: #FEFBEC;
   --flora-wash-end: #FFFFFF;
-  --flora-ai-c1: #12D898;
-  --flora-ai-c2: #1E9EFF;
-  --flora-ai-c3: #4CE6E0;
-  --flora-ai-flare: #DCFF64;
-  --flora-ai-glow: rgba(30, 174, 255, 0.34);
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(155, 216, 244, 0.34) 0%, rgba(251, 239, 168, 0.38) 100%);
+  --flora-dock-pill-border: rgba(155, 216, 244, 0.44);
+  --flora-ai-c1: #3BB7F2;
+  --flora-ai-c2: #F7D44C;
+  --flora-ai-c3: #7CD8FA;
+  --flora-ai-flare: #FFF4A3;
+  --flora-ai-glow: rgba(100, 198, 244, 0.34);
 }
 
 .season-autumn {
-  --flora-wash-start: #F6C88F;
-  --flora-wash-mid: #F4B99B;
-  --flora-wash-start-tint: #FCECD9;
-  --flora-wash-mid-tint: #FDF0E9;
+  --flora-wash-start: #F5C68A;
+  --flora-wash-mid: #C5DEC6;
+  --flora-wash-start-tint: #FCECD7;
+  --flora-wash-mid-tint: #F2F8F2;
   --flora-wash-end: #FFFFFF;
-  --flora-ai-c1: #FF8A2B;
-  --flora-ai-c2: #F25C54;
-  --flora-ai-c3: #FFC145;
-  --flora-ai-flare: #FFE875;
-  --flora-ai-glow: rgba(255, 138, 43, 0.34);
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(245, 198, 138, 0.36) 0%, rgba(197, 222, 198, 0.36) 100%);
+  --flora-dock-pill-border: rgba(245, 198, 138, 0.44);
+  --flora-ai-c1: #F2A649;
+  --flora-ai-c2: #7CC28D;
+  --flora-ai-c3: #F8C97E;
+  --flora-ai-flare: #FFE9A8;
+  --flora-ai-glow: rgba(242, 166, 73, 0.34);
 }
 
 .season-winter {
-  --flora-wash-start: #AEC6E8;
-  --flora-wash-mid: #DFCBEB;
-  --flora-wash-start-tint: #E3ECF7;
-  --flora-wash-mid-tint: #F8F4FB;
+  --flora-wash-start: #D6C1F0;
+  --flora-wash-mid: #B9E8DF;
+  --flora-wash-start-tint: #F1EAFA;
+  --flora-wash-mid-tint: #F0FAF8;
   --flora-wash-end: #FFFFFF;
-  --flora-ai-c1: #4DC8FF;
-  --flora-ai-c2: #8C72FF;
-  --flora-ai-c3: #F072C4;
-  --flora-ai-flare: #D8F5FF;
-  --flora-ai-glow: rgba(108, 146, 255, 0.36);
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(214, 193, 240, 0.36) 0%, rgba(185, 232, 223, 0.36) 100%);
+  --flora-dock-pill-border: rgba(214, 193, 240, 0.44);
+  --flora-ai-c1: #A87DF0;
+  --flora-ai-c2: #5ED8C6;
+  --flora-ai-c3: #C9A8F6;
+  --flora-ai-flare: #D8FBF4;
+  --flora-ai-glow: rgba(168, 125, 240, 0.34);
 }

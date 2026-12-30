@@ -1,7 +1,7 @@
 /* ─────────────────────────────────────────────────────────────────────────
  * docs/design-system/tokens.css
  *
- * Canonical compiled CSS custom properties for 芙洛拉 Flora Design System v2.3.
+ * Canonical compiled CSS custom properties for 芙洛拉 Flora Design System v2.4.
  * Implements all shared OpenDesign TOKEN_SCHEMA slots (A1, A2, B-slot) plus
  * Flora brand, glassmorphism, floating dock, and seasonal wash tokens.
  *
@@ -137,26 +137,43 @@
   /* Seasonal top atmospheric wash slot — default: Spring (春 · 樱桃嫩芽) */
   --flora-wash-start: #F7C5DA;
   --flora-wash-mid: #E0EDC8;
+  --flora-wash-start-tint: #FCEBF2;
+  --flora-wash-mid-tint: #F8FBF3;
   --flora-wash-end: #FFFFFF;
+  /* Floating dock active seasonal mist pill (explicit rgba for WebView compatibility) */
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(247, 197, 218, 0.34) 0%, rgba(224, 237, 200, 0.32) 100%);
+  --flora-dock-pill-border: rgba(247, 197, 218, 0.42);
 }
 
-/* ─── Seasonal Atmospheric Wash Overrides (Light) ───────────────── */
+/* ─── Seasonal Atmospheric Wash Overrides (Light, v2.4) ─────────── */
 [data-season="summer"] {
-  --flora-wash-start: #9FD8F2;
-  --flora-wash-mid: #BCEAD5;
+  --flora-wash-start: #9BD8F4;
+  --flora-wash-mid: #FBEFA8;
+  --flora-wash-start-tint: #DDF2FB;
+  --flora-wash-mid-tint: #FEFBEC;
   --flora-wash-end: #FFFFFF;
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(155, 216, 244, 0.34) 0%, rgba(251, 239, 168, 0.38) 100%);
+  --flora-dock-pill-border: rgba(155, 216, 244, 0.44);
 }
 
 [data-season="autumn"] {
-  --flora-wash-start: #F6C88F;
-  --flora-wash-mid: #F4B99B;
+  --flora-wash-start: #F5C68A;
+  --flora-wash-mid: #C5DEC6;
+  --flora-wash-start-tint: #FCECD7;
+  --flora-wash-mid-tint: #F2F8F2;
   --flora-wash-end: #FFFFFF;
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(245, 198, 138, 0.36) 0%, rgba(197, 222, 198, 0.36) 100%);
+  --flora-dock-pill-border: rgba(245, 198, 138, 0.44);
 }
 
 [data-season="winter"] {
-  --flora-wash-start: #AEC6E8;
-  --flora-wash-mid: #DFCBEB;
+  --flora-wash-start: #D6C1F0;
+  --flora-wash-mid: #B9E8DF;
+  --flora-wash-start-tint: #F1EAFA;
+  --flora-wash-mid-tint: #F0FAF8;
   --flora-wash-end: #FFFFFF;
+  --flora-dock-pill-bg: linear-gradient(135deg, rgba(214, 193, 240, 0.36) 0%, rgba(185, 232, 223, 0.36) 100%);
+  --flora-dock-pill-border: rgba(214, 193, 240, 0.44);
 }
 
 /* ─── Dark Theme Overrides ──────────────────────────────────────── */

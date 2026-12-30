@@ -46,7 +46,7 @@
 }
 .dock-root.is-hidden {
   opacity: 0;
-  transform: translate3d(0, 24rpx, 0);
+  transform: translate3d(0, 12px, 0);
   pointer-events: none;
   transition: none;
 }
@@ -55,37 +55,28 @@
   position: relative;
   box-sizing: border-box;
   width: 284px;
-  height: 60px;
+  height: 56px;
   padding: 4px;
   overflow: hidden;
   border-radius: var(--radius-pill);
   pointer-events: auto;
   display: flex;
   align-items: center;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(255, 255, 255, 0.56) 52%,
-    rgba(250, 250, 254, 0.68) 100%
-  );
-  backdrop-filter: blur(20px) saturate(1.85) brightness(1.03);
-  -webkit-backdrop-filter: blur(20px) saturate(1.85) brightness(1.03);
-
+  background: rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(20px) saturate(1.65);
+  -webkit-backdrop-filter: blur(20px) saturate(1.65);
   box-shadow:
-    0 12px 32px rgba(11, 5, 29, 0.11),
-    0 2px 8px rgba(11, 5, 29, 0.05),
-    0 0 0 0.5px rgba(11, 5, 29, 0.06),
-    inset 0 0 0 1px var(--flora-border-glass),
-    inset 0 1px 2px rgba(255, 255, 255, 0.96),
-    inset 0 -1px 2px rgba(11, 5, 29, 0.05);
+    0 8px 24px rgba(11, 5, 29, 0.08),
+    0 2px 6px rgba(11, 5, 29, 0.04),
+    0 0 0 1px rgba(11, 5, 29, 0.055);
 }
 
-/* 外层槽位只由模板设置。内层手势偏移归零时，玻璃与槽位重合。 */
+/* 外层槽位只由模板设置。内层手势偏移归零时，微雾底托与槽位重合。 */
 .dock-slider {
   position: absolute;
   top: 4px;
   width: 92px;
-  height: 52px;
+  height: 48px;
   pointer-events: none;
   z-index: 3;
   transition: left 220ms var(--ease-standard);
@@ -99,15 +90,11 @@
   justify-content: center;
   transition: transform 220ms var(--ease-standard);
   box-sizing: border-box;
-  width: 100%;
-  height: 100%;
+  width: 92px;
+  height: 48px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, var(--surface), var(--flora-dock-bg));
-  border: 1px solid rgba(255, 255, 255, 0.78);
-  box-shadow:
-    inset 0 1px 2px rgba(255, 255, 255, 0.94),
-    inset 0 -1px 2px rgba(11, 5, 29, 0.06),
-    0 1px 4px rgba(11, 5, 29, 0.10);
+  background: var(--flora-dock-pill-bg);
+  box-shadow: inset 0 0 0 0.5px var(--flora-dock-pill-border);
 }
 
 .dock-tab {
@@ -115,7 +102,7 @@
   z-index: 2;
   flex: 0 0 92px;
   width: 92px;
-  height: 52px;
+  height: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -140,23 +127,23 @@
 }
 
 .dock-outline-ico {
-  width: 22px;
-  height: 22px;
+  width: 21px;
+  height: 21px;
   display: block;
 }
 
 .dock-label {
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 13px;
-  color: var(--fg-2);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 12px;
+  color: #6E687B;
   letter-spacing: 0.1px;
 }
 
 .dock-hero-ico {
   display: none;
-  width: 42px;
-  height: 42px;
+  width: 36px;
+  height: 36px;
   pointer-events: none;
 }
 

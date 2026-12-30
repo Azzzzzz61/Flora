@@ -14,14 +14,32 @@ function checkMiniUi(root, extension) {
 
   const dock = read('components/floating-dock/index.wxml');
   const css = read('components/floating-dock/index.wxss');
+  const tokensWxss = read('styles/tokens.wxss');
   assert.doesNotMatch(dock, /wx:if|wx:elif|\shidden="/);
   assert.match(dock, /floating-dock selected-{{selected}}/);
   assert.match(dock, /class="dock-slider-glass">\s*<image wx:for="{{tabs}}"[^>]+class="dock-hero-ico hero-{{index}}"[^>]+src="{{item.heroIcon}}"/);
   assert.match(dock, /wx:for="{{tabs}}"[^>]+class="dock-tab tab-{{index}}"[^>]+>\s*<view class="dock-rest">\s*<image\s+class="dock-outline-ico"\s+src="{{item.outlineIcon}}"[^>]+>\s*<text class="dock-label">{{item.label}}<\/text>/);
+  assert.match(css, /\.floating-dock\s*\{[^}]*width: 284px;[^}]*height: 56px;[^}]*padding: 4px;[^}]*background: rgba\(255, 255, 255, 0\.90\);/s);
+  assert.match(css, /\.dock-slider\s*\{[^}]*top: 4px;[^}]*width: 92px;[^}]*height: 48px;/s);
+  assert.match(css, /\.dock-slider-glass\s*\{[^}]*width: 92px;[^}]*height: 48px;[^}]*background: var\(--flora-dock-pill-bg\);[^}]*var\(--flora-dock-pill-border\)/s);
+  assert.match(css, /\.dock-tab\s*\{[^}]*flex: 0 0 92px;[^}]*width: 92px;[^}]*height: 48px;/s);
   assert.match(css, /\.dock-rest\s*\{[^}]*display: flex/);
-  assert.match(css, /\.dock-hero-ico\s*\{[^}]*display: none;[^}]*width: 42px;[^}]*height: 42px/);
-  assert.match(css, /\.dock-outline-ico\s*\{[^}]*width: 22px;[^}]*height: 22px/);
-  assert.match(css, /\.dock-label\s*\{[^}]*font-size: 10.5px/);
+  assert.match(css, /\.dock-hero-ico\s*\{[^}]*display: none;[^}]*width: 36px;[^}]*height: 36px/);
+  assert.match(css, /\.dock-outline-ico\s*\{[^}]*width: 21px;[^}]*height: 21px/);
+  assert.match(css, /\.dock-label\s*\{[^}]*font-size: 10px;[^}]*font-weight: 500;[^}]*line-height: 12px;/s);
+  assert.ok(!css.includes('24rpx') && !css.includes('color-mix('), 'floating-dock 禁止残留 24rpx 或不兼容的 color-mix()');
+  assert.ok(!tokensWxss.includes('color-mix('), 'tokens.wxss 禁止使用微信 WebView 不兼容的 color-mix()');
+  for (const blockRe of [
+    /\.flora-page,\s*\.flora-theme-root\s*\{([\s\S]*?)\n\}/,
+    /\.season-summer\s*\{([\s\S]*?)\n\}/,
+    /\.season-autumn\s*\{([\s\S]*?)\n\}/,
+    /\.season-winter\s*\{([\s\S]*?)\n\}/,
+  ]) {
+    const m = tokensWxss.match(blockRe);
+    assert.ok(m, 'tokens.wxss 缺少四季变量块: ' + blockRe);
+    assert.match(m[1], /--flora-dock-pill-bg:\s*linear-gradient\(135deg,\s*rgba\(/, '四季变量须显式声明 rgba --flora-dock-pill-bg');
+    assert.match(m[1], /--flora-dock-pill-border:\s*rgba\(/, '四季变量须显式声明 rgba --flora-dock-pill-border');
+  }
 
   // 取实际显隐规则，逐一验证静止与拖动预览的槽位集合。
   const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]*?display:\s*(block|none|flex);[^{}]*\}/g)]
