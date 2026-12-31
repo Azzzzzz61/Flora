@@ -1597,6 +1597,74 @@ async function main() {
     }
 
     {
+      step('核对 Fafa 与 Bloom & Box 的 11 款花材、同种证据和成品判定');
+      const greenRose = { role: 'secondary', speciesId: 'rose-super-green', name: '绿瓣花园玫瑰', latin: "Rosa 'Super Green'" };
+      for (const [speciesId, name, latin, kind, parent] of [
+        ['anthurium-silver-sprayed', '银色喷色安祖花', "Anthurium andraeanum 'Silver Sprayed'", 'sprayed', 'anthurium-red'],
+        ['carnation-black-dyed', '暗黑染色康乃馨', "Dianthus caryophyllus 'Black Dyed'", 'dyed', 'carnation'],
+        ['orchid-charcoal-dyed', '黑灰吸色蝴蝶兰', "Phalaenopsis hybrida 'Charcoal Dyed'", 'dyed', 'orchid-pink'],
+        ['anthurium-rose-gold-painted', '玫瑰金喷色安祖花', "Anthurium andraeanum 'Rose Gold Painted'", 'sprayed', 'anthurium-red'],
+        ['asparagus-plumosus-black-dyed', '炭黑染蓬莱松', "Asparagus plumosus 'Black Dyed'", 'dyed', 'asparagus-setaceus'],
+      ]) {
+        const r = findPetRecord(speciesId, name, latin, petDb);
+        const natural = petDb.find(row => row.id === parent);
+        check(r?.id === speciesId && r.inheritsFrom === parent && r.processing.verified, name + ' 应绑定加工记录与正确母本');
+        checkEqual(r.processing.kinds, [kind], name + ' 工艺不可漂移');
+        checkEqual(r.plantEvidence, natural.plantEvidence, name + ' 仅共享植物本体证据');
+        const orchid = speciesId === 'orchid-charcoal-dyed';
+        checkEqual([r.catSafe, r.dogSafe, r.petSafe, r.reasonCode, natural.petSafe],
+          [false, false, false, orchid ? 'processing' : 'toxic', orchid], name + ' 工艺和原种分别裁决');
+        const item = { role: 'main', speciesId, name, latin, petSafe: true };
+        const mixed = computePetSafety([greenRose, item], petDb);
+        check(!mixed.computedPetSafe && !mixed.conflicts.length && !mixed.unknownSpecies.length &&
+          mixed.riskySpecies.length === 1 && mixed.riskySpecies[0].speciesId === speciesId &&
+          deriveStems([item])[0].petSafe === false, name + ' 不得借天然花材或手填标记放行');
+        for (const drift of [{ latin: natural.latin }, { processing: { kinds: ['fresh'], verified: true } }]) {
+          const result = computePetSafety([{ ...item, ...drift }], petDb);
+          check(!result.computedPetSafe && result.conflicts.length === 1, name + ' 裸学名或伪报鲜切应冲突');
+        }
+        const qa = runAutoQA({ bouquet: { petSafe: true }, ingredients: [item] }, { petSafetyDb: petDb });
+        check(qa.checks.some(c => c.id === 'pet-safety.aspca' && c.level === 'block'), name + ' 须阻断错误友好标');
+      }
+      for (const [speciesId, name, latin, scope, cat, dog, reason] of [
+        ['anthurium-yellow', '奶黄安祖花', 'Anthurium andraeanum', 'species', 'toxic', 'toxic', 'toxic'],
+        ['arachnis-leopard', '豹纹蜘蛛兰', 'Arachnis flos-aeris', 'unknown', 'unknown', 'unknown', 'unknown'],
+        ['lily-asiatic-yellow', '鹅黄亚洲百合', 'Lilium asiaticum', 'genus', 'toxic', 'nonToxic', 'toxic'],
+        ['ozothamnus-pink', '淡粉米花', 'Ozothamnus diosmifolius', 'unknown', 'unknown', 'unknown', 'unknown'],
+        ['pittosporum-variegated', '花叶海桐枝', "Pittosporum tenuifolium 'Variegatum'", 'otherSpecies', 'unknown', 'unknown', 'unknown'],
+        [greenRose.speciesId, greenRose.name, greenRose.latin, 'genus', 'nonToxic', 'nonToxic', null],
+      ]) {
+        const { record, unmatchedFields } = reconcilePetRecord(speciesId, name, latin, petDb);
+        check(record && !unmatchedFields.length && record.processing.verified, name + ' 三字段应精确命中');
+        const e = record.plantEvidence;
+        checkEqual([e.scope, e.cat, e.dog, record.processing.kinds, record.reasonCode],
+          [scope, cat, dog, ['fresh'], reason], name + ' 不得跨种套用证据');
+        const item = { role: 'main', speciesId, name, latin };
+        const safe = reason === null;
+        checkEqual([record.petSafe, deriveStems([item])[0].petSafe, computePetSafety([item], petDb).computedPetSafe],
+          [safe, safe, safe], name + ' 成品、分卡和整束应一致');
+        if (speciesId === 'lily-asiatic-yellow') {
+          check(record.petLabel === PET_LABELS.catDanger && /花粉.*花瓶水.*急性肾衰竭/.test(record.riskNote) &&
+            e.refs.some(ref => ref.organization === 'ASPCA' && ref.latin === 'Lilium species'), '亚洲百合须保留猫最高风险警示');
+        }
+        if (scope === 'otherSpecies') check(e.refs[0].latin === 'Pittosporum tobira', '海桐无毒记录仅供异种对照');
+        if (safe) check(e.refs.some(ref => ref.organization === 'ASPCA' && ref.latin === 'Rosa Species'), '天然绿瓣玫瑰须有蔷薇属证据');
+      }
+      for (const kind of ['dyed', 'sprayed', 'unknown']) {
+        const processing = { kinds: [kind], verified: true };
+        check(!computePetSafety([{ ...greenRose, processing }], petDb).computedPetSafe &&
+          !computePetSafety([greenRose], petDb, [{ ...greenRose, id: greenRose.speciesId, processing }]).computedPetSafe,
+          '绿瓣玫瑰加工或工艺存疑时不得继承天然友好标');
+      }
+      const bucket = computePetSafety([greenRose,
+        { role: 'secondary', speciesId: 'dianthus-green-trick', name: '绿球石竹', latin: "Dianthus barbatus 'Green Trick'" },
+        { role: 'foliage', speciesId: 'pittosporum-variegated', name: '花叶海桐枝', latin: "Pittosporum tenuifolium 'Variegatum'" },
+      ], petDb);
+      checkEqual([bucket.computedPetSafe, bucket.riskySpecies.map(row => row.reasonCode)],
+        [false, ['toxic', 'unknown']], 'bloombox-072 仍有绿球石竹和花叶海桐枝两项独立风险');
+    }
+
+    {
       step('核对加工变体、天然同种、旧分卡和材质伪装');
       const rose = petDb.find(r => r.id === 'rose-avalanche');
       const ingredientOf = r => ({ role: 'main', speciesId: r.id, name: r.names[0], latin: r.latin });

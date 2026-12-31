@@ -580,7 +580,7 @@
     "petSafe": false,
     "petLabel": "对猫狗有毒，请远离",
     "riskNote": "ASPCA 列为对猫狗有轻至中度毒性；误食可致轻度肠胃不适与皮肤刺激，建议放在宠物接触不到的地方。",
-    "source": "Flora (legacy)",
+    "source": "ASPCA / Flora",
     "variants": [
       {
         "id": "carnation-white",
@@ -630,14 +630,15 @@
       "taxonId": "Dianthus caryophyllus",
       "cat": "toxic",
       "dog": "toxic",
-      "scope": "legacy",
+      "scope": "species",
       "refs": [
         {
-          "organization": "Flora",
-          "page": "git:b4b2cd8:workbench/shared/pet-safety-db.json#carnation",
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/carnation",
           "latin": "Dianthus caryophyllus",
-          "scope": "legacy",
-          "animals": "cat,dog"
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
         }
       ]
     },
@@ -3408,20 +3409,21 @@
     "petSafe": false,
     "petLabel": "对猫狗有毒，请远离",
     "riskNote": "ASPCA 将康乃馨列为对猫狗有轻至中度毒性，误食可致轻度肠胃不适与皮肤刺激，请高处摆放。",
-    "source": "Flora (legacy)",
+    "source": "ASPCA / Flora",
     "version": 2,
     "plantEvidence": {
       "taxonId": "Dianthus caryophyllus",
       "cat": "toxic",
       "dog": "toxic",
-      "scope": "legacy",
+      "scope": "species",
       "refs": [
         {
-          "organization": "Flora",
-          "page": "git:b4b2cd8:workbench/shared/pet-safety-db.json#carnation",
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/carnation",
           "latin": "Dianthus caryophyllus",
-          "scope": "legacy",
-          "animals": "cat,dog"
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
         }
       ]
     },
@@ -3486,20 +3488,21 @@
     "petSafe": false,
     "petLabel": "对猫狗有毒，请远离",
     "riskNote": "ASPCA 将康乃馨列为对猫狗有轻至中度毒性，建议放在宠物不易接触的高处。",
-    "source": "Flora (legacy)",
+    "source": "ASPCA / Flora",
     "version": 2,
     "plantEvidence": {
       "taxonId": "Dianthus caryophyllus",
       "cat": "toxic",
       "dog": "toxic",
-      "scope": "legacy",
+      "scope": "species",
       "refs": [
         {
-          "organization": "Flora",
-          "page": "git:b4b2cd8:workbench/shared/pet-safety-db.json#carnation",
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/carnation",
           "latin": "Dianthus caryophyllus",
-          "scope": "legacy",
-          "animals": "cat,dog"
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
         }
       ]
     },
@@ -5712,8 +5715,8 @@
     "dogSafe": false,
     "petSafe": false,
     "petLabel": "对猫狗有毒，请远离",
-    "riskNote": "ASPCA 明确将花烛属（Anthurium）列为对猫狗有毒，含不溶性草酸钙结晶，啃咬可致口腔剧烈灼痛、流涎、呕吐及吞咽困难。",
-    "source": "Flora (legacy)",
+    "riskNote": "安祖花含草酸钙结晶，猫狗啃咬可致口腔疼痛、肿胀、流涎和吞咽困难。",
+    "source": "NCSU / Flora",
     "variants": [
       {
         "id": "anthurium-pink",
@@ -5756,6 +5759,14 @@
           "珊瑚橘安祖花"
         ],
         "latin": "Anthurium andraeanum"
+      },
+      {
+        "id": "anthurium-yellow",
+        "names": [
+          "奶黄安祖花",
+          "奶黄色安祖花"
+        ],
+        "latin": "Anthurium andraeanum"
       }
     ],
     "version": 2,
@@ -5763,14 +5774,15 @@
       "taxonId": "Anthurium andraeanum",
       "cat": "toxic",
       "dog": "toxic",
-      "scope": "legacy",
+      "scope": "species",
       "refs": [
         {
-          "organization": "Flora",
-          "page": "git:b4b2cd8:workbench/shared/pet-safety-db.json#anthurium-red",
+          "organization": "NCSU",
+          "page": "https://plants.ces.ncsu.edu/plants/anthurium-andraeanum/",
           "latin": "Anthurium andraeanum",
-          "scope": "legacy",
-          "animals": "cat,dog"
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
         }
       ]
     },
@@ -5796,21 +5808,22 @@
     "dogSafe": false,
     "petSafe": false,
     "petLabel": "对猫狗有毒，请远离",
-    "riskNote": "ASPCA 将同属的 Anthurium scherzeranum 列为对猫狗有毒。Pet Poison Helpline 提示花烛属植物含草酸钙结晶，啃咬可引起口腔及咽喉刺激和疼痛。",
-    "source": "Flora (legacy)",
+    "riskNote": "安祖花含草酸钙结晶，猫狗啃咬可致口腔疼痛、肿胀、流涎和吞咽困难。",
+    "source": "NCSU / Flora",
     "version": 2,
     "plantEvidence": {
       "taxonId": "Anthurium andraeanum",
       "cat": "toxic",
       "dog": "toxic",
-      "scope": "legacy",
+      "scope": "species",
       "refs": [
         {
-          "organization": "Flora",
-          "page": "git:b4b2cd8:workbench/shared/pet-safety-db.json#anthurium-red",
+          "organization": "NCSU",
+          "page": "https://plants.ces.ncsu.edu/plants/anthurium-andraeanum/",
           "latin": "Anthurium andraeanum",
-          "scope": "legacy",
-          "animals": "cat,dog"
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
         }
       ]
     },
@@ -6219,21 +6232,22 @@
     "dogSafe": false,
     "petSafe": false,
     "petLabel": "对猫狗有毒，请远离",
-    "riskNote": "ASPCA 明确将天门冬属观赏蕨（Asparagus Fern）列为对猫狗有毒，含皂苷类成分，接触汁液可致皮炎、误食可致呕吐腹泻腹痛。",
-    "source": "Flora (legacy)",
+    "riskNote": "文竹浆果误食可致猫狗呕吐、腹痛或腹泻，汁液可能刺激皮肤。",
+    "source": "NCSU / Flora",
     "version": 2,
     "plantEvidence": {
       "taxonId": "Asparagus setaceus",
       "cat": "toxic",
       "dog": "toxic",
-      "scope": "legacy",
+      "scope": "species",
       "refs": [
         {
-          "organization": "Flora",
-          "page": "git:b4b2cd8:workbench/shared/pet-safety-db.json#asparagus-setaceus",
+          "organization": "NCSU",
+          "page": "https://plants.ces.ncsu.edu/plants/asparagus-setaceus/",
           "latin": "Asparagus setaceus",
-          "scope": "legacy",
-          "animals": "cat,dog"
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
         }
       ]
     },
@@ -12573,21 +12587,22 @@
     "dogSafe": false,
     "petSafe": false,
     "petLabel": "对猫狗有毒，请远离",
-    "riskNote": "ASPCA 明确将花烛属（Anthurium）列为对猫狗有毒，含不溶性草酸钙结晶，啃咬可致口腔剧烈灼痛、流涎、呕吐及吞咽困难。 另有漂白或着色加工风险，请避免猫狗接触。",
-    "source": "Flora",
+    "riskNote": "安祖花含草酸钙结晶，猫狗啃咬可致口腔疼痛、肿胀、流涎和吞咽困难。另有着色加工风险，请避免猫狗接触。",
+    "source": "NCSU / Flora",
     "version": 2,
     "plantEvidence": {
       "taxonId": "Anthurium andraeanum",
       "cat": "toxic",
       "dog": "toxic",
-      "scope": "legacy",
+      "scope": "species",
       "refs": [
         {
-          "organization": "Flora",
-          "page": "git:b4b2cd8:workbench/shared/pet-safety-db.json#anthurium-red",
+          "organization": "NCSU",
+          "page": "https://plants.ces.ncsu.edu/plants/anthurium-andraeanum/",
           "latin": "Anthurium andraeanum",
-          "scope": "legacy",
-          "animals": "cat,dog"
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
         }
       ]
     },
@@ -12611,21 +12626,22 @@
     "dogSafe": false,
     "petSafe": false,
     "petLabel": "对猫狗有毒，请远离",
-    "riskNote": "ASPCA 明确将花烛属（Anthurium）列为对猫狗有毒，含不溶性草酸钙结晶，啃咬可致口腔剧烈灼痛、流涎、呕吐及吞咽困难。 另有漂白或着色加工风险，请避免猫狗接触。",
-    "source": "Flora",
+    "riskNote": "安祖花含草酸钙结晶，猫狗啃咬可致口腔疼痛、肿胀、流涎和吞咽困难。另有着色加工风险，请避免猫狗接触。",
+    "source": "NCSU / Flora",
     "version": 2,
     "plantEvidence": {
       "taxonId": "Anthurium andraeanum",
       "cat": "toxic",
       "dog": "toxic",
-      "scope": "legacy",
+      "scope": "species",
       "refs": [
         {
-          "organization": "Flora",
-          "page": "git:b4b2cd8:workbench/shared/pet-safety-db.json#anthurium-red",
+          "organization": "NCSU",
+          "page": "https://plants.ces.ncsu.edu/plants/anthurium-andraeanum/",
           "latin": "Anthurium andraeanum",
-          "scope": "legacy",
-          "animals": "cat,dog"
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
         }
       ]
     },
@@ -12728,20 +12744,21 @@
     "petSafe": false,
     "petLabel": "对猫狗有毒，请远离",
     "riskNote": "ASPCA 列为对猫狗有轻至中度毒性；误食可致轻度肠胃不适与皮肤刺激，建议放在宠物接触不到的地方。 另有漂白或着色加工风险，请避免猫狗接触。",
-    "source": "Flora",
+    "source": "ASPCA / Flora",
     "version": 2,
     "plantEvidence": {
       "taxonId": "Dianthus caryophyllus",
       "cat": "toxic",
       "dog": "toxic",
-      "scope": "legacy",
+      "scope": "species",
       "refs": [
         {
-          "organization": "Flora",
-          "page": "git:b4b2cd8:workbench/shared/pet-safety-db.json#carnation",
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/carnation",
           "latin": "Dianthus caryophyllus",
-          "scope": "legacy",
-          "animals": "cat,dog"
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
         }
       ]
     },
@@ -12829,5 +12846,402 @@
       "source": "Flora"
     },
     "reasonCode": "toxic"
+  },
+  {
+    "id": "anthurium-silver-sprayed",
+    "names": [
+      "银色喷色安祖花",
+      "银色喷漆安祖花"
+    ],
+    "latin": "Anthurium andraeanum 'Silver Sprayed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒，请远离",
+    "riskNote": "安祖花含草酸钙结晶，猫狗啃咬可致口腔疼痛、肿胀、流涎和吞咽困难。银色喷涂剂成分未核实，请远离猫狗。",
+    "source": "NCSU / Flora",
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Anthurium andraeanum",
+      "cat": "toxic",
+      "dog": "toxic",
+      "scope": "species",
+      "refs": [
+        {
+          "organization": "NCSU",
+          "page": "https://plants.ces.ncsu.edu/plants/anthurium-andraeanum/",
+          "latin": "Anthurium andraeanum",
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
+        }
+      ]
+    },
+    "processing": {
+      "kinds": [
+        "sprayed"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "inheritsFrom": "anthurium-red",
+    "reasonCode": "toxic"
+  },
+  {
+    "id": "arachnis-leopard",
+    "names": [
+      "豹纹蜘蛛兰"
+    ],
+    "latin": "Arachnis flos-aeris",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "未查到 ASPCA 对本种的猫狗安全结论。不能沿用蝴蝶兰属的无毒结论，请避免猫狗接触。",
+    "source": "Flora",
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Arachnis flos-aeris",
+      "cat": "unknown",
+      "dog": "unknown",
+      "scope": "unknown",
+      "refs": []
+    },
+    "processing": {
+      "kinds": [
+        "fresh"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "reasonCode": "unknown"
+  },
+  {
+    "id": "carnation-black-dyed",
+    "names": [
+      "暗黑染色康乃馨",
+      "黑色染色康乃馨"
+    ],
+    "latin": "Dianthus caryophyllus 'Black Dyed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒，请远离",
+    "riskNote": "ASPCA 将康乃馨列为对猫狗有毒，可能引起轻度胃肠不适或皮炎。黑色染料成分未核实，请远离猫狗。",
+    "source": "ASPCA / Flora",
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Dianthus caryophyllus",
+      "cat": "toxic",
+      "dog": "toxic",
+      "scope": "species",
+      "refs": [
+        {
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/carnation",
+          "latin": "Dianthus caryophyllus",
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
+        }
+      ]
+    },
+    "processing": {
+      "kinds": [
+        "dyed"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "inheritsFrom": "carnation",
+    "reasonCode": "toxic"
+  },
+  {
+    "id": "orchid-charcoal-dyed",
+    "names": [
+      "黑灰吸色蝴蝶兰",
+      "黑灰染色蝴蝶兰"
+    ],
+    "latin": "Phalaenopsis hybrida 'Charcoal Dyed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "加工风险 · 请远离猫狗",
+    "riskNote": "ASPCA 将天然蝴蝶兰属植物列为对猫狗无毒。黑灰吸色加工使用的染料成分未核实，请远离猫狗。",
+    "source": "ASPCA / Flora",
+    "latinAliases": [
+      "Phalaenopsis cultivar 'Charcoal Dyed'"
+    ],
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Phalaenopsis hybrida",
+      "cat": "nonToxic",
+      "dog": "nonToxic",
+      "scope": "genus",
+      "refs": [
+        {
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/phalaenopsis-orchid",
+          "latin": "Phalaenopsis sp.",
+          "scope": "genus",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-26"
+        }
+      ]
+    },
+    "processing": {
+      "kinds": [
+        "dyed"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "inheritsFrom": "orchid-pink",
+    "reasonCode": "processing"
+  },
+  {
+    "id": "anthurium-rose-gold-painted",
+    "names": [
+      "玫瑰金喷色安祖花",
+      "玫瑰金喷漆安祖花"
+    ],
+    "latin": "Anthurium andraeanum 'Rose Gold Painted'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒，请远离",
+    "riskNote": "安祖花含草酸钙结晶，猫狗啃咬可致口腔疼痛、肿胀、流涎和吞咽困难。玫瑰金喷涂剂成分未核实，请远离猫狗。",
+    "source": "NCSU / Flora",
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Anthurium andraeanum",
+      "cat": "toxic",
+      "dog": "toxic",
+      "scope": "species",
+      "refs": [
+        {
+          "organization": "NCSU",
+          "page": "https://plants.ces.ncsu.edu/plants/anthurium-andraeanum/",
+          "latin": "Anthurium andraeanum",
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
+        }
+      ]
+    },
+    "processing": {
+      "kinds": [
+        "sprayed"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "inheritsFrom": "anthurium-red",
+    "reasonCode": "toxic"
+  },
+  {
+    "id": "asparagus-plumosus-black-dyed",
+    "names": [
+      "炭黑染蓬莱松",
+      "炭黑染色文竹"
+    ],
+    "latin": "Asparagus setaceus 'Black Dyed'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "对猫狗有毒，请远离",
+    "riskNote": "文竹浆果误食可致猫狗呕吐、腹痛或腹泻，汁液可能刺激皮肤。本款另有炭黑染色加工，染料成分未核实，请远离猫狗。",
+    "source": "NCSU / Flora",
+    "latinAliases": [
+      "Asparagus plumosus 'Black Dyed'"
+    ],
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Asparagus setaceus",
+      "cat": "toxic",
+      "dog": "toxic",
+      "scope": "species",
+      "refs": [
+        {
+          "organization": "NCSU",
+          "page": "https://plants.ces.ncsu.edu/plants/asparagus-setaceus/",
+          "latin": "Asparagus setaceus",
+          "scope": "species",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
+        }
+      ]
+    },
+    "processing": {
+      "kinds": [
+        "dyed"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "inheritsFrom": "asparagus-setaceus",
+    "reasonCode": "toxic"
+  },
+  {
+    "id": "lily-asiatic-yellow",
+    "names": [
+      "鹅黄亚洲百合",
+      "鹅黄色亚洲百合"
+    ],
+    "latin": "Lilium asiaticum",
+    "catSafe": false,
+    "dogSafe": true,
+    "petSafe": false,
+    "petLabel": "对猫剧毒 · 养猫家庭严禁摆放",
+    "riskNote": "亚洲百合对猫剧毒，啃食花叶、舔入花粉或饮用花瓶水均可能引发致命的急性肾衰竭。疑似摄入须立即联系急诊兽医。犬误食仍可能出现胃肠不适。",
+    "source": "ASPCA / Flora",
+    "latinAliases": [
+      "Lilium asiatica"
+    ],
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Lilium asiaticum",
+      "cat": "toxic",
+      "dog": "nonToxic",
+      "scope": "genus",
+      "refs": [
+        {
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/lily",
+          "latin": "Lilium species",
+          "scope": "genus",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
+        },
+        {
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/asian-lily",
+          "latin": "Lilium asiatica",
+          "scope": "genus",
+          "animals": "cat",
+          "checkedAt": "2026-12-31"
+        }
+      ]
+    },
+    "processing": {
+      "kinds": [
+        "fresh"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "reasonCode": "toxic"
+  },
+  {
+    "id": "ozothamnus-pink",
+    "names": [
+      "淡粉米花",
+      "淡粉澳洲米花"
+    ],
+    "latin": "Ozothamnus diosmifolius",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "未查到 ASPCA 对本种的猫狗安全结论，按证据不足处理，请避免猫狗啃食。",
+    "source": "Flora",
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Ozothamnus diosmifolius",
+      "cat": "unknown",
+      "dog": "unknown",
+      "scope": "unknown",
+      "refs": []
+    },
+    "processing": {
+      "kinds": [
+        "fresh"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "reasonCode": "unknown"
+  },
+  {
+    "id": "pittosporum-variegated",
+    "names": [
+      "花叶海桐枝",
+      "花叶细叶海桐"
+    ],
+    "latin": "Pittosporum tenuifolium 'Variegatum'",
+    "catSafe": false,
+    "dogSafe": false,
+    "petSafe": false,
+    "petLabel": "养宠慎用 · 请远离猫狗",
+    "riskNote": "ASPCA 的无毒记录对应 Pittosporum tobira。本款为不同种的花叶品种，缺少同种猫狗安全证据，请远离猫狗。",
+    "source": "Flora",
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Pittosporum tenuifolium",
+      "cat": "unknown",
+      "dog": "unknown",
+      "scope": "otherSpecies",
+      "refs": [
+        {
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/japanese-pittosporum",
+          "latin": "Pittosporum tobira",
+          "scope": "otherSpecies",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
+        }
+      ]
+    },
+    "processing": {
+      "kinds": [
+        "fresh"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "reasonCode": "unknown"
+  },
+  {
+    "id": "rose-super-green",
+    "names": [
+      "绿瓣花园玫瑰",
+      "超级绿花园玫瑰"
+    ],
+    "latin": "Rosa 'Super Green'",
+    "catSafe": true,
+    "dogSafe": true,
+    "petSafe": true,
+    "petLabel": "对猫狗友好",
+    "riskNote": "ASPCA 将蔷薇属列为对猫狗无毒。本记录仅适用于天然绿瓣鲜切玫瑰。注意枝刺划伤，避免宠物啃咬。",
+    "source": "ASPCA / Flora",
+    "latinAliases": [
+      "Rosa 'Supergreen'",
+      "Rosa 'Nirpgreenl'"
+    ],
+    "version": 2,
+    "plantEvidence": {
+      "taxonId": "Rosa 'Super Green'",
+      "cat": "nonToxic",
+      "dog": "nonToxic",
+      "scope": "genus",
+      "refs": [
+        {
+          "organization": "ASPCA",
+          "page": "https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/rose",
+          "latin": "Rosa Species",
+          "scope": "genus",
+          "animals": "cat,dog",
+          "checkedAt": "2026-12-31"
+        }
+      ]
+    },
+    "processing": {
+      "kinds": [
+        "fresh"
+      ],
+      "verified": true,
+      "source": "Flora"
+    },
+    "reasonCode": null
   }
 ]
